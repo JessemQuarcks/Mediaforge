@@ -100,7 +100,7 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
     description: "A wide canvas for brushes, healing and filters: one dock on the right with the navigator, layers and history, and the brush settings.",
     layout: () =>
       fromSpec({
-        right: ["navigator", ["layers", "paths", "history"], ["brush", "properties"]],
+        right: ["navigator", ["layers", "channels", "paths", "history"], ["brush", "properties"]],
         icons: { right: ["ai"] },
         dockWidth: { right: 320 },
       }),
@@ -111,7 +111,7 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
     description: "Arranging a label: layers and paths on the left; properties, type and the print run on the right.",
     layout: () =>
       fromSpec({
-        left: [["layers", "paths"]],
+        left: [["layers", "channels", "paths"]],
         right: ["properties", ["character", "fonts"], "print"],
         icons: { right: ["navigator", "history"] },
       }),

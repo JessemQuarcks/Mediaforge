@@ -278,7 +278,8 @@ type Rec = Record<string, unknown>;
 const isPlain = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Identity, and what belongs to one design: never carried across a link. */
-const LOCAL_KEYS = new Set(["id", "type", "linkId", "groupId", "visible", "sourceId"]);
+// (`valueFrom`: what a barcode is tied to is a layer of its own design.)
+const LOCAL_KEYS = new Set(["id", "type", "linkId", "groupId", "visible", "sourceId", "valueFrom"]);
 const GEOMETRY_KEYS = new Set(["x", "y", "width", "height", "rotation"]);
 const MIN_SIZE_MM = 0.1;
 

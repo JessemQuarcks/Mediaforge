@@ -32,6 +32,10 @@ import type { UnderEffectKey } from "../lib/layerStyle";
 import { safeId } from "../lib/filterGraph";
 import { frameTransformCss } from "../lib/transform";
 import { warpFilter } from "../lib/warpRender";
+import type { ResolvedValue } from "../lib/barcode";
+import { BARCODE_FONT, barcodeValue, barcodeView, barsPath } from "../lib/barcode";
+import { liftedBarcodes } from "../lib/barcode/print";
+import type { BarcodeElement } from "../types";
 
 const mm = (value: number): string => `${value}mm`;
 
@@ -235,6 +239,8 @@ interface ElementViewProps {
   design?: LabelDesign;
   /** Smart object sources being drawn around this layer, outermost first (stops a source drawing itself). */
   chain: string[];
+  /** A barcode's value on this label (typed, or read off the layer or serial number it is tied to). Only barcodes are given it. */
+  code?: ResolvedValue;
 }
 
 /**
@@ -335,6 +341,71 @@ const SmartObjectView = ({
 
 const NO_CHAIN: string[] = [];
 
+const sameCode = (a: ResolvedValue | undefined, b: ResolvedValue | undefined): boolean =>
+  a === b || (!!a && !!b && a.ok === b.ok && (a.ok ? a.value === (b as typeof a).value : a.error === (b as typeof a).error));
+
+/**
+ * A barcode as vectors, in a grid of whole modules stretched over the
+ * layer's box: every bar edge is exact, so paper gets it at the printer's
+ * own resolution. `crispEdges` keeps the edges hard where it is drawn as
+ * pixels (the screen, an exported PNG).
+ */
+const BarcodeSvg = ({ el, code, hidePlaceholders }: { el: BarcodeElement; code: ResolvedValue; hidePlaceholders: boolean }) => {
+  const view = useMemo(() => barcodeView(el, code), [el, code]);
+  if (!view.ok) {
+    // A code that can't be made must never reach paper as a wrong or half-drawn one.
+    if (hidePlaceholders) return null;
+    return (
+      <div
+        data-barcode-error=""
+        title={view.error}
+        style={{
+          width: "100%",
+          height: "100%",
+          boxSizing: "border-box",
+          border: "0.3mm dashed #dc2626",
+          background: "rgba(254, 226, 226, 0.85)",
+          color: "#b91c1c",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          textAlign: "center",
+          padding: "0.5mm",
+          fontSize: "6pt",
+          lineHeight: 1.15,
+          fontFamily: "system-ui, sans-serif",
+          overflow: "hidden",
+        }}
+      >
+        {view.error}
+      </div>
+    );
+  }
+  const { layout } = view;
+  return (
+    <svg
+      width="100%"
+      height="100%"
+      viewBox={`0 0 ${layout.width} ${layout.height}`}
+      preserveAspectRatio="none"
+      shapeRendering="crispEdges"
+      style={{ display: "block" }}
+      role="img"
+      aria-label={`${el.name}: ${view.value}`}
+      data-barcode={el.symbology}
+      data-barcode-value={view.value}
+    >
+      <rect x={layout.area.x} y={layout.area.y} width={layout.area.w} height={layout.area.h} fill="#ffffff" />
+      <path d={barsPath(layout.bars)} fill="#000000" />
+      {layout.texts.map((t, i) => (
+        <text key={i} x={t.x} y={t.y} fontSize={t.size} textAnchor={t.anchor} fontFamily={BARCODE_FONT} fill="#000000" style={{ shapeRendering: "auto" }}>
+          {t.text}
+        </text>
+      ))}
+    </svg>
+  );
+};
+
 /**
  * Whether a layer would draw the same thing again. A label is redrawn for
  * every change to its design (each frame of a drag) and once per printed
@@ -348,11 +419,12 @@ const sameView = (a: ElementViewProps, b: ElementViewProps): boolean =>
   a.styleFilter === b.styleFilter &&
   a.warpFilterId === b.warpFilterId &&
   a.design === b.design &&
+  sameCode(a.code, b.code) &&
   a.effect?.key === b.effect?.key &&
   a.effect?.blendMode === b.effect?.blendMode &&
   (a.chain === b.chain || a.chain.join("\u0000") === b.chain.join("\u0000"));
 
-const ElementView = memo(function ElementView({ element, number, hidePlaceholders, groups, styleFilter, warpFilterId, effect, design, chain }: ElementViewProps) {
+const ElementView = memo(function ElementView({ element, number, hidePlaceholders, groups, styleFilter, warpFilterId, effect, design, chain, code }: ElementViewProps) {
   // A hidden group hides everything inside it.
   if (!isEffectivelyVisible(element, groups)) return null;
   const frame = frameStyle(element, styleFilter, warpFilterId, effect);
@@ -461,6 +533,12 @@ const ElementView = memo(function ElementView({ element, number, hidePlaceholder
             draggable={false}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", ...maskStyle(element.mask, element.vectorMask) }}
           />
+        </div>
+      );
+    case "barcode":
+      return (
+        <div {...fx} style={frame}>
+          <BarcodeSvg el={element} code={code ?? { ok: true, value: element.value }} hidePlaceholders={hidePlaceholders} />
         </div>
       );
     case "adjustment": {
@@ -589,6 +667,10 @@ const renderStack = (
     // the others are spared both, so they can skip a redraw (see `sameView`).
     const smart = element.type === "smart";
     const usesNumber = smart || element.type === "number";
+    // A barcode is handed its value for this label — read here, where the
+    // layer it may be tied to and the serial number are both at hand — so it
+    // redraws when what it says changes and not otherwise.
+    const code = element.type === "barcode" ? barcodeValue(element, design.elements, number) : undefined;
     const view = (el: LabelElement, key: string, filterId: string | undefined) => (
       <ElementView
         key={key}
@@ -600,6 +682,7 @@ const renderStack = (
         warpFilterId={warp ? warpId : undefined}
         design={smart ? design : undefined}
         chain={chain}
+        code={code}
       />
     );
     // Drop shadow and outer glow: copies of the layer, filtered down to the
@@ -622,6 +705,7 @@ const renderStack = (
           effect={{ key, blendMode: underEffectBlendMode(style, key) }}
           design={smart ? design : undefined}
           chain={chain}
+          code={code}
         />
       );
     }
@@ -714,24 +798,19 @@ const Label = memo(function Label({
 }: LabelProps) {
   const hasBorder = design.border.style !== "none" && design.border.width > 0;
   const uid = safeId(useId());
-  const { nodes, defs } = renderStack(design, number, hidePlaceholders, uid);
+  const gray = design.colorMode?.model === "grayscale";
+  // Grayscale is a CSS filter, and a browser prints anything under a filter
+  // as a picture. Barcodes are black on white — grey already — so the ones
+  // that can are drawn over the greyed label instead, and stay vectors.
+  const lifted = useMemo(() => liftedBarcodes(design), [design]);
+  const stack = useMemo(
+    () => (lifted.size ? { ...design, elements: design.elements.filter((e) => !lifted.has(e.id)) } : design),
+    [design, lifted]
+  );
+  const { nodes, defs } = renderStack(stack, number, hidePlaceholders, uid);
 
-  const inner = (
-    <div
-      className={className}
-      style={{
-        position: "relative",
-        width: mm(design.width),
-        height: mm(design.height),
-        backgroundColor: design.background,
-        borderRadius: mm(design.border.radius),
-        overflow: "hidden",
-        // Blend modes composite with this label's layers, never the page.
-        isolation: "isolate",
-        // Image ▸ Mode ▸ Grayscale: shown (and printed, and rasterised) in grey; the colours themselves are kept.
-        ...(design.colorMode?.model === "grayscale" ? { filter: "grayscale(1)" } : {}),
-      }}
-    >
+  const content = (
+    <>
       {defs.length > 0 && (
         <svg
           aria-hidden="true"
@@ -756,6 +835,49 @@ const Label = memo(function Label({
             pointerEvents: "none",
           }}
         />
+      )}
+    </>
+  );
+
+  const inner = (
+    <div
+      className={className}
+      style={{
+        position: "relative",
+        width: mm(design.width),
+        height: mm(design.height),
+        backgroundColor: design.background,
+        borderRadius: mm(design.border.radius),
+        overflow: "hidden",
+        // Blend modes composite with this label's layers, never the page.
+        isolation: "isolate",
+        // Image ▸ Mode ▸ Grayscale: shown (and printed, and rasterised) in grey; the colours themselves are kept.
+        ...(gray && lifted.size === 0 ? { filter: "grayscale(1)" } : {}),
+      }}
+    >
+      {lifted.size === 0 ? (
+        content
+      ) : (
+        <>
+          {/* Everything but the lifted barcodes, greyed as a whole (paper colour included)… */}
+          <div data-grayscale="" style={{ position: "absolute", inset: 0, backgroundColor: design.background, isolation: "isolate", filter: "grayscale(1)" }}>
+            {content}
+          </div>
+          {/* …and the barcodes over it, outside the filter. */}
+          {design.elements
+            .filter((e) => lifted.has(e.id))
+            .map((e) => (
+              <ElementView
+                key={e.id}
+                element={e}
+                number={0}
+                hidePlaceholders={hidePlaceholders}
+                groups={design.groups}
+                chain={NO_CHAIN}
+                code={e.type === "barcode" ? barcodeValue(e, design.elements, number) : undefined}
+              />
+            ))}
+        </>
       )}
     </div>
   );

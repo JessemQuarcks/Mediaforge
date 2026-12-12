@@ -1,7 +1,10 @@
 import type { FillSettings } from "./fill/settings";
+import type { CropToolSettings } from "./crop/canvasCrop";
+import { DEFAULT_CROP_SETTINGS, normalizeCropSettings } from "./crop/canvasCrop";
 import { DEFAULT_FILL, normalizeFill } from "./fill/settings";
 import { useCallback, useEffect, useState } from "react";
-import type { Border, BorderStyle, PathOp, ShapeKind, Typography } from "../types";
+import type { BarcodeSymbology, Border, BorderStyle, PathOp, ShapeKind, Typography } from "../types";
+import { SYMBOLOGIES } from "./barcode";
 import type { BrushSettings } from "./brush";
 import { BLEND_MODES, BRUSH_MAX, BRUSH_MIN, BRUSH_TIPS, DEFAULT_BRUSH } from "./brush";
 import type { CloneSettings, HealSettings } from "./retouch/settings";
@@ -24,7 +27,7 @@ import { DEFAULT_GUIDE_PREFS, normalizeGuidePrefs } from "./guides";
  */
 export const WORKSPACE_KEY = "label-number-generator:workspace:v1";
 
-export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions";
+export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels";
 export type DockSide = "left" | "right";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
@@ -39,6 +42,7 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   character: "Character",
   navigator: "Navigator",
   actions: "Actions",
+  channels: "Channels",
 };
 
 /**
@@ -131,6 +135,10 @@ export interface ToolDefaults {
   pen: PenToolDefaults;
   /** Edit ▸ Fill, the quick-fill keys, Fill Path and the Paint Bucket share these. */
   fill: FillSettings;
+  /** The Crop tool on the canvas: its ratio, and whether cropped pixels are deleted or only hidden. */
+  crop: CropToolSettings;
+  /** The Barcode tool: the kind of code the next one dropped will be. */
+  barcode: { symbology: BarcodeSymbology };
 }
 
 /** Options shared by the Pen tools (Pen, Freeform, Content-Aware Tracing, Curvature). */
@@ -380,6 +388,8 @@ export const DEFAULT_TOOL_DEFAULTS: ToolDefaults = {
     traceMode: "normal",
   },
   fill: DEFAULT_FILL,
+  crop: DEFAULT_CROP_SETTINGS,
+  barcode: { symbology: "qr" },
 };
 
 export const DEFAULT_AI: AiPrefs = {
@@ -389,7 +399,7 @@ export const DEFAULT_AI: AiPrefs = {
   negativePrompt: "",
 };
 
-export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions"];
+export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels"];
 
 /** Where a panel first floats: each a step down and right of the last, so none hides another. */
 const defaultFloat = (id: PanelId): FloatRect => {
@@ -406,9 +416,15 @@ const docked = (id: PanelId, dock: DockSide, visible = true, collapsed = false):
   group: null,
 });
 
+/** The tab group Layers and Channels start out in. */
+const LAYERS_GROUP = "layers-channels";
+
 export const defaultWorkspace = (): WorkspacePrefs => ({
   panels: {
-    layers: docked("layers", "left"),
+    // Layers and Channels share a panel, a tab each (Layers in front).
+    layers: { ...docked("layers", "left"), group: LAYERS_GROUP },
+    // Window ▸ Channels: the colour channels and saved selections.
+    channels: { ...docked("channels", "left"), group: LAYERS_GROUP },
     fonts: docked("fonts", "left", true, true),
     properties: docked("properties", "right"),
     // Opened from the brush options bar ("Brush settings…").
@@ -427,7 +443,7 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
     // Window ▸ Actions: record steps, and play them back on any document.
     actions: docked("actions", "right", false),
   },
-  panelOrder: ["layers", "paths", "fonts", "navigator", "history", "properties", "character", "ai", "brush", "print", "actions"],
+  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "history", "properties", "character", "ai", "brush", "print", "actions"],
   activeTabs: {},
   flyout: null,
   layersPanel: { ...DEFAULT_LAYERS_PANEL },
@@ -516,7 +532,17 @@ export const normalizeLayout = (value: unknown, base: PanelLayout = layoutOf(def
   }
 
   const order = Array.isArray(v.panelOrder) ? v.panelOrder.filter((id): id is PanelId => PANEL_IDS.includes(id as PanelId)) : [];
-  const panelOrder = [...new Set([...order, ...base.panelOrder])];
+  let panelOrder: PanelId[] = [...new Set([...order, ...base.panelOrder])];
+
+  // An arrangement from before the Channels panel: it arrives as a tab behind Layers, wherever Layers is.
+  if (isRecord(v.panels) && isRecord(v.panels.layers) && !isRecord(v.panels.channels)) {
+    const group = panels.layers.group ?? LAYERS_GROUP;
+    panels.layers = { ...panels.layers, group };
+    panels.channels = { ...panels.layers, float: { ...panels.layers.float } };
+    const rest: PanelId[] = panelOrder.filter((id) => id !== "channels");
+    rest.splice(rest.indexOf("layers") + 1, 0, "channels");
+    panelOrder = rest;
+  }
 
   const width = (side: DockSide) => {
     const raw = isRecord(v.dockWidth) ? v.dockWidth[side] : undefined;
@@ -649,6 +675,8 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
       select: normalizeSelect(td.select),
       pen: normalizePen(td.pen),
       fill: normalizeFill(td.fill),
+      crop: normalizeCropSettings(td.crop),
+      barcode: { symbology: asEnum(isRecord(td.barcode) ? td.barcode.symbology : undefined, SYMBOLOGIES.map((s) => s.id), d.barcode.symbology) },
     },
     ai: normalizeAi(value.ai),
     moveTool: normalizeMoveTool(value.moveTool),

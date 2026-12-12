@@ -28,6 +28,7 @@ import { ancestorChain, canonicalize, expandSelection, topLevelItems } from "./l
 import type { Pt, Quad } from "./transform";
 import { apply, boxToLabel, contentCorners, fitElement, hasDistort, hasWarp, outlineOf } from "./transform";
 import { NO_BORDER } from "./defaults";
+import { barcodeUsesNumber } from "./barcode";
 
 export interface SmartState extends LayerState {
   smartObjects: SmartObjectSource[];
@@ -104,6 +105,7 @@ export const usesNumber = (source: SmartObjectSource, sources: SmartObjectSource
   seen.add(source.id);
   return source.elements.some((e) => {
     if (e.type === "number") return true;
+    if (e.type === "barcode" && barcodeUsesNumber(e, source.elements)) return true;
     if (!isSmartObject(e)) return false;
     const inner = findSource(sources, e.sourceId);
     return !!inner && usesNumber(inner, sources, seen);

@@ -66,7 +66,9 @@ Home preferences and saved presets are stored separately from the workspace, so
 ## Print runs & labels from a CSV
 
 The **Print run** panel prints a numbered run: *Start at*, *How many* and the gap
-between labels. Every serial-number layer counts up by one per label.
+between labels. Every serial-number layer counts up by one per label. A barcode tied to
+a serial-number layer (or to the serial number itself) is remade for each label too — see
+Barcodes & QR codes.
 
 **Labels from CSV…** (in the same panel, or File ▸ Labels from CSV…) prints one label
 per row of a spreadsheet instead:
@@ -197,7 +199,7 @@ whether blend mode and opacity show on every row. They are kept with the workspa
 
 ## Panels: docked, floating, icons or tabs — and workspaces
 
-Every panel (Layers, Properties, Navigator, Paths, History, Character, Fonts, Brush
+Every panel (Layers, Channels, Properties, Navigator, Paths, History, Character, Fonts, Brush
 settings, Print run, Generative AI) can live in four ways, and a drag of its **title bar**
 moves it between them:
 
@@ -318,6 +320,92 @@ corner quad covering skew, distort and perspective) and `warp` are stored on the
 and rendered identically on screen, in print and in the pixel compositor
 (`src/lib/transform.ts`).
 
+## Barcodes & QR codes
+
+The **Barcode tool** (Q) drops a code on the label as a layer of its own: click for the
+usual size, or drag to set it. Pick the kind in the options bar — **QR Code**, **Code 128**
+or **EAN-13** — or change it later in Properties. Layer ▸ New layer ▸ Barcode or QR code
+does the same.
+
+Its **Code** tab in Properties:
+
+- **Value from** — where the code's value comes from:
+  - *A value typed here*: a number, text or link.
+  - *A layer*: any text or serial-number layer of the design. The code is remade from
+    whatever that layer prints — when you edit it, on every label of a numbered run, and
+    for every row of a CSV — so it always matches the text beside it. (A serial-number
+    layer's prefix, padding and suffix are part of what it prints, and so of the code.)
+  - *The serial number* itself, with a prefix, suffix and padding of its own, for a code
+    with no number printed next to it.
+- **Size** (QR) or **Width / Height**, and the **Quiet zone**: the clear margin on each
+  side, in modules (a module is the code's narrowest bar), shown in mm as well. The layer's
+  box is the whole symbol, quiet zone included, painted white so the margin is always
+  there. Defaults are what each standard asks for: 4 modules for QR, 10 for Code 128, 11
+  for EAN-13.
+- **Error correction** for QR (L / M / Q / H); **Print the value under the bars** for the
+  linear codes (EAN-13 gets its digits in the usual three groups).
+- A **status box**: what the code says on the label being previewed, how many modules it
+  is and how wide one prints — with a warning, and the size to make it, when a module is
+  finer than that kind scans at (0.25 mm QR, 0.19 mm Code 128, 0.264 mm EAN-13), the quiet
+  zone is under the standard's, or the bars are under 5 mm tall.
+
+What each kind holds: QR — any text (UTF-8), up to version 40; Code 128 — plain ASCII
+letters, digits and punctuation, up to 80 characters, with digit runs packed in pairs;
+EAN-13 — 12 digits (the check digit is worked out) or all 13 (it is checked). A value a
+kind can't hold is never padded, cut or corrected: the layer shows what is wrong in the
+editor and **prints nothing**, and the **Print run** panel says how many labels of the
+run are affected and which is the first — a tied code can be fine on label 1 and not on
+label 10000.
+
+**Printing.** Codes are drawn as vectors on a grid of whole modules, so the print sheet
+sends exact bar edges to the printer at its own resolution; nothing is resampled. One
+thing can get in the way: a browser prints anything under a CSS filter as a 300 dpi
+picture. In **Grayscale mode** barcodes are therefore drawn outside the grey filter (they
+are black on white already) whenever nothing above overlaps them. An **adjustment layer
+above** a code, or a **layer style, mask or warp on** it, does make it a picture — it
+usually still scans, and Properties and the Print run panel say so and why. Exported
+images hold a code as long as a module is about three pixels or more: at 300 dpi the
+default sizes are fine; at 150 dpi a dense Code 128 is not.
+
+Duplicating a code together with the layer it is tied to ties the copy to the copied
+layer. Deleting the layer a code is tied to leaves the code saying so, until it is tied
+to another or given a typed value.
+
+## Crop tool
+
+The Crop tool (C) crops **the canvas** — the label itself — the way Photoshop's does.
+Resizing the label in Properties never has to stand in for it.
+
+- **The box.** It starts round the whole label (or round the selection, if there is
+  one). Drag a handle, drag out a new box, or drag inside a box to slide it; Alt resizes
+  about the centre. The size shows under the box and in the options bar.
+  **Enter** (or a double-click inside, or *Apply*) crops; **Esc** (or *Reset*) puts the box
+  back. Switching tools drops an unapplied crop — it is never applied by accident.
+- **Ratio.** Free, Original ratio, 1 : 1, 4 : 5, 5 : 7, 2 : 3, 3 : 4, 16 : 9 or a Custom
+  W : H, with a button to turn the ratio on its side. A locked box keeps its shape from
+  every handle.
+- **Rule of thirds** shows inside the box while it is being dragged.
+- **Straighten.** Press *Straighten* (or hold Ctrl) and draw a line along something that
+  should be level or upright. The picture turns to match and the box re-fits to the largest
+  crop that shows no empty corner; the *Angle* field sets the turn exactly (0 undoes it).
+- **Delete cropped pixels** — off by default.
+  - *Off:* nothing is deleted. Layers keep whatever hangs over the new edges, hidden. Pick
+    the Crop tool again and it is all shown, dimmed, with the box free to grow back over it;
+    **Image ▸ Reveal all** grows the label to everything in one step.
+  - *On:* pixel layers and image layers are cut down to the crop (a layer wholly outside is
+    emptied, or — a picture — removed). Type, shapes and smart objects are not pixels and
+    stay whole. A warped or distorted layer can't be cut and is left whole, with a note.
+- **Rulers and guides.** The box's edges snap to guides (when View ▸ Snap to guides is on
+  and guides are showing), to the label's own edges and to the grid when Snap is on. After
+  a crop the guides, saved paths, alpha channels and the selection have all moved with the
+  picture, and the rulers measure from the new corner. Guides stay level through a
+  straighten.
+- A crop is one undo step, and it does not move linked layers on other designs.
+
+To crop **one image layer** instead (its own, always-reversible crop), select it and use
+*Crop this image* in the Crop tool's options, the Crop button in Properties, or
+Image ▸ Crop image layer.
+
 ## Selections
 
 A selection is a soft (anti-aliased, featherable) pixel mask over the whole label,
@@ -335,7 +423,8 @@ the mode in the options bar.
 **Select menu**: All, Deselect, Reselect, Inverse; **Subject**, **Background**,
 **Sky** and **Objects by description…** (AI); **Select and Mask…**; Modify ▸
 Border / Smooth / Expand / Contract / Feather (in mm); load a selection from a
-layer's pixels or mask.
+layer's pixels or mask; **Save Selection…** and **Load Selection** keep selections as
+named alpha channels (see the Channels panel).
 
 **Select and Mask** (Ctrl+Alt+R) previews the result as an overlay, on black/white,
 as a black-and-white mask or as ants. It offers an edge-detection radius with a
@@ -391,6 +480,36 @@ non-destructive and prints exactly as shown.
 - Delete with a selection active hides those pixels via the mask (or clears them on
   a pixel layer) — it never deletes the layer. Ctrl+J copies the selected pixels to
   a new masked layer.
+
+## Channels panel
+
+A tab beside Layers (Window ▸ Channels). It lists the composite (**RGB**), the **Red**,
+**Green** and **Blue** channels, and the design's **alpha channels** — selections saved
+under a name.
+
+- **Eyes** decide what the canvas shows. Hide two colour channels and the third shows
+  alone, as a grey picture; two together show in their colours. Alt-click an eye to show
+  that channel alone; the RGB eye brings all three back. The view changes nothing in the
+  design and never prints or exports.
+- **Click a row** to see that channel alone *and* send edits to it (Shift-click adds a
+  second colour channel). With Red alone targeted, the brush, eraser, fills, the paint
+  bucket, stroked paths, the Clone Stamp and Spot Healing change only the red of a pixel
+  layer — colours go in as their grey, and the eraser empties the channel. Click **RGB** to
+  paint in full colour again.
+- **Save selection as a channel** (footer, or Select ▸ Save Selection…) keeps the
+  selection as a named alpha channel: white is selected, black is not. It is saved with the
+  project and every change to it is an undo step.
+- **Load a channel as a selection** with the footer button, Ctrl-click on its thumbnail
+  (Shift adds, Alt subtracts, both intersect), or Select ▸ Load Selection. Colour channels
+  load too: their light parts become the selection.
+- **Alpha channels are pictures**: click one and paint on it with white, black or greys
+  (or fill it, or stroke a path on it) to reshape the selection it holds. With the RGB eye
+  on as well, it shows as a red film over what it leaves unselected.
+- Right-click a row to duplicate it (any channel becomes a new alpha channel), rename or
+  delete; double-click an alpha channel's name to rename in place.
+
+A Grayscale design has one colour channel, **Gray**. Filters, adjustments and Delete act
+on all colour channels whatever is targeted.
 
 ## Retouching: Clone Stamp & Spot Healing Brush
 
@@ -962,6 +1081,25 @@ src/lib/selection/   pixel selection engine (pure TypeScript, unit tested)
   compose.ts           renders the label/layers to pixels for analysis and AI input
   useSelection.ts      selection state, tool gestures, AI selection commands
 src/lib/masks.ts     layer masks: geometry (rotation, crop, flips), CSS, storage
+src/lib/barcode/     barcode layers
+  qr.ts                QR Code encoder: versions 1–40, four error levels, numeric / alphanumeric / byte (pure)
+  linear.ts            Code 128 (sets B and C) and EAN-13 as rows of modules (pure)
+  index.ts             the kinds; a code's value (typed, tied to a layer or the serial number); layout in
+                       whole modules; what would stop it scanning (pure)
+  run.ts               every label of a print run checked: codes that can't be made, or come out too fine
+  print.ts             staying vector on paper: which codes step out of the Grayscale filter, why one can't
+src/components/BarcodeFields.tsx   the Properties panel's Code tab
+src/lib/crop/        the Crop tool on the canvas
+  canvasCrop.ts        the box (handles, ratios), Straighten and its re-crop, the stage (label + what hangs
+                       over it), and the cropped design: layers, guides, paths, selection (pure)
+  pixels.ts            Delete cropped pixels: what the canvas keeps of a layer, and cutting it down
+  useCanvasCrop.ts     the crop in progress, applying it as one undo step, Reveal All
+src/components/CropTool.tsx   the crop box on the canvas: dragging, snapping, the thirds, the Straighten line
+src/lib/channels/    the Channels panel
+  channels.ts          what is shown and targeted (view state), one channel of a picture, an edit held
+                       to some channels, stored alpha channels (pure)
+  paint.ts             an alpha channel as a paint target; writing a stroke into the targeted channels
+  useChannels.ts       the view per document; saving, loading, duplicating and deleting alpha channels
 src/lib/textLayout.ts   type: the CSS a typography becomes, paragraphs, point text, type on a path
 src/lib/typography.ts   reading a typography back (clamped; optional settings kept only when on)
 src/lib/retouch/     the Clone Stamp and Spot Healing Brush

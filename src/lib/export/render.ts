@@ -19,6 +19,7 @@ import { context2d, cropRgba, makeCanvas, rgbaToCanvas } from "../selection/pixe
 import type { Rgba } from "../selection/wand";
 import { ensureSmartRenders, rasterizeDesign } from "../smartRender";
 import { findSource, isSmartObject, usesNumber } from "../smartObjects";
+import { barcodeUsesNumber } from "../barcode";
 import { pdfParts, withJpegDpi, withPngDpi, zipParts } from "./files";
 import type { ExportJob, ExportSettings, Sample } from "./plan";
 import {
@@ -106,6 +107,7 @@ const onWhite = (picture: HTMLCanvasElement): HTMLCanvasElement => {
 const showsNumber = (design: LabelDesign): boolean =>
   design.elements.some((e) => {
     if (e.type === "number") return true;
+    if (e.type === "barcode" && barcodeUsesNumber(e, design.elements)) return true;
     const source = isSmartObject(e) ? findSource(design.smartObjects, e.sourceId) : null;
     return !!source && usesNumber(source, design.smartObjects);
   });

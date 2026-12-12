@@ -9,6 +9,7 @@ import type {
   TextAlign,
   TextElement,
   Typography,
+  Unit,
 } from "../types";
 import type { ToolId } from "../lib/tools";
 import { toolById } from "../lib/tools";
@@ -24,6 +25,10 @@ import type { SelectionMode } from "../lib/selection/mask";
 import type { CategoryId } from "../lib/properties";
 import { FONT_WEIGHTS } from "../lib/fonts";
 import { CROP_RATIOS, isCropped } from "../lib/imageEdit";
+import { SYMBOLOGIES, symbologyDef } from "../lib/barcode";
+import type { CropToolSettings } from "../lib/crop/canvasCrop";
+import { CANVAS_CROP_RATIOS, MAX_STRAIGHTEN } from "../lib/crop/canvasCrop";
+import { fromMm, round } from "../lib/units";
 import {
   BarDivider,
   Button,
@@ -81,6 +86,27 @@ export interface OptionsBarProps {
     onCancel: () => void;
     onReset: () => void;
     onClear: () => void;
+    /** Crop the selected image layer instead of the canvas. */
+    onLayer: () => void;
+    /** The crop of the canvas itself: what the tool does unless an image layer is being cropped. */
+    canvas: {
+      settings: CropToolSettings;
+      onSettings: (patch: Partial<CropToolSettings>) => void;
+      /** The crop box, label mm, and how far the picture is straightened. */
+      box: { width: number; height: number };
+      angle: number;
+      unit: Unit;
+      changed: boolean;
+      busy: boolean;
+      straighten: boolean;
+      onStraighten: (on: boolean) => void;
+      onAngle: (angle: number) => void;
+      onReset: () => void;
+      onApply: () => void;
+      /** Layers reach past the label's edges. */
+      hidden: boolean;
+      onRevealAll: () => void;
+    };
   };
   /** Move tool options. */
   moveTool: MoveToolPrefs;
@@ -435,6 +461,24 @@ const OptionsBar = ({
               title="Open the Character panel: spacing, styles, colour and paragraph settings"
               onClick={onShowCharacterPanel}
             />
+          </>
+        );
+      }
+
+      case "barcode": {
+        const kind = toolDefaults.barcode.symbology;
+        return (
+          <>
+            <InlineSelect
+              label="Kind"
+              width="7rem"
+              value={kind}
+              options={SYMBOLOGIES.map((s) => ({ label: s.label, value: s.id }))}
+              onChange={(symbology) => onToolDefaults("barcode", { symbology })}
+            />
+            <span className="text-[11px] text-[var(--text-dim)]">
+              Click the label to drop a {symbologyDef(kind).label}, or drag to set its size. Its value, quiet zone and what it is tied to are in Properties.
+            </span>
           </>
         );
       }
@@ -879,14 +923,69 @@ const OptionsBar = ({
 
       case "crop": {
         if (!crop.session) {
-          const image = selected?.type === "image" ? selected : null;
+          const image = selected?.type === "image" && selectedCount === 1 && selected.src ? selected : null;
+          const c = crop.canvas;
+          const s = c.settings;
+          const locked = s.ratio !== "free";
           return (
             <>
-              <span className="text-[11px] text-[var(--text-dim)]">
-                {image ? "Image selected." : "Click an image on the label to crop it."}
+              <InlineSelect label="Ratio" width="8.5rem" value={s.ratio} options={CANVAS_CROP_RATIOS} onChange={(ratio) => c.onSettings({ ratio, swapped: false })} />
+              {s.ratio === "custom" && (
+                <>
+                  <InlineNumber label="W" value={s.customWidth} min={0.01} max={10000} step={0.5} onChange={(customWidth) => c.onSettings({ customWidth })} />
+                  <InlineNumber label="H" value={s.customHeight} min={0.01} max={10000} step={0.5} onChange={(customHeight) => c.onSettings({ customHeight })} />
+                </>
+              )}
+              <ToolButton
+                size="sm"
+                title="Swap width and height"
+                pressed={locked && s.swapped}
+                disabled={!locked || s.ratio === "1:1"}
+                onClick={() => c.onSettings({ swapped: !s.swapped })}
+              >
+                <Icon name="swap" size={13} />
+              </ToolButton>
+              <BarDivider />
+              <button
+                type="button"
+                aria-pressed={c.straighten}
+                title="Draw a line along something that should be level or upright — the picture turns to match and the crop re-fits (or Ctrl-drag on the canvas)"
+                onClick={() => c.onStraighten(!c.straighten)}
+                className={`flex h-6 shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[11px] font-medium transition-colors ${
+                  c.straighten
+                    ? "bg-[var(--accent)] text-[var(--accent-text)]"
+                    : "text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
+                }`}
+              >
+                <Icon name="straighten" size={13} />
+                Straighten
+              </button>
+              <InlineNumber label="Angle" suffix="°" value={c.angle} min={-MAX_STRAIGHTEN} max={MAX_STRAIGHTEN} step={0.1} onChange={c.onAngle} />
+              <BarDivider />
+              <Toggle label="Delete cropped pixels" checked={s.deletePixels} onChange={(deletePixels) => c.onSettings({ deletePixels })} />
+              <BarDivider />
+              <span className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]" title="The size the label will be">
+                {round(fromMm(c.box.width, c.unit), 2)} × {round(fromMm(c.box.height, c.unit), 2)} {c.unit}
               </span>
-              {image && isCropped(image.crop) && (
-                <Button onClick={crop.onClear}>Clear crop</Button>
+              <Button onClick={c.onReset} disabled={!c.changed && !c.straighten} title="Put the box back round the whole label, level (Esc)">
+                Reset
+              </Button>
+              <Button variant="primary" onClick={c.onApply} disabled={!c.changed || c.busy} title="Crop the canvas (Enter)">
+                <Icon name="check" size={12} /> {c.busy ? "Cropping…" : "Apply"}
+              </Button>
+              {c.hidden && !c.changed && (
+                <Button onClick={c.onRevealAll} title="Grow the label to show everything hidden past its edges">
+                  Reveal all
+                </Button>
+              )}
+              {image && (
+                <>
+                  <BarDivider />
+                  <Button onClick={crop.onLayer} title={`Crop the image layer "${image.name}" instead of the canvas`}>
+                    Crop this image
+                  </Button>
+                  {isCropped(image.crop) && <Button onClick={crop.onClear}>Clear crop</Button>}
+                </>
               )}
             </>
           );

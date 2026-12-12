@@ -164,6 +164,8 @@ describe("panels as icons", () => {
     fireEvent.pointerMove(window, { clientX: 500, clientY: 260 });
     fireEvent.pointerUp(window, { clientX: 500, clientY: 260 });
     expect(panel("Layers")).toHaveAttribute("data-floating-panel", "layers");
-    expect(icons("Left")).toBeNull();
+    // Channels, its tab neighbour, stays behind as an icon.
+    expect(within(icons("Left")!).queryByRole("button", { name: "Show Layers panel" })).toBeNull();
+    expect(within(icons("Left")!).getByRole("button", { name: "Show Channels panel" })).toBeInTheDocument();
   });
 });

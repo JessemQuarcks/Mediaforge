@@ -15,6 +15,7 @@ export type CategoryId =
   | "arrange"
   | "text"
   | "numbering"
+  | "barcode"
   | "character"
   | "paragraph"
   | "image"
@@ -56,6 +57,12 @@ const CATEGORIES: Record<PropertiesKind, Category[]> = {
     { id: "numbering", label: "Numbering", icon: "number" },
     { id: "character", label: "Character", icon: "text" },
     { id: "paragraph", label: "Paragraph", icon: "alignLeft" },
+    { id: "layer", label: "Layer", icon: "layers" },
+    { id: "blending", label: "Blending", icon: "fx" },
+    { id: "arrange", label: "Arrange", icon: "alignHCenter" },
+  ],
+  barcode: [
+    { id: "barcode", label: "Code", icon: "barcode" },
     { id: "layer", label: "Layer", icon: "layers" },
     { id: "blending", label: "Blending", icon: "fx" },
     { id: "arrange", label: "Arrange", icon: "alignHCenter" },

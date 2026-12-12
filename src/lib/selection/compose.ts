@@ -26,6 +26,7 @@ import { frameFlips, hasDistort, hasWarp, layerPoint, localToLabel } from "../tr
 import type { Rgba } from "./wand";
 import { contentDesign, findSource, hasActiveFilters } from "../smartObjects";
 import { peekSmartRender, renderSmartObject, smartBleed } from "../smartRender";
+import { BARCODE_FONT, barcodeValue, barcodeView } from "../barcode";
 
 const PT_PER_MM = 72 / 25.4;
 
@@ -293,6 +294,32 @@ const drawLayer = async (
       });
       if (!inner) return null;
       cctx.drawImage(inner, 0, 0, W, H);
+      break;
+    }
+    case "barcode": {
+      const view = barcodeView(el, barcodeValue(el, design.elements, number));
+      // A code that can't be made draws nothing, as on paper.
+      if (!view.ok) return null;
+      const { layout } = view;
+      const sx = W / layout.width;
+      const sy = H / layout.height;
+      // Edges land on whole pixels, the same for neighbouring bars: no seams, no soft edges.
+      const px = (v: number, s: number) => Math.round(v * s);
+      cctx.fillStyle = "#ffffff";
+      cctx.fillRect(px(layout.area.x, sx), px(layout.area.y, sy), px(layout.area.x + layout.area.w, sx) - px(layout.area.x, sx), px(layout.area.y + layout.area.h, sy) - px(layout.area.y, sy));
+      cctx.fillStyle = "#000000";
+      for (const b of layout.bars) {
+        const x0 = px(b.x, sx);
+        const y0 = px(b.y, sy);
+        cctx.fillRect(x0, y0, Math.max(1, px(b.x + b.w, sx) - x0), Math.max(1, px(b.y + b.h, sy) - y0));
+      }
+      cctx.textBaseline = "alphabetic";
+      for (const t of layout.texts) {
+        cctx.font = `${t.size * sy}px ${BARCODE_FONT}`;
+        cctx.textAlign = t.anchor === "middle" ? "center" : t.anchor;
+        cctx.fillText(t.text, t.x * sx, t.y * sy);
+      }
+      cctx.textAlign = "start";
       break;
     }
     case "text":

@@ -10,6 +10,7 @@ import type {
 } from "../types";
 import { newId } from "./units";
 import { rasterPixelSize } from "./raster";
+import { newBarcodeFields, symbologyDef } from "./barcode";
 
 export const DEFAULT_TYPOGRAPHY: Typography = {
   fontFamily: "Arial, Helvetica, sans-serif",
@@ -93,6 +94,23 @@ export const createElement = (
           verticalAlign: "bottom",
         }),
       };
+    case "barcode": {
+      const fields = newBarcodeFields("qr");
+      const def = symbologyDef(fields.symbology);
+      const side = Math.min(def.size.width, design.width * 0.8, design.height * 0.8);
+      return {
+        ...base,
+        type: "barcode",
+        name: def.label,
+        x: Math.max(0, (design.width - side) / 2),
+        y: Math.max(0, (design.height - side) / 2),
+        width: side,
+        height: side,
+        // A QR Code is square: its handles keep it so.
+        lockAspect: true,
+        ...fields,
+      };
+    }
     case "image":
       return {
         ...base,

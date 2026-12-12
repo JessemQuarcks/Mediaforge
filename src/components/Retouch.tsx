@@ -34,7 +34,7 @@ import { healMargin, spotHeal } from "../lib/retouch/heal";
 import { gridOf, coverageBounds } from "../lib/fill/engine";
 import { compositeFill, greyRgba } from "../lib/fill/blend";
 import { context2d, encodeRgbaPng, makeCanvas } from "../lib/selection/pixels";
-import type { PaintSession, PaintTarget } from "./Canvas";
+import type { PaintCommit, PaintSession, PaintTarget } from "./Canvas";
 
 /** What the App gives the retouching tools. */
 export interface CanvasRetouch {
@@ -65,7 +65,7 @@ interface Deps {
   paintCanvasRef: RefObject<HTMLCanvasElement>;
   lastPaintPoint: MutableRefObject<{ id: string; x: number; y: number } | null>;
   onBeginPaint: (erase: boolean, retouch?: RetouchBegin) => PaintTarget | null;
-  onCommitPaint: (target: PaintTarget, src: string, label?: string) => void;
+  onCommitPaint: (target: PaintTarget, src: string, label?: string) => PaintCommit;
   setPaint: (session: PaintSession | null) => void;
 }
 
@@ -416,8 +416,10 @@ export const useRetouch = (deps: Deps) => {
           const out = p ? dataUrl(d.paintCanvasRef.current) : "";
           if (!p) r.notify("error", "Couldn't read the clone source in this browser.");
           if (out.startsWith("data:image/png")) {
-            d.onCommitPaint(target, out, "Clone Stamp");
-            void decodeRaster(out).then(() => d.setPaint(null));
+            void Promise.resolve(d.onCommitPaint(target, out, "Clone Stamp"))
+              .then((final) => decodeRaster(final || out))
+              .catch(() => null)
+              .then(() => d.setPaint(null));
           } else {
             d.setPaint(null);
           }
@@ -556,8 +558,10 @@ export const useRetouch = (deps: Deps) => {
               setBusy(false);
               setPainting(false);
               if (out.startsWith("data:image/png")) {
-                d.onCommitPaint(target, out, "Spot Healing Brush");
-                void decodeRaster(out).then(() => d.setPaint(null));
+                void Promise.resolve(d.onCommitPaint(target, out, "Spot Healing Brush"))
+                  .then((final) => decodeRaster(final || out))
+                  .catch(() => null)
+                  .then(() => d.setPaint(null));
               } else {
                 d.setPaint(null);
               }

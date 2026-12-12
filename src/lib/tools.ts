@@ -11,6 +11,7 @@ export type ToolId =
   | "magic-wand"
   | "text"
   | "number"
+  | "barcode"
   | "shape"
   | "brush"
   | "eraser"
@@ -112,6 +113,12 @@ export const TOOLS: ToolDef[] = [
     hint: "Click or drag to place the number that increments on every printed label",
   },
   {
+    id: "barcode",
+    label: "Barcode",
+    shortcut: "Q",
+    hint: "Click to drop a QR Code or barcode, or drag to set its size · pick the kind in the options bar · tie its value to a text or serial-number layer in Properties",
+  },
+  {
     id: "shape",
     label: "Shape",
     shortcut: "U",
@@ -211,7 +218,7 @@ export const TOOLS: ToolDef[] = [
     id: "crop",
     label: "Crop",
     shortcut: "C",
-    hint: "Click an image, drag its handles to crop · Enter applies · Esc cancels",
+    hint: "Drag the handles or drag out a new box to crop the canvas · Ctrl-drag (or Straighten) along something that should be level · Enter applies · Esc resets",
   },
 ];
 

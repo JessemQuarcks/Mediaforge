@@ -12,6 +12,7 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
   zoom: "zoom",
   text: "text",
   number: "number",
+  barcode: "barcode",
   shape: "shape",
   brush: "brush",
   eraser: "eraser",
@@ -46,7 +47,7 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
 const GROUPS: ToolId[][] = [
   ["move", "hand", "zoom"],
   ["marquee-rect", "lasso", "object-select"],
-  ["pen", "text", "number", "path-select", "shape"],
+  ["pen", "text", "number", "barcode", "path-select", "shape"],
   ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket"],
   ["crop"],
 ];

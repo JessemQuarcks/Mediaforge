@@ -10,6 +10,7 @@ import LayerThumb from "./LayerThumb";
 import LayersPanelOptions from "./LayersPanelOptions";
 import { effectDef } from "../lib/effects";
 import { isCropped } from "../lib/imageEdit";
+import { standaloneBarcode } from "../lib/barcode";
 import { SHAPE_ICONS } from "../lib/shapes";
 import { Icon } from "./icons";
 import { BLEND_MODE_GROUPS, blendModeLabel, enabledStyles, styleLabel } from "../lib/layerStyle";
@@ -18,6 +19,7 @@ import type { IconName } from "./icons";
 const TYPE_ICON: Record<ElementType, IconName> = {
   text: "text",
   number: "number",
+  barcode: "barcode",
   image: "image",
   shape: "shape",
   raster: "pixels",
@@ -29,6 +31,7 @@ const TYPE_ICON: Record<ElementType, IconName> = {
 const FILTERS: { type: ElementType; label: string; icon: IconName }[] = [
   { type: "text", label: "Text layers", icon: "text" },
   { type: "number", label: "Serial numbers", icon: "number" },
+  { type: "barcode", label: "Barcodes & QR codes", icon: "barcode" },
   { type: "shape", label: "Shapes", icon: "shape" },
   { type: "image", label: "Images", icon: "image" },
   { type: "raster", label: "Pixel (brush) layers", icon: "pixels" },
@@ -952,7 +955,8 @@ const LayerList = ({
                       )}
                       {thumb > 0 && thumbBase ? (
                         <LayerThumb
-                          element={el}
+                          // A barcode's thumbnail is drawn away from its design: it carries its value with it.
+                          element={el.type === "barcode" && design ? standaloneBarcode(el, design.elements, previewNumber) : el}
                           base={thumbBase}
                           size={thumb}
                           content={options.thumbContent}

@@ -4,7 +4,7 @@ import { isPathText, isPointText, measurePointText } from "./lib/textLayout";
 import { patchTypography } from "./lib/typography";
 import { Button, NumberInput, PrintSheet } from "./components";
 import Canvas from "./components/Canvas";
-import type { CreatableType, CropSession, PaintTarget } from "./components/Canvas";
+import type { ChannelOverlay, CreatableType, CropSession, PaintCommit, PaintTarget } from "./components/Canvas";
 import AiPanel from "./components/AiPanel";
 import TaskBar from "./components/TaskBar";
 import { DescribeDialog, ExpandDialog, ModifyDialog, SelectAndMaskPanel } from "./components/AiDialogs";
@@ -165,6 +165,15 @@ import { edgeMap } from "./lib/paths/edges";
 import { arrangeComponents, componentKeys, componentsOf, deleteAnchors, deleteComponents, parseKey, setOps, toCorner, toSmooth, updatePoint } from "./lib/paths/edit";
 import type { CanvasPaths } from "./components/PathTools";
 import PathsPanel from "./components/PathsPanel";
+import ChannelsPanel, { ChannelFilters } from "./components/ChannelsPanel";
+import { useChannels } from "./lib/channels/useChannels";
+import type { ChannelSource } from "./lib/channels/useChannels";
+import { COLOR_CHANNEL_NAMES, colorRestriction, nextChannelName, viewFilterCss } from "./lib/channels/channels";
+import { channelStandIn, holdToChannels } from "./lib/channels/paint";
+import { useCanvasCropSession } from "./lib/crop/useCanvasCrop";
+import { newBarcodeFields, symbologyDef } from "./lib/barcode";
+import { checkRun } from "./lib/barcode/run";
+import { pictureReason, pictureWarning } from "./lib/barcode/print";
 import CharacterPanel from "./components/CharacterPanel";
 import Navigator from "./components/Navigator";
 import { clampZoom, nextZoomStep } from "./lib/zoom";
@@ -175,6 +184,9 @@ import { featherSelection } from "./lib/selection/morph";
 import type { SelectionMode } from "./lib/selection/mask";
 import { isPathTool } from "./lib/tools";
 import type { Rgba } from "./lib/selection/wand";
+
+/** The tools that put pixels down: what the Channels panel's target decides the destination of. */
+const PAINT_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket"];
 
 const shapeLabel = (kind: Parameters<typeof shapeDef>[0]) => shapeDef(kind).label;
 import { stepBrushSize } from "./lib/brush";
@@ -326,6 +338,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | { kind: "strokePath"; target: PathTarget }
     | "makeWorkPath"
     | { kind: "pathName"; id: string; title: string; initial: string }
+    | { kind: "channelName"; title: string; initial: string; rename?: string }
     | "newWorkspace"
     | "manageWorkspaces"
     | null
@@ -404,6 +417,39 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     commit: designs.setSelectionOf,
     asCommand: designs.asCommand,
   });
+  /* ---------- channels: what is shown, what edits land on, saved selections ---------- */
+  const channels = useChannels({
+    design: activeDesign,
+    size: sel.size,
+    selection: sel.hasSelection ? sel.selection : null,
+    applySelection: sel.apply,
+    updateDesign,
+    previewNumber: state.print.startNumber,
+    notify,
+  });
+  /** The colour channels edits are held to (painting in Red alone, say), or null for all of them. */
+  const heldChannels = colorRestriction(channels.view);
+  const heldNames = heldChannels?.map((c) => COLOR_CHANNEL_NAMES[c]).join(" and ") ?? "";
+
+  /* ---------- the Crop tool on the canvas ---------- */
+  const cropTool = useCanvasCropSession({
+    // An image layer being cropped (Layer ▸ Crop image layer) takes the tool for itself.
+    active: tool === "crop" && !crop && !transform && view === "editor",
+    design: activeDesign,
+    settings: ws.toolDefaults.crop,
+    setSettings: (patch) => updateWs((p) => ({ toolDefaults: { ...p.toolDefaults, crop: { ...p.toolDefaults.crop, ...patch } } })),
+    selection: sel.hasSelection ? sel.selection : null,
+    setSelection: sel.setSelection,
+    // A crop moves every layer; linked layers on other designs stay where they are.
+    replaceDesign: (next, label) => void editDesigns((d) => (d.id === next.id ? next : d), `crop:${Date.now()}`, label, { sync: false }),
+    batch,
+    previewNumber: state.print.startNumber,
+    notify,
+  });
+  /** What the canvas shows: the label, or — being cropped — everything there is to crop. */
+  const fitWidth = cropTool.canvas ? cropTool.stage.width : activeDesign.width;
+  const fitHeight = cropTool.canvas ? cropTool.stage.height : activeDesign.height;
+
   const gen = useGenerative({
     design: activeDesign,
     layer: selectedCount === 1 ? selected : null,
@@ -515,15 +561,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (!node) return;
     const recompute = () => {
       const pad = 96;
-      const w = (node.clientWidth - pad) / (activeDesign.width * PX_PER_MM);
-      const h = (node.clientHeight - pad) / (activeDesign.height * PX_PER_MM);
+      const w = (node.clientWidth - pad) / (fitWidth * PX_PER_MM);
+      const h = (node.clientHeight - pad) / (fitHeight * PX_PER_MM);
       setFitScale(Math.max(0.1, Math.min(w, h, 2)));
     };
     recompute();
     const observer = new ResizeObserver(recompute);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [activeDesign.width, activeDesign.height, view]);
+  }, [fitWidth, fitHeight, view]);
 
   /** The label point under the cursor, kept there across a zoom change. */
   const zoomAnchor = useRef<{ mmX: number; mmY: number; clientX: number; clientY: number } | null>(null);
@@ -691,13 +737,16 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     // Leaving the crop tool keeps the crop, as switching tools does in
     // desktop editors; Esc is the way to throw it away. Free Transform too.
     if (tool === "crop" && crop) commitCrop();
+    // A canvas crop is never applied by accident: leaving the tool drops it.
+    else if (tool === "crop" && cropTool.changed) {
+      cropTool.reset();
+      notify("info", "The crop was not applied. Press Enter (or Apply) to crop before switching tools.");
+    }
     if (transform) commitTransform();
     setToolState(next);
     setContextMenu(null);
-    if (next === "crop" && selected?.type === "image" && selected.src && selectedCount === 1) {
-      setCropRatioKey("free");
-      setCrop({ id: selected.id, crop: selected.crop ?? { ...NO_CROP }, ratio: null });
-    }
+    // With a selection, the crop starts round it.
+    if (next === "crop" && sel.hasSelection) cropTool.startFromSelection();
   };
 
   /* ---------------------------------------------------------------------
@@ -828,6 +877,22 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         padTo: d.number.padTo,
         typography: { ...typography, fontSize: d.number.fontSize, color: d.number.color },
       } as Partial<LabelElement>;
+    } else if (type === "barcode") {
+      // The kind picked in the options bar, at the size that kind is usually printed.
+      const def = symbologyDef(d.barcode.symbology);
+      const width = Math.min(def.size.width, activeDesign.width);
+      const height = Math.min(def.size.height, activeDesign.height);
+      const side = Math.min(width, height);
+      const square = def.kind === "matrix";
+      overrides = {
+        ...newBarcodeFields(def.id),
+        name: def.label,
+        width: square ? side : width,
+        height: square ? side : height,
+        x: Math.max(0, (activeDesign.width - (square ? side : width)) / 2),
+        y: Math.max(0, (activeDesign.height - (square ? side : height)) / 2),
+        lockAspect: square ? true : undefined,
+      } as Partial<LabelElement>;
     } else {
       overrides = {
         fill: d.shape.fill,
@@ -896,14 +961,20 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       }
     }
     const styled = styledLayer(type);
-    const { base } = styled;
     let { overrides } = styled;
+    // The size the tool defaults give the layer, where they give one (a barcode's kind decides its size).
+    const base = { ...styled.base, ...(overrides.width !== undefined ? { width: overrides.width, height: overrides.height ?? styled.base.height, x: overrides.x ?? styled.base.x, y: overrides.y ?? styled.base.y } : {}) };
     let box = rect ?? {
       width: base.width,
       height: base.height,
       x: at ? at.x - base.width / 2 : base.x,
       y: at ? at.y - base.height / 2 : base.y,
     };
+    if (type === "barcode" && rect && overrides.lockAspect) {
+      // A QR Code dragged out is the largest square in the box drawn.
+      const side = Math.min(rect.width, rect.height);
+      box = { ...rect, width: side, height: side };
+    }
     if (type === "text" && !rect && at) {
       // A click with the Text tool starts point text, as in Photoshop: no
       // box to fill, it just runs on from where you clicked.
@@ -1067,6 +1138,16 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   /** A CSV attached to this design drives its run; otherwise it is the plain numbered series. */
   const runData = activeData(state.print, activeDesign);
   const runCount = runLength(state.print, activeDesign);
+  /** The run's barcodes, checked label by label: tied codes say something different on each. */
+  const codeReport = useMemo(() => checkRun(activeDesign, state.print), [activeDesign, state.print]);
+  /** A barcode the browser will print as a picture rather than vectors, and why. */
+  const codePicture = useMemo(() => {
+    for (const e of activeDesign.elements) {
+      const reason = e.type === "barcode" && e.visible ? pictureReason(activeDesign, e) : null;
+      if (reason) return { layer: e.name, reason };
+    }
+    return null;
+  }, [activeDesign]);
 
   const handlePrint = useCallback(async () => {
     if (printing) return;
@@ -1270,6 +1351,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const brush = ws.toolDefaults.brush;
   const setBrush = (patch: Partial<typeof brush>) => setToolDefaults("brush", patch);
+  // One colour channel alone is a grey picture, and paints as one: a colour goes in as its grey.
+  const greyPaint = heldChannels?.length === 1;
+  const paintBrush = useMemo<BrushSettings>(
+    () => (greyPaint ? { ...brush, color: toGrey(brush.color), secondaryColor: toGrey(brush.secondaryColor) } : brush),
+    [brush, greyPaint]
+  );
+  const paintColors = { foreground: paintBrush.color, background: paintBrush.secondaryColor };
 
   /**
    * What a stroke paints on: the targeted layer mask (in greys — white
@@ -1277,6 +1365,22 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    * selected pixel layer, or a new one.
    */
   const beginPaint = (erase: boolean, retouch?: RetouchBegin): PaintTarget | null => {
+    const alpha = channels.targetAlpha;
+    if (alpha) {
+      // An alpha channel paints like a mask over the whole label: white selects, black doesn't.
+      const grey = toGrey(erase ? brush.secondaryColor : brush.color);
+      const settings: BrushSettings = { ...brush, color: grey, secondaryColor: grey, blendMode: "normal", protectTransparency: false, fgBgJitter: 0, hueJitter: 0, saturationJitter: 0, brightnessJitter: 0 };
+      return {
+        kind: "mask",
+        element: channelStandIn(activeDesign, alpha),
+        frame: { x: 0, y: 0, width: activeDesign.width, height: activeDesign.height },
+        pxWidth: sel.size.width,
+        pxHeight: sel.size.height,
+        src: alpha.src,
+        settings,
+        channel: alpha.id,
+      };
+    }
     if (maskLayer?.mask) {
       const frame = maskFrame(maskLayer);
       const grey = toGrey(erase ? brush.secondaryColor : brush.color);
@@ -1319,22 +1423,43 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   };
 
   /** Write a stroke's or fill's pixels, as one undo step called `label`. */
-  const commitPaint = (target: PaintTarget, src: string, label = "Brush Tool") => {
-    const write = () => {
-      if (target.kind === "layer") {
-        patchElement(target.element.id, { src } as Partial<LabelElement>);
-        return;
-      }
-      const current = designs.liveElement(target.element.id);
-      if (current?.mask) {
-        patchElement(current.id, { mask: { ...current.mask, src, pxWidth: target.pxWidth, pxHeight: target.pxHeight } });
-      }
-    };
+  const commitPaint = (target: PaintTarget, src: string, label = "Brush Tool"): PaintCommit => {
+    if (target.kind === "mask" && target.channel) {
+      channels.write(target.channel, src, target.pxWidth, target.pxHeight, label);
+      return;
+    }
     const auto = autoLayer.current;
     autoLayer.current = null;
-    // Painting on the layer it just made: the layer and the pixels are one step.
-    if (auto && target.kind === "layer" && auto.id === target.element.id) designs.extend(auto.entry, label, write);
-    else batch(label, write);
+    const commit = (pixels: string) => {
+      const write = () => {
+        if (target.kind === "layer") {
+          patchElement(target.element.id, { src: pixels } as Partial<LabelElement>);
+          return;
+        }
+        const current = designs.liveElement(target.element.id);
+        if (current?.mask) {
+          patchElement(current.id, { mask: { ...current.mask, src: pixels, pxWidth: target.pxWidth, pxHeight: target.pxHeight } });
+        }
+      };
+      // Painting on the layer it just made: the layer and the pixels are one step.
+      if (auto && target.kind === "layer" && auto.id === target.element.id) designs.extend(auto.entry, label, write);
+      else batch(label, write);
+    };
+    if (target.kind === "layer" && heldChannels) {
+      // Only some colour channels are targeted: the others keep what the layer held.
+      const el = target.element;
+      const live = designs.liveElement(el.id);
+      const before = live?.type === "raster" ? live.src : el.src;
+      return holdToChannels(before, src, el.pxWidth, el.pxHeight, heldChannels).then((held) => {
+        if (!held) {
+          notify("error", `Couldn't write to the ${heldNames} channel${heldChannels.length === 1 ? "" : "s"} in this browser.`);
+          return before;
+        }
+        commit(held);
+        return held;
+      });
+    }
+    commit(src);
   };
 
   /* ---------- fills ---------- */
@@ -1346,7 +1471,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     sel,
     settings: fillSettings,
     setSettings: (patch: Partial<FillSettings>) => setToolDefaults("fill", patch),
-    colors: { foreground: brush.color, background: brush.secondaryColor },
+    colors: paintColors,
     beginPaint: () => beginPaint(false),
     commitPaint,
     newPixelLayer: () => newPixelLayer(true),
@@ -1358,6 +1483,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   /** What a fill would land on, in words, for the Fill dialog. */
   const fillTargetLabel = (area: "selection" | "path") => {
     const where = area === "path" ? "the path's area on" : sel.hasSelection ? "the selection on" : "all of";
+    if (channels.targetAlpha) return `${where} the “${channels.targetAlpha.name}” channel`;
     if (maskLayer) return `${where} the mask of “${maskLayer.name}”`;
     if (selected?.type === "raster" && selectedCount === 1) return `${where} “${selected.name}”`;
     return `${where} a new pixel layer`;
@@ -1418,6 +1544,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (!el?.mask) return;
     setSelectedId(el.id);
     setMaskTarget(el.id);
+    // The mask is what gets painted now, not an alpha channel.
+    if (channels.targetAlpha) channels.showComposite();
     // The retouching tools work on a mask too; anything else switches to the Brush.
     if (tool !== "brush" && tool !== "eraser" && tool !== "clone-stamp" && tool !== "spot-heal") setTool("brush");
     notify("info", `Painting on the mask of "${el.name}": white reveals, black hides. Click the layer's name to paint pixels again.`);
@@ -1543,6 +1671,46 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (edgeCache.current?.rgba !== rgba) edgeCache.current = { rgba, map: edgeMap(rgba) };
     return { map: edgeCache.current.map, pxPerMm: sel.size.pxPerMm };
   };
+
+  /* ---------- channels ---------- */
+
+  /** Target an alpha channel: the brush paints on it, not on a layer's mask. */
+  const pickAlphaChannel = (id: string) => {
+    channels.pickAlpha(id);
+    setMaskTarget(null);
+  };
+
+  /** Select ▸ Save Selection…: name the selection and keep it as an alpha channel. */
+  const saveSelectionAs = () => {
+    if (!sel.hasSelection) return notify("info", "Make a selection first, then save it as a channel.");
+    setDialog({ kind: "channelName", title: "Save Selection", initial: nextChannelName(channels.alpha) });
+  };
+
+  /** A row's right-click menu in the Channels panel. */
+  const channelMenuItems = (source: ChannelSource): MenuEntry[] => {
+    const alpha = source.kind === "alpha" ? channels.alpha.find((c) => c.id === source.id) : undefined;
+    const items: MenuEntry[] = [
+      { label: "Load as Selection", shortcut: "Ctrl+click", onSelect: () => void channels.load(source, "new") },
+      { label: "Add to Selection", disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "add") },
+      { label: "Subtract from Selection", disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "subtract") },
+      { label: "Intersect with Selection", disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "intersect") },
+      { kind: "separator" },
+      { label: "Duplicate Channel", onSelect: () => void channels.duplicate(source) },
+    ];
+    if (alpha) {
+      items.push(
+        { label: "Rename Channel…", onSelect: () => setDialog({ kind: "channelName", title: "Rename Channel", initial: alpha.name, rename: alpha.id }) },
+        { label: "Delete Channel", danger: true, onSelect: () => channels.remove(alpha.id) }
+      );
+    }
+    return items;
+  };
+
+  /** The alpha channels switched on: seen without the colour channels the first is a grey picture; the rest are red films. */
+  const channelOverlays = useMemo<ChannelOverlay[]>(() => {
+    const shown = channels.alpha.filter((c) => channels.view.alphaShown.includes(c.id));
+    return shown.map((c, i) => ({ id: c.id, src: c.src, mode: channels.view.shown.length === 0 && i === 0 ? "gray" : "overlay" }));
+  }, [channels.alpha, channels.view]);
 
   /** The Paths context menu: on the canvas with a path tool, or on a row of the Paths panel. */
   const pathMenuItems = (target: PathTarget | null = paths.active?.target ?? null): MenuEntry[] => {
@@ -2215,6 +2383,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     appearance: () => setDialog("appearance"),
 
     crop: () => selected && startCrop(selected.id),
+    cropCanvas: () => {
+      if (crop) commitCrop();
+      setTool("crop");
+    },
+    revealAll: () => void cropTool.revealAll(),
     clearCrop: () => patchSelectedImage((el) => clearCrop(el)),
     effects: () => effectTarget && openEffects(effectTarget.id),
     addEffect: (kind) => addEffect(kind),
@@ -2348,6 +2521,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     pathStroke: () => paths.active && setDialog({ kind: "strokePath", target: paths.active.target }),
     makeWorkPath: () => (sel.hasSelection ? setDialog("makeWorkPath") : notify("info", "Make a selection first.")),
     newPath: paths.newPath,
+    saveSelection: saveSelectionAs,
+    loadChannel: (id) => void channels.load({ kind: "alpha", id }),
     vectorMask: (kind) => paths.addVectorMask(kind),
     toggleVectorMask: () => paths.toggleVectorMask(),
     deleteVectorMask: () => selected?.vectorMask && paths.remove({ kind: "vmask", id: selected.id }),
@@ -2381,6 +2556,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     aiCan: ai.can,
     maskTarget: maskLayer?.id ?? null,
     hasActivePath: !!paths.active,
+    alphaChannels: channels.alpha,
+    hasHiddenContent: cropTool.hidden,
     link: {
       sync: linkPrefs.sync,
       geometry: linkPrefs.geometry,
@@ -2495,6 +2672,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       else if (sel.refine) sel.closeRefine(false);
       else if (ai.job) ai.cancel();
       else if (crop) setCrop(null);
+      else if (tool === "crop" && (cropTool.changed || cropTool.straighten)) cropTool.reset();
       else if (sel.hasSelection) sel.deselect();
       else setSelection([]);
       return;
@@ -2502,6 +2680,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (key === "Enter" && !mod && crop) {
       event.preventDefault();
       commitCrop();
+      return;
+    }
+    if (key === "Enter" && !mod && cropTool.canvas && cropTool.changed) {
+      event.preventDefault();
+      void cropTool.apply();
       return;
     }
 
@@ -2946,6 +3129,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             selectedCount > 1 ? `${selectedCount} items` : selectedGroup ? "Group" : selected ? undefined : "Label",
           content: (
             <Properties
+              previewNumber={state.print.startNumber}
               smart={smart.smartPanel}
               onSampleBelow={sampleBelow}
               onBlendingOptions={openLayerStyle}
@@ -3014,6 +3198,33 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onNew={paths.newPath}
               onDelete={paths.remove}
               onContextMenu={(event, target) => openContextMenu(event, pathMenuItems(target), "Path actions")}
+            />
+          ),
+        };
+      case "channels":
+        return {
+          id,
+          collapsed: p.collapsed,
+          content: (
+            <ChannelsPanel
+              design={canvasDesign}
+              number={state.print.startNumber}
+              alpha={channels.alpha}
+              gray={channels.gray}
+              view={channels.view}
+              hasPixelSelection={sel.hasSelection}
+              onComposite={channels.showComposite}
+              onColor={channels.pickColor}
+              onAlpha={pickAlphaChannel}
+              onEye={channels.eye}
+              onLoad={(source, mode) => void channels.load(source, mode)}
+              onSaveSelection={saveSelectionAs}
+              onNew={() => {
+                if (channels.create()) setMaskTarget(null);
+              }}
+              onRename={channels.rename}
+              onDelete={channels.remove}
+              onContextMenu={(event, source) => openContextMenu(event, channelMenuItems(source), "Channel actions")}
             />
           ),
         };
@@ -3199,6 +3410,36 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   </>
                 )}
               </div>
+              {(codeReport.invalid > 0 || codeReport.fine > 0) && (
+                <div role="alert" data-testid="barcode-run-warning" className="flex flex-col gap-1 rounded-[var(--radius)] border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-2 text-[11px] leading-snug text-[var(--text)]">
+                  {codeReport.invalid > 0 && (
+                    <p>
+                      <strong className="font-semibold">
+                        {codeReport.checked === 1 ? "A barcode can't be made" : `${codeReport.invalid} of ${codeReport.checked} labels have a barcode that can't be made`}
+                      </strong>
+                      : {codeReport.invalid === 1 || codeReport.checked === 1 ? "it prints" : "they print"} without the code.
+                    </p>
+                  )}
+                  {codeReport.fine > 0 && (
+                    <p>
+                      <strong className="font-semibold">
+                        {codeReport.checked === 1 ? "A barcode may be too fine to scan" : `${codeReport.fine} of ${codeReport.checked} labels have a barcode that may be too fine to scan`}
+                      </strong>
+                      . Make its layer larger.
+                    </p>
+                  )}
+                  {codeReport.first && (
+                    <p className="text-[var(--text-dim)]">
+                      {codeReport.checked > 1 ? `First on label #${codeReport.first.number}, ` : ""}“{codeReport.first.layer}”: {codeReport.first.message}
+                    </p>
+                  )}
+                </div>
+              )}
+              {codePicture && (
+                <p data-testid="barcode-picture-note" className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2 text-[11px] leading-snug text-[var(--text-dim)]">
+                  “{codePicture.layer}”: {pictureWarning(codePicture.reason)}
+                </p>
+              )}
               <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2">
                 <p className="text-[11px] text-[var(--text-dim)]">
                   Numbers{" "}
@@ -3223,6 +3464,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       : "Drag a handle to scale (Shift: free, Alt: from centre) · drag outside to rotate · Ctrl-drag a corner to distort, a side to skew · right-click for more · Enter applies · Esc cancels"
     : crop
     ? "Drag the handles to crop · drag inside to reposition · Enter applies · Esc cancels"
+    : cropTool.canvas && cropTool.straighten
+    ? "Straighten: drag a line along something that should be level (or upright) · the picture turns and the crop re-fits · Esc cancels"
+    : cropTool.canvas && cropTool.changed
+    ? `Crop: drag the handles, or inside the box to slide it · Alt resizes from the centre · Ctrl-drag straightens · ${ws.toolDefaults.crop.deletePixels ? "pixels outside will be deleted" : "nothing is deleted — what is outside is only hidden"} · Enter applies · Esc resets`
+    : channels.targetAlpha && PAINT_TOOLS.includes(effectiveTool)
+      ? `Painting on the "${channels.targetAlpha.name}" channel · white selects, black doesn't · X swaps · click RGB in the Channels panel to paint the picture again`
+    : heldChannels && PAINT_TOOLS.includes(effectiveTool) && !maskLayer
+      ? `Painting in the ${heldNames} channel${heldChannels.length === 1 ? "" : "s"} only · click RGB in the Channels panel to paint in full colour`
     : maskLayer && (effectiveTool === "brush" || effectiveTool === "eraser")
       ? `Painting on the mask of "${maskLayer.name}" · white (brush colour) reveals, black hides · X swaps · click the layer name to paint pixels`
       : maskLayer && (effectiveTool === "clone-stamp" || effectiveTool === "spot-heal")
@@ -3468,6 +3717,23 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 if (crop) setCrop({ ...crop, ratio: null, crop: { ...NO_CROP } });
               },
               onClear: () => patchSelectedImage((el) => clearCrop(el)),
+              onLayer: () => selected && startCrop(selected.id),
+              canvas: {
+                settings: ws.toolDefaults.crop,
+                onSettings: cropTool.changeSettings,
+                box: cropTool.draft.box,
+                angle: cropTool.draft.angle,
+                unit: activeDesign.unit,
+                changed: cropTool.changed,
+                busy: cropTool.busy,
+                straighten: cropTool.straighten,
+                onStraighten: cropTool.setStraighten,
+                onAngle: cropTool.setAngle,
+                onReset: cropTool.reset,
+                onApply: () => void cropTool.apply(),
+                hidden: cropTool.hidden,
+                onRevealAll: () => void cropTool.revealAll(),
+              },
             }}
             view={{ grid: showGrid, snap, onGrid: setShowGrid, onSnap: setSnap }}
             select={{
@@ -3559,9 +3825,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 transform={transform}
                 onTransformChange={setTransform}
                 onTransformMenu={(e) => setPendingMenu({ x: e.clientX, y: e.clientY, target: "transform" })}
-                brush={brush}
+                brush={paintBrush}
                 onBeginPaint={beginPaint}
                 onCommitPaint={commitPaint}
+                canvasCrop={cropTool.canvas}
+                viewFilter={viewFilterCss(channels.view.shown)}
+                channelOverlays={channelOverlays}
                 selection={{
                   outline: sel.outline,
                   grid: { width: sel.size.width, height: sel.size.height },
@@ -3958,6 +4227,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           <StrokePathDialog onApply={(o) => void strokePath(dialog.target, o)} onClose={() => setDialog(null)} />
         )}
         {dialog === "makeWorkPath" && <MakeWorkPathDialog onApply={makeWorkPath} onClose={() => setDialog(null)} />}
+        <ChannelFilters />
+        {typeof dialog === "object" && dialog?.kind === "channelName" && (
+          <PathNameDialog
+            title={dialog.title}
+            initial={dialog.initial}
+            onApply={(name) => (dialog.rename ? channels.rename(dialog.rename, name) : void channels.saveSelection(name))}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {typeof dialog === "object" && dialog?.kind === "pathName" && (
           <PathNameDialog
             title={dialog.title}

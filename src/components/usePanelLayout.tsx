@@ -38,6 +38,7 @@ const PANEL_ICONS: Record<PanelId, IconName> = {
   character: "character",
   navigator: "navigator",
   actions: "actions",
+  channels: "channels",
 };
 
 const boxOf = (el: Element): Box => {

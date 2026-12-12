@@ -196,6 +196,21 @@ export interface VectorMask {
   enabled: boolean;
 }
 
+/**
+ * An alpha channel in the Channels panel: a saved selection. An opaque
+ * greyscale PNG stretched over the whole label — white is selected, black
+ * is not, greys are partly selected — so it can be painted on like a mask
+ * and loaded as a selection again later.
+ */
+export interface AlphaChannel {
+  id: string;
+  name: string;
+  /** data:image/png;base64,… — opaque greyscale. */
+  src: string;
+  pxWidth: number;
+  pxHeight: number;
+}
+
 /** Warp presets, as in Photoshop's Warp Style menu. "custom" is hand-edited. */
 export type WarpStyle =
   | "custom"
@@ -951,6 +966,37 @@ export interface AdjustmentElement extends ElementBase {
   clip?: boolean;
 }
 
+export type BarcodeSymbology = "qr" | "code128" | "ean13";
+
+/**
+ * What a barcode layer's value is tied to. A tied code is worked out again
+ * for every label drawn, so it always says what that label prints.
+ */
+export type BarcodeSource =
+  /** A text or serial-number layer of the same design: whatever it prints. */
+  | { kind: "layer"; id: string }
+  /** The run's serial number itself, formatted like a serial-number layer. */
+  | { kind: "serial"; prefix: string; suffix: string; padTo: number };
+
+/**
+ * A barcode or QR code, drawn as vectors from its value so it prints at the
+ * printer's own resolution. The box is the whole symbol, quiet zone included.
+ */
+export interface BarcodeElement extends ElementBase {
+  type: "barcode";
+  symbology: BarcodeSymbology;
+  /** The typed value: what the code says unless `valueFrom` ties it to something. Kept while tied, to come back to. */
+  value: string;
+  /** Optional: unset means the typed `value`. */
+  valueFrom?: BarcodeSource;
+  /** The clear margin on each side of the code, in modules (the width of its narrowest bar). */
+  quietZone: number;
+  /** QR Code: how much damage it survives. Optional: unset means "M". */
+  errorLevel?: "L" | "M" | "Q" | "H";
+  /** Code 128 and EAN-13: print the value under the bars. Optional: unset means shown. */
+  showText?: boolean;
+}
+
 export type LabelElement =
   | TextElement
   | NumberElement
@@ -958,7 +1004,8 @@ export type LabelElement =
   | ShapeElement
   | RasterElement
   | AdjustmentElement
-  | SmartObjectElement;
+  | SmartObjectElement
+  | BarcodeElement;
 
 export type ElementType = LabelElement["type"];
 
@@ -2318,6 +2365,8 @@ export interface LabelDesign {
   guides?: Guide[];
   /** The Paths panel: the Work Path and saved paths. Optional: unset means none. */
   paths?: DesignPath[];
+  /** The Channels panel's alpha channels (saved selections). Optional: unset means none. */
+  channels?: AlphaChannel[];
 }
 
 /**

@@ -167,6 +167,7 @@ export const captureOps = ({ before, after, selectedIds, pixelSelectionChanged, 
     else cannot.push("moving, deleting or making guides from layers");
   }
   if (!same(before.paths ?? [], after.paths ?? [])) cannot.push("editing paths");
+  if (before.channels !== after.channels && !same(before.channels ?? [], after.channels ?? [])) cannot.push("editing channels");
   if (!same(before.fonts ?? [], after.fonts ?? [])) cannot.push("uploading or removing fonts");
   if (before.colorMode !== after.colorMode && !same(before.colorMode, after.colorMode)) cannot.push("changing the colour mode (use Image ▸ Mode while recording)");
 

@@ -389,8 +389,11 @@ export const duplicateItems = (
   const newGroups: LayerGroup[] = [];
   const copies: string[] = [];
 
+  /** Original layer id → its copy's. */
+  const copied = new Map<string, string>();
   const shift = (e: LabelElement, groupId: string | undefined, name?: string): LabelElement => {
     const copy = { ...e, id: makeId(), x: e.x + offset, y: e.y + offset, name: name ?? e.name } as LabelElement;
+    copied.set(e.id, copy.id);
     if (groupId) copy.groupId = groupId;
     else delete copy.groupId;
     // A copy stands alone: a link is between the same layer on different designs.
@@ -429,10 +432,18 @@ export const duplicateItems = (
     after.set(block[1], list);
   }
 
+  // A barcode copied together with the layer it reads its value from goes on
+  // reading the copy, so each pair keeps saying the same thing.
+  const retie = (e: LabelElement): LabelElement => {
+    if (e.type !== "barcode" || e.valueFrom?.kind !== "layer") return e;
+    const to = copied.get(e.valueFrom.id);
+    return to ? { ...e, valueFrom: { kind: "layer", id: to } } : e;
+  };
+
   const elements: LabelElement[] = [];
   state.elements.forEach((e, i) => {
     elements.push(e);
-    elements.push(...(after.get(i) ?? []));
+    elements.push(...(after.get(i) ?? []).map(retie));
   });
   return { ...canonicalize({ elements, groups: [...state.groups, ...newGroups] }), copies };
 };

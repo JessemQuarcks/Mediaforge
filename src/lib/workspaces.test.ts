@@ -45,9 +45,18 @@ const column = (p: WorkspacePrefs, side: "left" | "right", placement: "dock" | "
   return out;
 };
 
+/**
+ * The default arrangement with Channels put away on its own, so Layers stands
+ * alone: a plain column of single panels to stack tabs in.
+ */
+const loose = (): WorkspacePrefs => {
+  const p = defaultWorkspace();
+  return { ...p, panels: { ...p.panels, layers: { ...p.panels.layers, group: null }, channels: { ...p.panels.channels, group: null, visible: false } } };
+};
+
 describe("stacking panels as tabs", () => {
   it("puts a panel in another's place as a tab, in front", () => {
-    const p = tabPanel(defaultWorkspace(), "properties", "layers");
+    const p = tabPanel(loose(), "properties", "layers");
     // Paths is closed by default, so the column is the new group and Fonts.
     expect(column(p, "left")).toEqual([["layers", "properties"], "fonts"]);
     expect(column(p, "right")).not.toContainEqual("properties");
@@ -56,7 +65,7 @@ describe("stacking panels as tabs", () => {
   });
 
   it("adds more tabs where they are dropped, and unfolds the group to show the new one", () => {
-    let p = defaultWorkspace();
+    let p = loose();
     p = { ...p, panels: { ...p.panels, layers: { ...p.panels.layers, collapsed: true } } };
     p = tabPanel(p, "properties", "layers");
     p = tabPanel(p, "navigator", "layers", "properties");
@@ -66,13 +75,13 @@ describe("stacking panels as tabs", () => {
   });
 
   it("reorders a tab dropped on its own group", () => {
-    let p = tabPanel(tabPanel(defaultWorkspace(), "properties", "layers"), "navigator", "layers");
+    let p = tabPanel(tabPanel(loose(), "properties", "layers"), "navigator", "layers");
     p = tabPanel(p, "navigator", "layers", "layers");
     expect(column(p, "left")[0]).toEqual(["navigator", "layers", "properties"]);
   });
 
   it("takes a dragged-out tab out of its group; a group of one is no group", () => {
-    let p = tabPanel(defaultWorkspace(), "properties", "layers");
+    let p = tabPanel(loose(), "properties", "layers");
     p = placePanel(p, "properties", { kind: "float", x: 400, y: 200 });
     expect(p.panels.properties).toMatchObject({ placement: "float", group: null });
     expect(p.panels.layers.group).toBeNull();
@@ -80,7 +89,7 @@ describe("stacking panels as tabs", () => {
   });
 
   it("moves a whole group, tabs in order, and keeps closed tabs with it", () => {
-    let p = tabPanel(tabPanel(defaultWorkspace(), "properties", "layers"), "navigator", "layers");
+    let p = tabPanel(tabPanel(loose(), "properties", "layers"), "navigator", "layers");
     p = { ...p, panels: { ...p.panels, navigator: { ...p.panels.navigator, visible: false } } };
     p = placeGroup(p, "layers", { kind: "dock", side: "right", before: "print" });
     const right = column(p, "right");
@@ -92,14 +101,14 @@ describe("stacking panels as tabs", () => {
   });
 
   it("floats a group as one window", () => {
-    const p = placeGroup(tabPanel(defaultWorkspace(), "properties", "layers"), "layers", { kind: "float", x: 500, y: 120, width: 300 });
+    const p = placeGroup(tabPanel(loose(), "properties", "layers"), "layers", { kind: "float", x: 500, y: 120, width: 300 });
     const r = resolveGroups(p);
     expect(r.panels.layers.float).toEqual(r.panels.properties.float);
     expect(r.panels.properties).toMatchObject({ placement: "float", group: p.panels.layers.group });
   });
 
   it("merges a group dropped on another's tabs, keeping the tab that was in front", () => {
-    let p = tabPanel(defaultWorkspace(), "properties", "layers"); // properties in front
+    let p = tabPanel(loose(), "properties", "layers"); // properties in front
     p = tabPanel(p, "history", "navigator");
     p = placeGroup(p, "layers", { kind: "tab", onto: "navigator" });
     const group = groupOf(p, "navigator");
@@ -108,14 +117,14 @@ describe("stacking panels as tabs", () => {
   });
 
   it("separates a tab to stand alone just below its group", () => {
-    let p = tabPanel(defaultWorkspace(), "properties", "layers");
+    let p = tabPanel(loose(), "properties", "layers");
     p = separateTab(p, "properties");
     expect(column(p, "left").slice(0, 2)).toEqual(["layers", "properties"]);
     expect(p.panels.properties.group).toBeNull();
   });
 
   it("moves a group up and down as one, tabs together", () => {
-    let p = tabPanel(defaultWorkspace(), "print", "properties");
+    let p = tabPanel(loose(), "print", "properties");
     const before = column(p, "right");
     const at = before.findIndex((u) => Array.isArray(u) && u.includes("properties"));
     p = movePanelBy(p, "print", -1);
@@ -217,10 +226,16 @@ describe("workspace presets", () => {
     expect(workspaceModified(defaultWorkspace())).toBe(false);
   });
 
-  it("Retouching gives the canvas the whole left side and stacks layers, paths and history", () => {
+  it("Essentials stacks Channels behind Layers", () => {
+    const p = defaultWorkspace();
+    expect(column(p, "left")).toEqual([["layers", "channels"], "fonts"]);
+    expect(activeTab(p, "channels")).toBe("layers");
+  });
+
+  it("Retouching gives the canvas the whole left side and stacks layers, channels, paths and history", () => {
     const p = switchWorkspace(defaultWorkspace(), "retouching");
     expect(column(p, "left")).toEqual([]);
-    expect(column(p, "right")).toEqual(["navigator", ["layers", "paths", "history"], ["brush", "properties"]]);
+    expect(column(p, "right")).toEqual(["navigator", ["layers", "channels", "paths", "history"], ["brush", "properties"]]);
     expect(column(p, "right", "icon")).toEqual(["ai"]);
     expect(p.panels.print.visible).toBe(false);
     expect(activeTab(p, "paths")).toBe("layers");
@@ -228,7 +243,7 @@ describe("workspace presets", () => {
 
   it("Layout stacks the type panels together", () => {
     const p = switchWorkspace(defaultWorkspace(), "layout");
-    expect(column(p, "left")).toEqual([["layers", "paths"]]);
+    expect(column(p, "left")).toEqual([["layers", "channels", "paths"]]);
     expect(column(p, "right")).toEqual(["properties", ["character", "fonts"], "print"]);
   });
 });
@@ -267,7 +282,7 @@ describe("switching and saving workspaces", () => {
     expect(workspaceModified(p)).toBe(false);
     // Elsewhere and back: the arrangement returns, tabs and all.
     p = switchWorkspace(switchWorkspace(p, "retouching"), saved.id);
-    expect(column(p, "left")[0]).toEqual(["layers", "fonts"]);
+    expect(column(p, "left")[0]).toEqual(["layers", "channels", "fonts"]);
   });
 
   it("saving under a saved workspace's name (any case) replaces it; a preset's name is refused", () => {

@@ -348,7 +348,9 @@ describe("cropping and editing images", () => {
     render(<App />);
     await actualSize();
     await userEvent.click(screen.getByRole("button", { name: "Select Photo" }));
+    // The Crop tool crops the canvas; with an image layer selected it offers that layer instead.
     await userEvent.keyboard("c");
+    await userEvent.click(screen.getByRole("button", { name: "Crop this image" }));
     expect(screen.getByRole("group", { name: "Crop Photo" })).toBeInTheDocument();
 
     // Drag the right edge 40 mm in.
@@ -375,6 +377,7 @@ describe("cropping and editing images", () => {
     await actualSize();
     await userEvent.click(screen.getByRole("button", { name: "Select Photo" }));
     await userEvent.keyboard("c");
+    await userEvent.click(screen.getByRole("button", { name: "Crop this image" }));
     const east = screen.getByRole("button", { name: "Crop handle e" });
     fireEvent.pointerDown(east, { clientX: 0, clientY: 0 });
     fireEvent.pointerMove(window, { clientX: -40 * PX_PER_MM, clientY: 0 });

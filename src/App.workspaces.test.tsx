@@ -50,7 +50,7 @@ describe("stacking panels as tabs", () => {
 
     const left = dock("Left")!;
     const group = within(left).getByRole("region", { name: "Properties panel" });
-    expect(tabsIn(group)).toEqual(["Layers", "Properties"]);
+    expect(tabsIn(group)).toEqual(["Layers", "Channels", "Properties"]);
     expect(within(within(group).getByRole("tablist", { name: "Stacked panels" })).getByRole("tab", { name: "Properties" })).toHaveAttribute("aria-selected", "true");
     expect(within(dock("Right")!).queryByRole("region", { name: "Properties panel" })).toBeNull();
 
@@ -65,27 +65,28 @@ describe("stacking panels as tabs", () => {
     render(<App />);
     await pickWorkspace("Retouching");
     const right = dock("Right")!;
-    expect(tabsIn(within(right).getByRole("region", { name: "Layers panel" }))).toEqual(["Layers", "Paths", "History"]);
+    expect(tabsIn(within(right).getByRole("region", { name: "Layers panel" }))).toEqual(["Layers", "Channels", "Paths", "History"]);
 
     await fromPanelMenu("Layers", "Separate Layers from tabs");
     expect(stacked(within(right).getByRole("region", { name: "Layers panel" }))).toBeNull();
-    expect(tabsIn(within(right).getByRole("region", { name: "Paths panel" }))).toEqual(["Paths", "History"]);
+    expect(tabsIn(within(right).getByRole("region", { name: "Channels panel" }))).toEqual(["Channels", "Paths", "History"]);
 
     // History, closed from its tab group's menu, comes back from the Window menu as a tab, in front.
     // (The menu is about the tab in front: bring History forward first.)
-    const group = within(right).getByRole("region", { name: "Paths panel" });
+    const group = within(right).getByRole("region", { name: "Channels panel" });
     await userEvent.click(within(within(group).getByRole("tablist", { name: "Stacked panels" })).getByRole("tab", { name: "History" }));
     await fromPanelMenu("History", "Close History");
-    expect(stacked(within(right).getByRole("region", { name: "Paths panel" }))).toBeNull();
+    expect(tabsIn(within(right).getByRole("region", { name: "Channels panel" }))).toEqual(["Channels", "Paths"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Window" }));
     await userEvent.click(await entry("History"));
     const back = within(right).getByRole("region", { name: "History panel" });
-    expect(tabsIn(back)).toEqual(["Paths", "History"]);
+    expect(tabsIn(back)).toEqual(["Channels", "Paths", "History"]);
     expect(within(back).getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
 
     await fromPanelMenu("History", "Close tab group");
     expect(within(right).queryByRole("region", { name: "History panel" })).toBeNull();
     expect(within(right).queryByRole("region", { name: "Paths panel" })).toBeNull();
+    expect(within(right).queryByRole("region", { name: "Channels panel" })).toBeNull();
   });
 
   it("floats a whole tab group from its menu, as one window", async () => {
@@ -193,6 +194,6 @@ describe("workspaces", () => {
     render(<App />);
     expect(switcher()).toHaveAccessibleName("Workspace: Retouching (changed)");
     expect(screen.getByRole("region", { name: "Navigator panel" })).toHaveAttribute("data-floating-panel");
-    expect(tabsIn(within(dock("Right")!).getByRole("region", { name: "Layers panel" }))).toEqual(["Layers", "Paths", "History"]);
+    expect(tabsIn(within(dock("Right")!).getByRole("region", { name: "Layers panel" }))).toEqual(["Layers", "Channels", "Paths", "History"]);
   });
 });

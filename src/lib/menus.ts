@@ -78,6 +78,10 @@ export interface MenuCommands {
 
   crop: () => void;
   clearCrop: () => void;
+  /** Image ▸ Crop canvas: pick the Crop tool, on the canvas. */
+  cropCanvas: () => void;
+  /** Image ▸ Reveal all: grow the label to show what hangs over its edges. */
+  revealAll: () => void;
   /** Open the Effects category for the selected layer. */
   effects: () => void;
   addEffect: (kind: (typeof EFFECT_DEFS)[number]["kind"]) => void;
@@ -87,7 +91,7 @@ export interface MenuCommands {
   replaceImage: () => void;
   setFit: (fit: ImageFit) => void;
 
-  addLayer: (type: "text" | "number" | "shape") => void;
+  addLayer: (type: "text" | "number" | "shape" | "barcode") => void;
   newPixelLayer: () => void;
   /** Add a fill or adjustment layer above the selection. */
   newAdjustmentLayer: (kind: AdjustmentKind) => void;
@@ -191,6 +195,10 @@ export interface MenuCommands {
   modifySelection: (kind: ModifyKind) => void;
   loadLayerPixels: () => void;
   loadLayerMask: () => void;
+  /** Select ▸ Save Selection…: the selection as a named alpha channel (Channels panel). */
+  saveSelection: () => void;
+  /** Select ▸ Load Selection: an alpha channel as the selection. */
+  loadChannel: (id: string) => void;
   layerViaCopy: () => void;
 
   // Layer masks.
@@ -311,6 +319,10 @@ export interface MenuContext {
   lastFilter?: FilterKind | null;
   /** A path is active (shown in the Paths panel and on the canvas). */
   hasActivePath?: boolean;
+  /** Layers reach past the label's edges (a non-destructive crop, say): Image ▸ Reveal all has something to show. */
+  hasHiddenContent?: boolean;
+  /** The design's alpha channels (saved selections), for Select ▸ Load Selection. */
+  alphaChannels?: { id: string; name: string }[];
   /** Linked layers: the syncing switches, and what the selection has to do with links. */
   link?: {
     sync: boolean;
@@ -553,7 +565,7 @@ const imageItems = (ctx: MenuContext): MenuEntry[] => {
   const none = !image || ctx.selectedCount !== 1;
   const noSrc = none || !image?.src;
   return [
-    { label: "Crop", shortcut: toolShortcut("crop"), onSelect: ctx.cmd.crop, disabled: noSrc },
+    { label: "Crop image layer", onSelect: ctx.cmd.crop, disabled: noSrc },
     { label: "Clear crop", onSelect: ctx.cmd.clearCrop, disabled: none || !isCropped(image?.crop) },
     sep,
     ...effectItems(ctx),
@@ -880,6 +892,13 @@ const selectItems = (ctx: MenuContext): MenuEntry[] => {
       ],
     },
     sep,
+    { label: "Save Selection…", onSelect: cmd.saveSelection, disabled: !hasPixelSelection },
+    {
+      kind: "submenu",
+      label: "Load Selection",
+      disabled: !ctx.alphaChannels?.length,
+      items: (ctx.alphaChannels ?? []).map((c) => ({ label: c.name, onSelect: () => cmd.loadChannel(c.id) })),
+    },
     { label: "Load from layer pixels", onSelect: cmd.loadLayerPixels, disabled: !layer },
     { label: "Load from layer mask", onSelect: cmd.loadLayerMask, disabled: !layer?.mask },
     { label: "Load from path…", shortcut: sc("select.fromPath"), onSelect: cmd.pathMakeSelection, disabled: !ctx.hasActivePath },
@@ -1040,7 +1059,17 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         { label: "Appearance & workspace…", onSelect: cmd.appearance },
       ],
     },
-    { label: "Image", items: [{ kind: "submenu", label: "Mode", items: modeItems(ctx) }, sep, ...imageItems(ctx)] },
+    {
+      label: "Image",
+      items: [
+        { kind: "submenu", label: "Mode", items: modeItems(ctx) },
+        sep,
+        { label: "Crop canvas", shortcut: toolShortcut("crop"), onSelect: ctx.cmd.cropCanvas },
+        { label: "Reveal all", onSelect: ctx.cmd.revealAll, disabled: !ctx.hasHiddenContent },
+        sep,
+        ...imageItems(ctx),
+      ],
+    },
     {
       label: "Layer",
       items: [
@@ -1050,6 +1079,7 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
           items: [
             { label: "Text", shortcut: toolShortcut("text"), onSelect: () => cmd.addLayer("text") },
             { label: "Serial number", shortcut: toolShortcut("number"), onSelect: () => cmd.addLayer("number") },
+            { label: "Barcode or QR code", shortcut: toolShortcut("barcode"), onSelect: () => cmd.addLayer("barcode") },
             { label: "Shape", shortcut: toolShortcut("shape"), onSelect: () => cmd.addLayer("shape") },
             { label: "Pixel layer", onSelect: cmd.newPixelLayer },
             { label: "Image (Place Embedded…)", onSelect: cmd.placeEmbedded },
@@ -1360,6 +1390,7 @@ export const buildCanvasMenu = (ctx: MenuContext): MenuEntry[] => {
       items: [
         { label: "Text", onSelect: () => cmd.addLayer("text") },
         { label: "Serial number", onSelect: () => cmd.addLayer("number") },
+        { label: "Barcode or QR code", onSelect: () => cmd.addLayer("barcode") },
         { label: "Shape", onSelect: () => cmd.addLayer("shape") },
         { label: "Pixel layer", onSelect: cmd.newPixelLayer },
       ],

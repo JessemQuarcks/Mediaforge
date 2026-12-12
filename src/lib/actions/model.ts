@@ -378,7 +378,7 @@ const cleanText = (v: unknown, max: number) =>
   // eslint-disable-next-line no-control-regex
   typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 
-const ELEMENT_TYPES: readonly ElementType[] = ["text", "number", "image", "shape", "raster", "adjustment", "smart"];
+const ELEMENT_TYPES: readonly ElementType[] = ["text", "number", "image", "shape", "raster", "adjustment", "smart", "barcode"];
 const SELECTION_MODES: readonly SelectionMode[] = ["new", "add", "subtract", "intersect"];
 const MASK_KINDS: readonly AddMaskKind[] = ["reveal-all", "hide-all", "reveal-selection", "hide-selection"];
 const MODIFY_KINDS: readonly ModifyKind[] = ["expand", "contract", "feather", "smooth", "border"];

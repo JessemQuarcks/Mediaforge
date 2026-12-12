@@ -59,6 +59,8 @@ import { isGalleryFilterId, normalizeParams } from "./filters/galleryCatalog";
 import { effectId, GALLERY_EFFECT_MAX } from "./filters/filterGallery";
 import { COLOR_MODELS } from "./colorMode";
 import { normalizeGuides } from "./guides";
+import { normalizeChannels } from "./channels/channels";
+import { normalizeBarcodeFields } from "./barcode";
 import { normalizeDesignPaths, normalizeVectorMask, normalizeVectorPath } from "./paths/normalize";
 import { normalizeTypography } from "./typography";
 import { normalizeTextPath } from "./textLayout";
@@ -635,7 +637,7 @@ const normalizeSource = (value: unknown, depth: number): SmartObjectSource | nul
 
 export const normalizeElement = (value: unknown, depth = 0): LabelElement | null => {
   if (!isRecord(value)) return null;
-  const type = asEnum(value.type, ["text", "number", "image", "shape", "raster", "adjustment", "smart"] as const, "text");
+  const type = asEnum(value.type, ["text", "number", "image", "shape", "raster", "adjustment", "smart", "barcode"] as const, "text");
 
   const base = {
     id: asString(value.id, newId(), 100) || newId(),
@@ -691,6 +693,8 @@ export const normalizeElement = (value: unknown, depth = 0): LabelElement | null
           return textPath ? { textPath } : value.textMode === "point" ? { textMode: "point" as const } : {};
         })(),
       };
+    case "barcode":
+      return { ...base, type: "barcode", ...normalizeBarcodeFields(value) };
     case "number":
       return {
         ...base,
@@ -858,6 +862,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(normalizeColorMode(value.colorMode) ? { colorMode: normalizeColorMode(value.colorMode) } : {}),
     ...(normalizeGuides(value.guides).length ? { guides: normalizeGuides(value.guides) } : {}),
     ...(normalizeDesignPaths(value.paths).length ? { paths: normalizeDesignPaths(value.paths) } : {}),
+    ...(normalizeChannels(value.channels).length ? { channels: normalizeChannels(value.channels) } : {}),
     ...(typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) && value.updatedAt > 0
       ? { updatedAt: Math.round(value.updatedAt) }
       : {}),

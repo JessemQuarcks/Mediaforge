@@ -38,6 +38,7 @@ import { CharacterFields, ParagraphFields, PathTypeFields } from "./TypeFields";
 import { MAX_SIZE_MM } from "../lib/storage";
 import { linkedSize } from "../lib/geometry";
 import { isCropped } from "../lib/imageEdit";
+import BarcodeFields from "./BarcodeFields";
 import { supportsEffects } from "../lib/effects";
 import { DEFAULT_INNER_RADIUS, DEFAULT_SIDES, SHAPE_ICONS, SHAPES } from "../lib/shapes";
 import EffectsEditor from "./EffectsEditor";
@@ -179,6 +180,8 @@ export interface PropertiesProps {
   onBlendingOptions?: (id: string, page?: LayerStylePage) => void;
   /** Smart object commands, for the Smart Object category. */
   smart?: SmartPanelActions;
+  /** The serial number the canvas is previewing: what a barcode tied to it says there. */
+  previewNumber?: number;
 }
 
 /** A fill colour with an explicit "No fill" choice (transparent, stroke stays). */
@@ -240,6 +243,7 @@ const Properties = ({
   onSampleBelow,
   onBlendingOptions,
   smart,
+  previewNumber = 1,
 }: PropertiesProps) => {
   const unit = design.unit;
   const kind = kindOf(selectedCount, selected, !!selectedGroup);
@@ -572,6 +576,17 @@ const Properties = ({
           />
           )}
         </div>
+      );
+    }
+
+    if (selected.type === "barcode" && category === "barcode") {
+      return (
+        <BarcodeFields
+          element={selected}
+          design={design}
+          previewNumber={previewNumber}
+          onChange={(patch) => onElementChange(selected.id, patch as Partial<LabelElement>)}
+        />
       );
     }
 

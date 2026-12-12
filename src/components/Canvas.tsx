@@ -23,6 +23,9 @@ import type { BrushSettings } from "../lib/brush";
 import { BrushStroke } from "../lib/brush";
 import { decodeRaster, pxPerMm, rasterHit, RASTER_DPI } from "../lib/raster";
 import { effectsToCss } from "../lib/effects";
+import { OVERLAY_FILTER_ID } from "../lib/channels/channels";
+import type { CanvasCrop, CropSnap } from "./CropTool";
+import { useCanvasCrop } from "./CropTool";
 import SelectionOverlay from "./SelectionOverlay";
 import type { SelectionDraft } from "./SelectionOverlay";
 import type { Selection, SelectionMode } from "../lib/selection/mask";
@@ -57,7 +60,7 @@ export interface CropSession {
   ratio: number | null;
 }
 
-export type CreatableType = "text" | "number" | "shape";
+export type CreatableType = "text" | "number" | "shape" | "barcode";
 
 /** What a brush stroke paints on: a pixel layer, or a layer's mask. */
 export type PaintTarget =
@@ -72,7 +75,23 @@ export type PaintTarget =
       src: string;
       /** Brush settings with the colour already turned to a grey. */
       settings: BrushSettings;
+      /**
+       * Set when this is an alpha channel (Channels panel), not a layer's
+       * mask: the channel's id. `element` is then a stand-in the size of the
+       * label, so everything that paints on masks paints on channels too.
+       */
+      channel?: string;
     };
+
+/** What a commit hands back: nothing, or — when the pixels are still being worked out — the PNG finally written. */
+export type PaintCommit = void | Promise<string>;
+
+/** An alpha channel shown over the label: as a grey picture, or as a red film over what it leaves unselected. */
+export interface ChannelOverlay {
+  id: string;
+  src: string;
+  mode: "gray" | "overlay";
+}
 
 export interface CanvasSelection {
   outline: string;
@@ -139,9 +158,14 @@ interface CanvasProps {
   brush: BrushSettings;
   /** Find (or create) what a stroke paints on; null cancels. `retouch` says which retouching tool is asking. */
   onBeginPaint: (erase: boolean, retouch?: RetouchBegin) => PaintTarget | null;
-  /** A finished stroke: the new PNG for the layer or mask. */
-  /** Write a finished stroke, as one undo step called `label`. */
-  onCommitPaint: (target: PaintTarget, src: string, label?: string) => void;
+  /** Write a finished stroke (the new PNG for the layer or mask), as one undo step called `label`. */
+  onCommitPaint: (target: PaintTarget, src: string, label?: string) => PaintCommit;
+  /** Channels panel: a CSS filter that shows only some colour channels. Unset: full colour. */
+  viewFilter?: string;
+  /** Channels panel: the alpha channels shown over the label. */
+  channelOverlays?: ChannelOverlay[];
+  /** The Crop tool cropping the canvas (not an image layer). Unset: it isn't. */
+  canvasCrop?: CanvasCrop | null;
   selection: CanvasSelection;
   selectOptions: { mode: SelectionMode; size: number; removeSize: number };
   onSelectionGesture: (gesture: SelectionGesture) => void;
@@ -165,6 +189,8 @@ export interface PaintSession {
   pxWidth: number;
   pxHeight: number;
   mask: boolean;
+  /** Painting on an alpha channel that shows as a grey picture: the stroke shows as it is. */
+  plain?: boolean;
 }
 
 /** hx/hy: which edges a handle moves. -1 = left/top, 1 = right/bottom, 0 = neither. */
@@ -225,12 +251,14 @@ const TOOL_CURSOR: Partial<Record<ToolId, string>> = {
   zoom: "zoom-in",
   text: "text",
   number: "crosshair",
+  barcode: "crosshair",
   shape: "crosshair",
 };
 
 const CREATE_TOOLS: Partial<Record<ToolId, CreatableType>> = {
   text: "text",
   number: "number",
+  barcode: "barcode",
   shape: "shape",
 };
 
@@ -269,6 +297,9 @@ const Canvas = ({
   brush,
   onBeginPaint,
   onCommitPaint,
+  viewFilter,
+  channelOverlays,
+  canvasCrop,
   selection,
   selectOptions,
   onSelectionGesture,
@@ -304,6 +335,7 @@ const Canvas = ({
   const [dropActive, setDropActive] = useState(false);
   const [paint, setPaint] = useState<PaintSession | null>(null);
   const paintCanvasRef = useRef<HTMLCanvasElement>(null);
+  const plainChannelRef = useRef<string | null>(null);
   const brushCursorRef = useRef<HTMLDivElement>(null);
   /** Where the last stroke ended, per layer, for Shift-click straight lines. */
   const lastPaintPoint = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -321,8 +353,8 @@ const Canvas = ({
   const expandedIds = useMemo(() => expandSelection(selectedIds, layerState), [selectedIds, layerState]);
 
   // Latest props for window-level handlers that outlive a render.
-  const latest = useRef({ design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale });
-  latest.current = { design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale };
+  const latest = useRef({ design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale, canvasCrop });
+  latest.current = { design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale, canvasCrop };
 
   /** The guides layers snap to right now (visible, with Snap to Guides on), and how close counts. */
   const guideSnap = () => {
@@ -346,6 +378,22 @@ const Canvas = ({
   );
 
   const pathTools = usePathTools({ tool, paths, scale, pointToMm });
+
+  /** What the canvas crop's edges snap to: the grid, visible guides, and the edges of the label and of what hangs over it. */
+  const cropSnapLines = (): CropSnap => {
+    const { design: d, scale: z, snap: grid, canvasCrop: c } = latest.current;
+    const lines = guideSnap();
+    // A straightened picture's own edges are no longer level: only guides are.
+    const level = !c || Math.abs(c.draft.angle) < 1e-4;
+    const st = c?.stage;
+    return {
+      xs: [...(level ? [0, d.width, ...(st ? [st.x, st.x + st.width] : [])] : []), ...(lines?.xs ?? [])],
+      ys: [...(level ? [0, d.height, ...(st ? [st.y, st.y + st.height] : [])] : []), ...(lines?.ys ?? [])],
+      tol: SNAP_PX / (PX_PER_MM * z),
+      grid: (v) => (grid ? Math.round(v / SNAP_MM) * SNAP_MM : v),
+    };
+  };
+  const cropTool = useCanvasCrop({ crop: canvasCrop, unit: design.unit, pointToMm, snapLines: cropSnapLines });
 
   const selectedRaster =
     expandedIds.length === 1
@@ -678,7 +726,7 @@ const Canvas = ({
     stroke.addPoint(first);
     let latestPoint = first;
 
-    setPaint({ id: el.id, rect, pxWidth: pxW, pxHeight: pxH, mask: isMask });
+    setPaint({ id: el.id, rect, pxWidth: pxW, pxHeight: pxH, mask: isMask, plain: isMask && !!target.channel && plainChannelRef.current === target.channel });
     const base = src ? (await decodeRaster(src))?.image ?? null : null;
 
     let frame = 0;
@@ -717,10 +765,13 @@ const Canvas = ({
         }
         lastPaintPoint.current = { id: strokeKey, x: latestPoint.x, y: latestPoint.y };
         if (out.startsWith("data:image/png")) {
-          onCommitPaint(target, out, erase ? "Eraser" : "Brush Tool");
+          const written = onCommitPaint(target, out, erase ? "Eraser" : "Brush Tool");
           // Keep the live canvas up until the new pixels have decoded, so
           // the layer never flickers back to its old state.
-          void decodeRaster(out).then(() => setPaint(null));
+          void Promise.resolve(written)
+            .then((final) => decodeRaster(final || out))
+            .catch(() => null)
+            .then(() => setPaint(null));
         } else {
           setPaint(null);
         }
@@ -1051,6 +1102,10 @@ const Canvas = ({
       onZoomStep(event.altKey ? -1 : 1, event.clientX, event.clientY);
       return;
     }
+    if (canvasCrop) {
+      cropTool.onPointerDown(event);
+      return;
+    }
     if (PAINT_TOOLS.includes(tool)) {
       void startPaint(event, tool === "eraser");
       return;
@@ -1211,6 +1266,9 @@ const Canvas = ({
   // instead, so the committed version must not draw underneath it.
   // Likewise a pixel layer being painted shows through the live canvas.
   const hiddenId = crop?.id ?? (paint && !paint.mask ? paint.id : null);
+  // The alpha channel that shows as a grey picture (the one seen alone), if any.
+  const plainChannel = channelOverlays?.find((o) => o.mode === "gray")?.id ?? null;
+  plainChannelRef.current = plainChannel;
   // A shape being dragged out is drawn for real, as the layer it will become.
   const draft = useMemo(
     () => (drawing?.type === "shape" ? makeDraft?.("shape", drawing.rect) ?? null : null),
@@ -1226,6 +1284,8 @@ const Canvas = ({
   }, [design, hiddenId, draft]);
 
   const px = (mm: number) => mm * PX_PER_MM * scale;
+  // The label alone, except while the canvas is being cropped.
+  const stage = canvasCrop?.stage ?? { x: 0, y: 0, width: design.width, height: design.height };
   const gridPx = PX_PER_MM * 5 * scale; // a 5mm grid
   // One plain layer gets its own handles; a group or several layers get one
   // selection box that scales them together.
@@ -1244,6 +1304,8 @@ const Canvas = ({
       ? frameHover === "outside" && rotatesOutside(transform)
         ? ROTATE_CURSOR
         : "default"
+      : canvasCrop
+        ? cropTool.cursor ?? "crosshair"
       : retouchTools.cursor
         ? retouchTools.cursor
       : selection.busy && isSelectionTool(tool)
@@ -1253,7 +1315,7 @@ const Canvas = ({
           : TOOL_CURSOR[tool] ?? "default";
 
   // Selection chrome: hidden while painting, cropping or transforming, or when switched off.
-  const showChrome = moveOptions.showTransformControls && !transform && !PIXEL_TOOLS.includes(tool);
+  const showChrome = moveOptions.showTransformControls && !transform && !PIXEL_TOOLS.includes(tool) && !canvasCrop;
   const selectedElements = showChrome
     ? design.elements.filter(
         (e) => expandedIds.includes(e.id) && e.id !== crop?.id && isEffectivelyVisible(e, design.groups)
@@ -1305,13 +1367,17 @@ const Canvas = ({
       {...dropHandlers}
     >
       <div className="flex min-h-full min-w-full w-max p-12">
+        {/* Room for the crop stage: the label, plus whatever hangs over its edges while the canvas is being cropped. */}
+        <div className="relative m-auto shrink-0" style={{ width: px(stage.width), height: px(stage.height) }}>
         <div
           style={{
+            left: px(-stage.x),
+            top: px(-stage.y),
             width: px(design.width),
             height: px(design.height),
-            boxShadow: "0 10px 40px rgba(0,0,0,0.35), 0 0 0 1px var(--border-strong)",
+            boxShadow: canvasCrop ? undefined : "0 10px 40px rgba(0,0,0,0.35), 0 0 0 1px var(--border-strong)",
           }}
-          className="relative m-auto shrink-0"
+          className="absolute"
         >
           <div
             ref={surfaceRef}
@@ -1323,12 +1389,44 @@ const Canvas = ({
               height: design.height * PX_PER_MM,
               position: "relative",
               touchAction: "none",
+              // Channels panel: only the colour channels switched on are shown.
+              filter: viewFilter,
             }}
           >
             {/* Hold the label back until uploaded fonts are usable, so the first
                 thing drawn is already at the right advance width rather than a
                 fallback that reflows a moment later. */}
-            {fontsReady ? (
+            {fontsReady && canvasCrop ? (
+              // Cropping the canvas: everything there is to crop, turned as Straighten has it.
+              <div
+                data-crop-stage=""
+                style={{
+                  position: "absolute",
+                  left: stage.x * PX_PER_MM,
+                  top: stage.y * PX_PER_MM,
+                  transformOrigin: `${(canvasCrop.draft.pivot.x - stage.x) * PX_PER_MM}px ${(canvasCrop.draft.pivot.y - stage.y) * PX_PER_MM}px`,
+                  transform: canvasCrop.draft.angle ? `rotate(${canvasCrop.draft.angle}deg)` : undefined,
+                }}
+              >
+                <Label design={canvasCrop.stageDesign} number={previewNumber} />
+                {/* Where the label's edges are now, when the picture reaches past them or has been turned. */}
+                {(stage.width !== design.width || stage.height !== design.height || !!canvasCrop.draft.angle) && (
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: "absolute",
+                      left: -stage.x * PX_PER_MM,
+                      top: -stage.y * PX_PER_MM,
+                      width: design.width * PX_PER_MM,
+                      height: design.height * PX_PER_MM,
+                      outline: `${1 / scale}px dashed rgba(255,255,255,0.75)`,
+                      boxShadow: `0 0 0 ${1 / scale}px rgba(0,0,0,0.35)`,
+                      pointerEvents: "none",
+                    }}
+                  />
+                )}
+              </div>
+            ) : fontsReady ? (
               <Label design={renderDesign} number={previewNumber} />
             ) : (
               <div
@@ -1339,6 +1437,21 @@ const Canvas = ({
               </div>
             )}
           </div>
+
+          {/* Alpha channels switched on in the Channels panel: one seen alone is a grey picture,
+              one seen with the colour channels a red film over what it leaves unselected. */}
+          {!canvasCrop && channelOverlays?.map((o) => (
+            <img
+              key={o.id}
+              src={o.src}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              data-channel-overlay={o.mode}
+              className="pointer-events-none absolute inset-0 h-full w-full select-none"
+              style={o.mode === "overlay" ? { filter: `url(#${OVERLAY_FILTER_ID})` } : undefined}
+            />
+          ))}
 
           {/* Grid overlay, drawn above the label but below the hit-boxes. */}
           {showGrid && (
@@ -1360,6 +1473,8 @@ const Canvas = ({
               // A layer that is switched off (or sits in a hidden group) has no
               // presence on the canvas: nothing to click, hover or drag.
               if (!isEffectivelyVisible(element, design.groups)) return null;
+              // Cropping the canvas: every press belongs to the crop box.
+              if (canvasCrop) return null;
               const isSelected = expandedIds.includes(element.id);
               const isCropping = crop?.id === element.id;
               // The Move tool resizes any layer; the Text tool can come back to a
@@ -1553,14 +1668,18 @@ const Canvas = ({
                   width: px(paint.rect.width),
                   height: px(paint.rect.height),
                   // A mask being painted previews as a darkening of what it hides.
-                  ...(paint.mask
+                  ...(paint.plain
+                    ? {}
+                    : paint.mask
                     ? { mixBlendMode: "multiply" as const, opacity: 0.6 }
                     : {
                         // The layer's mask keeps hiding what it hides while it is painted.
                         ...(paintElement ? maskStyle(paintElement.mask, paintElement.vectorMask) : {}),
                         opacity: paintElement?.opacity !== undefined ? paintElement.opacity / 100 : undefined,
                         filter:
-                          paintElement && "effects" in paintElement ? effectsToCss(paintElement.effects) : undefined,
+                          [paintElement && "effects" in paintElement ? effectsToCss(paintElement.effects) : undefined, viewFilter]
+                            .filter(Boolean)
+                            .join(" ") || undefined,
                       }),
                 }}
               />
@@ -1570,16 +1689,20 @@ const Canvas = ({
 
             {retouchTools.overlay(px)}
 
-            <SelectionOverlay
-              width={px(design.width)}
-              height={px(design.height)}
-              labelMm={{ width: design.width, height: design.height }}
-              grid={selection.grid}
-              outline={selection.outline}
-              draft={selDraft}
-              refine={selection.refine}
-              busy={selection.busy}
-            />
+            {!canvasCrop && (
+              <SelectionOverlay
+                width={px(design.width)}
+                height={px(design.height)}
+                labelMm={{ width: design.width, height: design.height }}
+                grid={selection.grid}
+                outline={selection.outline}
+                draft={selDraft}
+                refine={selection.refine}
+                busy={selection.busy}
+              />
+            )}
+
+            {cropTool.overlay(px)}
 
             {ROUND_CURSOR.includes(tool) && (
               <div ref={brushCursorRef} aria-hidden="true" className="brush-cursor" style={{ display: "none" }} />
@@ -1626,6 +1749,7 @@ const Canvas = ({
               </div>
             )}
           </div>
+        </div>
         </div>
       </div>
 

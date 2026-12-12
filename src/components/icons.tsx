@@ -29,6 +29,7 @@ export type IconName =
   | "zoomOut"
   | "text"
   | "number"
+  | "barcode"
   | "shape"
   | "crop"
   | "image"
@@ -73,6 +74,7 @@ export type IconName =
   | "spotHeal"
   | "pixels"
   | "swap"
+  | "straighten"
   | "ellipse"
   | "triangle"
   | "polygon"
@@ -112,6 +114,7 @@ export type IconName =
   | "pathSelect"
   | "directSelect"
   | "paths"
+  | "channels"
   | "history"
   | "character"
   | "navigator"
@@ -259,6 +262,19 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="2" y="2" width="12" height="12" rx="1" />
       <path d="M2 6h12 M2 10h12 M6 2v12 M10 2v12" />
+    </>
+  ),
+  barcode: (
+    <>
+      <path d="M2.5 3.5v9M5 3.5v9M7 3.5v9M10 3.5v9M13.5 3.5v9" />
+      <path d="M8.5 3.5v9M11.75 3.5v9" strokeWidth="0.7" />
+    </>
+  ),
+  straighten: (
+    <>
+      <path d="M2 11.5h12" />
+      <path d="M2.5 9l11-4.5" strokeDasharray="1.6 1.6" />
+      <path d="M12.2 6.4a4 4 0 01.9 2.6" />
     </>
   ),
   swap: <path d="M4 3v7.5a1.5 1.5 0 001.5 1.5H12 M10 10l2 2-2 2 M12 6V4.5A1.5 1.5 0 0010.5 3H8 M6 1l-2 2 2 2" />,
@@ -441,6 +457,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M2.6 8A5.4 5.4 0 108 2.6c-1.9 0-3.5 1-4.5 2.4" />
       <path d="M3.2 2.4v2.8H6" />
       <path d="M8 5v3.2l2.2 1.4" />
+    </>
+  ),
+  channels: (
+    <>
+      <circle cx="8" cy="5.6" r="3.4" />
+      <circle cx="5.6" cy="9.8" r="3.4" />
+      <circle cx="10.4" cy="9.8" r="3.4" />
     </>
   ),
   paths: (
