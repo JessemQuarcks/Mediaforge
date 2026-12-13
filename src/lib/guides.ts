@@ -12,6 +12,11 @@ export interface GuidePrefs {
   locked: boolean;
   /** Moving, resizing and drawing layers snap to visible guides. */
   snap: boolean;
+  /**
+   * Smart guides: dragged layers line up with other layers and the label's
+   * edges and centre, and fall into equal spacing, with lines showing how.
+   */
+  smart: boolean;
   color: string;
   style: "lines" | "dashed";
 }
@@ -21,6 +26,7 @@ export const DEFAULT_GUIDE_PREFS: GuidePrefs = {
   showGuides: true,
   locked: false,
   snap: true,
+  smart: true,
   color: "#00c8ff",
   style: "lines",
 };
@@ -47,6 +53,7 @@ export const normalizeGuidePrefs = (value: unknown): GuidePrefs => {
     showGuides: asBoolean(value.showGuides, d.showGuides),
     locked: asBoolean(value.locked, d.locked),
     snap: asBoolean(value.snap, d.snap),
+    smart: asBoolean(value.smart, d.smart),
     color: typeof value.color === "string" && HEX.test(value.color) ? value.color : d.color,
     style: asEnum(value.style, ["lines", "dashed"] as const, d.style),
   };

@@ -225,11 +225,75 @@ describe("dragging guides", () => {
     fireEvent.pointerUp(window);
     await waitFor(() => expect(saved()?.designs[0].elements[0]).toMatchObject({ x: 20, y: 10 }));
 
-    // With Snap to guides off, it goes exactly where it is put.
+    // With Snap to guides off, smart guides still pull the right edge (49) onto the label's centre (50)…
     await menu("View", "Snap to guides");
     fireEvent.pointerDown(hit, { button: 0, clientX: mm(20), clientY: mm(20) });
     fireEvent.pointerMove(window, { clientX: mm(19), clientY: mm(20) });
     fireEvent.pointerUp(window);
+    await waitFor(() => expect(saved()?.designs[0].elements[0]).toMatchObject({ x: 20 }));
+
+    // …and with those off too, it goes exactly where it is put.
+    await menu("View", "Smart guides");
+    expect(savedWs().guides.smart).toBe(false);
+    fireEvent.pointerDown(hit, { button: 0, clientX: mm(20), clientY: mm(20) });
+    fireEvent.pointerMove(window, { clientX: mm(19), clientY: mm(20) });
+    fireEvent.pointerUp(window);
     await waitFor(() => expect(saved()?.designs[0].elements[0]).toMatchObject({ x: 19 }));
+  });
+});
+
+describe("smart guides", () => {
+  const other: LabelElement = { ...box, id: "other", name: "Box B", x: 60, y: 30, width: 10, height: 10 } as LabelElement;
+  const third: LabelElement = { ...box, id: "third", name: "Box C", x: 75, y: 30, width: 10, height: 10 } as LabelElement;
+  const elementById = (id: string) => saved()?.designs[0].elements.find((e) => e.id === id);
+
+  it("lines a dragged layer up with another layer and shows a line while dragging", async () => {
+    await start({ elements: [box, other] });
+    const hit = screen.getByRole("button", { name: "Select Box A" });
+    // Box A's left edge 10 → 59.3: close to Box B's left edge at 60.
+    fireEvent.pointerDown(hit, { button: 0, clientX: mm(20), clientY: mm(20) });
+    fireEvent.pointerMove(window, { clientX: mm(69.3), clientY: mm(20) });
+    await waitFor(() => expect(elementById("box")).toMatchObject({ x: 60, y: 10 }));
+    const line = document.querySelector('[data-smart-line="x"]');
+    expect(line).not.toBeNull();
+    expect(Number(line?.getAttribute("x1"))).toBeCloseTo(Math.round(mm(60)) + 0.5);
+    fireEvent.pointerUp(window);
+    // Gone once the layer is let go.
+    expect(document.querySelector("[data-smart-guides]")).toBeNull();
+  });
+
+  it("shows equal spacing and snaps into it", async () => {
+    // A 30 × 20 box dropped to the left of B (60–70) and C (75–85) lands 5 mm short of B.
+    await start({ elements: [box, other, third] });
+    const hit = screen.getByRole("button", { name: "Select Box A" });
+    fireEvent.pointerDown(hit, { button: 0, clientX: mm(20), clientY: mm(20) });
+    // x 10 → 25.6, so its right edge (55.6) is 4.4 mm from B: within reach of a 5 mm gap.
+    fireEvent.pointerMove(window, { clientX: mm(35.6), clientY: mm(40) });
+    await waitFor(() => expect(elementById("box")).toMatchObject({ x: 25 }));
+    const sizes = [...document.querySelectorAll("[data-smart-gap]")].map((g) => g.getAttribute("data-gap-size"));
+    expect(sizes).toEqual(["5", "5"]);
+    fireEvent.pointerUp(window);
+  });
+
+  it("Ctrl turns snapping off mid-drag, and back on when let go", async () => {
+    await start({ elements: [box, other] });
+    const hit = screen.getByRole("button", { name: "Select Box A" });
+    fireEvent.pointerDown(hit, { button: 0, clientX: mm(20), clientY: mm(20) });
+    fireEvent.pointerMove(window, { clientX: mm(69.3), clientY: mm(20), ctrlKey: true });
+    await waitFor(() => expect(elementById("box")).toMatchObject({ x: 59.3 }));
+    expect(document.querySelector("[data-smart-guides]")).toBeNull();
+    // Letting go of Ctrl without moving: it clicks into place.
+    fireEvent.keyUp(window, { key: "Control", ctrlKey: false });
+    await waitFor(() => expect(elementById("box")).toMatchObject({ x: 60 }));
+    expect(document.querySelector("[data-smart-line]")).not.toBeNull();
+    fireEvent.pointerUp(window);
+  });
+
+  it("is in Guide options and the ruler menu", async () => {
+    await start();
+    await menu("View", "Smart guides");
+    expect(savedWs().guides.smart).toBe(false);
+    await menu("View", "Smart guides");
+    expect(savedWs().guides.smart).toBe(true);
   });
 });

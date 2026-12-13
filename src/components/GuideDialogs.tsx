@@ -327,6 +327,7 @@ export const GuideOptionsDialog = ({
           <Toggle label="Show guides" checked={prefs.showGuides} onChange={(showGuides) => onChange({ showGuides })} />
           <Toggle label="Lock guides" checked={prefs.locked} onChange={(locked) => onChange({ locked })} />
           <Toggle label="Snap to guides" checked={prefs.snap} onChange={(snap) => onChange({ snap })} />
+          <Toggle label="Smart guides" checked={prefs.smart} onChange={(smart) => onChange({ smart })} />
         </div>
         <div className="flex flex-col gap-3">
           <Heading>Rulers</Heading>

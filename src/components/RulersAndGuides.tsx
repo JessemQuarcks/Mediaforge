@@ -123,7 +123,8 @@ const RulersAndGuides = ({
       const step = minor || major;
       return round(Math.round(raw / step) * step, 3);
     }
-    if (prefs.snap) {
+    // Ctrl / Cmd held: exactly where the pointer is.
+    if (prefs.snap && !(e.ctrlKey || e.metaKey)) {
       const size = orientation === "vertical" ? width : height;
       const lines = [0, size / 2, size, ...guides.filter((g) => g.orientation === orientation && g.id !== skipId).map((g) => g.position)];
       return round(snapValue(raw, lines, SNAP_PX / ppm), 3);

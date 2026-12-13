@@ -43,7 +43,10 @@ import TransformOverlay, { ROTATE_CURSOR } from "./TransformOverlay";
 import { insideFrame, rotatesOutside, startBodyGesture } from "../lib/transformGestures";
 import type { Guide } from "../types";
 import type { GuidePrefs } from "../lib/guides";
-import { linesOf, snapShift, SNAP_PX, snapValue } from "../lib/guides";
+import { linesOf, SNAP_PX, snapValue } from "../lib/guides";
+import type { SmartHints, SnapBox, SnapScene } from "../lib/smartGuides";
+import { boundsOfPoints, smartHints, snapMove } from "../lib/smartGuides";
+import SmartGuidesOverlay from "./SmartGuidesOverlay";
 import RulersAndGuides, { RULER_PX } from "./RulersAndGuides";
 import type { CanvasPaths } from "./PathTools";
 import { usePathTools } from "./PathTools";
@@ -340,6 +343,8 @@ const Canvas = ({
   /** Where the last stroke ended, per layer, for Shift-click straight lines. */
   const lastPaintPoint = useRef<{ id: string; x: number; y: number } | null>(null);
   const [selDraft, setSelDraft] = useState<SelectionDraft | null>(null);
+  /** Smart guides showing while layers are dragged. */
+  const [smartGuides, setSmartGuides] = useState<SmartHints | null>(null);
   /** Whether the pointer is over the Free Transform frame (for the cursor). */
   const [frameHover, setFrameHover] = useState<"inside" | "outside" | null>(null);
   /** Polygonal lasso corners placed so far, and how it will combine. */
@@ -362,6 +367,31 @@ const Canvas = ({
     const list = d.guides ?? [];
     if (!g || !g.prefs.snap || !g.prefs.showGuides || list.length === 0) return null;
     return { xs: linesOf(list, "vertical"), ys: linesOf(list, "horizontal"), tol: SNAP_PX / (PX_PER_MM * z) };
+  };
+
+  /** Layers' bounds as they appear, rotation and distortion included. */
+  const visibleBounds = (elements: LabelElement[]) => boundsOfPoints(elements.flatMap((e) => outlineOf(e)));
+
+  /** What a drag of the layers in `ids` can line up with: the other visible layers, the label and the guides. */
+  const snapScene = (ids: string[]): SnapScene => {
+    const { design: d, guides: g } = latest.current;
+    const smart = !!g?.prefs.smart;
+    const boxes: SnapBox[] = [];
+    if (smart) {
+      for (const el of d.elements) {
+        // Fill and adjustment layers cover the whole label: nothing to line up with.
+        if (ids.includes(el.id) || el.type === "adjustment" || !isEffectivelyVisible(el, d.groups)) continue;
+        const b = visibleBounds([el]);
+        if (b) boxes.push(b);
+      }
+    }
+    const lines = guideSnap();
+    return {
+      canvas: { width: d.width, height: d.height },
+      boxes,
+      guides: lines ? { xs: lines.xs, ys: lines.ys } : null,
+      smart,
+    };
   };
 
   const pointToMm = useCallback(
@@ -495,12 +525,58 @@ const Canvas = ({
     );
     const primary = origins.get(primaryId);
     if (!primary) return;
-    // The moved layers' box, for snapping its edges and centre to guides.
-    const moving = boundsOf(design.elements.filter((e) => ids.includes(e.id)));
+    // The moved layers' box as seen (rotation included), for lining its edges and centre up.
+    const moving = visibleBounds(design.elements.filter((e) => ids.includes(e.id)));
+    const scene = snapScene(ids);
     const start = pointToMm(event.clientX, event.clientY);
     const startClient = { x: event.clientX, y: event.clientY };
     const key = `drag:${Date.now()}`;
     let moved = false;
+    /** The last pointer position, so pressing or letting go of a modifier can re-place the layers at once. */
+    let last: { clientX: number; clientY: number; shiftKey: boolean } | null = null;
+
+    const place = (e: { clientX: number; clientY: number; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
+      last = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey };
+      const point = pointToMm(e.clientX, e.clientY);
+      let dx = point.x - start.x;
+      let dy = point.y - start.y;
+      // Shift mid-drag constrains to the dominant axis.
+      if (e.shiftKey) {
+        if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+        else dx = 0;
+      }
+      // Ctrl / Cmd held: no snapping of any kind, for when it gets in the way.
+      const snapping = !(e.ctrlKey || e.metaKey);
+      // Snap the grabbed layer to the grid and carry the rest with it unchanged.
+      let sdx = snapTo(primary.x + dx, snapping && latest.current.snap) - primary.x;
+      let sdy = snapTo(primary.y + dy, snapping && latest.current.snap) - primary.y;
+      let hints: SmartHints | null = null;
+      if (snapping && moving) {
+        // A nearby guide, layer, label edge or equal gap wins over the grid, on each axis free to move.
+        const tol = SNAP_PX / (PX_PER_MM * latest.current.scale);
+        const { dx: gx, dy: gy } = snapMove({ ...moving, x: moving.x + dx, y: moving.y + dy }, scene, tol, {
+          x: !(dx === 0 && e.shiftKey),
+          y: !(dy === 0 && e.shiftKey),
+        });
+        if (gx !== null) sdx = dx + gx;
+        if (gy !== null) sdy = dy + gy;
+        // What lines up where the layers land (after rounding), within half a screen pixel.
+        const eps = Math.max(0.02, 0.5 / (PX_PER_MM * latest.current.scale));
+        hints = smartHints({ ...moving, x: moving.x + round(sdx, 2), y: moving.y + round(sdy, 2) }, scene, eps);
+      }
+      setSmartGuides(hints && (hints.lines.length || hints.gaps.length) ? hints : null);
+      const patches: Record<string, Partial<LabelElement>> = {};
+      origins.forEach((o, id) => {
+        patches[id] = { x: round(o.x + sdx, 2), y: round(o.y + sdy, 2) };
+      });
+      onPatch(patches, key);
+    };
+    const onKey = (k: KeyboardEvent) => {
+      if (!moved || !last || !["Control", "Meta", "Shift"].includes(k.key)) return;
+      place({ ...last, shiftKey: k.shiftKey, ctrlKey: k.ctrlKey, metaKey: k.metaKey });
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
 
     track(
       (e) => {
@@ -511,33 +587,14 @@ const Canvas = ({
           return;
         }
         moved = true;
-        const point = pointToMm(e.clientX, e.clientY);
-        let dx = point.x - start.x;
-        let dy = point.y - start.y;
-        // Shift mid-drag constrains to the dominant axis.
-        if (e.shiftKey) {
-          if (Math.abs(dx) > Math.abs(dy)) dy = 0;
-          else dx = 0;
-        }
-        // Snap the grabbed layer and carry the rest with it unchanged.
-        let sdx = snapTo(primary.x + dx, latest.current.snap) - primary.x;
-        let sdy = snapTo(primary.y + dy, latest.current.snap) - primary.y;
-        // A nearby guide wins over the grid, on each axis that is free to move.
-        const lines = guideSnap();
-        if (lines && moving) {
-          const { x, y, width: w, height: h } = moving;
-          const gx = dx === 0 && e.shiftKey ? null : snapShift([x + dx, x + dx + w / 2, x + dx + w], lines.xs, lines.tol);
-          const gy = dy === 0 && e.shiftKey ? null : snapShift([y + dy, y + dy + h / 2, y + dy + h], lines.ys, lines.tol);
-          if (gx !== null) sdx = dx + gx;
-          if (gy !== null) sdy = dy + gy;
-        }
-        const patches: Record<string, Partial<LabelElement>> = {};
-        origins.forEach((o, id) => {
-          patches[id] = { x: round(o.x + sdx, 2), y: round(o.y + sdy, 2) };
-        });
-        onPatch(patches, key);
+        place(e);
       },
-      () => onEnd?.(moved)
+      () => {
+        window.removeEventListener("keydown", onKey);
+        window.removeEventListener("keyup", onKey);
+        setSmartGuides(null);
+        onEnd?.(moved);
+      }
     );
   };
 
@@ -615,7 +672,9 @@ const Canvas = ({
           keepAspect,
           fromCenter: e.altKey,
         });
-        const s = latest.current.snap;
+        // Ctrl / Cmd held: no snapping.
+        const free = e.ctrlKey || e.metaKey;
+        const s = latest.current.snap && !free;
         const next = {
           x: snapTo(box.x, s),
           y: snapTo(box.y, s),
@@ -623,7 +682,7 @@ const Canvas = ({
           height: Math.max(MIN_ELEMENT_MM, snapTo(box.height, s)),
         };
         // The dragged edges snap to guides — unless that would break kept proportions.
-        const lines = !keepAspect && !e.altKey ? guideSnap() : null;
+        const lines = !keepAspect && !e.altKey && !free ? guideSnap() : null;
         if (lines) {
           const right = box.x + box.width;
           const bottom = box.y + box.height;
@@ -1684,6 +1743,8 @@ const Canvas = ({
                 }}
               />
             )}
+
+            {smartGuides && <SmartGuidesOverlay hints={smartGuides} px={px} unit={design.unit} />}
 
             {pathTools.overlay(px)}
 

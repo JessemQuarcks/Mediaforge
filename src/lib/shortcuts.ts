@@ -139,6 +139,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "view.guides", label: "Guides", category: "View", defaults: ["Mod+;"] },
   { id: "view.lockGuides", label: "Lock guides", category: "View", defaults: ["Mod+Alt+;"] },
   { id: "view.snapGuides", label: "Snap to guides", category: "View", defaults: ["Mod+Shift+;"] },
+  { id: "view.smartGuides", label: "Smart guides", category: "View", defaults: [], keywords: "align spacing snap" },
   { id: "view.focus", label: "Distraction-free mode", category: "View", defaults: ["F"], keywords: "focus fullscreen" },
 
   { id: "brush.smaller", label: "Smaller brush", category: "Brush", defaults: ["["], repeat: true, keywords: "size" },
@@ -180,6 +181,7 @@ export const FIXED_SHORTCUTS: [string, string][] = [
   [`${isMac ? "⌘" : "Ctrl"}-click a layer`, "Add / remove one layer"],
   ["Drag from a ruler", "New guide (Shift: snap to ruler ticks)"],
   ["Double-click a guide", "Edit guide"],
+  [`Hold ${isMac ? "⌘" : "Ctrl"} while dragging a layer`, "Move freely: no snapping to the grid, guides or smart guides"],
   ["Right-click (transforming)", "Skew, distort, perspective, warp, rotate, flip"],
   ["Right-click (Move tool)", "Pick from the layers under the pointer"],
 ];

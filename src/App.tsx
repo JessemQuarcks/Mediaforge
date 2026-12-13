@@ -2038,7 +2038,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const designGuides = activeDesign.guides ?? [];
   const setGuidePrefs = (patch: Partial<GuidePrefs>) => updateWs((p) => ({ guides: { ...p.guides, ...patch } }));
-  const toggleGuidePref = (key: "showRulers" | "showGuides" | "locked" | "snap", label: string) => {
+  const toggleGuidePref = (key: "showRulers" | "showGuides" | "locked" | "snap" | "smart", label: string) => {
     const on = !ws.guides[key];
     setGuidePrefs({ [key]: on });
     notify("info", `${label}: ${on ? "on" : "off"}.`);
@@ -2440,6 +2440,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     toggleGuides: () => toggleGuidePref("showGuides", "Guides"),
     toggleLockGuides: () => toggleGuidePref("locked", "Guides locked"),
     toggleSnapGuides: () => toggleGuidePref("snap", "Snap to guides"),
+    toggleSmartGuides: () => toggleGuidePref("smart", "Smart guides"),
     newGuide: () => setDialog({ kind: "newGuide" }),
     newGuideLayout: () => setDialog("guideLayout"),
     guidesFromShape,
@@ -2865,6 +2866,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(cmd.toggleLockGuides);
       case "view.snapGuides":
         return run(cmd.toggleSnapGuides);
+      case "view.smartGuides":
+        return run(cmd.toggleSmartGuides);
       case "view.focus":
         return run(() => updateWs((p) => ({ focusMode: !p.focusMode })));
       case "brush.smaller":

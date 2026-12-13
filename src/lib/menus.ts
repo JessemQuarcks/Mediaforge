@@ -126,6 +126,7 @@ export interface MenuCommands {
   toggleGuides: () => void;
   toggleLockGuides: () => void;
   toggleSnapGuides: () => void;
+  toggleSmartGuides: () => void;
   /** New Guide… dialog. */
   newGuide: () => void;
   /** New Guide Layout… dialog. */
@@ -368,6 +369,7 @@ export const guideToggleItems = (ctx: MenuContext): MenuEntry[] => {
     { label: "Guides", shortcut: sc("view.guides"), checked: g.showGuides, onSelect: cmd.toggleGuides },
     { label: "Lock guides", shortcut: sc("view.lockGuides"), checked: g.locked, onSelect: cmd.toggleLockGuides },
     { label: "Snap to guides", shortcut: sc("view.snapGuides"), checked: g.snap, onSelect: cmd.toggleSnapGuides },
+    { label: "Smart guides", shortcut: sc("view.smartGuides"), checked: g.smart, onSelect: cmd.toggleSmartGuides },
   ];
 };
 
@@ -391,6 +393,7 @@ export const guideMenuItems = (ctx: MenuContext, id: string): MenuEntry[] => {
     sep,
     { label: "Lock guides", checked: locked, onSelect: ctx.cmd.toggleLockGuides },
     { label: "Snap to guides", checked: ctx.workspace.guides.snap, onSelect: ctx.cmd.toggleSnapGuides },
+    { label: "Smart guides", checked: ctx.workspace.guides.smart, onSelect: ctx.cmd.toggleSmartGuides },
     sep,
     { label: "Clear guides", onSelect: ctx.cmd.clearGuides },
     { label: "Guide options…", onSelect: ctx.cmd.guideOptions },
