@@ -8,6 +8,7 @@ import type { ChannelOverlay, CreatableType, CropSession, PaintCommit, PaintTarg
 import AiPanel from "./components/AiPanel";
 import TaskBar from "./components/TaskBar";
 import { DescribeDialog, ExpandDialog, ModifyDialog, SelectAndMaskPanel } from "./components/AiDialogs";
+import { ColorRangePanel } from "./components/ColorRangePanel";
 import type { RefineOutput } from "./components/AiDialogs";
 import LayerList from "./components/LayerList";
 import Properties from "./components/Properties";
@@ -54,7 +55,7 @@ import { liquifyFaceFinder } from "./lib/liquifyAi";
 import type { ColorMode } from "./types";
 import { colorModeLabel, colorModeOf, convertColorMode, enabledGalleryFilters, galleryAllowed } from "./lib/colorMode";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { AutosaveDialog, DataMergeDialog, ExportDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { AutosaveDialog, BatchDialog, DataMergeDialog, ExportDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -110,6 +111,11 @@ import type { GuidePrefs } from "./lib/guides";
 import { applyLayout, guidesFromBox, makeGuide, mergeGuides } from "./lib/guides";
 import { outlineOf } from "./lib/transform";
 import { GuideLayoutDialog, GuideOptionsDialog, NewGuideDialog } from "./components/GuideDialogs";
+import type { AnnotationKind, AnnotationRef } from "./lib/annotations/model";
+import { annotationsOf, clearAnnotations, hasAnnotation, hasAnnotations, removeAnnotation } from "./lib/annotations/model";
+import { annotationMenuItems } from "./lib/menus";
+import { isAnnotationTool } from "./lib/tools";
+import { countsOf, useBatchRun } from "./lib/batch/store";
 import { adjustmentDef, createAdjustment, isAdjustmentLayer } from "./lib/adjustments";
 import type { Histogram } from "./lib/histogram";
 import { computeHistogram, equalizeLut } from "./lib/histogram";
@@ -242,6 +248,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     editDesigns,
     updateDesign,
     setGuides,
+    setAnnotations,
     patchElement,
     patchElements,
     patchElementAndDesign,
@@ -316,6 +323,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const [snap, setSnap] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [printing, setPrinting] = useState(false);
+  /** This print carries the annotations (File ▸ Print with annotations…). Off for every other print. */
+  const [printMarks, setPrintMarks] = useState(false);
+  /** The measurement, count marker or note picked with its tool. */
+  const [annotationPick, setAnnotationPick] = useState<AnnotationRef | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [dialog, setDialog] = useState<
     | "appearance"
@@ -328,6 +339,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | { kind: "newGuide"; editId?: string }
     | "guideLayout"
     | "guideOptions"
+    | "batch"
     | "dataMerge"
     | "autosave"
     | { kind: "export"; job: ExportJob }
@@ -745,6 +757,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (transform) commitTransform();
     setToolState(next);
     setContextMenu(null);
+    // Picking a tool of the overlay shows the overlay.
+    if (isAnnotationTool(next) && !ws.annotations.show) updateWs(() => ({ annotations: { show: true } }));
+    if (!isAnnotationTool(next)) setAnnotationPick(null);
     // With a selection, the crop starts round it.
     if (next === "crop" && sel.hasSelection) cropTool.startFromSelection();
   };
@@ -1149,7 +1164,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     return null;
   }, [activeDesign]);
 
-  const handlePrint = useCallback(async () => {
+  const handlePrint = useCallback(async (withAnnotations = false) => {
     if (printing) return;
 
     // A missing family cannot be fixed by waiting, and the substitution is
@@ -1166,6 +1181,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     }
 
     setPrinting(true);
+    // Measurements, count markers and notes reach paper only for the print that asks for them.
+    setPrintMarks(withAnnotations);
+    let handedOver = false;
     try {
       const { timedOut } = await waitForDesignFonts(activeDesign);
       if (timedOut) {
@@ -1176,9 +1194,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       const run = Array.from({ length: Math.min(runCount, 60) }, (_, i) => state.print.startNumber + i);
       for (const n of run) await ensureSmartRenders(activeDesign, n);
       await new Promise((resolve) => window.setTimeout(resolve, 50));
+      // Once this print is over the sheet is the plain labels again, whatever prints next (the browser's own menu too).
+      if (withAnnotations) window.addEventListener("afterprint", () => setPrintMarks(false), { once: true });
+      handedOver = true;
       window.print();
     } finally {
       setPrinting(false);
+      // Never got as far as printing: nothing is left waiting to carry them.
+      if (!handedOver) setPrintMarks(false);
     }
   }, [activeDesign, notify, printing, missingFonts, runCount, state.print.startNumber]);
 
@@ -2043,6 +2066,59 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     setGuidePrefs({ [key]: on });
     notify("info", `${label}: ${on ? "on" : "off"}.`);
   };
+  /* ---------------------------------------------------------------------
+   * Batch processing
+   * ------------------------------------------------------------------ */
+
+  // The batch runs in the background (lib/batch): say so when one ends while its window is closed.
+  const batchRun = useBatchRun();
+  const batchSeen = useRef<{ id: number; status: string } | null>(null);
+  useEffect(() => {
+    const seen = batchSeen.current;
+    batchSeen.current = batchRun ? { id: batchRun.id, status: batchRun.status } : null;
+    if (!batchRun || batchRun.status === "running" || seen?.id !== batchRun.id || seen.status !== "running" || dialog === "batch") return;
+    const c = countsOf(batchRun);
+    const trouble = c.failed + c.skipped;
+    notify(
+      trouble || batchRun.status === "cancelled" ? "error" : "info",
+      `Batch ${batchRun.status === "cancelled" ? "stopped" : "finished"}: ${c.done} of ${c.total} saved to ${batchRun.destination}` +
+        (c.failed ? `, ${c.failed} failed` : "") +
+        (c.skipped ? `, ${c.skipped} skipped` : "") +
+        ". File ▸ Batch process… has the details."
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the batch changing matters
+  }, [batchRun]);
+
+  /* ---------------------------------------------------------------------
+   * Annotations: measurements, count markers and notes
+   * ------------------------------------------------------------------ */
+
+  const annotations = annotationsOf(activeDesign);
+  const annotationSelected = hasAnnotation(annotations, annotationPick) ? annotationPick : null;
+  const removeOneAnnotation = (ref: AnnotationRef) => {
+    if (!hasAnnotation(annotations, ref)) return;
+    setAnnotations(
+      removeAnnotation(annotations, ref),
+      `annotation-remove:${Date.now()}`,
+      ref.kind === "measure" ? "Delete Measurement" : ref.kind === "count" ? "Remove Count Marker" : "Delete Note"
+    );
+  };
+  const clearAnnotationKind = (kind: AnnotationKind | "all") =>
+    setAnnotations(
+      clearAnnotations(annotations, kind),
+      `annotation-clear:${Date.now()}`,
+      kind === "measure" ? "Clear Measurements" : kind === "count" ? "Clear Count" : kind === "note" ? "Clear Notes" : "Clear Annotations"
+    );
+  const toggleAnnotations = () => {
+    const show = !ws.annotations.show;
+    updateWs(() => ({ annotations: { show } }));
+    notify("info", `Annotations: ${show ? "shown" : "hidden"}.`);
+  };
+  const printAnnotated = () => {
+    if (!hasAnnotations(activeDesign)) return notify("info", "This design has no measurements, count markers or notes to print.");
+    void handlePrint(true);
+  };
+
   /** View ▸ Guides ▸ New Guides from Shape: edges and centres of each selected layer (or group). */
   const guidesFromShape = () => {
     if (selectedIds.length === 0) return notify("info", "Select a layer to make guides from.");
@@ -2218,6 +2294,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       case "colorMode":
         setColorMode(c.mode, true);
         return null;
+      case "colorRange":
+        return sel.applyColorRange(c.settings, c.mode);
     }
   };
 
@@ -2367,6 +2445,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       }
     },
     print: () => void handlePrint(),
+    batch: () => setDialog("batch"),
     dataMerge: () => setDialog("dataMerge"),
     exportImage: openExport,
     saveProject,
@@ -2436,6 +2515,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     zoomTo: (percent) => zoomTo(percent / 100),
     toggleGrid: () => setShowGrid((g) => !g),
     toggleSnap: () => setSnap((s) => !s),
+    printAnnotated,
+    toggleAnnotations,
+    clearAnnotations: clearAnnotationKind,
+    removeAnnotation: removeOneAnnotation,
     toggleRulers: () => toggleGuidePref("showRulers", "Rulers"),
     toggleGuides: () => toggleGuidePref("showGuides", "Guides"),
     toggleLockGuides: () => toggleGuidePref("locked", "Guides locked"),
@@ -2486,6 +2569,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     selectSky: () => sel.selectByText(SKY_PROMPT, "new"),
     selectByDescription: () => setDialog("describe"),
     selectAndMask: () => void sel.openRefine(),
+    colorRange: () => {
+      if (sel.refine) return notify("info", "Finish Select and Mask first.");
+      void sel.openColorRange();
+    },
     modifySelection: (modify) => sel.hasSelection && setDialog({ kind: "modify", modify }),
     loadLayerPixels: () => selected && void sel.loadLayerPixels(selected),
     loadLayerMask: () => selected && void sel.loadLayerMask(selected),
@@ -2531,6 +2618,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   };
 
   const menuCtx: MenuContext = {
+    batchRunning: batchRun?.status === "running",
     selectedIds,
     groupSelected: !!selectedGroup,
     designs: documents,
@@ -2671,11 +2759,17 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (key === "Escape" && !mod) {
       if (contextMenu) setContextMenu(null);
       else if (sel.refine) sel.closeRefine(false);
+      else if (sel.colorRange) sel.closeColorRange(false);
       else if (ai.job) ai.cancel();
       else if (crop) setCrop(null);
       else if (tool === "crop" && (cropTool.changed || cropTool.straighten)) cropTool.reset();
       else if (sel.hasSelection) sel.deselect();
       else setSelection([]);
+      return;
+    }
+    if (key === "Enter" && !mod && sel.colorRange) {
+      event.preventDefault();
+      sel.closeColorRange(true);
       return;
     }
     if (key === "Enter" && !mod && crop) {
@@ -2772,6 +2866,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(openExport);
       case "file.print":
         return run(() => void handlePrint());
+      case "file.batch":
+        return run(cmd.batch);
       // While transforming, undo and redo leave the transform instead.
       case "edit.undo":
         return run(transform ? cancelTransform : undo);
@@ -2818,6 +2914,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(sel.invert);
       case "select.refine":
         return run(() => void sel.openRefine());
+      case "select.colorRange":
+        return run(cmd.colorRange);
       case "select.feather":
         return run(() => sel.hasSelection && setDialog({ kind: "modify", modify: "feather" }));
       case "select.fromPath":
@@ -2860,6 +2958,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(() => setShowGrid((g) => !g));
       case "view.rulers":
         return run(cmd.toggleRulers);
+      case "view.annotations":
+        return run(cmd.toggleAnnotations);
+      case "file.printAnnotations":
+        return run(cmd.printAnnotated);
       case "view.guides":
         return run(cmd.toggleGuides);
       case "view.lockGuides":
@@ -3694,6 +3796,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             }
             onShowBrushPanel={() => revealPanel("brush")}
             onShowCharacterPanel={() => revealPanel("character")}
+            annotations={{
+              data: annotations,
+              selected: annotationSelected,
+              unit: activeDesign.unit,
+              onRemove: removeOneAnnotation,
+              onClear: clearAnnotationKind,
+            }}
             toolDefaults={ws.toolDefaults}
             onToolDefaults={setToolDefaults}
             onElementChange={patchElement}
@@ -3840,7 +3949,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   busy: !!sel.busy,
                   refine: sel.refine
                     ? { selection: sel.refine.preview, view: sel.refine.view, opacity: sel.refine.opacity }
-                    : null,
+                    : sel.colorRange
+                      ? { selection: sel.colorRange.preview, view: sel.colorRange.view, opacity: sel.colorRange.opacity }
+                      : null,
                 }}
                 selectOptions={{
                   mode: ws.toolDefaults.select.mode,
@@ -3866,6 +3977,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   onGuideMenu: (e, id) => openContextMenu(e, guideMenuItems(menuCtx, id), "Guide"),
                   onRulerMenu: (e) => openContextMenu(e, rulerMenuItems(menuCtx), "Rulers"),
                 }}
+                colorRange={sel.colorRange ? { eyedropper: sel.colorRange.eyedropper, onSample: sel.sampleColorRange } : null}
+                annotations={{
+                  data: annotations,
+                  show: ws.annotations.show,
+                  selected: annotationSelected,
+                  onSelect: setAnnotationPick,
+                  onChange: setAnnotations,
+                  onMenu: (e, ref) => openContextMenu(e, annotationMenuItems(menuCtx, ref), "Annotation"),
+                }}
               />
               {/* What is rendering in the background, over a corner of the canvas — never over a panel. */}
               <ActivityIndicator />
@@ -3879,6 +3999,18 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   onRefineHair={() => void sel.refineHair()}
                   onCancel={() => sel.closeRefine(false)}
                   onApply={(output) => void finishRefine(output)}
+                />
+              )}
+              {sel.colorRange && (
+                <ColorRangePanel
+                  session={sel.colorRange}
+                  labelMm={{ width: activeDesign.width, height: activeDesign.height }}
+                  sampleAll={ws.toolDefaults.select.sampleAll || !(selectedCount === 1 && (selected?.type === "image" || selected?.type === "raster"))}
+                  onChange={sel.patchColorRange}
+                  onSample={sel.sampleColorRange}
+                  onRemoveSample={sel.removeColorSample}
+                  onCancel={() => sel.closeColorRange(false)}
+                  onOk={() => sel.closeColorRange(true)}
                 />
               )}
               {designs.recording && recordTarget.current && (
@@ -3917,7 +4049,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   />
                 );
               })()}
-              {!sel.refine && (
+              {!sel.refine && !sel.colorRange && (
                 <TaskBar
                   ai={ai}
                   hasSelection={sel.hasSelection}
@@ -4127,6 +4259,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         {typeof dialog === "object" && dialog?.kind === "export" && (
           <ExportDialog job={dialog.job} notify={notify} onClose={() => setDialog(null)} />
         )}
+        {dialog === "batch" && <BatchDialog notify={notify} onClose={() => setDialog(null)} />}
         {dialog === "guideLayout" && (
           <GuideLayoutDialog
             unit={activeDesign.unit}
@@ -4301,7 +4434,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       </div>
 
       {/* ---------- Print output ---------- */}
-      <PrintSheet design={activeDesign} print={state.print} fontsReady={fontsReady} />
+      <PrintSheet design={activeDesign} print={state.print} fontsReady={fontsReady} annotations={printMarks} />
     </>
   );
 }

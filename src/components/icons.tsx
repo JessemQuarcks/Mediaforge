@@ -32,6 +32,9 @@ export type IconName =
   | "barcode"
   | "shape"
   | "crop"
+  | "measure"
+  | "countMarker"
+  | "note"
   | "image"
   | "alignLeft"
   | "alignHCenter"
@@ -101,6 +104,10 @@ export type IconName =
   | "subject"
   | "invertSelection"
   | "refine"
+  | "eyedropper"
+  | "eyedropperAdd"
+  | "eyedropperSubtract"
+  | "colorRange"
   | "deselect"
   | "expand"
   | "server"
@@ -159,6 +166,15 @@ const PATHS: Record<IconName, ReactNode> = {
   number: <path d="M6 2.5L4.8 13.5 M11.2 2.5L10 13.5 M2.8 6h11 M2.2 10h11" />,
   shape: <rect x="2.5" y="3.5" width="11" height="9" rx="1" />,
   crop: <path d="M4 1.5V12h10.5 M1.5 4H12v10.5" />,
+  // A ruler lying on the diagonal, with its ticks.
+  measure: <path d="M10.6 1.8l3.6 3.6-8.8 8.8-3.6-3.6z M9 3.4l1.4 1.4 M7 5.4l2 2 M5 7.4l1.4 1.4 M3.4 9l2 2" />,
+  countMarker: (
+    <>
+      <circle cx="8" cy="8" r="5.8" />
+      <path d="M6.9 6.4L8.4 5.4V10.8" />
+    </>
+  ),
+  note: <path d="M2.5 2.5h11v7.2l-3.8 3.8H2.5z M9.7 13.5V9.7h3.8 M5 5.6h6 M5 8h3.5" />,
   image: (
     <>
       <rect x="2" y="3" width="12" height="10" rx="1.2" />
@@ -361,6 +377,17 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   refine: <path d="M2.5 13.5c2-1 3-3 3.6-5.2C6.8 5.6 8.6 3 11 2.5 M7 13.5c1.5-1 2.4-2.6 3-4.4.5-1.6 1.6-3 3.5-3.6 M2.5 9.5c1.6-.6 2.6-2 3.1-3.6" />,
+  eyedropper: <path d="M2 14l1-3 6.5-6.5 2 2L5 13z M8.5 3.5l1.5-1.5 4 4-1.5 1.5z M11 3l1.3-1.3a1.4 1.4 0 012 2L13 5" />,
+  eyedropperAdd: <path d="M1.5 14.5l1-3 5.5-5.5 2 2-5.5 5.5z M7 4.5l1.5-1.5 3.5 3.5-1.5 1.5z M10.5 12.5h4 M12.5 10.5v4" />,
+  eyedropperSubtract: <path d="M1.5 14.5l1-3 5.5-5.5 2 2-5.5 5.5z M7 4.5l1.5-1.5 3.5 3.5-1.5 1.5z M10.5 12.5h4" />,
+  // Three overlapping swatches, one of them picked out with a dashed edge.
+  colorRange: (
+    <>
+      <circle cx="6" cy="6.5" r="3.5" />
+      <circle cx="10" cy="6.5" r="3.5" />
+      <circle cx="8" cy="10" r="3.5" strokeDasharray="1.6 1.2" />
+    </>
+  ),
   deselect: (
     <>
       <rect x="2.5" y="3.5" width="11" height="9" strokeDasharray="2 1.6" />

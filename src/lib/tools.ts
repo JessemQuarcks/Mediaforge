@@ -20,6 +20,9 @@ export type ToolId =
   | "paint-bucket"
   | "remove"
   | "crop"
+  | "measure"
+  | "count"
+  | "note"
   | "pen"
   | "freeform-pen"
   | "content-aware-trace"
@@ -220,6 +223,24 @@ export const TOOLS: ToolDef[] = [
     shortcut: "C",
     hint: "Drag the handles or drag out a new box to crop the canvas · Ctrl-drag (or Straighten) along something that should be level · Enter applies · Esc resets",
   },
+  {
+    id: "measure",
+    label: "Measure",
+    shortcut: "I",
+    hint: "Drag a line to read its length and angle · Shift: 45° steps · snaps to guides · Alt-drag off an end for a second line and the angle between them · drag an end or the line to adjust · Delete removes · Shift+I for Count",
+  },
+  {
+    id: "count",
+    label: "Count",
+    shortcut: "I",
+    hint: "Click to drop a numbered marker; the tally is in the options bar · drag a marker to move it · Alt-click (or right-click) a marker to remove it · Shift+I for Note",
+  },
+  {
+    id: "note",
+    label: "Note",
+    shortcut: "I",
+    hint: "Click to pin a note and type · click a pin to read or edit it (the Move tool opens them too) · drag a pin to move it · never printed or exported unless you ask",
+  },
 ];
 
 export const toolById = (id: ToolId): ToolDef =>
@@ -252,7 +273,13 @@ export const TOOL_FAMILIES: ToolFamily[] = [
   },
   { id: "pathSelect", label: "Path selection tools", tools: ["path-select", "direct-select"] },
   { id: "heal", label: "Healing tools", tools: ["spot-heal", "remove"] },
+  { id: "annotate", label: "Measure, count and note tools", tools: ["measure", "count", "note"] },
 ];
+
+/** The working-overlay tools: they mark up the canvas, never the label. */
+export const ANNOTATION_TOOLS: ToolId[] = ["measure", "count", "note"];
+
+export const isAnnotationTool = (tool: ToolId) => ANNOTATION_TOOLS.includes(tool);
 
 /** The retouching tools: they paint with the brush tip but take their pixels from the picture. */
 export const RETOUCH_TOOLS: ToolId[] = ["clone-stamp", "spot-heal"];

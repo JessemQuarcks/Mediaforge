@@ -29,6 +29,9 @@ import { SYMBOLOGIES, symbologyDef } from "../lib/barcode";
 import type { CropToolSettings } from "../lib/crop/canvasCrop";
 import { CANVAS_CROP_RATIOS, MAX_STRAIGHTEN } from "../lib/crop/canvasCrop";
 import { fromMm, round } from "../lib/units";
+import type { Annotations } from "../types";
+import type { AnnotationKind, AnnotationRef } from "../lib/annotations/model";
+import { formatAngle, formatLength, measureReadout } from "../lib/annotations/model";
 import {
   BarDivider,
   Button,
@@ -56,6 +59,13 @@ import { FILL_BLEND_MODES, PATTERN_SCRIPTS } from "../lib/fill/settings";
 import type { CustomPattern } from "../lib/fill/patterns";
 import { PATTERNS } from "../lib/gradients";
 
+
+/** A named figure in a tool's readout. */
+const Readout = ({ label, value }: { label: string; value: string }) => (
+  <span>
+    <span className="text-[var(--text-faint)]">{label}</span> <span className="font-medium text-[var(--text)]">{value}</span>
+  </span>
+);
 
 export interface OptionsBarProps {
   tool: ToolId;
@@ -107,6 +117,14 @@ export interface OptionsBarProps {
       hidden: boolean;
       onRevealAll: () => void;
     };
+  };
+  /** The Measure, Count and Note tools. Optional: without it they show nothing. */
+  annotations?: {
+    data: Annotations;
+    selected: AnnotationRef | null;
+    unit: Unit;
+    onRemove: (ref: AnnotationRef) => void;
+    onClear: (kind: AnnotationKind) => void;
   };
   /** Move tool options. */
   moveTool: MoveToolPrefs;
@@ -218,6 +236,7 @@ const OptionsBar = ({
   align,
   zoom,
   crop,
+  annotations,
   view,
   moveTool,
   onMoveTool,
@@ -920,6 +939,95 @@ const OptionsBar = ({
       case "path-select":
       case "direct-select":
         return paths ? <PathOptions tool={tool} {...paths} /> : null;
+
+      case "measure": {
+        if (!annotations) return null;
+        const { data, selected: picked, unit } = annotations;
+        // The picked measurement, else the one made last.
+        const line = (picked?.kind === "measure" ? data.measures.find((m) => m.id === picked.id) : undefined) ?? data.measures[data.measures.length - 1];
+        const r = line ? measureReadout(line) : null;
+        return (
+          <>
+            <span role="status" aria-label="Measurement" className="flex items-center gap-3 whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
+              {!r ? (
+                "Drag on the canvas to measure"
+              ) : r.length2 !== undefined ? (
+                <>
+                  <Readout label="L1" value={formatLength(r.length, unit)} />
+                  <Readout label="L2" value={formatLength(r.length2, unit)} />
+                  <Readout label="Angle" value={formatAngle(r.between ?? 0)} />
+                </>
+              ) : (
+                <>
+                  <Readout label="L" value={formatLength(r.length, unit)} />
+                  <Readout label="Angle" value={formatAngle(r.angle)} />
+                  <Readout label="W" value={formatLength(r.width, unit)} />
+                  <Readout label="H" value={formatLength(r.height, unit)} />
+                </>
+              )}
+            </span>
+            <BarDivider />
+            <Button
+              onClick={() => line && annotations.onRemove({ kind: "measure", id: line.id })}
+              disabled={!line}
+              title="Remove this measurement (Delete)"
+            >
+              Remove
+            </Button>
+            <Button onClick={() => annotations.onClear("measure")} disabled={data.measures.length === 0} title="Remove every measurement">
+              Clear all
+            </Button>
+            {line && !line.c && (
+              <span className="whitespace-nowrap text-[11px] text-[var(--text-faint)]">Alt-drag off an end for the angle between two lines</span>
+            )}
+          </>
+        );
+      }
+
+      case "count": {
+        if (!annotations) return null;
+        const { data, selected: picked } = annotations;
+        const marker = picked?.kind === "count" ? data.counts.findIndex((c) => c.id === picked.id) : -1;
+        return (
+          <>
+            <span role="status" aria-label="Count" className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
+              <Readout label="Count" value={String(data.counts.length)} />
+            </span>
+            <BarDivider />
+            <Button
+              onClick={() => marker >= 0 && annotations.onRemove({ kind: "count", id: data.counts[marker].id })}
+              disabled={marker < 0}
+              title="Remove the picked marker; the rest renumber (Delete, or Alt-click a marker)"
+            >
+              {marker >= 0 ? `Remove marker ${marker + 1}` : "Remove marker"}
+            </Button>
+            <Button onClick={() => annotations.onClear("count")} disabled={data.counts.length === 0} title="Remove every marker and start the count again">
+              Clear
+            </Button>
+          </>
+        );
+      }
+
+      case "note": {
+        if (!annotations) return null;
+        const { data, selected: picked } = annotations;
+        const note = picked?.kind === "note" ? data.notes.find((n) => n.id === picked.id) : undefined;
+        return (
+          <>
+            <span role="status" aria-label="Notes" className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
+              <Readout label="Notes" value={String(data.notes.length)} />
+            </span>
+            <BarDivider />
+            <Button onClick={() => note && annotations.onRemove({ kind: "note", id: note.id })} disabled={!note} title="Delete the picked note (Delete)">
+              Delete note
+            </Button>
+            <Button onClick={() => annotations.onClear("note")} disabled={data.notes.length === 0} title="Delete every note">
+              Clear all
+            </Button>
+            <span className="whitespace-nowrap text-[11px] text-[var(--text-faint)]">Click to pin a note · click a pin to read or edit it</span>
+          </>
+        );
+      }
 
       case "crop": {
         if (!crop.session) {

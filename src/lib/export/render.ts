@@ -18,6 +18,8 @@ import { waitForDesignFonts } from "../fontLoader";
 import { context2d, cropRgba, makeCanvas, rgbaToCanvas } from "../selection/pixels";
 import type { Rgba } from "../selection/wand";
 import { ensureSmartRenders, rasterizeDesign } from "../smartRender";
+import { annotationsOf } from "../annotations/model";
+import { drawAnnotations } from "../annotations/draw";
 import { findSource, isSmartObject, usesNumber } from "../smartObjects";
 import { barcodeUsesNumber } from "../barcode";
 import { pdfParts, withJpegDpi, withPngDpi, zipParts } from "./files";
@@ -29,6 +31,7 @@ import {
   extrapolateBytes,
   formatInfo,
   guessBytes,
+  drawsAnnotations,
   isOpaque,
   opaqueBounds,
   paperOf,
@@ -176,6 +179,8 @@ const draw = async (job: ExportJob, settings: ExportSettings, pxPerMm: number, p
   const opaque = isOpaque(settings);
   const width = Math.max(1, Math.round(design.width * pxPerMm));
   const height = Math.max(1, Math.round(design.height * pxPerMm));
+  // Only when asked: the working overlay is not part of the label.
+  const marks = drawsAnnotations(job, settings);
   check(opts.signal);
 
   if (settings.source === "sheet") {
@@ -189,6 +194,12 @@ const draw = async (job: ExportJob, settings: ExportSettings, pxPerMm: number, p
       check(opts.signal);
       const at = places[i];
       ctx.drawImage(await labelPicture(onPage[i].design, onPage[i].number, at.width, at.height, opts.store), at.x, at.y);
+      if (marks) {
+        ctx.save();
+        ctx.translate(at.x, at.y);
+        drawAnnotations(ctx, annotationsOf(design), design.unit, at.width / design.width);
+        ctx.restore();
+      }
       opts.onLabel?.();
     }
     return { canvas, labels: onPage.length };
@@ -197,6 +208,13 @@ const draw = async (job: ExportJob, settings: ExportSettings, pxPerMm: number, p
   let picture: HTMLCanvasElement;
   if (settings.source === "composite") {
     picture = await labelPicture(design, job.number, width, height, opts.store);
+    if (marks) {
+      // On a copy: the label's picture is kept for the next export, without them.
+      const { canvas, ctx } = blank(width, height, false);
+      ctx.drawImage(picture, 0, 0);
+      drawAnnotations(ctx, annotationsOf(design), design.unit, width / design.width);
+      picture = canvas;
+    }
   } else {
     const kind = selectionKind(job);
     if (kind === "pixels" && job.selection) {

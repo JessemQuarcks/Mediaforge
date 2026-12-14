@@ -903,6 +903,9 @@ const Label = memo(function Label({
  * Rasterising: the label's own markup, drawn through an SVG <foreignObject>
  * ---------------------------------------------------------------------- */
 
+/** Pixels drawn in one go when rasterising: more than this and the picture is drawn in bands (see below). */
+const BAND_PIXELS = 1 << 18;
+
 const inlined = new Map<string, Promise<string>>();
 
 /** A picture as a data URL (an SVG image can load nothing else). */
@@ -983,7 +986,19 @@ const rasterizeWithMarkup = async (
   const canvas = makeCanvas(width, height);
   const ctx = context2d(canvas);
   if (!ctx) return null;
-  ctx.drawImage(img, 0, 0, width, height);
+  // Drawing is the browser rasterising the markup, on this thread, for as long as it takes: seconds for a
+  // big picture under an adjustment layer. A big one is drawn a band at a time, with the page given a turn
+  // between bands, so the editor stays usable (a batch draws hundreds of these). The bands are whole pixel
+  // rows of a picture already at its output size, so they meet exactly: the result is the same pixels.
+  const rows = Math.max(8, Math.floor(BAND_PIXELS / width));
+  if (height <= rows || img.naturalWidth !== width || img.naturalHeight !== height) ctx.drawImage(img, 0, 0, width, height);
+  else {
+    for (let y = 0; y < height; y += rows) {
+      const h = Math.min(rows, height - y);
+      ctx.drawImage(img, 0, y, width, h, 0, y, width, h);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  }
   try {
     const data = ctx.getImageData(0, 0, width, height);
     return { width, height, data: data.data };

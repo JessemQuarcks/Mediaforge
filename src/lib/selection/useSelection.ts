@@ -33,6 +33,8 @@ import type { Rgba } from "./wand";
 import { outlinePath } from "./contour";
 import { composeRgba } from "./compose";
 import { decodeToGray, encodeGrayPng, encodeRgbaPng } from "./pixels";
+import type { ColorRangeSettings, PreparedImage, SampleSize } from "./colorRange";
+import { colorRangeMask, DEFAULT_COLOR_RANGE, MAX_SAMPLES, prepareColorRange, rgbToLab, sampleColor } from "./colorRange";
 import type { RefineSettings } from "./refine";
 import { DEFAULT_REFINE, refineSelection } from "./refine";
 
@@ -70,6 +72,31 @@ export interface RefineSession {
   /** The live result. */
   preview: Selection;
 }
+
+/** What a click on the canvas does while Color Range is open: Shift adds and Alt subtracts whatever this is. */
+export type Eyedropper = "sample" | "add" | "subtract";
+
+/** Select ▸ Color Range, while it is open. */
+export interface ColorRangeSession {
+  /** The selection when it opened: what the result is combined with. */
+  base: Selection | null;
+  settings: ColorRangeSettings;
+  /** How the colour range meets the selection there was. */
+  combine: SelectionMode;
+  eyedropper: Eyedropper;
+  sampleSize: SampleSize;
+  /** How the result shows on the canvas: Select and Mask's views ("ants" is None, "bw" Grayscale, "overlay" Quick Mask). */
+  view: RefineView;
+  /** Matte / Quick Mask opacity, 0–100. */
+  opacity: number;
+  /** The live result: what OK makes the selection. */
+  preview: Selection;
+  /** The picture it reads, at selection size, for the panel's thumbnail. */
+  image: Rgba;
+}
+
+/** Selection pixels a drag must cover before it samples again. */
+const DRAG_SAMPLE_PX = 4;
 
 export const SKY_PROMPT = "sky";
 
@@ -118,6 +145,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
   const previous = useRef<Record<string, Selection | null>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [refine, setRefine] = useState<RefineSession | null>(null);
+  const [colorRange, setColorRange] = useState<ColorRangeSession | null>(null);
 
   const raw = store[design.id] ?? null;
   // Keep the selection where it was (in mm) if the label is resized.
@@ -453,6 +481,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
   const refineImage = useRef<Rgba | null>(null);
 
   const openRefine = useCallback(async () => {
+    if (colorRange) return;
     const sel = latest.current.selection;
     if (!sel) {
       notify("info", "Make a selection first, then refine it with Select and Mask.");
@@ -460,7 +489,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
     }
     refineImage.current = await fullRgba();
     setRefine({ base: sel, settings: { ...DEFAULT_REFINE_UI }, view: "overlay", opacity: 50, preview: sel });
-  }, [fullRgba, notify]);
+  }, [colorRange, fullRgba, notify]);
 
   const patchRefine = useCallback((patch: Partial<Omit<RefineSession, "settings" | "preview">> & { settings?: Partial<RefineUi> }) => {
     setRefine((r) => (r ? { ...r, ...patch, settings: { ...r.settings, ...(patch.settings ?? {}) } } : r));
@@ -515,6 +544,158 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
     }
   }, [ai, notify, patchRefine, refine, regionPng]);
 
+  /* ---------- Color Range ---------- */
+
+  /** The picture Color Range reads, in L*a*b*, worked out once when it opens. */
+  const rangeImage = useRef<PreparedImage | null>(null);
+  /** The last sample a drag took, to space the next one out. */
+  const lastSample = useRef<{ x: number; y: number } | null>(null);
+
+  const rangeResult = (img: PreparedImage, s: ColorRangeSettings, base: Selection | null, mode: SelectionMode, size: SelectionSize): Selection =>
+    combine(base, withData(size, colorRangeMask(img, s)), mode);
+
+  /** Select ▸ Color Range…: start a session on the label as it is now. False when it can't open. */
+  const openColorRange = useCallback(async (): Promise<boolean> => {
+    if (refine || colorRange) return false;
+    setBusy("Color Range");
+    try {
+      const rgba = await fullRgba();
+      const sz = latest.current.size;
+      if (!rgba || rgba.width !== sz.width || rgba.height !== sz.height) {
+        notify("error", "This browser can't read the label's pixels (a remote image may block it).");
+        return false;
+      }
+      rangeImage.current = prepareColorRange(rgba);
+      const base = latest.current.selection;
+      const settings = { ...DEFAULT_COLOR_RANGE, samples: [] };
+      setColorRange({
+        base,
+        settings,
+        combine: "new",
+        eyedropper: "sample",
+        sampleSize: 3,
+        // Quick Mask: the art stays in view, with what is not selected tinted.
+        view: "overlay",
+        opacity: 50,
+        preview: rangeResult(rangeImage.current, settings, base, "new", sz),
+        image: rgba,
+      });
+      return true;
+    } finally {
+      setBusy(null);
+    }
+  }, [colorRange, fullRgba, notify, refine]);
+
+  /**
+   * The session with its preview brought up to date — in the same update as
+   * the change, so the canvas, the thumbnail and the readout never show a
+   * result for settings that are no longer the panel's. Only a change to
+   * what is selected (not to how it is shown) works it out again.
+   */
+  const withPreview = (next: ColorRangeSession, prev: ColorRangeSession): ColorRangeSession => {
+    const img = rangeImage.current;
+    if (!img || (next.settings === prev.settings && next.combine === prev.combine)) return next;
+    return { ...next, preview: rangeResult(img, next.settings, next.base, next.combine, latest.current.size) };
+  };
+
+  const patchColorRange = useCallback(
+    (patch: Partial<Omit<ColorRangeSession, "settings" | "preview" | "base" | "image">> & { settings?: Partial<ColorRangeSettings> }) =>
+      setColorRange((c) => (c ? withPreview({ ...c, ...patch, settings: patch.settings ? { ...c.settings, ...patch.settings } : c.settings }, c) : c)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- withPreview reads refs only
+    []
+  );
+
+  /**
+   * An eyedropper click (or drag) at `point` (label mm) while Color Range is
+   * open. Shift adds the colour, Alt takes it out; otherwise the panel's
+   * eyedropper decides. A plain sample replaces what was sampled — dragging
+   * follows the pointer — while adding and subtracting collect colours along
+   * the drag.
+   */
+  const sampleColorRange = useCallback(
+    (point: Pt, mods: { shiftKey?: boolean; altKey?: boolean }, phase: "start" | "move") => {
+      const img = rangeImage.current;
+      if (!img) return;
+      const sz = latest.current.size;
+      const x = point.x * sz.pxPerMm;
+      const y = point.y * sz.pxPerMm;
+      if (phase === "move" && lastSample.current && Math.hypot(x - lastSample.current.x, y - lastSample.current.y) < DRAG_SAMPLE_PX) return;
+      setColorRange((c) => {
+        if (!c) return c;
+        const rgb = sampleColor({ width: img.width, height: img.height, data: img.rgba }, x, y, c.sampleSize);
+        if (!rgb) return c;
+        lastSample.current = { x, y };
+        const tool: Eyedropper = mods.altKey ? "subtract" : mods.shiftKey ? "add" : c.eyedropper;
+        const sample = { rgb, subtract: tool === "subtract", at: { u: Math.min(1, Math.max(0, x / img.width)), v: Math.min(1, Math.max(0, y / img.height)) } };
+        // Sampling a colour means "this colour": a preset gives way to it.
+        const current = c.settings.kind === "sampled" ? c.settings.samples : [];
+        let samples: typeof current;
+        if (tool === "sample") samples = [sample];
+        else {
+          // A drag over one colour adds it once.
+          const [L, A, B] = rgbToLab(...rgb);
+          const again = current.some((s) => s.subtract === sample.subtract && Math.hypot(...rgbToLab(...s.rgb).map((v, i) => v - [L, A, B][i])) < 1);
+          if (again && !c.settings.localized) return c;
+          if (current.length >= MAX_SAMPLES) return c;
+          samples = [...current, sample];
+        }
+        return withPreview({ ...c, settings: { ...c.settings, kind: "sampled", samples } }, c);
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- withPreview reads refs only
+    []
+  );
+
+  const removeColorSample = useCallback(
+    (index: number) =>
+      setColorRange((c) => (c ? withPreview({ ...c, settings: { ...c.settings, samples: c.settings.samples.filter((_, i) => i !== index) } }, c) : c)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- withPreview reads refs only
+    []
+  );
+
+  /** Close Color Range: OK makes the result the selection, as one undo step (and one step of an action being recorded). */
+  const closeColorRange = useCallback(
+    (keep: boolean) => {
+      const c = colorRange;
+      const img = rangeImage.current;
+      setColorRange(null);
+      rangeImage.current = null;
+      lastSample.current = null;
+      if (!keep || !c || !img) return;
+      if (c.settings.kind === "sampled" && !c.settings.samples.some((s) => !s.subtract)) {
+        notify("info", "No colour was sampled, so the selection wasn't changed.");
+        return;
+      }
+      const result = c.preview;
+      if (isEmptySelection(result, 127)) notify("info", "No pixels are more than 50% selected. The selection edges won't be visible.");
+      rec({ type: "colorRange", settings: c.settings, mode: c.combine }, () => setSelection(result, "Color Range"));
+    },
+    [colorRange, notify, setSelection]
+  );
+
+  // Another design shown, or the label resized: what was read no longer matches.
+  const sessionKey = `${design.id}|${size.width}x${size.height}`;
+  useEffect(() => {
+    setColorRange(null);
+    rangeImage.current = null;
+  }, [sessionKey]);
+
+  /** Playing a recorded Color Range: the same settings on the label as it is now. The reason it couldn't, or null. */
+  const applyColorRange = useCallback(
+    async (settings: ColorRangeSettings, mode: SelectionMode): Promise<string | null> => {
+      const rgba = await fullRgba();
+      const sz = latest.current.size;
+      if (!rgba || rgba.width !== sz.width || rgba.height !== sz.height) return "the label's pixels couldn't be read";
+      apply(withData(sz, colorRangeMask(prepareColorRange(rgba), settings)), mode, "Color Range");
+      return null;
+    },
+    [apply, fullRgba]
+  );
+
+  /** The ants of Color Range's result, in its None view. */
+  const rangeAnts = colorRange?.view === "ants" ? colorRange.preview : null;
+  const rangeOutline = useMemo(() => (rangeAnts ? outlinePath(rangeAnts) : ""), [rangeAnts]);
+
   /** In Select and Mask's ants view, the ants follow the refined result. */
   const refineAnts = refine?.view === "ants" ? refine.preview : null;
   const refineOutline = useMemo(() => (refineAnts ? outlinePath(refineAnts) : ""), [refineAnts]);
@@ -536,8 +717,8 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
     size,
     selection,
     hasSelection,
-    /** The ants to draw: the selection's, or the refined preview's in Select and Mask. */
-    outline: refine?.view === "ants" ? refineOutline : outline,
+    /** The ants to draw: the selection's, or the preview's in Select and Mask or Color Range. */
+    outline: refine?.view === "ants" ? refineOutline : colorRange?.view === "ants" ? rangeOutline : outline,
     busy,
     setBusy,
     setSelection,
@@ -560,6 +741,13 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
     patchRefine,
     refineHair,
     closeRefine,
+    colorRange,
+    openColorRange,
+    patchColorRange,
+    sampleColorRange,
+    removeColorSample,
+    closeColorRange,
+    applyColorRange,
   };
 };
 

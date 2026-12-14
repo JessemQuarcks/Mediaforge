@@ -29,6 +29,8 @@ import { filterLabel } from "../filters";
 import { normalizeBorder, normalizeColorMode, normalizeElement, normalizeFilterSettings } from "../storage";
 import { normalizeGlobalLight } from "../styleStorage";
 import { colorModeLabel } from "../colorMode";
+import type { ColorRangeSettings } from "../selection/colorRange";
+import { describeColorRange, normalizeColorRange } from "../selection/colorRange";
 import { createAdjustment } from "../adjustments";
 import { defaultStyle, styleLabel, enabledStyles } from "../layerStyle";
 
@@ -94,7 +96,8 @@ export type ActionCommand =
   | { type: "reorder"; direction: 1 | -1 }
   | { type: "align"; alignment: Alignment; target: AlignTarget }
   | { type: "distribute"; direction: Distribution }
-  | { type: "colorMode"; mode: ColorMode };
+  | { type: "colorMode"; mode: ColorMode }
+  | { type: "colorRange"; settings: ColorRangeSettings; mode: SelectionMode };
 
 export type CommandType = ActionCommand["type"];
 
@@ -242,6 +245,8 @@ export const describeCommand = (c: ActionCommand): string => {
       return `Distribute ${c.direction === "horizontal" ? "horizontally" : "vertically"}`;
     case "colorMode":
       return `Change the mode to ${colorModeLabel(c.mode)}`;
+    case "colorRange":
+      return `${describeColorRange(c.settings)}${MODE_TEXT[c.mode]}`;
   }
 };
 
@@ -456,6 +461,8 @@ export const normalizeCommand = (v: unknown): ActionCommand | null => {
       const mode = normalizeColorMode(v.mode);
       return mode ? { type: "colorMode", mode } : null;
     }
+    case "colorRange":
+      return isRec(v.settings) ? { type: "colorRange", settings: normalizeColorRange(v.settings), mode: pick(v.mode, SELECTION_MODES) ?? "new" } : null;
   }
   return null;
 };

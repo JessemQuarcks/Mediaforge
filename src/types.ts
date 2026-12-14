@@ -2325,6 +2325,45 @@ export interface Guide {
   layerId?: string;
 }
 
+/**
+ * A measurement: a line from `a` to `b`. With `c` it is a protractor — a
+ * second segment from `a` to `c` — and reads the angle between the two.
+ */
+export interface MeasureLine {
+  id: string;
+  /** Label mm. The vertex, when there is a second segment. */
+  a: { x: number; y: number };
+  b: { x: number; y: number };
+  c?: { x: number; y: number };
+}
+
+/** A Count tool marker. Its number is its place in the list. */
+export interface CountMarker {
+  id: string;
+  /** Label mm. */
+  x: number;
+  y: number;
+}
+
+/** A note pinned to the canvas. */
+export interface NotePin {
+  id: string;
+  /** Label mm. */
+  x: number;
+  y: number;
+  text: string;
+}
+
+/**
+ * The working overlay: measurements, count markers and notes. Saved with the
+ * design, but never part of the label — printed or exported only on request.
+ */
+export interface Annotations {
+  measures: MeasureLine[];
+  counts: CountMarker[];
+  notes: NotePin[];
+}
+
 export interface LabelDesign {
   id: string;
   name: string;
@@ -2363,6 +2402,8 @@ export interface LabelDesign {
   colorMode?: ColorMode;
   /** View ▸ Guides. Optional: unset means none. */
   guides?: Guide[];
+  /** Measurements, count markers and notes. Optional: unset means none. */
+  annotations?: Annotations;
   /** The Paths panel: the Work Path and saved paths. Optional: unset means none. */
   paths?: DesignPath[];
   /** The Channels panel's alpha channels (saved selections). Optional: unset means none. */

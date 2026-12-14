@@ -7,7 +7,8 @@
 import { crc32 } from "../selection/pixels";
 
 type Part = Uint8Array | Blob;
-const sizeOf = (part: Part) => (part instanceof Uint8Array ? part.byteLength : part.size);
+// By shape, not `instanceof`: bytes made in another realm (a worker, a frame) are still bytes.
+const sizeOf = (part: Part) => ("byteLength" in part ? part.byteLength : part.size);
 
 const ascii = (text: string): Uint8Array => {
   const out = new Uint8Array(text.length);
@@ -165,21 +166,24 @@ export interface ZipEntry {
   data: Uint8Array;
 }
 
-/**
- * A zip of files stored as they are — the pictures inside are compressed
- * already. Returned in pieces, ready for `new Blob(parts)`.
- */
-export const zipParts = (entries: ZipEntry[], at = new Date()): Uint8Array[] => {
+/** A file for a zip whose bytes are held elsewhere (a Blob the browser may keep on disk): its checksum is worked out as it is added. */
+export interface ZipBlobEntry {
+  name: string;
+  data: Blob;
+  /** CRC-32 of the data. */
+  crc: number;
+}
+
+const zipOf = (entries: { name: string; data: Part; crc: number }[], at: Date): Part[] => {
   const time = (at.getHours() << 11) | (at.getMinutes() << 5) | (at.getSeconds() >> 1);
   const date = ((Math.max(1980, at.getFullYear()) - 1980) << 9) | ((at.getMonth() + 1) << 5) | at.getDate();
   const encoder = new TextEncoder();
-  const parts: Uint8Array[] = [];
+  const parts: Part[] = [];
   const directory: Uint8Array[] = [];
   let offset = 0;
   for (const entry of entries) {
     const name = encoder.encode(entry.name);
-    const crc = crc32(entry.data, 0, entry.data.length);
-    const size = entry.data.length;
+    const size = sizeOf(entry.data);
     /** Version, flags (UTF-8 names), method (stored), time, date, CRC, sizes, name and extra lengths. */
     const common = new Uint8Array(26);
     const cv = new DataView(common.buffer);
@@ -188,7 +192,7 @@ export const zipParts = (entries: ZipEntry[], at = new Date()): Uint8Array[] => 
     cv.setUint16(4, 0, true);
     cv.setUint16(6, time, true);
     cv.setUint16(8, date, true);
-    cv.setUint32(10, crc, true);
+    cv.setUint32(10, entry.crc, true);
     cv.setUint32(14, size, true);
     cv.setUint32(18, size, true);
     cv.setUint16(22, name.length, true);
@@ -222,3 +226,23 @@ export const zipParts = (entries: ZipEntry[], at = new Date()): Uint8Array[] => 
   ev.setUint32(16, offset, true);
   return [...parts, ...directory, end];
 };
+
+/**
+ * A zip of files stored as they are — the pictures inside are compressed
+ * already. Returned in pieces, ready for `new Blob(parts)`.
+ */
+export const zipParts = (entries: ZipEntry[], at = new Date()): Uint8Array[] =>
+  zipOf(
+    entries.map((e) => ({ ...e, crc: crc32(e.data, 0, e.data.length) })),
+    at
+  ) as Uint8Array[];
+
+/** The same from Blobs, which are never copied: a zip of hundreds of pictures needn't sit in memory. */
+export const zipBlobParts = (entries: ZipBlobEntry[], at = new Date()): (Uint8Array | Blob)[] => zipOf(entries, at);
+
+/** The checksum a zip stores for a file. */
+export const zipCrc = (bytes: Uint8Array): number => crc32(bytes, 0, bytes.length);
+
+/** The most a zip without the 64-bit extensions holds: bytes, and files. */
+export const ZIP_MAX_BYTES = 0xffffffff;
+export const ZIP_MAX_FILES = 0xffff;

@@ -32,7 +32,7 @@ import type { Selection, SelectionMode } from "../lib/selection/mask";
 import { modeFromModifiers } from "../lib/selection/mask";
 import type { Pt } from "../lib/selection/shapes";
 import { marqueeRect } from "../lib/selection/shapes";
-import type { RefineView, SelectionGesture } from "../lib/selection/useSelection";
+import type { Eyedropper, RefineView, SelectionGesture } from "../lib/selection/useSelection";
 import { isSelectionTool } from "../lib/tools";
 import { track } from "../lib/track";
 import type { MoveToolPrefs } from "../lib/workspace";
@@ -50,10 +50,13 @@ import SmartGuidesOverlay from "./SmartGuidesOverlay";
 import RulersAndGuides, { RULER_PX } from "./RulersAndGuides";
 import type { CanvasPaths } from "./PathTools";
 import { usePathTools } from "./PathTools";
-import { isPathTool, PATH_TOOLS } from "../lib/tools";
+import { ANNOTATION_TOOLS, isPathTool, PATH_TOOLS } from "../lib/tools";
 import type { CanvasRetouch, RetouchBegin } from "./Retouch";
 import { useRetouch } from "./Retouch";
 import { maskStyle } from "../lib/masks";
+import type { CanvasAnnotations } from "./AnnotationTools";
+import { useAnnotationTools } from "./AnnotationTools";
+import type { PointSnap } from "../lib/annotations/model";
 
 export interface CropSession {
   id: string;
@@ -184,6 +187,16 @@ interface CanvasProps {
   retouch?: CanvasRetouch;
   /** A layer to mark out — Find and Replace's current match, a linked layer just jumped to. Optional. */
   highlightId?: string | null;
+  /** Measurements, count markers and notes, and their tools. Optional: without it there are none. */
+  annotations?: CanvasAnnotations;
+  /**
+   * Select ▸ Color Range is open: a press samples the colour under it (a
+   * drag keeps sampling) instead of doing what the tool does. Optional.
+   */
+  colorRange?: {
+    eyedropper: Eyedropper;
+    onSample: (point: Pt, mods: { shiftKey: boolean; altKey: boolean }, phase: "start" | "move") => void;
+  } | null;
 }
 
 export interface PaintSession {
@@ -225,7 +238,7 @@ const snapTo = (value: number, on: boolean) =>
 
 const PAINT_TOOLS: ToolId[] = ["brush", "eraser"];
 /** Tools that work anywhere on the label, never on a layer's box (pixels, and the path tools). */
-const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", ...PATH_TOOLS];
+const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
 /** Tools with a round brush cursor. */
 const ROUND_CURSOR: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "remove", "quick-select"];
 
@@ -256,6 +269,25 @@ const TOOL_CURSOR: Partial<Record<ToolId, string>> = {
   number: "crosshair",
   barcode: "crosshair",
   shape: "crosshair",
+  measure: "crosshair",
+  count: "crosshair",
+  note: "crosshair",
+};
+
+/** An eyedropper whose tip is the hot spot, with + (add) or − (subtract) beside it. */
+const eyedropperCursor = (sign: "" | "+" | "-") =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+      '<g stroke="#fff" stroke-width="3"><path d="M2 22l1.5-4.5 9-9 3 3-9 9z"/><path d="M11 7l2-2 6 6-2 2z M15 5l2-2a2 2 0 013 3l-2 2"/></g>' +
+      '<g stroke="#111" stroke-width="1.3"><path d="M2 22l1.5-4.5 9-9 3 3-9 9z"/><path d="M11 7l2-2 6 6-2 2z M15 5l2-2a2 2 0 013 3l-2 2"/></g>' +
+      (sign ? `<g stroke="#fff" stroke-width="3.2"><path d="M15 19h7${sign === "+" ? "M18.5 15.5v7" : ""}"/></g><g stroke="#111" stroke-width="1.5"><path d="M15 19h7${sign === "+" ? "M18.5 15.5v7" : ""}"/></g>` : "") +
+      "</svg>"
+  )}") 2 22, crosshair`;
+
+const EYEDROPPER_CURSORS: Record<Eyedropper, string> = {
+  sample: eyedropperCursor(""),
+  add: eyedropperCursor("+"),
+  subtract: eyedropperCursor("-"),
 };
 
 const CREATE_TOOLS: Partial<Record<ToolId, CreatableType>> = {
@@ -312,6 +344,8 @@ const Canvas = ({
   paths,
   retouch,
   highlightId,
+  annotations,
+  colorRange,
 }: CanvasProps) => {
   // The marked layer is drawn even when it is hidden, so a match on a switched-off layer can still be found.
   const highlighted = highlightId ? design.elements.find((e) => e.id === highlightId) ?? null : null;
@@ -347,6 +381,20 @@ const Canvas = ({
   const [smartGuides, setSmartGuides] = useState<SmartHints | null>(null);
   /** Whether the pointer is over the Free Transform frame (for the cursor). */
   const [frameHover, setFrameHover] = useState<"inside" | "outside" | null>(null);
+  /** Shift (add) or Alt (subtract) held while Color Range is open: the eyedropper cursor shows it. */
+  const [rangeKey, setRangeKey] = useState<Eyedropper | null>(null);
+  const rangeOpen = !!colorRange;
+  useEffect(() => {
+    if (!rangeOpen) return;
+    const onKey = (e: KeyboardEvent) => setRangeKey(e.altKey ? "subtract" : e.shiftKey ? "add" : null);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      setRangeKey(null);
+    };
+  }, [rangeOpen]);
   /** Polygonal lasso corners placed so far, and how it will combine. */
   const poly = useRef<{ points: Pt[]; mode: SelectionMode; lastClick: number } | null>(null);
 
@@ -424,6 +472,27 @@ const Canvas = ({
     };
   };
   const cropTool = useCanvasCrop({ crop: canvasCrop, unit: design.unit, pointToMm, snapLines: cropSnapLines });
+
+  /** What a measurement's points snap to: guides and the label's edges and centre (Snap to guides), then the grid. */
+  const annotationSnap = (): PointSnap => {
+    const { design: d, scale: z, snap: grid, guides: g } = latest.current;
+    const lines = guideSnap();
+    const edges = !g || g.prefs.snap;
+    return {
+      xs: [...(edges ? [0, d.width / 2, d.width] : []), ...(lines?.xs ?? [])],
+      ys: [...(edges ? [0, d.height / 2, d.height] : []), ...(lines?.ys ?? [])],
+      tol: SNAP_PX / (PX_PER_MM * z),
+      grid: grid ? SNAP_MM : 0,
+    };
+  };
+  const annotationTools = useAnnotationTools({
+    tool,
+    annotations,
+    unit: design.unit,
+    hidden: !!canvasCrop,
+    pointToMm,
+    snap: annotationSnap,
+  });
 
   const selectedRaster =
     expandedIds.length === 1
@@ -1161,6 +1230,18 @@ const Canvas = ({
       onZoomStep(event.altKey ? -1 : 1, event.clientX, event.clientY);
       return;
     }
+    // Color Range is open: every press is its eyedropper.
+    if (colorRange) {
+      event.preventDefault();
+      const sample = colorRange.onSample;
+      const mods = (e: { shiftKey: boolean; altKey: boolean }) => ({ shiftKey: e.shiftKey, altKey: e.altKey });
+      sample(pointToMm(event.clientX, event.clientY), mods(event), "start");
+      track(
+        (e) => sample(pointToMm(e.clientX, e.clientY), mods(event), "move"),
+        () => {}
+      );
+      return;
+    }
     if (canvasCrop) {
       cropTool.onPointerDown(event);
       return;
@@ -1179,6 +1260,7 @@ const Canvas = ({
       pathTools.onPointerDown(event);
       return;
     }
+    if (annotationTools.onPointerDown(event)) return;
     if (startSelectionTool(event)) return;
     const createType = CREATE_TOOLS[tool];
     if (createType) {
@@ -1212,7 +1294,7 @@ const Canvas = ({
   };
 
   const handleElementPointerDown = (event: React.PointerEvent, element: LabelElement) => {
-    if (event.button !== 0 || tool === "hand" || tool === "zoom" || PIXEL_TOOLS.includes(tool)) return; // let the viewport handle it
+    if (event.button !== 0 || tool === "hand" || tool === "zoom" || PIXEL_TOOLS.includes(tool) || colorRange) return; // let the viewport handle it
     // Paint on a pixel layer above this one wins the click.
     if (tool === "move") {
       const index = design.elements.findIndex((e) => e.id === element.id);
@@ -1359,6 +1441,8 @@ const Canvas = ({
 
   const viewportCursor = panning
     ? "grabbing"
+    : colorRange && tool !== "hand" && tool !== "zoom"
+      ? EYEDROPPER_CURSORS[rangeKey ?? colorRange.eyedropper]
     : transform && tool === "move"
       ? frameHover === "outside" && rotatesOutside(transform)
         ? ROTATE_CURSOR
@@ -1548,6 +1632,7 @@ const Canvas = ({
               // Pixel layers are hit-tested by their painted pixels instead,
               // so a full-label layer never blocks the layers beneath it.
               const passThrough =
+                !!colorRange ||
                 tool === "hand" ||
                 tool === "zoom" ||
                 PIXEL_TOOLS.includes(tool) ||
@@ -1749,6 +1834,8 @@ const Canvas = ({
             {pathTools.overlay(px)}
 
             {retouchTools.overlay(px)}
+
+            {annotationTools.overlay(px)}
 
             {!canvasCrop && (
               <SelectionOverlay

@@ -88,6 +88,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "file.save", label: "Save project…", category: "File", defaults: ["Mod+S"] },
   { id: "file.export", label: "Export image or PDF…", category: "File", defaults: ["Mod+Shift+E"] },
   { id: "file.print", label: "Print…", category: "File", defaults: ["Mod+P"] },
+  { id: "file.batch", label: "Batch process…", category: "File", defaults: [], keywords: "bulk images convert resize rename action automate" },
 
   { id: "edit.undo", label: "Undo", category: "Edit", defaults: ["Mod+Z"], repeat: true },
   { id: "edit.redo", label: "Redo", category: "Edit", defaults: ["Mod+Shift+Z", "Mod+Y"], repeat: true },
@@ -108,6 +109,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "select.deselect", label: "Deselect pixels (with a selection tool)", category: "Select", defaults: ["Mod+D"], scope: "selectionTool" },
   { id: "select.reselect", label: "Reselect", category: "Select", defaults: ["Mod+Shift+D"] },
   { id: "select.inverse", label: "Inverse", category: "Select", defaults: ["Mod+Shift+I"], keywords: "invert" },
+  { id: "select.colorRange", label: "Color Range…", category: "Select", defaults: [], keywords: "colour eyedropper sample fuzziness tolerance similar" },
   { id: "select.refine", label: "Select and Mask…", category: "Select", defaults: ["Mod+Alt+R"], keywords: "refine" },
   { id: "select.feather", label: "Feather…", category: "Select", defaults: ["Shift+F6"] },
   { id: "select.fromPath", label: "Load the active path as a selection", category: "Select", defaults: ["Mod+Enter"] },
@@ -140,6 +142,8 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "view.lockGuides", label: "Lock guides", category: "View", defaults: ["Mod+Alt+;"] },
   { id: "view.snapGuides", label: "Snap to guides", category: "View", defaults: ["Mod+Shift+;"] },
   { id: "view.smartGuides", label: "Smart guides", category: "View", defaults: [], keywords: "align spacing snap" },
+  { id: "view.annotations", label: "Annotations (measurements, count markers and notes)", category: "View", defaults: [], keywords: "overlay ruler count note pin show hide" },
+  { id: "file.printAnnotations", label: "Print with annotations…", category: "File", defaults: [], keywords: "notes measurements count proof" },
   { id: "view.focus", label: "Distraction-free mode", category: "View", defaults: ["F"], keywords: "focus fullscreen" },
 
   { id: "brush.smaller", label: "Smaller brush", category: "Brush", defaults: ["["], repeat: true, keywords: "size" },
@@ -181,6 +185,8 @@ export const FIXED_SHORTCUTS: [string, string][] = [
   [`${isMac ? "⌘" : "Ctrl"}-click a layer`, "Add / remove one layer"],
   ["Drag from a ruler", "New guide (Shift: snap to ruler ticks)"],
   ["Double-click a guide", "Edit guide"],
+  ["Alt-drag the end of a measurement", "Pull out a second line: the angle between the two"],
+  ["Alt-click a count marker", "Remove it (the rest renumber)"],
   [`Hold ${isMac ? "⌘" : "Ctrl"} while dragging a layer`, "Move freely: no snapping to the grid, guides or smart guides"],
   ["Right-click (transforming)", "Skew, distort, perspective, warp, rotate, flip"],
   ["Right-click (Move tool)", "Pick from the layers under the pointer"],

@@ -14,7 +14,9 @@ import { contentAwareFill } from "../fill/contentAware";
 import type { ContentAwareInput } from "../fill/contentAware";
 import { cropRgba } from "../selection/pixels";
 import { CODEC_UNAVAILABLE } from "./cancel";
-import { decodeGray, decodeRgba, encodePng } from "./codec";
+import { decodeGray, decodeRgba, encodePng, openPicture, picturePixels, pixelsPicture, writePicture } from "./codec";
+import type { ResizeSettings } from "../batch/size";
+import { targetSize } from "../batch/size";
 import { enterSpan, withProgress, withProgressAsync } from "./progress";
 
 /** What a running job is given. */
@@ -156,12 +158,61 @@ const decode = async (req: { src: string; width?: number; height?: number }): Pr
 
 const encode = async (img: Pixels): Promise<string | null> => encodePng(img);
 
+/**
+ * Batch processing: one picture file opened, resized and written in another
+ * format, start to finish, without the main thread touching a pixel.
+ */
+export interface ConvertRequest {
+  file: Blob;
+  resize: ResizeSettings;
+  mime: string;
+  /** 0…1, for the lossy formats. */
+  quality: number;
+  /** Draw on white first: the format has no transparency. */
+  opaque: boolean;
+  /** Filters to run on the picture, at its own size, before it is resized: an action that is nothing but filters. */
+  stack?: StackEntry[];
+}
+
+export interface ConvertResult {
+  blob: Blob;
+  width: number;
+  height: number;
+}
+
+/** Null where this engine can't do it (no OffscreenCanvas, or a picture — an SVG — only a document can open). */
+const convert = async (req: ConvertRequest, ctx: TaskContext): Promise<ConvertResult | null> => {
+  const picture = await openPicture(req.file);
+  if (!picture) return null;
+  let source = picture;
+  try {
+    await ctx.checkpoint();
+    if (req.stack?.length) {
+      const pixels = picturePixels(picture);
+      if (!pixels) return null;
+      await prepareFilterStack(req.stack);
+      // One picture pixel is one document pixel: a filter's "2 px" is two of the picture's own.
+      const filtered = await withProgressAsync(ctx.progress, () => applyFilterStackSteps(pixels, req.stack as StackEntry[], null, 1, 0, ctx.checkpoint));
+      const drawn = pixelsPicture(filtered);
+      if (!drawn) return null;
+      source = drawn;
+      await ctx.checkpoint();
+    }
+    const size = targetSize(source, req.resize);
+    const blob = await writePicture(source, size.width, size.height, req.mime, req.quality, req.opaque);
+    return blob ? { blob, ...size } : null;
+  } finally {
+    picture.close();
+  }
+};
+
 /** Every kind of job, with what goes in and what comes out. */
 export interface Jobs {
   render: { in: RenderRequest; out: RenderResult };
   contentAware: { in: ContentAwareInput; out: Pixels };
   decode: { in: { src: string; width?: number; height?: number }; out: Pixels | null };
   encode: { in: Pixels; out: string | null };
+  convert: { in: ConvertRequest; out: ConvertResult | null };
 }
 
 export type JobKind = keyof Jobs;
@@ -171,6 +222,7 @@ export const tasks: { [K in JobKind]: (payload: Jobs[K]["in"], ctx: TaskContext)
   contentAware,
   decode,
   encode,
+  convert,
 };
 
 /** The buffers in a job's answer, to hand over rather than copy. */

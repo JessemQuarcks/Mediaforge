@@ -2,6 +2,8 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "re
 import { flushSync } from "react-dom";
 import type { LabelDesign, PrintSettings } from "../types";
 import Label from "./Label";
+import { AnnotationSheet } from "./AnnotationMarks";
+import { annotationsOf, hasAnnotations } from "../lib/annotations/model";
 import { numberSeries } from "../lib/numbering";
 import { activeData, applyRow } from "../lib/printData";
 
@@ -14,6 +16,11 @@ interface PrintSheetProps {
    * or the OS shortcut — cannot put fallback text on paper.
    */
   fontsReady?: boolean;
+  /**
+   * Print the design's measurements, count markers and notes over each
+   * label. Off unless this one print asked for them.
+   */
+  annotations?: boolean;
 }
 
 /**
@@ -29,7 +36,7 @@ interface PrintSheetProps {
  * — from the app, the browser menu or the OS shortcut — brings it up to date
  * before paper.
  */
-const PrintSheet = memo(function PrintSheet({ design, print, fontsReady = true }: PrintSheetProps) {
+const PrintSheet = memo(function PrintSheet({ design, print, fontsReady = true, annotations = false }: PrintSheetProps) {
   const latest = useMemo(() => ({ design, print }), [design, print]);
   const [printing, setPrinting] = useState(false);
   /** A pointer is down: a drag, a slider being scrubbed, a brush stroke. */
@@ -77,12 +84,22 @@ const PrintSheet = memo(function PrintSheet({ design, print, fontsReady = true }
     () => numberSeries(rowDesigns ? { ...shown.print, count: rowDesigns.length } : shown.print),
     [shown.print, rowDesigns]
   );
+  const marks = annotations && hasAnnotations(shown.design) ? annotationsOf(shown.design) : null;
   return (
     <div className="print-sheet" style={{ gap: `${shown.print.gap}mm` }}>
       {fontsReady
-        ? numbers.map((value, index) => (
-            <Label key={value} design={rowDesigns?.[index] ?? shown.design} number={value} hidePlaceholders />
-          ))
+        ? numbers.map((value, index) => {
+            const label = <Label key={value} design={rowDesigns?.[index] ?? shown.design} number={value} hidePlaceholders />;
+            // Only for "Print with annotations": otherwise the sheet is the labels and nothing else.
+            return marks ? (
+              <div key={value} data-annotated-label="" style={{ position: "relative" }}>
+                {label}
+                <AnnotationSheet annotations={marks} width={shown.design.width} height={shown.design.height} unit={shown.design.unit} />
+              </div>
+            ) : (
+              label
+            );
+          })
         : null}
     </div>
   );

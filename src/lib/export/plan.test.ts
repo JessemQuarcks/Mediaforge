@@ -241,7 +241,10 @@ describe("remembered settings", () => {
       quality: 72,
       transparent: false,
       paperId: "letter",
+      annotations: false,
     });
+    // Annotations are asked for each time, never remembered.
+    expect(sanitizeSettings({ annotations: true }).annotations).toBe(false);
     expect(sanitizeSettings({ format: "tiff", source: "x", dpi: 1e9, quality: -4, transparent: "yes", paperId: "a0" })).toEqual(DEFAULT_EXPORT);
   });
 });

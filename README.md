@@ -168,6 +168,55 @@ Each file is written under a temporary name and renamed into place.
 Pixel layers and filtered smart objects are stored at 300 DPI, so they gain no detail
 above that; text, shapes and borders stay sharp at any resolution.
 
+## Batch processing
+
+**File ▸ Batch process…** does the same thing to a few hundred pictures and writes them
+out, in the background, while the editor stays usable.
+
+1. **Pictures.** *Add pictures…*, *Add a folder…* (every picture in it and the folders
+   inside it) or drop them on the window. Files that aren't pictures are left out and
+   counted. They are worked through in name order, numbers read as numbers.
+2. **What to do.** Pick an **action** from the Actions panel — your own or a built-in one
+   — or *None* to only convert, resize and rename. Each picture starts as one selected
+   layer exactly the size of its pixels (one picture pixel is one document pixel, so a
+   filter's "2 px" means two of the picture's own), and the action plays on it step by
+   step through the same code the editor uses: filters, adjustment layers, layer edits and
+   styles, selections, masks, order, alignment, document changes. Two things can't run in a
+   batch — *Fill* and *Reselect* — and an action with either switched on is refused up
+   front, with the step named, rather than failing on every picture.
+3. **Output.** *Format*: the same as each original, or PNG, JPEG or WebP for all (GIF, BMP,
+   AVIF and SVG are written as PNG, since a browser reads those but cannot write them;
+   JPEG is drawn on white). *Quality* for JPEG and WebP. *Size*: original, a percentage,
+   fitted inside a box, or a set width, height or long edge — proportions always kept, and
+   never enlarged unless asked.
+4. **File names.** The original name, or one name for all; text before and after; and a
+   **sequence number** (start, digits, separator), which one name for all always gets. The
+   number follows a picture's place in the list, so a failure leaves a gap rather than
+   renumbering the rest. Two outputs never share a name: the second becomes `name (2)`.
+5. **Save to.** A folder, where the browser can write to one (Chrome, Edge): each picture
+   is on disk the moment it is done, and a file already there is kept beside the new one,
+   skipped or replaced, as chosen. Otherwise — or by choice — one zip, downloaded when the
+   batch ends (in parts past 1 GB).
+
+**While it runs** the window shows a progress bar, the tally (saved, failed, skipped, to
+go), time taken and left, and every picture with its outcome; *Failed or skipped* lists
+only the trouble. A picture that goes wrong — a damaged file, a step that can't apply, a
+write that fails, or one that never finishes (given up on after five minutes) — is logged
+with its reason and **skipped; the batch carries on**. *Stop batch* stops after the picture
+in hand and keeps what is saved. *Run in background* closes the window: the batch goes
+on, the indicator over the canvas shows how far along it is, a notice says when it is
+over, and File ▸ Batch process… brings the results back. *Save log* writes what happened to
+each picture as a CSV.
+
+How it stays out of the way: converting, and any action made only of filters, runs start
+to finish in the pool's Web Workers — the page never touches a pixel (about 50 ms a
+picture for 1.5-megapixel JPEGs, in testing). Any other action is played on a document of
+its own (never the open one, and never in the undo history) and drawn by the rasteriser
+exports use, which has to run on the page: it draws big pictures a band at a time so the
+editor keeps responding, but it is slower — roughly a third of a second per megapixel
+under an adjustment layer — and an action that mixes pixel filters with layer changes can
+still make the editor pause for a second on a 24-megapixel picture.
+
 ## Layers panel
 
 Each row shows what the layer is and what is on it, without opening anything:
@@ -406,6 +455,34 @@ To crop **one image layer** instead (its own, always-reversible crop), select it
 *Crop this image* in the Crop tool's options, the Crop button in Properties, or
 Image ▸ Crop image layer.
 
+## Measure, Count & Note: the working overlay
+
+Three tools share one slot at the foot of the tool strip (**I**; Shift+I cycles, right-click
+picks). What they make is a working overlay: saved with the design and undoable, but not
+layers and not part of the label.
+
+- **Measure.** Drag a line: its length and angle show beside it and in the options bar
+  (L, Angle, W, H) in the design's unit. Angles read from the horizontal, anticlockwise
+  positive. Shift keeps the line on 45° steps. **Alt-drag off either end** to pull out a
+  second line; the options bar then reads both lengths and the angle between them. Drag an
+  end or the line to adjust; **Delete** removes the picked measurement.
+- **Count.** Each click drops a numbered marker; the tally is in the options bar. Drag a
+  marker to move it. **Alt-click** a marker (or right-click ▸ Remove marker, or pick it and
+  press Delete) to take it off — the rest renumber, so the last number is always the
+  count. *Clear* starts again.
+- **Note.** Click to pin a note and type; Esc, *Done* or a click elsewhere keeps it. Click a
+  pin to read or edit it (the Move tool opens pins too), drag it to move it. A note left
+  empty is removed.
+- **Rulers and guides.** Annotations sit in the same millimetres as the rulers. A
+  measurement's ends snap to guides and to the label's edges and centre (View ▸ Snap to
+  guides, with guides showing), then to the grid when Snap is on; hold Ctrl/⌘ for none.
+- **View ▸ Annotations** hides and shows the overlay; **View ▸ Clear annotations** empties
+  one kind or all of it.
+- **Never on paper by accident.** Print and Export leave annotations out. To include them,
+  ask each time: **File ▸ Print with annotations…** prints that one run with them over
+  every label, and the Export dialog has *Include annotations* (composite and print sheet),
+  which is off again the next time it opens. Notes are written out beside their pins.
+
 ## Selections
 
 A selection is a soft (anti-aliased, featherable) pixel mask over the whole label,
@@ -433,6 +510,42 @@ feather, contrast and shift edge. **Refine hair** uses the server's matting mode
 (BiRefNet-matting) when installed. Output goes to a selection, a layer mask or a
 new masked layer.
 
+### Select ▸ Color Range…
+
+Selects every pixel of the colours you pick — with a soft edge, unlike the magic wand —
+or a family of colours or a range of tones. It opens as a panel over the canvas, so the
+canvas stays clickable; whatever tool is active, clicking the canvas picks a colour.
+
+- **Picking.** Click the canvas (or the panel's preview) to pick a colour; drag to follow
+  the pointer. **Shift-click** adds a colour, **Alt-click** takes one out (the cursor shows
+  + or −); drag with either to collect several. The panel's three eyedroppers do the same
+  with a plain click. *Sample size* averages a 3×3 to 31×31 square, so noise in a photo
+  doesn't decide the colour. Every picked colour shows as a chip; click one to remove it.
+- **Tolerance** (0–100) is how different a colour may be and still be selected outright;
+  **Fuzziness** (0–200) is how far beyond that the selection fades out. Both are colour
+  distances in CIE L\*a\*b\*, which follows what eyes see: about 2 is the smallest
+  difference most people notice. Taking a colour out removes everything within the same
+  tolerance and fuzziness of it.
+- **Localized color clusters** selects a colour only near where it was picked, fading out
+  over *Range* (% of the label's diagonal): pick the red in one corner without the red in
+  another.
+- **Select** also offers *Reds, Yellows, Greens, Cyans, Blues, Magentas* (by hue, more
+  strongly the more colourful — greys are left out; orange counts partly as red),
+  *Highlights, Midtones, Shadows* (by brightness, with their two levels and Fuzziness) and
+  *Skin tones*. Clicking the canvas switches back to sampled colours.
+- **Invert** selects everything else.
+- **Preview.** The thumbnail shows the result as a mask (white is selected) or the picture,
+  with how much of the label is selected. On the canvas: *Quick Mask* (the unselected part
+  tinted), *Grayscale*, *Black* or *White matte* (with opacity), or *None* (marching ants).
+  It updates with every click and slider move.
+- **With a selection already there**, choose *New, Add, Subtract* or *Intersect*; the
+  preview shows the combined result.
+- **OK** (or Enter) makes it the selection, as one undo step; **Cancel** (or Esc) leaves the
+  selection as it was. Transparent pixels have no colour: they are never selected (and
+  always are when inverted). It reads every layer, or only the selected pixel layer when
+  *Sample all layers* is off in the selection tools' options.
+- It is recorded in actions like any command, so an action — and a batch — can select by
+  colour on every picture.
 ## Type: the Character panel & type on a path
 
 **Window ▸ Character** (or *Character…* in the Type tool's options bar) holds every

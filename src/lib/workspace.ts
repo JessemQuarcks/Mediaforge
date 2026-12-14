@@ -19,6 +19,8 @@ import { DEFAULT_ENDPOINT } from "./ai/http";
 import { BROWSER_DISK } from "./scratch/store";
 import type { GuidePrefs } from "./guides";
 import { DEFAULT_GUIDE_PREFS, normalizeGuidePrefs } from "./guides";
+import type { AnnotationPrefs } from "./annotations/model";
+import { DEFAULT_ANNOTATION_PREFS, normalizeAnnotationPrefs } from "./annotations/model";
 
 /**
  * The editor's own layout and preferences — which panels are open, where
@@ -310,6 +312,8 @@ export interface WorkspacePrefs {
   autosave: AutosavePrefs;
   /** Rulers and guides: visibility, lock, snapping and look. */
   guides: GuidePrefs;
+  /** Measurements, count markers and notes: whether the canvas shows them. */
+  annotations: AnnotationPrefs;
   /** Panel arrangements saved under a name (Window ▸ Workspace). The presets are built in, not stored. */
   workspaces: SavedWorkspace[];
   /** The workspace last picked or saved: a preset's id or a saved one's. */
@@ -467,6 +471,7 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
   scratch: structuredCloneSafe(DEFAULT_SCRATCH),
   autosave: { ...DEFAULT_AUTOSAVE },
   guides: { ...DEFAULT_GUIDE_PREFS },
+  annotations: { ...DEFAULT_ANNOTATION_PREFS },
   workspaces: [],
   activeWorkspace: DEFAULT_WORKSPACE_ID,
 });
@@ -683,6 +688,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
     scratch: normalizeScratch(value.scratch),
     autosave: normalizeAutosave(value.autosave),
     guides: normalizeGuidePrefs(value.guides),
+    annotations: normalizeAnnotationPrefs(value.annotations),
     workspaces: normalizeSavedWorkspaces(value.workspaces, layoutOf(base)),
     activeWorkspace: typeof value.activeWorkspace === "string" && /^(user:)?[\w-]{1,40}$/.test(value.activeWorkspace) ? value.activeWorkspace : DEFAULT_WORKSPACE_ID,
   };

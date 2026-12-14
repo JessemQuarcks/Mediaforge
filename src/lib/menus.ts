@@ -36,6 +36,8 @@ import { GALLERY_CATEGORIES, GALLERY_FILTERS } from "./filters/galleryCatalog";
 import { BIT_DEPTHS, COLOR_MODELS, colorModeOf, galleryAllowed } from "./colorMode";
 import { isSmartTransformed } from "./smartObjects";
 import type { Unit } from "../types";
+import type { AnnotationKind, AnnotationRef } from "./annotations/model";
+import { annotationsOf, hasAnnotations } from "./annotations/model";
 
 import { shortcutLabel as sc, toolShortcut } from "./shortcuts";
 
@@ -65,6 +67,15 @@ export interface MenuCommands {
   duplicateDesign: () => void;
   deleteDesign: () => void;
   print: () => void;
+  /** File ▸ Print with annotations…: this one print carries the measurements, count markers and notes. */
+  printAnnotated: () => void;
+  /** View ▸ Annotations: show or hide the working overlay. */
+  toggleAnnotations: () => void;
+  /** Remove every measurement, count marker or note — or all three. */
+  clearAnnotations: (kind: AnnotationKind | "all") => void;
+  removeAnnotation: (ref: AnnotationRef) => void;
+  /** File ▸ Batch process…: an action, a format, a size and a name for a folder of pictures. */
+  batch: () => void;
   /** File ▸ Labels from CSV… */
   dataMerge: () => void;
 
@@ -193,6 +204,8 @@ export interface MenuCommands {
   selectSky: () => void;
   selectByDescription: () => void;
   selectAndMask: () => void;
+  /** Select ▸ Color Range…: everything of the colours picked on the canvas. */
+  colorRange: () => void;
   modifySelection: (kind: ModifyKind) => void;
   loadLayerPixels: () => void;
   loadLayerMask: () => void;
@@ -307,6 +320,8 @@ export interface MenuContext {
   cmd: MenuCommands;
   /** A pixel selection exists. */
   hasPixelSelection: boolean;
+  /** A batch (File ▸ Batch process…) is running in the background. */
+  batchRunning?: boolean;
   /** The running Free Transform, if any. */
   transform: { mode: TransformMode; canWarp: boolean; warpStyle: WarpStyle | null } | null;
   canReselect: boolean;
@@ -357,6 +372,33 @@ export const guideItems = (ctx: MenuContext): MenuEntry[] => {
     { label: "Clear guides", onSelect: cmd.clearGuides, disabled: guides.length === 0, danger: guides.length > 0 },
     sep,
     { label: "Guide options…", onSelect: cmd.guideOptions },
+  ];
+};
+
+/** Clearing the working overlay: each kind, or everything. */
+export const annotationItems = (ctx: MenuContext): MenuEntry[] => {
+  const a = annotationsOf(ctx.activeDesign);
+  const { cmd } = ctx;
+  const total = a.measures.length + a.counts.length + a.notes.length;
+  return [
+    { label: "Clear measurements", onSelect: () => cmd.clearAnnotations("measure"), disabled: a.measures.length === 0 },
+    { label: "Clear count", onSelect: () => cmd.clearAnnotations("count"), disabled: a.counts.length === 0 },
+    { label: "Clear notes", onSelect: () => cmd.clearAnnotations("note"), disabled: a.notes.length === 0 },
+    { label: "Clear all annotations", onSelect: () => cmd.clearAnnotations("all"), disabled: total === 0, danger: total > 0 },
+  ];
+};
+
+/** Right-click on a measurement, a count marker or a note. */
+export const annotationMenuItems = (ctx: MenuContext, ref: AnnotationRef): MenuEntry[] => {
+  const what = ref.kind === "measure" ? "measurement" : ref.kind === "count" ? "marker" : "note";
+  const clear = annotationItems(ctx);
+  return [
+    { label: ref.kind === "count" ? "Remove marker" : `Delete ${what}`, onSelect: () => ctx.cmd.removeAnnotation(ref), danger: true },
+    sep,
+    clear[ref.kind === "measure" ? 0 : ref.kind === "count" ? 1 : 2],
+    clear[3],
+    sep,
+    { label: "Show annotations", checked: ctx.workspace.annotations.show, onSelect: ctx.cmd.toggleAnnotations },
   ];
 };
 
@@ -875,6 +917,8 @@ const selectItems = (ctx: MenuContext): MenuEntry[] => {
     { label: "Reselect", shortcut: sc("select.reselect"), onSelect: cmd.reselect, disabled: !ctx.canReselect },
     { label: "Inverse", shortcut: sc("select.inverse"), onSelect: cmd.inverse },
     sep,
+    { label: "Color Range…", shortcut: sc("select.colorRange"), onSelect: cmd.colorRange },
+    sep,
     { kind: "heading", label: "AI" },
     { label: "Subject", onSelect: cmd.selectSubject, disabled: !ctx.aiCan("subject") },
     { label: "Background", onSelect: cmd.selectBackground, disabled: !ctx.aiCan("subject") },
@@ -1006,8 +1050,16 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         { label: "Duplicate design", onSelect: cmd.duplicateDesign },
         { label: "Delete design…", onSelect: cmd.deleteDesign, disabled: ctx.designs.length <= 1, danger: true },
         sep,
+        { label: ctx.batchRunning ? "Batch process… (running)" : "Batch process…", shortcut: sc("file.batch"), onSelect: cmd.batch },
+        sep,
         { label: "Labels from CSV…", onSelect: cmd.dataMerge },
         { label: "Print…", shortcut: sc("file.print"), onSelect: cmd.print },
+        {
+          label: "Print with annotations…",
+          shortcut: sc("file.printAnnotations"),
+          onSelect: cmd.printAnnotated,
+          disabled: !hasAnnotations(ctx.activeDesign),
+        },
       ],
     },
     {
@@ -1148,6 +1200,8 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         sep,
         ...guideToggleItems(ctx),
         { kind: "submenu", label: "Guides", items: guideItems(ctx) },
+        { label: "Annotations", shortcut: sc("view.annotations"), checked: ctx.workspace.annotations.show, onSelect: cmd.toggleAnnotations },
+        { kind: "submenu", label: "Clear annotations", items: annotationItems(ctx) },
         {
           kind: "submenu",
           label: "Ruler units",

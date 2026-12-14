@@ -17,13 +17,15 @@ interface Bitmap {
 }
 interface Ctx2d {
   imageSmoothingQuality?: string;
+  fillStyle?: string;
+  fillRect?: (x: number, y: number, w: number, h: number) => void;
   drawImage: (b: Bitmap, x: number, y: number, w: number, h: number) => void;
   getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray };
   putImageData: (d: unknown, x: number, y: number) => void;
 }
 interface Offscreen {
   getContext: (kind: "2d", opts?: { willReadFrequently?: boolean }) => Ctx2d | null;
-  convertToBlob?: (opts?: { type?: string }) => Promise<Blob>;
+  convertToBlob?: (opts?: { type?: string; quality?: number }) => Promise<Blob>;
 }
 
 const g = globalThis as unknown as {
@@ -130,4 +132,69 @@ export const encodePng = async (img: Pixels): Promise<string | null> => {
   } catch {
     return null;
   }
+};
+
+/** A picture file opened without a document, turned the way its EXIF data says. Close it when done. */
+export interface OpenPicture {
+  width: number;
+  height: number;
+  close: () => void;
+  /** The engine's own handle on it. */
+  bitmap: unknown;
+}
+
+/** Open a picture file (not an SVG: only a document rasterises those), or null where this engine can't. */
+export const openPicture = async (file: Blob): Promise<OpenPicture | null> => {
+  if (!hasOffscreenCodec() || /svg/i.test(file.type)) return null;
+  try {
+    const bitmap = await (g as Required<typeof g>).createImageBitmap(file, { imageOrientation: "from-image" });
+    if (!bitmap.width || !bitmap.height) {
+      bitmap.close?.();
+      return null;
+    }
+    return { width: bitmap.width, height: bitmap.height, close: () => bitmap.close?.(), bitmap };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * An opened picture drawn at `width` × `height` and compressed as `mime`.
+ * Null where this engine can't; throws where it can but not in this format
+ * (a browser that cannot write a format quietly writes PNG instead).
+ */
+export const writePicture = async (picture: OpenPicture, width: number, height: number, mime: string, quality: number, opaque: boolean): Promise<Blob | null> => {
+  if (!hasOffscreenCodec()) return null;
+  const canvas = new (g as Required<typeof g>).OffscreenCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !canvas.convertToBlob) return null;
+  if (opaque && ctx.fillRect) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(picture.bitmap as Bitmap, 0, 0, width, height);
+  const blob = await canvas.convertToBlob(mime === "image/png" ? { type: mime } : { type: mime, quality });
+  if (blob.type !== mime) throw new Error(`This browser cannot write ${mime.replace("image/", "").toUpperCase()} files.`);
+  return blob;
+};
+
+/** An opened picture's pixels at its own size, for filters to work on. */
+export const picturePixels = (picture: OpenPicture): Pixels | null => {
+  if (!hasOffscreenCodec()) return null;
+  const ctx = new (g as Required<typeof g>).OffscreenCanvas(picture.width, picture.height).getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(picture.bitmap as Bitmap, 0, 0, picture.width, picture.height);
+  return { width: picture.width, height: picture.height, data: ctx.getImageData(0, 0, picture.width, picture.height).data };
+};
+
+/** Pixels as a picture `writePicture` can draw (resized, on white, in any format). */
+export const pixelsPicture = (img: Pixels): OpenPicture | null => {
+  if (!hasOffscreenCodec()) return null;
+  const { OffscreenCanvas, ImageData } = g as Required<typeof g>;
+  const canvas = new OffscreenCanvas(img.width, img.height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+  return { width: img.width, height: img.height, close: () => {}, bitmap: canvas };
 };

@@ -57,7 +57,8 @@ import {
   propagateContentEdits,
   pruneSources,
 } from "./smartObjects";
-import type { Guide, SmartObjectSource } from "../types";
+import type { Annotations, Guide, SmartObjectSource } from "../types";
+import { annotationCount } from "./annotations/model";
 import { getLinkPrefs, syncLinkedLayers } from "./linkedLayers";
 import { Recorder } from "./actions/recorder";
 import type { RecItem } from "./actions/recorder";
@@ -711,6 +712,21 @@ export const useDesigns = (scratch?: ScratchStore) => {
         void _old;
         return guides.length ? { ...rest, guides } : rest;
       }, key),
+    [updateActive]
+  );
+
+  /** Replace the active design's measurements, count markers and notes, as one undo step called `label`. */
+  const setAnnotations = useCallback(
+    (annotations: Annotations, key: string, label?: string) =>
+      updateActive(
+        (d) => {
+          const { annotations: _old, ...rest } = d;
+          void _old;
+          return annotationCount(annotations) ? { ...rest, annotations } : rest;
+        },
+        key,
+        label
+      ),
     [updateActive]
   );
 
@@ -1398,6 +1414,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
     /** What has been recorded so far; changes identity as it grows. */
     recorded,
     setGuides,
+    setAnnotations,
     patchElement,
     patchElements,
     patchElementAndDesign,

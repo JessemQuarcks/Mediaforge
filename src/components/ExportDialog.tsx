@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "./Dialogs";
 import { Button, NumberInput, Select, Slider, Toggle } from "./controls";
+import { hasAnnotations } from "../lib/annotations/model";
 import { PAGE_MARGIN, PAPERS } from "../lib/printData";
 import type { ExportJob, ExportSettings } from "../lib/export/plan";
 import {
@@ -337,6 +338,20 @@ const ExportDialog = ({
               {format === "pdf" && (
                 <p className="text-[11px] leading-snug text-[var(--text-faint)]">Each page of the PDF is stored as a JPEG of this quality.</p>
               )}
+            </div>
+          )}
+          {hasAnnotations(job.design) && (
+            <div className="flex flex-col gap-1">
+              <Toggle
+                label="Include annotations"
+                checked={settings.annotations && source !== "selection"}
+                onChange={(next) => patch({ annotations: next })}
+              />
+              <p className="text-[11px] leading-snug text-[var(--text-faint)]">
+                {source === "selection"
+                  ? "A selection is exported as artwork only: annotations are left out."
+                  : "Measurements, count markers and notes are left out unless this is on. It is off again next time."}
+              </p>
             </div>
           )}
           {hasAlpha(format) ? (

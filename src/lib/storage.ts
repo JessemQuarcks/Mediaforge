@@ -59,6 +59,7 @@ import { isGalleryFilterId, normalizeParams } from "./filters/galleryCatalog";
 import { effectId, GALLERY_EFFECT_MAX } from "./filters/filterGallery";
 import { COLOR_MODELS } from "./colorMode";
 import { normalizeGuides } from "./guides";
+import { normalizeAnnotations } from "./annotations/model";
 import { normalizeChannels } from "./channels/channels";
 import { normalizeBarcodeFields } from "./barcode";
 import { normalizeDesignPaths, normalizeVectorMask, normalizeVectorPath } from "./paths/normalize";
@@ -861,6 +862,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(normalizeGlobalLight(value.globalLight) ? { globalLight: normalizeGlobalLight(value.globalLight) } : {}),
     ...(normalizeColorMode(value.colorMode) ? { colorMode: normalizeColorMode(value.colorMode) } : {}),
     ...(normalizeGuides(value.guides).length ? { guides: normalizeGuides(value.guides) } : {}),
+    ...(normalizeAnnotations(value.annotations) ? { annotations: normalizeAnnotations(value.annotations)! } : {}),
     ...(normalizeDesignPaths(value.paths).length ? { paths: normalizeDesignPaths(value.paths) } : {}),
     ...(normalizeChannels(value.channels).length ? { channels: normalizeChannels(value.channels) } : {}),
     ...(typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) && value.updatedAt > 0

@@ -14,6 +14,7 @@ import type { Selection } from "../selection/mask";
 import { sampleGray, selectionBounds } from "../selection/mask";
 import type { Rgba } from "../selection/wand";
 import { numberSeries } from "../numbering";
+import { hasAnnotations } from "../annotations/model";
 import type { Paper } from "../printData";
 import { PAGE_MARGIN, PAPERS, activeData, applyRow, sheetLayout } from "../printData";
 
@@ -31,6 +32,11 @@ export interface ExportSettings {
   transparent: boolean;
   /** The paper a print sheet is laid out on (see `PAPERS`). */
   paperId: string;
+  /**
+   * Draw the design's measurements, count markers and notes over it. Asked
+   * for each time: never remembered, so no export carries them by accident.
+   */
+  annotations: boolean;
 }
 
 /** What the editor has open, as the export sees it. */
@@ -79,6 +85,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
   quality: 90,
   transparent: true,
   paperId: PAPERS[0].id,
+  annotations: false,
 };
 
 /** Settings read back from storage: anything unusable falls back to the default. */
@@ -93,11 +100,20 @@ export const sanitizeSettings = (raw: unknown): ExportSettings => {
     quality: Math.round(num(r.quality, 1, 100, DEFAULT_EXPORT.quality)),
     transparent: typeof r.transparent === "boolean" ? r.transparent : DEFAULT_EXPORT.transparent,
     paperId: PAPERS.some((p) => p.id === r.paperId) ? (r.paperId as string) : DEFAULT_EXPORT.paperId,
+    // Deliberately not read back: annotations are left out unless asked for this time.
+    annotations: false,
   };
 };
 
 export const paperOf = (settings: Pick<ExportSettings, "paperId">): Paper =>
   PAPERS.find((p) => p.id === settings.paperId) ?? PAPERS[0];
+
+/**
+ * Whether this export draws the annotations: asked for, there are some, and
+ * the whole label is what is exported (a cut-out selection is artwork only).
+ */
+export const drawsAnnotations = (job: Pick<ExportJob, "design">, settings: Pick<ExportSettings, "annotations" | "source">): boolean =>
+  settings.annotations && settings.source !== "selection" && hasAnnotations(job.design);
 
 /* -------------------------------------------------------------------------
  * What "the selection" is
