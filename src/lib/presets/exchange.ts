@@ -112,6 +112,10 @@ const KIND_ALIASES: Record<string, PresetKind> = {
   cameraraw: "cameraRaw",
   camerarawpreset: "cameraRaw",
   acr: "cameraRaw",
+  pattern: "pattern",
+  patterns: "pattern",
+  fillpattern: "pattern",
+  tile: "pattern",
 };
 
 const kindFrom = (v: unknown): PresetKind | null => {
@@ -122,7 +126,7 @@ const kindFrom = (v: unknown): PresetKind | null => {
 
 /** Where an entry keeps its settings: `data`, or the name the editor's older lists used. */
 const dataOf = (entry: Rec, kind: PresetKind | null): unknown => {
-  for (const field of ["data", "settings", "patch", "stroke", "gradient", "layerStyle", "style"]) {
+  for (const field of ["data", "settings", "patch", "stroke", "gradient", "layerStyle", "style", "pattern"]) {
     if (isRec(entry[field])) return entry[field];
   }
   // A bare gradient: { name, stops }.
@@ -136,9 +140,11 @@ const guessKind = (entry: Rec): PresetKind | null => {
   if (isRec(entry.stroke)) return "stroke";
   if (isRec(entry.gradient) || Array.isArray(entry.stops)) return "gradient";
   if (isRec(entry.layerStyle) || isRec(entry.style)) return "layerStyle";
+  if (isRec(entry.pattern)) return "pattern";
   const data = entry.data ?? entry.settings;
   if (isRec(data)) {
     if (Array.isArray(data.stops)) return "gradient";
+    if (typeof data.src === "string" && "widthMm" in data) return "pattern";
     if ("tip" in data || "hardness" in data || "spacing" in data) return "brush";
   }
   return null;

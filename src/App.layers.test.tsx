@@ -376,7 +376,9 @@ describe("shapes", () => {
       expect(screen.getByRole("menuitemcheckbox", { name })).toBeInTheDocument();
     }
     await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Ellipse" }));
-    expect(screen.getByRole("button", { name: "Shape tool" })).toHaveAttribute("aria-pressed", "true");
+    // The ellipse has a tool of its own in the Vector section: that is the one now in use.
+    expect(screen.getByRole("button", { name: "Ellipse tool" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Shape tool" })).toHaveAttribute("aria-pressed", "false");
 
     await userEvent.keyboard("{Control>}1{/Control}");
     const viewport = document.querySelector(".canvas-viewport") as HTMLElement;
@@ -390,9 +392,12 @@ describe("shapes", () => {
     render(<App />);
     const tool = () => screen.getByRole("button", { name: "Shape tool" });
     await userEvent.keyboard("{Shift>}u{/Shift}");
-    expect(tool()).toHaveAttribute("title", expect.stringMatching(/^Ellipse tool/));
+    // Rectangle, then Ellipse: each a button of its own…
+    expect(screen.getByRole("button", { name: "Ellipse tool" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.keyboard("{Shift>}u{/Shift}");
+    // …then the shapes that share the custom slot.
     expect(tool()).toHaveAttribute("title", expect.stringMatching(/^Triangle tool/));
+    expect(tool()).toHaveAttribute("aria-pressed", "true");
   });
 
   it("can have no fill while keeping its stroke", async () => {

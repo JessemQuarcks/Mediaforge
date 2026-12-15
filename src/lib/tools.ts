@@ -20,6 +20,7 @@ export type ToolId =
   | "paint-bucket"
   | "remove"
   | "crop"
+  | "slice"
   | "measure"
   | "count"
   | "note"
@@ -125,7 +126,7 @@ export const TOOLS: ToolDef[] = [
     id: "shape",
     label: "Shape",
     shortcut: "U",
-    hint: "Drag to draw · Shift for equal sides · right-click the tool or press Shift+U for more shapes",
+    hint: "Drag to draw a shape layer · Shift for equal sides (a line: 45° steps) · Alt from the centre · select two or more shapes to combine them · Shift+U or right-click for more shapes",
   },
   {
     id: "pen",
@@ -224,6 +225,12 @@ export const TOOLS: ToolDef[] = [
     hint: "Drag the handles or drag out a new box to crop the canvas · Ctrl-drag (or Straighten) along something that should be level · Enter applies · Esc resets",
   },
   {
+    id: "slice",
+    label: "Slice",
+    shortcut: "C",
+    hint: "Drag to draw a slice — each is exported as a picture of its own · drag a slice to move it, its handles to resize · Shift: square · edges snap to guides, the label and other slices · Delete removes · Shift+C for Crop",
+  },
+  {
     id: "measure",
     label: "Measure",
     shortcut: "I",
@@ -273,6 +280,8 @@ export const TOOL_FAMILIES: ToolFamily[] = [
   },
   { id: "pathSelect", label: "Path selection tools", tools: ["path-select", "direct-select"] },
   { id: "heal", label: "Healing tools", tools: ["spot-heal", "remove"] },
+  // Its id is the Crop tool's own, so a key set for Crop still picks the slot.
+  { id: "crop", label: "Crop and slice tools", tools: ["crop", "slice"] },
   { id: "annotate", label: "Measure, count and note tools", tools: ["measure", "count", "note"] },
 ];
 

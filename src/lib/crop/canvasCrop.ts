@@ -12,6 +12,7 @@
  *   a fixed `pivot`, while the crop box stays level on screen. The box must
  *   stay inside the turned stage.
  */
+import { cropSlices } from "../slices";
 import type { Guide, LabelDesign, LabelElement } from "../../types";
 import type { Rect } from "../imageEdit";
 import type { Pt } from "../transform";
@@ -435,6 +436,12 @@ export const cropDesign = (design: LabelDesign, draft: Pick<CanvasCropDraft, "bo
     next.guides = design.guides.map(
       (g): Guide => ({ ...g, position: r3(g.position - (g.orientation === "vertical" ? box.x : box.y)) })
     );
+  }
+  if (design.slices?.length) {
+    // Slices are rectangles on the label: they move with the artwork and keep to the new edges. (A straightened crop keeps them level, like guides.)
+    const kept = cropSlices(design.slices, { x: box.x, y: box.y, width: next.width, height: next.height });
+    if (kept.length) next.slices = kept;
+    else delete next.slices;
   }
   if (design.paths?.length) {
     next.paths = design.paths.map((p) => ({ ...p, path: mapPath(p.path, (pt) => {

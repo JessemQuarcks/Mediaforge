@@ -14,7 +14,8 @@ import { allWorkspaces, workspaceModified } from "./workspaces";
 import { ZOOM_PRESETS } from "./zoom";
 import { isCropped } from "./imageEdit";
 import { EFFECT_DEFS, EFFECT_PRESETS, supportsEffects } from "./effects";
-import type { ShapeKind } from "../types";
+import type { PathOp, ShapeKind } from "../types";
+import { COMBINE_OPS } from "./paths/combineShapes";
 import { SHAPES } from "./shapes";
 import type { AdjustmentKind } from "../types";
 import { ADJUSTMENT_GROUPS, FILL_DEFS, isAdjustmentLayer } from "./adjustments";
@@ -58,6 +59,8 @@ export interface MenuCommands {
   exportActive: () => void;
   /** File ▸ Export image or PDF… */
   exportImage: () => void;
+  /** File ▸ Export animated GIF…: the Timeline panel's frames. */
+  exportGif: () => void;
   /** File ▸ Save project…: everything open, as one project file. */
   saveProject: () => void;
   /** File ▸ Open project…: a project file in place of what is open. */
@@ -71,6 +74,12 @@ export interface MenuCommands {
   printAnnotated: () => void;
   /** View ▸ Annotations: show or hide the working overlay. */
   toggleAnnotations: () => void;
+  /** View ▸ Slices: show the slices while other tools are in use. */
+  toggleSlices: () => void;
+  /** File ▸ Export slices…: the Export dialog, on the slices. */
+  exportSlices: () => void;
+  clearSlices: () => void;
+  removeSlice: (id: string) => void;
   /** Remove every measurement, count marker or note — or all three. */
   clearAnnotations: (kind: AnnotationKind | "all") => void;
   removeAnnotation: (ref: AnnotationRef) => void;
@@ -180,6 +189,8 @@ export interface MenuCommands {
   presetLibrary: () => void;
   /** Edit ▸ Find and replace… */
   findReplace: () => void;
+  /** Edit ▸ Check spelling…: the Spelling panel, from the first word it doesn't know. */
+  checkSpelling: () => void;
   /** Link the selected layers (or, with `all`, every layer) with the same layer on the other designs. */
   linkMatching: (all: boolean) => void;
   /** Take the selected layers out of their links. */
@@ -285,6 +296,14 @@ export interface MenuCommands {
   pathStroke: () => void;
   /** Make Work Path… from the pixel selection. */
   makeWorkPath: () => void;
+  /** Layer ▸ Combine shapes: the selected shape layers as one outline. */
+  combineShapes: (op: PathOp) => void;
+  /** One shape layer's components, with their operations, merged into one outline. */
+  mergeShapeComponents: () => void;
+  /** The area the selected shape layers cover, as a selection. */
+  selectionFromShapes: () => void;
+  /** The selection traced as a new shape layer. */
+  shapeFromSelection: () => void;
   newPath: () => void;
   /** Layer ▸ Vector Mask ▸ Reveal All / Hide All / Current Path. */
   vectorMask: (kind: "reveal" | "hide" | "path") => void;
@@ -335,6 +354,8 @@ export interface MenuContext {
   lastFilter?: FilterKind | null;
   /** A path is active (shown in the Paths panel and on the canvas). */
   hasActivePath?: boolean;
+  /** Shape layers in the selection: how many can be combined, whether the one selected has components to merge, and how many there are at all. */
+  shapeOps?: { combinable: number; mergeable: boolean; shapes: number };
   /** Layers reach past the label's edges (a non-destructive crop, say): Image ▸ Reveal all has something to show. */
   hasHiddenContent?: boolean;
   /** The design's alpha channels (saved selections), for Select ▸ Load Selection. */
@@ -401,6 +422,16 @@ export const annotationMenuItems = (ctx: MenuContext, ref: AnnotationRef): MenuE
     { label: "Show annotations", checked: ctx.workspace.annotations.show, onSelect: ctx.cmd.toggleAnnotations },
   ];
 };
+
+/** Right-click on a slice with the Slice tool. */
+export const sliceMenuItems = (ctx: MenuContext, id: string): MenuEntry[] => [
+  { label: "Delete slice", shortcut: "Delete", onSelect: () => ctx.cmd.removeSlice(id), danger: true },
+  { label: "Clear all slices", onSelect: ctx.cmd.clearSlices },
+  sep,
+  { label: "Export slices…", onSelect: ctx.cmd.exportSlices },
+  sep,
+  { label: "Show slices", checked: ctx.workspace.slices.show, onSelect: ctx.cmd.toggleSlices },
+];
 
 /** Show / lock / snap toggles for rulers and guides. */
 export const guideToggleItems = (ctx: MenuContext): MenuEntry[] => {
@@ -572,6 +603,16 @@ const maskItems = (ctx: MenuContext): MenuEntry[] => {
     { label: "Load as selection", onSelect: cmd.loadLayerMask, disabled: !mask },
     { label: "Apply", onSelect: cmd.applyMask, disabled: !mask || layer?.type !== "raster" },
     { label: "Delete", onSelect: cmd.deleteMask, disabled: !mask, danger: true },
+  ];
+};
+
+/** Layer ▸ Combine shapes: two or more shape layers into one outline that stays editable. */
+export const combineShapeItems = (ctx: MenuContext): MenuEntry[] => {
+  const few = (ctx.shapeOps?.combinable ?? 0) < 2;
+  return [
+    ...COMBINE_OPS.map((o) => ({ label: o.label, onSelect: () => ctx.cmd.combineShapes(o.op), disabled: few })),
+    sep,
+    { label: "Merge shape components", onSelect: ctx.cmd.mergeShapeComponents, disabled: !ctx.shapeOps?.mergeable },
   ];
 };
 
@@ -949,7 +990,9 @@ const selectItems = (ctx: MenuContext): MenuEntry[] => {
     { label: "Load from layer pixels", onSelect: cmd.loadLayerPixels, disabled: !layer },
     { label: "Load from layer mask", onSelect: cmd.loadLayerMask, disabled: !layer?.mask },
     { label: "Load from path…", shortcut: sc("select.fromPath"), onSelect: cmd.pathMakeSelection, disabled: !ctx.hasActivePath },
+    { label: "Load from shape layers", onSelect: cmd.selectionFromShapes, disabled: !ctx.shapeOps?.shapes },
     { label: "Make work path from selection…", onSelect: cmd.makeWorkPath, disabled: !hasPixelSelection },
+    { label: "Make shape layer from selection", onSelect: cmd.shapeFromSelection, disabled: !hasPixelSelection },
     sep,
     { kind: "heading", label: "Tools" },
     ...TOOL_FAMILIES.filter((f) => ["marquee", "lasso", "select"].includes(f.id)).flatMap((f) => f.tools).map((id) => {
@@ -1044,6 +1087,8 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         { label: "Place Embedded…", onSelect: cmd.placeEmbedded },
         { label: "Import…", shortcut: sc("file.import"), onSelect: cmd.importFile },
         { label: "Export image or PDF…", shortcut: sc("file.export"), onSelect: cmd.exportImage },
+        { label: "Export slices…", onSelect: cmd.exportSlices, disabled: !ctx.activeDesign.slices?.length },
+        { label: "Export animated GIF…", onSelect: cmd.exportGif },
         { label: "Export this design…", onSelect: cmd.exportActive },
         { label: "Export all designs…", onSelect: cmd.exportAll },
         sep,
@@ -1075,6 +1120,7 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         { label: "Deselect", shortcut: "Esc", onSelect: cmd.deselect, disabled: nothing },
         sep,
         { label: "Find and replace…", shortcut: sc("edit.findReplace"), onSelect: cmd.findReplace },
+        { label: "Check spelling…", shortcut: sc("edit.spelling"), onSelect: cmd.checkSpelling },
         sep,
         {
           label: "Free Transform",
@@ -1140,12 +1186,14 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
             { label: "Image (Place Embedded…)", onSelect: cmd.placeEmbedded },
             sep,
             { label: "Layer via copy", shortcut: sc("layer.viaCopy"), onSelect: cmd.layerViaCopy, disabled: !ctx.hasPixelSelection },
+            { label: "Selection as shape", onSelect: cmd.shapeFromSelection, disabled: !ctx.hasPixelSelection },
           ],
         },
         { kind: "submenu", label: "New fill layer", items: fillLayerItems(cmd) },
         { kind: "submenu", label: "New adjustment layer", items: adjustmentLayerItems(cmd) },
         { kind: "submenu", label: "Layer mask", items: maskItems(ctx), disabled: selectedCount !== 1 },
         { kind: "submenu", label: "Vector mask", items: vectorMaskItems(ctx), disabled: selectedCount !== 1 },
+        { kind: "submenu", label: "Combine shapes", items: combineShapeItems(ctx), disabled: (ctx.shapeOps?.combinable ?? 0) < 2 && !ctx.shapeOps?.mergeable },
         { label: "Group layers", shortcut: sc("layer.group"), onSelect: cmd.group, disabled: nothing },
         { label: "Ungroup", shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup, disabled: !ctx.groupSelected },
         sep,
@@ -1201,6 +1249,7 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         ...guideToggleItems(ctx),
         { kind: "submenu", label: "Guides", items: guideItems(ctx) },
         { label: "Annotations", shortcut: sc("view.annotations"), checked: ctx.workspace.annotations.show, onSelect: cmd.toggleAnnotations },
+        { label: "Slices", checked: ctx.workspace.slices.show, onSelect: cmd.toggleSlices },
         { kind: "submenu", label: "Clear annotations", items: annotationItems(ctx) },
         {
           kind: "submenu",
@@ -1377,6 +1426,8 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
         ]
       : []),
     sep,
+    ...((ctx.shapeOps?.combinable ?? 0) >= 2 || ctx.shapeOps?.mergeable ? [{ kind: "submenu" as const, label: "Combine shapes", items: combineShapeItems(ctx) }] : []),
+    ...(ctx.shapeOps?.shapes ? [{ label: "Load as selection", onSelect: cmd.selectionFromShapes }] : []),
     { label: "Group layers", shortcut: sc("layer.group"), onSelect: cmd.group },
     ...(groupSelected ? [{ label: "Ungroup", shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup }] : []),
     ...(selected?.type === "smart" && !multi ? [] : [{ label: "Convert to Smart Object", onSelect: cmd.convertToSmartObject }]),

@@ -24,5 +24,6 @@ export const DataMergeDialog = lazyComponent(() => import("./DataMergeDialog").t
 export const ExportDialog = lazyComponent(() => import("./ExportDialog").then((m) => m.default));
 export const PresetLibraryDialog = lazyComponent(() => import("./PresetLibraryDialog").then((m) => m.default));
 export const FindReplaceDialog = lazyComponent(() => import("./FindReplaceDialog").then((m) => m.default));
+export const GifExportDialog = lazyComponent(() => import("./GifExportDialog").then((m) => m.default));
 export const BatchDialog = lazyComponent(() => import("./BatchDialog").then((m) => m.default));
 export const AutosaveDialog = lazyComponent(() => import("./AutosaveDialog").then((m) => m.default));

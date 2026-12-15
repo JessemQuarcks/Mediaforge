@@ -59,6 +59,7 @@ import {
 } from "./smartObjects";
 import type { Annotations, Guide, SmartObjectSource } from "../types";
 import { annotationCount } from "./annotations/model";
+import { remapFrameLayers } from "./animation/frames";
 import { getLinkPrefs, syncLinkedLayers } from "./linkedLayers";
 import { Recorder } from "./actions/recorder";
 import type { RecItem } from "./actions/recorder";
@@ -1277,12 +1278,15 @@ export const useDesigns = (scratch?: ScratchStore) => {
   const duplicateDesign = useCallback(() => {
     const d = liveActive();
     if (!d) return;
+    const ids = new Map(d.elements.map((e) => [e.id, newId()]));
     const copy: LabelDesign = {
       ...d,
       id: newId(),
       name: `${d.name} copy`,
       // Element ids change; group ids can stay, they are scoped to the design.
-      elements: d.elements.map((e) => ({ ...e, id: newId() })),
+      elements: d.elements.map((e) => ({ ...e, id: ids.get(e.id) as string })),
+      // The frames of an animation name layers by id: they follow.
+      ...(d.animation ? { animation: remapFrameLayers(d.animation, ids) } : {}),
     };
     addDesign(copy);
   }, [liveActive, addDesign]);

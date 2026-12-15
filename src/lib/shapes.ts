@@ -183,3 +183,63 @@ export const dashFor = (style: string, width: number): string | undefined => {
   if (style === "dotted") return `0 ${f(width * 2)}`;
   return undefined;
 };
+
+/* ---------------------------------------------------------------------------
+ * The shape tools
+ * ------------------------------------------------------------------------ */
+
+/**
+ * The shape tools that have a button of their own in the Vector section of
+ * the tool strip. Each is the Shape tool set to draw one thing; a rounded
+ * rectangle is a rectangle with a corner radius. Every other shape (star,
+ * triangle, arrow…) is drawn by the Custom shape slot beside them.
+ */
+export type ShapeToolId = "rectangle" | "rounded" | "ellipse" | "line" | "polygon";
+
+export interface ShapeToolDef {
+  id: ShapeToolId;
+  label: string;
+  icon: IconName;
+  kind: ShapeKind;
+}
+
+export const SHAPE_TOOLS: ShapeToolDef[] = [
+  { id: "rectangle", label: "Rectangle", icon: "shape", kind: "rectangle" },
+  { id: "rounded", label: "Rounded rectangle", icon: "roundedRect", kind: "rectangle" },
+  { id: "ellipse", label: "Ellipse", icon: "ellipse", kind: "ellipse" },
+  { id: "line", label: "Line", icon: "line", kind: "line" },
+  { id: "polygon", label: "Polygon", icon: "polygon", kind: "polygon" },
+];
+
+/** The corner radius the Rounded rectangle tool starts with, mm. */
+export const DEFAULT_ROUNDED_RADIUS = 3;
+
+/** Which of the shape tools draws this kind with this corner radius; null for the custom shapes. */
+export const shapeToolFor = (kind: ShapeKind, cornerRadius: number): ShapeToolId | null => {
+  if (kind === "rectangle") return cornerRadius > 0 ? "rounded" : "rectangle";
+  return SHAPE_TOOLS.find((t) => t.kind === kind && t.id !== "rounded")?.id ?? null;
+};
+
+/** The shapes the Custom shape slot draws: every one without a tool of its own. */
+export const CUSTOM_SHAPE_KINDS: ShapeKind[] = SHAPES.map((s) => s.kind).filter((k) => !SHAPE_TOOLS.some((t) => t.kind === k));
+
+/** The custom shape the slot shows until another is picked. */
+export const DEFAULT_CUSTOM_SHAPE: ShapeKind = "star";
+
+/**
+ * A line dragged from `from` to `to` (mm), as a Line shape's box: as long as
+ * the drag, turned to its angle, the line running through its middle.
+ * `thickness` is the box's height — room for the stroke and for a handle.
+ */
+export const lineBox = (from: { x: number; y: number }, to: { x: number; y: number }, thickness = 2) => {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const angle = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  return {
+    x: round((from.x + to.x) / 2 - length / 2),
+    y: round((from.y + to.y) / 2 - thickness / 2),
+    width: round(length),
+    height: thickness,
+    rotation: round(((angle % 360) + 360) % 360),
+  };
+};

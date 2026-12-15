@@ -55,7 +55,7 @@ import { liquifyFaceFinder } from "./lib/liquifyAi";
 import type { ColorMode } from "./types";
 import { colorModeLabel, colorModeOf, convertColorMode, enabledGalleryFilters, galleryAllowed } from "./lib/colorMode";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { AutosaveDialog, BatchDialog, DataMergeDialog, ExportDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { AutosaveDialog, BatchDialog, DataMergeDialog, ExportDialog, GifExportDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -113,7 +113,9 @@ import { outlineOf } from "./lib/transform";
 import { GuideLayoutDialog, GuideOptionsDialog, NewGuideDialog } from "./components/GuideDialogs";
 import type { AnnotationKind, AnnotationRef } from "./lib/annotations/model";
 import { annotationsOf, clearAnnotations, hasAnnotation, hasAnnotations, removeAnnotation } from "./lib/annotations/model";
-import { annotationMenuItems } from "./lib/menus";
+import { annotationMenuItems, sliceMenuItems } from "./lib/menus";
+import { clampToLabel, cleanSliceName, divideSlices, slicesFromGuides, slicesOf, withSlices } from "./lib/slices";
+import type { ExportSource } from "./lib/export/plan";
 import { isAnnotationTool } from "./lib/tools";
 import { countsOf, useBatchRun } from "./lib/batch/store";
 import { adjustmentDef, createAdjustment, isAdjustmentLayer } from "./lib/adjustments";
@@ -124,7 +126,11 @@ import BrushPanel from "./components/BrushPanel";
 import type { AdjustmentKind, EffectKind, LayerEffect, RasterElement } from "./types";
 import { createEffect, duplicateEffect, presetEffects, supportsEffects } from "./lib/effects";
 import { expandSelection, itemBounds, membersOf, topLevelItems } from "./lib/layers";
-import { nextShape, shapeDef } from "./lib/shapes";
+import type { ShapeToolId } from "./lib/shapes";
+import { CUSTOM_SHAPE_KINDS, DEFAULT_CUSTOM_SHAPE, DEFAULT_ROUNDED_RADIUS, nextShape, shapeDef, SHAPE_TOOLS } from "./lib/shapes";
+import { combinableShapes, combineLabel, combineShapeLayers, hasComponentsToMerge, mergeShapeComponents, mergeWouldChange } from "./lib/paths/combineShapes";
+import type { CombineOutcome } from "./lib/paths/combineShapes";
+import { applyOp } from "./lib/paths/region";
 import type { TransformMode, TransformSession } from "./lib/freeTransform";
 import {
   beginTransform,
@@ -154,13 +160,14 @@ import { useScratch } from "./lib/scratch/useScratch";
 import type { PresetChoice } from "./components/NewProjectDialog";
 import { useHomePrefs, useSavedPresets } from "./lib/home";
 import type { LabelDesign } from "./types";
-import type { PathOp, VectorPath } from "./types";
+import type { PathOp, ShapeKind, Slice, VectorPath } from "./types";
 import type { MenuEntry } from "./components/Menu";
 import { releaseFromPath, typeOnPathPatch, typePathAt, usePaths } from "./lib/paths/usePaths";
 import type { PathTarget } from "./lib/paths/targets";
 import { nextPathName, readTarget, sameTarget } from "./lib/paths/targets";
 import { pathToSelection, selectionToPath } from "./lib/paths/region";
 import { rasterizeVectorMask as rasterizeVectorMaskOf, strokePathPixels } from "./lib/paths/paint";
+import type { PresetKind } from "./lib/presets/library";
 import { useFill } from "./lib/fill/useFill";
 import { selectionCoverage } from "./lib/fill/engine";
 import type { RetouchBegin } from "./components/Retouch";
@@ -172,6 +179,16 @@ import { arrangeComponents, componentKeys, componentsOf, deleteAnchors, deleteCo
 import type { CanvasPaths } from "./components/PathTools";
 import PathsPanel from "./components/PathsPanel";
 import ChannelsPanel, { ChannelFilters } from "./components/ChannelsPanel";
+import TimelinePanel from "./components/TimelinePanel";
+import SpellingPanel from "./components/SpellingPanel";
+import { canUnderline, useSpellingHighlights } from "./components/spellingHighlights";
+import { useSpelling } from "./lib/spelling/useSpelling";
+import type { SpellIssue } from "./lib/spelling/text";
+import { languageLabel, replaceIssue } from "./lib/spelling/text";
+import { useAnimation } from "./lib/animation/useAnimation";
+import type { GifSettings } from "./lib/animation/export";
+import { withActivity } from "./lib/jobs/activity";
+import { isCancelled } from "./lib/jobs/cancel";
 import { useChannels } from "./lib/channels/useChannels";
 import type { ChannelSource } from "./lib/channels/useChannels";
 import { COLOR_CHANNEL_NAMES, colorRestriction, nextChannelName, viewFilterCss } from "./lib/channels/channels";
@@ -327,11 +344,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const [printMarks, setPrintMarks] = useState(false);
   /** The measurement, count marker or note picked with its tool. */
   const [annotationPick, setAnnotationPick] = useState<AnnotationRef | null>(null);
+  /** The slice picked with the Slice tool. */
+  const [slicePick, setSlicePick] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [dialog, setDialog] = useState<
     | "appearance"
     | "shortcuts"
     | "presets"
+    | { kind: "presets"; show: PresetKind }
     | "describe"
     | { kind: "modify"; modify: ModifyKind }
     | { kind: "expand"; id: string }
@@ -340,9 +360,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | "guideLayout"
     | "guideOptions"
     | "batch"
+    | "gifExport"
     | "dataMerge"
     | "autosave"
-    | { kind: "export"; job: ExportJob }
+    | { kind: "export"; job: ExportJob; source?: ExportSource }
     | { kind: "makeSelection"; target: PathTarget }
     | { kind: "fillPath"; target: PathTarget }
     | { kind: "fill"; contents?: FillContents }
@@ -439,6 +460,58 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     previewNumber: state.print.startNumber,
     notify,
   });
+  /* ---------- timeline: the frames of a frame animation, and playing them on the canvas ---------- */
+  const animation = useAnimation({ design: activeDesign, updateDesign });
+
+  /* ---------- spell check: the words of the type layers ---------- */
+  /** Select a layer the walk through the misspelled words has moved to, and scroll its words into view. */
+  const showSpellLayer = useCallback(
+    (id: string) => {
+      setSelection([id]);
+      requestAnimationFrame(() => {
+        const node = viewportRef.current?.querySelector(`[data-label-surface] [data-text-layer="${CSS.escape ? CSS.escape(id) : id}"]`);
+        node?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setSelection and the ref are stable
+    []
+  );
+  const spelling = useSpelling({ design: activeDesign, selectedId: selectedIds.length === 1 ? selectedIds[0] : null, updateDesign, showLayer: showSpellLayer, notify });
+  const spellingIssueAt = useSpellingHighlights(viewportRef, activeDesign, spelling.issues, spelling.current, spelling.settings.enabled);
+  /** Edit ▸ Check spelling…: the Spelling panel, from the first word it doesn't know. */
+  const checkSpelling = () => {
+    revealPanel("spelling");
+    if (spelling.settings.enabled) spelling.start();
+  };
+  /** Right-click on an underlined word: its suggestions, Ignore and Add to dictionary. */
+  const spellingMenu = async (event: { clientX: number; clientY: number }, issue: SpellIssue) => {
+    const suggestions = await spelling.suggest(issue).catch(() => [] as string[]);
+    const items: ContextMenuState["items"] = [
+      { kind: "heading", label: `Spelling · ${languageLabel(spelling.settings.language)}` },
+      ...(suggestions.length
+        ? suggestions.map((s) => ({
+            label: s,
+            onSelect: () => {
+              spelling.goTo(issue);
+              updateDesign((d) => replaceIssue(d, issue, s) ?? d, `spell-change:${Date.now()}`, "Change Spelling");
+            },
+          }))
+        : [{ label: "No suggestions", disabled: true, onSelect: () => {} }]),
+      { kind: "separator" },
+      { label: "Ignore in this design", onSelect: () => spelling.ignore(issue) },
+      { label: "Add to dictionary", onSelect: () => spelling.addToDictionary(issue) },
+      { kind: "separator" },
+      {
+        label: "Spelling panel…",
+        onSelect: () => {
+          revealPanel("spelling");
+          spelling.goTo(issue);
+        },
+      },
+    ];
+    setContextMenu({ x: event.clientX, y: event.clientY, items, label: "Spelling" });
+  };
+  const poseFrame = animation.pose;
   /** The colour channels edits are held to (painting in Red alone, say), or null for all of them. */
   const heldChannels = colorRestriction(channels.view);
   const heldNames = heldChannels?.map((c) => COLOR_CHANNEL_NAMES[c]).join(" and ") ?? "";
@@ -851,7 +924,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** The design as the canvas should show it: with the transform, or the Layer Style dialog, previewed. */
   const canvasDesign = useMemo(() => {
-    const design = transform ? { ...activeDesign, elements: previewElements(activeDesign.elements, transform) } : activeDesign;
+    // A playing animation shows each frame's pose in turn; the design itself stays on its current frame.
+    const design = poseFrame(transform ? { ...activeDesign, elements: previewElements(activeDesign.elements, transform) } : activeDesign);
     if (!stylePreview) return design;
     const { id, draft } = stylePreview;
     return {
@@ -861,7 +935,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         e.id === id ? { ...e, opacity: draft.opacity === 100 ? undefined : draft.opacity, layerStyle: draft.layerStyle } : e
       ),
     };
-  }, [activeDesign, transform, stylePreview]);
+  }, [activeDesign, transform, stylePreview, poseFrame]);
 
   /** Open the Layer Style dialog for a layer, on Blending Options or a style's page. */
   const openLayerStyle = (id: string | undefined = selected?.id, page?: LayerStylePage) => {
@@ -912,7 +986,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       overrides = {
         fill: d.shape.fill,
         border: { ...d.shape.border },
-        ...(d.shape.kind !== "rectangle" ? { shape: d.shape.kind, name: shapeLabel(d.shape.kind) } : {}),
+        ...(d.shape.kind !== "rectangle" ? { shape: d.shape.kind, name: shapeLabel(d.shape.kind) } : d.shape.border.radius > 0 ? { name: "Rounded rectangle" } : {}),
         ...(d.shape.kind === "polygon" || d.shape.kind === "star" ? { sides: d.shape.sides } : {}),
         ...(d.shape.kind === "star" || d.shape.kind === "burst" ? { innerRadius: d.shape.innerRadius } : {}),
       } as Partial<LabelElement>;
@@ -1210,9 +1284,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    * now — the label with the number the canvas shows, the pixel selection,
    * the selected layers (groups as their members) and the print run.
    */
-  const openExport = () =>
+  const openExport = (source?: ExportSource) =>
     setDialog({
       kind: "export",
+      ...(source ? { source } : {}),
       job: {
         design: activeDesign,
         number: state.print.startNumber,
@@ -1221,6 +1296,83 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         layerIds: expandSelection(selectedIds, layerState),
       },
     });
+
+  /* ---------- timeline ---------- */
+
+  /** File ▸ Export animated GIF… and the Timeline panel's Export GIF…. With no frames yet, the panel is where to start. */
+  const openGifExport = () => {
+    if (animation.frames.length) {
+      animation.stop();
+      setDialog("gifExport");
+      return;
+    }
+    revealPanel("timeline");
+    notify("info", "There are no frames to export yet. Create a frame animation in the Timeline panel first.");
+  };
+
+  /**
+   * Export the animation as it stands now. The dialog is already closed: the
+   * frames are drawn and encoded behind the editor, which stays usable (later
+   * edits don't reach the export), with progress and Cancel in the indicator
+   * over the canvas.
+   */
+  const runGifExport = async (settings: GifSettings) => {
+    const design = activeDesign;
+    const number = state.print.startNumber;
+    const [{ exportGif, GifExportError }, { saveBlob }, { formatBytes }] = await Promise.all([
+      import("./lib/animation/export"),
+      import("./lib/export/render"),
+      import("./lib/export/plan"),
+    ]);
+    try {
+      const result = await withActivity("Export GIF", design.name, ({ signal, onProgress }) => exportGif(design, number, settings, { signal, onProgress }));
+      saveBlob(result.blob, result.filename);
+      notify("info", `Exported ${result.filename}: ${result.frames} frame${result.frames === 1 ? "" : "s"}, ${result.width} × ${result.height} px, ${formatBytes(result.blob.size)}.`);
+    } catch (error) {
+      if (isCancelled(error)) return;
+      notify("error", error instanceof GifExportError ? error.message : "The GIF export failed. Try a smaller scale.");
+    }
+  };
+
+  /** A frame's right-click menu in the Timeline panel. */
+  const frameMenuItems = (id: string): MenuEntry[] => {
+    const at = animation.frames.findIndex((f) => f.id === id);
+    const frame = animation.frames[at];
+    if (!frame) return [];
+    return [
+      { label: "Duplicate Frame", disabled: !animation.canAdd, onSelect: () => animation.duplicate(id) },
+      { label: "Move Earlier", disabled: at === 0, onSelect: () => animation.move(id, at - 1) },
+      { label: "Move Later", disabled: at === animation.frames.length - 1, onSelect: () => animation.move(id, at + 1) },
+      { kind: "separator" },
+      { label: `Use ${frame.delay / 1000} s for Every Frame`, disabled: animation.frames.every((f) => f.delay === frame.delay), onSelect: () => animation.setDelay(null, frame.delay) },
+      { kind: "separator" },
+      { label: "Delete Frame", danger: true, onSelect: () => animation.remove(id) },
+    ];
+  };
+
+  // A preview ends at Esc or a press on the canvas, and that press does nothing else:
+  // what it would have landed on is not where the preview was showing it.
+  const stopAnimation = animation.stop;
+  useEffect(() => {
+    if (!animation.playing) return;
+    const viewport = viewportRef.current;
+    const onPointer = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      stopAnimation();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      stopAnimation();
+    };
+    viewport?.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      viewport?.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [animation.playing, stopAnimation, viewportRef]);
 
   /* ---------------------------------------------------------------------
    * Selection-wide commands
@@ -1637,6 +1789,80 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       sel.deselect();
     });
     revealPanel("paths");
+  };
+
+  /* ---------- vector shapes: the shape tools, combining layers, and to and from selections ---------- */
+
+  /** The custom shape and the corner radius last used, so their tools come back as they were left. */
+  const [customShape, setCustomShape] = useState<ShapeKind>(DEFAULT_CUSTOM_SHAPE);
+  const [roundedRadius, setRoundedRadius] = useState(DEFAULT_ROUNDED_RADIUS);
+  const shapeDefaults = ws.toolDefaults.shape;
+  useEffect(() => {
+    if (CUSTOM_SHAPE_KINDS.includes(shapeDefaults.kind)) setCustomShape(shapeDefaults.kind);
+    if (shapeDefaults.kind === "rectangle" && shapeDefaults.border.radius > 0) setRoundedRadius(shapeDefaults.border.radius);
+  }, [shapeDefaults.kind, shapeDefaults.border.radius]);
+
+  /** A shape tool in the Vector section: the Shape tool set to draw that shape. */
+  const pickShapeTool = (pick: ShapeToolId | { custom: ShapeKind }) => {
+    const border = shapeDefaults.border;
+    if (typeof pick !== "string") setToolDefaults("shape", { kind: pick.custom });
+    else if (pick === "rectangle") setToolDefaults("shape", { kind: "rectangle", border: { ...border, radius: 0 } });
+    else if (pick === "rounded") setToolDefaults("shape", { kind: "rectangle", border: { ...border, radius: border.radius > 0 ? border.radius : roundedRadius } });
+    else setToolDefaults("shape", { kind: SHAPE_TOOLS.find((t) => t.id === pick)?.kind ?? "rectangle" });
+    setTool("shape");
+  };
+
+  /** The selected shape layers that can be combined, and whether the one selected is several components. */
+  const combinable = combinableShapes(activeDesign, selectedIds);
+  const mergeTarget = selectedCount === 1 && selected?.type === "shape" && hasComponentsToMerge(selected) ? selected : null;
+  // Only offered where it would do something: not on a shape that is already one outline.
+  const mergeable = useMemo(() => mergeWouldChange(mergeTarget), [mergeTarget]);
+
+  const finishCombine = (outcome: CombineOutcome, label: string) => {
+    if (!outcome.ok) return notify("info", outcome.reason);
+    if (transform) commitTransform();
+    updateDesign(() => outcome.design, `combine-shapes:${Date.now()}`, label);
+    // The one layer left is selected, its outline on show for the path tools.
+    setSelection([outcome.id]);
+    paths.setActive({ kind: "shape", id: outcome.id });
+    if (!outcome.exact) {
+      notify("info", `${label}: these outlines meet too closely to work out as one, so the shapes were kept as components of one layer, each with its operation. It looks and edits the same.`);
+    }
+  };
+
+  /** Layer ▸ Combine shapes: two or more shape layers into one outline. */
+  const combineShapes = (op: PathOp) => finishCombine(combineShapeLayers(activeDesign, selectedIds, op), combineLabel(op));
+
+  /** Layer ▸ Combine shapes ▸ Merge components: one layer's components, with their operations, into one outline. */
+  const mergeComponentsOfShape = () => {
+    if (!selected) return notify("info", "Select a shape layer made of several components.");
+    finishCombine(mergeShapeComponents(activeDesign, selected.id), "Merge Shape Components");
+  };
+
+  /** Select ▸ From shape layers: the area the selected shape layers cover, as a selection. */
+  const selectionFromShapes = (mode: SelectionMode = "new") => {
+    const picked = new Set(expandSelection(selectedIds, layerState));
+    const shapes = activeDesign.elements.filter((e) => e.type === "shape" && picked.has(e.id));
+    let area: ReturnType<typeof pathToSelection> | null = null;
+    for (const s of shapes) {
+      const path = readTarget(activeDesign, { kind: "shape", id: s.id });
+      if (hasSegments(path)) area = applyOp(area, pathToSelection(path, sel.size), "combine");
+    }
+    if (!area) return notify("info", "Select one or more shape layers first.");
+    sel.apply(area, mode, "Selection from Shape");
+  };
+
+  /** Select ▸ Make shape layer: the selection traced as a new shape layer; the selection gives way to it. */
+  const shapeFromSelection = () => {
+    if (!sel.selection || !sel.hasSelection) return notify("info", "Make a selection first.");
+    const path = selectionToPath(sel.selection, 2);
+    if (path.subpaths.length === 0) return notify("info", "The selection is too small to trace.");
+    batch("Shape from Selection", () => {
+      const target = paths.create(path, `shape-from-selection:${Date.now()}`, "shape");
+      if (!target) return;
+      sel.deselect();
+      setSelection([target.id]);
+    });
   };
 
   const rasterizeVectorMask = async () => {
@@ -2119,6 +2345,63 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     void handlePrint(true);
   };
 
+  /* ---------------------------------------------------------------------
+   * Slices: pieces of the label exported as pictures of their own
+   * ------------------------------------------------------------------ */
+
+  const designSlices = slicesOf(activeDesign);
+  const sliceSelected = slicePick && designSlices.some((s) => s.id === slicePick) ? slicePick : null;
+  /** Replace the slices, as one undo step called `label` (calls sharing `key` in quick succession are one step). */
+  const setSlices = (next: Slice[], key: string, label: string) => updateDesign((d) => withSlices(d, next), key, label);
+  const patchSlice = (id: string, patch: Partial<Omit<Slice, "id">>) =>
+    updateDesign(
+      (d) =>
+        withSlices(
+          d,
+          slicesOf(d).map((s) => {
+            if (s.id !== id) return s;
+            const name = patch.name === undefined ? s.name : cleanSliceName(patch.name);
+            const { name: _old, ...rest } = s;
+            void _old;
+            return { ...rest, ...(name ? { name } : {}), ...clampToLabel({ x: patch.x ?? s.x, y: patch.y ?? s.y, width: patch.width ?? s.width, height: patch.height ?? s.height }, d) };
+          })
+        ),
+      `slice-edit-${id}`,
+      patch.name !== undefined ? "Rename Slice" : "Edit Slice"
+    );
+  const divideSlice = (across: number, down: number) => {
+    const next = divideSlices(activeDesign, sliceSelected, across, down);
+    setSlices(next, `slice-divide:${Date.now()}`, sliceSelected ? "Divide Slice" : "Divide into Slices");
+    setSlicePick(null);
+  };
+  const slicesFromGuideLines = () => {
+    const next = slicesFromGuides(activeDesign);
+    if (!next) return notify("info", "No guides cross the label. Add guides (View ▸ Guides) where it should be cut.");
+    setSlices(next, `slice-guides:${Date.now()}`, "Slices from Guides");
+    setSlicePick(null);
+  };
+  const removeSlice = (id: string) => {
+    setSlices(designSlices.filter((s) => s.id !== id), `slice-remove:${Date.now()}`, "Delete Slice");
+    if (slicePick === id) setSlicePick(null);
+  };
+  const clearSlices = () => {
+    if (!designSlices.length) return;
+    setSlices([], `slice-clear:${Date.now()}`, "Clear Slices");
+    setSlicePick(null);
+  };
+  const toggleSlices = () => {
+    const show = !ws.slices.show;
+    updateWs(() => ({ slices: { show } }));
+    notify("info", `Slices: ${show ? "shown" : "hidden"}.`);
+  };
+  const exportSlices = () => {
+    if (!designSlices.length) {
+      setTool("slice");
+      return notify("info", "There are no slices yet. Drag on the label with the Slice tool, or divide it from the options bar.");
+    }
+    openExport("slices");
+  };
+
   /** View ▸ Guides ▸ New Guides from Shape: edges and centres of each selected layer (or group). */
   const guidesFromShape = () => {
     if (selectedIds.length === 0) return notify("info", "Select a layer to make guides from.");
@@ -2447,7 +2730,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     print: () => void handlePrint(),
     batch: () => setDialog("batch"),
     dataMerge: () => setDialog("dataMerge"),
-    exportImage: openExport,
+    exportImage: () => openExport(),
+    exportGif: openGifExport,
     saveProject,
     openProject: () => projectRef.current?.click(),
     autosave: () => setDialog("autosave"),
@@ -2517,6 +2801,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     toggleSnap: () => setSnap((s) => !s),
     printAnnotated,
     toggleAnnotations,
+    toggleSlices,
+    exportSlices,
+    clearSlices,
+    removeSlice,
     clearAnnotations: clearAnnotationKind,
     removeAnnotation: removeOneAnnotation,
     toggleRulers: () => toggleGuidePref("showRulers", "Rulers"),
@@ -2552,6 +2840,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     shortcuts: () => setDialog("shortcuts"),
     presetLibrary: () => setDialog("presets"),
     findReplace: () => setFindOpen(true),
+    checkSpelling,
     linkMatching: linkLayers,
     unlinkLayers: unlinkSelected,
     stepLinked: (direction) => stepLinkedLayer(direction),
@@ -2608,6 +2897,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     pathFill: () => paths.active && setDialog({ kind: "fillPath", target: paths.active.target }),
     pathStroke: () => paths.active && setDialog({ kind: "strokePath", target: paths.active.target }),
     makeWorkPath: () => (sel.hasSelection ? setDialog("makeWorkPath") : notify("info", "Make a selection first.")),
+    combineShapes,
+    mergeShapeComponents: mergeComponentsOfShape,
+    selectionFromShapes: () => selectionFromShapes(),
+    shapeFromSelection,
     newPath: paths.newPath,
     saveSelection: saveSelectionAs,
     loadChannel: (id) => void channels.load({ kind: "alpha", id }),
@@ -2645,6 +2938,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     aiCan: ai.can,
     maskTarget: maskLayer?.id ?? null,
     hasActivePath: !!paths.active,
+    shapeOps: {
+      combinable: combinable.length,
+      mergeable,
+      shapes: designs.selectedElements.filter((e) => e.type === "shape").length,
+    },
     alphaChannels: channels.alpha,
     hasHiddenContent: cropTool.hidden,
     link: {
@@ -2863,7 +3161,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       case "file.save":
         return run(saveProject);
       case "file.export":
-        return run(openExport);
+        return run(() => openExport());
       case "file.print":
         return run(() => void handlePrint());
       case "file.batch":
@@ -2896,6 +3194,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(() => void fills.quickFill("background", true));
       case "edit.findReplace":
         return run(() => setFindOpen(true));
+      case "edit.spelling":
+        return run(checkSpelling);
       case "layer.nextLinked":
         return selected && isLinked(selected) ? run(() => stepLinkedLayer(1)) : false;
       case "layer.prevLinked":
@@ -3258,6 +3558,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               }}
               focusContentNonce={focusContentNonce}
               onReleaseTextPath={releaseTextPath}
+              spelling={
+                spelling.settings.enabled
+                  ? {
+                      language: spelling.settings.language,
+                      count: (id) => spelling.issues.filter((i) => i.elementId === id).length,
+                      onReview: (id) => {
+                        revealPanel("spelling");
+                        const first = spelling.issues.find((i) => i.elementId === id);
+                        if (first) spelling.goTo(first);
+                      },
+                    }
+                  : undefined
+              }
               selectedGroup={selectedGroup}
               groupMemberCount={selectedGroup ? membersOf(selectedGroup.id, layerState).length : 0}
               onGroupChange={patchGroup}
@@ -3330,6 +3643,56 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onRename={channels.rename}
               onDelete={channels.remove}
               onContextMenu={(event, source) => openContextMenu(event, channelMenuItems(source), "Channel actions")}
+            />
+          ),
+        };
+      case "spelling":
+        return {
+          id,
+          collapsed: p.collapsed,
+          subtitle: !spelling.settings.enabled ? "off" : spelling.issues.length ? `${spelling.issues.length} to check` : undefined,
+          content: (
+            <SpellingPanel
+              design={activeDesign}
+              spelling={spelling}
+              underlines={canUnderline()}
+              notify={notify}
+              onSaveFile={(text, filename) => {
+                const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = filename;
+                a.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+              }}
+            />
+          ),
+        };
+      case "timeline":
+        return {
+          id,
+          collapsed: p.collapsed,
+          subtitle: animation.playing ? "playing" : animation.frames.length ? `${animation.frames.length} frame${animation.frames.length === 1 ? "" : "s"}` : undefined,
+          content: (
+            <TimelinePanel
+              design={activeDesign}
+              number={state.print.startNumber}
+              frames={animation.frames}
+              currentId={animation.currentId}
+              playingId={animation.playingId}
+              loop={animation.loop}
+              canAdd={animation.canAdd}
+              onSelect={animation.select}
+              onAdd={animation.add}
+              onDuplicate={animation.duplicate}
+              onDelete={animation.remove}
+              onMove={animation.move}
+              onDelay={animation.setDelay}
+              onLoop={animation.setLoop}
+              onPlay={animation.play}
+              onStop={animation.stop}
+              onExport={openGifExport}
+              onContextMenu={(event, frameId) => openContextMenu(event, frameMenuItems(frameId), "Frame actions")}
             />
           ),
         };
@@ -3604,6 +3967,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               tool={tool}
               familyTools={familyTools}
               shapeKind={ws.toolDefaults.shape.kind}
+              shapeRadius={ws.toolDefaults.shape.border.radius}
+              customShape={customShape}
+              onShapeTool={pickShapeTool}
               colors={{
                 foreground: brush.color,
                 background: brush.secondaryColor,
@@ -3858,6 +4224,29 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onDeselect: sel.deselect,
             }}
             fill={{ patterns: fills.patterns, busy: fills.busy, onOpenDialog: () => openFill() }}
+            slices={{
+              slices: designSlices,
+              selectedId: sliceSelected,
+              unit: activeDesign.unit,
+              label: { width: activeDesign.width, height: activeDesign.height },
+              canFromGuides: !!slicesFromGuides(activeDesign),
+              onPatch: patchSlice,
+              onDivide: divideSlice,
+              onFromGuides: slicesFromGuideLines,
+              onRemove: removeSlice,
+              onClear: clearSlices,
+              onExport: exportSlices,
+            }}
+            shapeOps={{
+              combinable: combinable.length,
+              mergeable,
+              shapes: designs.selectedElements.filter((e) => e.type === "shape").length,
+              hasSelection: sel.hasSelection,
+              onCombine: combineShapes,
+              onMerge: mergeComponentsOfShape,
+              onToSelection: () => selectionFromShapes(),
+              onFromSelection: shapeFromSelection,
+            }}
             paths={{
               pen: ws.toolDefaults.pen,
               onPen: (patch) => setToolDefaults("pen", patch),
@@ -3925,13 +4314,17 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 onPatch={patchElements}
                 onCreate={(type, rect, at) => createLayer(type, rect, at)}
                 makeDraft={makeDraft}
+                drawLine={ws.toolDefaults.shape.kind === "line"}
                 onEditElement={editElement}
                 onStartCrop={startCrop}
                 onZoomStep={(direction, x, y) => stepZoom(zoomOutMode ? (-direction as 1 | -1) : direction, x, y)}
                 onZoomBy={zoomBy}
-                onContextMenu={(e, id, hits) =>
-                  setPendingMenu({ x: e.clientX, y: e.clientY, target: id ? "layer" : "canvas", hits })
-                }
+                onContextMenu={(e, id, hits) => {
+                  // On an underlined word: what to do about its spelling.
+                  const misspelt = spellingIssueAt(e.clientX, e.clientY);
+                  if (misspelt) return void spellingMenu(e, misspelt);
+                  setPendingMenu({ x: e.clientX, y: e.clientY, target: id ? "layer" : "canvas", hits });
+                }}
                 onDropFiles={(files, at, targetId) => void placeFiles(files, at, targetId)}
                 moveOptions={moveTool}
                 transform={transform}
@@ -3978,6 +4371,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   onRulerMenu: (e) => openContextMenu(e, rulerMenuItems(menuCtx), "Rulers"),
                 }}
                 colorRange={sel.colorRange ? { eyedropper: sel.colorRange.eyedropper, onSample: sel.sampleColorRange } : null}
+                slices={{
+                  data: designSlices,
+                  show: ws.slices.show,
+                  selected: sliceSelected,
+                  onSelect: setSlicePick,
+                  onChange: setSlices,
+                  onMenu: (e, id) => openContextMenu(e, sliceMenuItems(menuCtx, id), "Slice"),
+                }}
                 annotations={{
                   data: annotations,
                   show: ws.annotations.show,
@@ -4205,7 +4606,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             onClose={() => setFindOpen(false)}
           />
         )}
-        {dialog === "presets" && <PresetLibraryDialog onClose={() => setDialog(null)} onSaveFile={download} />}
+        {(dialog === "presets" || (typeof dialog === "object" && dialog?.kind === "presets")) && (
+          <PresetLibraryDialog initialKind={typeof dialog === "object" ? dialog.show : undefined} onClose={() => setDialog(null)} onSaveFile={download} />
+        )}
         {typeof dialog === "object" &&
           dialog?.kind === "newGuide" &&
           (() => {
@@ -4257,9 +4660,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           />
         )}
         {typeof dialog === "object" && dialog?.kind === "export" && (
-          <ExportDialog job={dialog.job} notify={notify} onClose={() => setDialog(null)} />
+          <ExportDialog job={dialog.job} initialSource={dialog.source} notify={notify} onClose={() => setDialog(null)} />
         )}
         {dialog === "batch" && <BatchDialog notify={notify} onClose={() => setDialog(null)} />}
+        {dialog === "gifExport" && <GifExportDialog design={activeDesign} onExport={(settings) => void runGifExport(settings)} onClose={() => setDialog(null)} />}
         {dialog === "guideLayout" && (
           <GuideLayoutDialog
             unit={activeDesign.unit}
@@ -4332,6 +4736,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             canAi={ai.can("remove") || ai.can("inpaint")}
             onDefinePattern={fills.definePattern}
             onDeletePattern={fills.deletePattern}
+            onRenamePattern={fills.renamePattern}
+            onSaveTiling={fills.savePatternTiling}
             onApply={(o, extras) => void fillPath(dialog.target, o, extras.featherMm, extras.antiAlias)}
             onClose={() => setDialog(null)}
           />
@@ -4347,6 +4753,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             canAi={ai.can("remove") || ai.can("inpaint")}
             onDefinePattern={fills.definePattern}
             onDeletePattern={fills.deletePattern}
+            onRenamePattern={fills.renamePattern}
+            onSaveTiling={fills.savePatternTiling}
+            onOpenLibrary={() => setDialog({ kind: "presets", show: "pattern" })}
             onApply={(o) => void fills.fill(o)}
             onClose={() => setDialog(null)}
           />

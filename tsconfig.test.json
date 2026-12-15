@@ -8,6 +8,6 @@
     "types": ["vitest/globals", "node", "@testing-library/jest-dom"],
     "noEmit": true
   },
-  "include": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test", "vite.config.ts"],
+  "include": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test", "src/vite-env.d.ts", "vite.config.ts"],
   "exclude": []
 }

@@ -168,6 +168,9 @@ export const captureOps = ({ before, after, selectedIds, pixelSelectionChanged, 
   }
   if (!same(before.paths ?? [], after.paths ?? [])) cannot.push("editing paths");
   if (before.channels !== after.channels && !same(before.channels ?? [], after.channels ?? [])) cannot.push("editing channels");
+  if (before.spelling !== after.spelling && !same(before.spelling ?? null, after.spelling ?? null)) cannot.push("changing spell check settings");
+  if (before.slices !== after.slices && !same(before.slices ?? [], after.slices ?? [])) cannot.push("editing slices");
+  if (before.animation !== after.animation && !same(before.animation ?? null, after.animation ?? null)) cannot.push("editing animation frames");
   if (!same(before.fonts ?? [], after.fonts ?? [])) cannot.push("uploading or removing fonts");
   if (before.colorMode !== after.colorMode && !same(before.colorMode, after.colorMode)) cannot.push("changing the colour mode (use Image ▸ Mode while recording)");
 

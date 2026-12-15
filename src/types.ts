@@ -211,6 +211,42 @@ export interface AlphaChannel {
   pxHeight: number;
 }
 
+/** What an animation frame remembers of one layer. */
+export interface FrameLayer {
+  /** mm, as `ElementBase.x` / `y`. */
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
+/**
+ * One frame of a frame animation (Timeline panel): a snapshot of which
+ * layers show and where they sit, by layer id — nothing else about a layer
+ * is per frame. A layer the frame has no entry for (made after the frame
+ * was) is left as it stands.
+ */
+export interface AnimationFrame {
+  id: string;
+  /** How long the frame shows, ms. */
+  delay: number;
+  layers: Record<string, FrameLayer>;
+  /** Group id → shown. Optional: unset means the design has no groups. */
+  groups?: Record<string, boolean>;
+}
+
+/**
+ * A frame animation. The frame named by `current` is the one the layers
+ * show now: its stored snapshot is only as fresh as the last time it was
+ * left, and the layers themselves are the truth (see lib/animation/frames.ts).
+ */
+export interface FrameAnimation {
+  frames: AnimationFrame[];
+  /** The id of the frame being edited. */
+  current: string;
+  /** How many times it plays; 0 is forever. */
+  loop: number;
+}
+
 /** Warp presets, as in Photoshop's Warp Style menu. "custom" is hand-edited. */
 export type WarpStyle =
   | "custom"
@@ -2311,6 +2347,34 @@ export interface CustomFont {
  * guide is constant x, dragged out of the left ruler; a "horizontal" one is
  * constant y, from the top ruler.
  */
+/** A language spell check has a dictionary for. */
+export type SpellLanguage = "en-US" | "en-GB" | "fr" | "es" | "nl";
+
+/** A design's spell check settings. Every field optional: unset means the default. */
+export interface DesignSpelling {
+  /** Check this design's type layers and underline what is wrong. Unset: on. */
+  enabled?: boolean;
+  /** Unset: the browser's language, where there is a dictionary for it, else English (US). */
+  language?: SpellLanguage;
+  /** Words "Ignore" told it to stop flagging in this design, lower case. */
+  ignored?: string[];
+}
+
+/**
+ * A slice (Slice tool): a rectangle of the label exported as a picture of
+ * its own — a carousel's slides, say. Not a layer: the label never draws it.
+ */
+export interface Slice {
+  id: string;
+  /** Names its file on export. Optional: unset, the slice goes by its number in reading order. */
+  name?: string;
+  /** mm from the label's top-left corner; always on the label. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface Guide {
   id: string;
   orientation: "horizontal" | "vertical";
@@ -2408,6 +2472,12 @@ export interface LabelDesign {
   paths?: DesignPath[];
   /** The Channels panel's alpha channels (saved selections). Optional: unset means none. */
   channels?: AlphaChannel[];
+  /** The Timeline panel's frame animation. Optional: unset means none. */
+  animation?: FrameAnimation;
+  /** The Slice tool's slices: pieces exported as pictures of their own. Optional: unset means none. */
+  slices?: Slice[];
+  /** Spell check for this design (Spelling panel). Optional: unset means checked, in the default language. */
+  spelling?: DesignSpelling;
 }
 
 /**

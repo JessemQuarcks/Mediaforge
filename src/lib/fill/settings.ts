@@ -49,15 +49,18 @@ export type PatternScript = "none" | "brick" | "cross-weave" | "symmetry" | "ran
 
 export const PATTERN_SCRIPTS: { value: PatternScript; label: string; hint: string }[] = [
   { value: "none", label: "Tiled", hint: "Repeat the tile edge to edge" },
-  { value: "brick", label: "Brick fill", hint: "Every other row shifted by half a tile" },
+  { value: "brick", label: "Brick fill", hint: "Every other row — or column — shifted by part of a tile" },
   { value: "cross-weave", label: "Cross weave", hint: "Alternate tiles turned 90°, like a weave" },
-  { value: "symmetry", label: "Symmetry fill", hint: "Tiles mirrored in alternate rows and columns" },
+  { value: "symmetry", label: "Symmetry fill", hint: "Tiles mirrored in alternate rows and columns, so every edge meets its own reflection: no seams" },
   { value: "random", label: "Random fill", hint: "Tiles scattered at random positions, sizes and angles" },
   { value: "spiral", label: "Spiral", hint: "Tiles laid along a spiral from the middle of the area" },
 ];
 
 /** A pattern from the presets (drawn in two colours) or one defined from the picture. */
 export type FillPatternRef = { type: "preset"; spec: PatternSpec } | { type: "custom"; id: string };
+
+/** Which lines of tiles Brick fill shifts. */
+export type ShiftAxis = "rows" | "columns";
 
 export interface FillPatternSettings {
   pattern: FillPatternRef;
@@ -66,6 +69,18 @@ export interface FillPatternSettings {
   scale: number;
   /** degrees, -180–180 */
   angle: number;
+  /** Where the tiling starts: the whole pattern moved right / down by this much of a tile, % (-100–100). */
+  offsetX: number;
+  offsetY: number;
+  /** Brick fill: how far alternate rows (or columns) are shifted, % of a tile (0–100). */
+  shift: number;
+  shiftAxis: ShiftAxis;
+  /**
+   * Seamless edges: each tile is cross-faded into its neighbours over this
+   * much of its width and height, % (0–50; 0 leaves the edges as they are).
+   * The tiles overlap by that much, so they sit closer together.
+   */
+  seamless: number;
   /** Random fill: how many tiles, % (1–200). */
   density: number;
   /** Random fill: how much tile size and angle vary, % (0–100). */
@@ -73,6 +88,16 @@ export interface FillPatternSettings {
   /** Random fill: changes the layout. */
   seed: number;
 }
+
+/** How a pattern is laid out, without which pattern: what a library pattern remembers to be reapplied with. */
+export type PatternTiling = Omit<FillPatternSettings, "pattern">;
+
+/** The tiling part of a fill's pattern settings. */
+export const tilingOf = (s: FillPatternSettings): PatternTiling => {
+  const { pattern: _pattern, ...tiling } = s;
+  void _pattern;
+  return tiling;
+};
 
 export type RotationAdaptation = "none" | "low" | "medium" | "high" | "full";
 
@@ -143,6 +168,11 @@ export const DEFAULT_FILL: FillSettings = {
     script: "none",
     scale: 100,
     angle: 0,
+    offsetX: 0,
+    offsetY: 0,
+    shift: 50,
+    shiftAxis: "rows",
+    seamless: 0,
     density: 60,
     variation: 50,
     seed: 1,
@@ -198,6 +228,25 @@ const normalizePatternRef = (v: unknown): FillPatternRef => {
   return { type: "preset", spec: normalizePatternSpec(isRecord(v) ? v.spec : undefined) };
 };
 
+/** Stored tiling settings, each brought into range; anything missing is the default. */
+export const normalizeTiling = (v: unknown): PatternTiling => {
+  const d = DEFAULT_FILL.pattern;
+  const p = isRecord(v) ? v : {};
+  return {
+    script: oneOf(p.script, PATTERN_SCRIPTS.map((x) => x.value), d.script),
+    scale: num(p.scale, d.scale, 10, 1000),
+    angle: num(p.angle, d.angle, -180, 180),
+    offsetX: num(p.offsetX, d.offsetX, -100, 100),
+    offsetY: num(p.offsetY, d.offsetY, -100, 100),
+    shift: num(p.shift, d.shift, 0, 100),
+    shiftAxis: oneOf(p.shiftAxis, ["rows", "columns"] as const, d.shiftAxis),
+    seamless: num(p.seamless, d.seamless, 0, 50),
+    density: num(p.density, d.density, 1, 200),
+    variation: num(p.variation, d.variation, 0, 100),
+    seed: Math.round(num(p.seed, d.seed, 0, 1e9)),
+  };
+};
+
 export const normalizeFill = (value: unknown): FillSettings => {
   const d = DEFAULT_FILL;
   if (!isRecord(value)) return JSON.parse(JSON.stringify(d)) as FillSettings;
@@ -211,15 +260,7 @@ export const normalizeFill = (value: unknown): FillSettings => {
     opacity: Math.round(num(value.opacity, d.opacity, 1, 100)),
     preserveTransparency: bool(value.preserveTransparency, d.preserveTransparency),
     newLayer: bool(value.newLayer, d.newLayer),
-    pattern: {
-      pattern: normalizePatternRef(p.pattern),
-      script: oneOf(p.script, PATTERN_SCRIPTS.map((x) => x.value), d.pattern.script),
-      scale: num(p.scale, d.pattern.scale, 10, 1000),
-      angle: num(p.angle, d.pattern.angle, -180, 180),
-      density: num(p.density, d.pattern.density, 1, 200),
-      variation: num(p.variation, d.pattern.variation, 0, 100),
-      seed: Math.round(num(p.seed, d.pattern.seed, 0, 1e9)),
-    },
+    pattern: { pattern: normalizePatternRef(p.pattern), ...normalizeTiling(p) },
     contentAware: {
       colorAdaptation: bool(c.colorAdaptation, d.contentAware.colorAdaptation),
       rotationAdaptation: oneOf(c.rotationAdaptation, ROTATION_ADAPTATIONS.map((x) => x.value), d.contentAware.rotationAdaptation),

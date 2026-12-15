@@ -102,6 +102,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "edit.fillBackground", label: "Fill with the background colour", category: "Edit", defaults: ["Mod+Backspace"] },
   { id: "edit.fillBackgroundPreserve", label: "Fill with the background colour, keeping transparency", category: "Edit", defaults: ["Mod+Shift+Backspace"] },
   { id: "edit.findReplace", label: "Find and replace…", category: "Edit", defaults: ["Mod+Shift+F"], keywords: "search text font colour" },
+  { id: "edit.spelling", label: "Check spelling…", category: "Edit", defaults: [], keywords: "spell check dictionary typo" },
   { id: "edit.swapColors", label: "Swap foreground and background colours", category: "Edit", defaults: ["X"] },
   { id: "edit.defaultColors", label: "Default colours (black / white)", category: "Edit", defaults: ["D"] },
 

@@ -1,16 +1,6 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import type {
-  BorderStyle,
-  LabelElement,
-  NumberElement,
-  ShapeElement,
-  ShapeKind,
-  TextAlign,
-  TextElement,
-  Typography,
-  Unit,
-} from "../types";
+import type { BorderStyle, LabelElement, NumberElement, ShapeElement, ShapeKind, TextAlign, TextElement, Typography, Unit, PathOp } from "../types";
 import type { ToolId } from "../lib/tools";
 import { toolById } from "../lib/tools";
 import { toolShortcut, useKeymap } from "../lib/shortcuts";
@@ -47,16 +37,21 @@ import { Icon } from "./icons";
 import { linkedSize } from "../lib/geometry";
 import { MAX_SIZE_MM } from "../lib/storage";
 import type { CropSession } from "./Canvas";
-import { SHAPE_ICONS, SHAPES, shapeDef } from "../lib/shapes";
+import { SHAPE_ICONS, SHAPE_TOOLS, SHAPES, shapeDef, shapeToolFor } from "../lib/shapes";
+import { COMBINE_OPS } from "../lib/paths/combineShapes";
+import type { IconName } from "./icons";
 import type { BrushSettings } from "../lib/brush";
 import { BLEND_MODES, BRUSH_MAX, BRUSH_MIN, BRUSH_PRESETS } from "../lib/brush";
 import { MenuList } from "./Menu";
 import PathOptions from "./PathOptions";
+import SliceOptions from "./SliceOptions";
+import type { SliceOptionsProps } from "./SliceOptions";
 import { CloneOptions, HealOptions } from "./RetouchOptions";
 import type { PathOptionsProps } from "./PathOptions";
 import type { FillSettings } from "../lib/fill/settings";
 import { FILL_BLEND_MODES, PATTERN_SCRIPTS } from "../lib/fill/settings";
 import type { CustomPattern } from "../lib/fill/patterns";
+import { pickCustomPattern } from "../lib/fill/patterns";
 import { PATTERNS } from "../lib/gradients";
 
 
@@ -154,6 +149,10 @@ export interface OptionsBarProps {
   };
   /** The Pen tools' and path selection tools' options (everything but the tool itself). */
   paths?: Omit<PathOptionsProps, "tool">;
+  /** The Slice tool's options. */
+  slices?: SliceOptionsProps;
+  /** Shape layers in the selection: combining them into one outline, and to and from selections. */
+  shapeOps?: ShapeOpsProps;
   /** The Paint Bucket: patterns defined so far, Edit ▸ Fill…, and whether a fill is running. */
   fill?: { patterns: CustomPattern[]; busy: string | null; onOpenDialog: () => void };
   /** When the options don't fit one row: wrap (the default) or scroll sideways. */
@@ -161,6 +160,69 @@ export interface OptionsBarProps {
   /** Right-click on the bar's background. */
   onBarMenu?: (event: React.MouseEvent) => void;
 }
+
+export interface ShapeOpsProps {
+  /** Selected shape layers that enclose an area. */
+  combinable: number;
+  /** The one selected shape is several components that can be merged into one outline. */
+  mergeable: boolean;
+  /** Selected shape layers of any kind. */
+  shapes: number;
+  hasSelection: boolean;
+  onCombine: (op: PathOp) => void;
+  onMerge: () => void;
+  onToSelection: () => void;
+  onFromSelection: () => void;
+}
+
+/** What the Shape tool is called while it draws this: its own tool's name, or the custom shape's. */
+const shapeToolLabel = (kind: ShapeKind, radius: number) => SHAPE_TOOLS.find((t) => t.id === shapeToolFor(kind, radius))?.label ?? shapeDef(kind).label;
+
+const COMBINE_ICONS: Record<PathOp, IconName> = { combine: "shapeUnite", subtract: "shapeSubtract", intersect: "shapeIntersect", exclude: "shapeExclude" };
+
+/**
+ * What the vector tools offer for the shape layers selected: combine two or
+ * more into one outline, merge one layer's components, and turn shapes into
+ * a selection or the selection into a shape.
+ */
+const ShapeOps = ({ ops }: { ops: ShapeOpsProps }) => {
+  const many = ops.combinable >= 2;
+  if (!many && !ops.mergeable && !ops.shapes && !ops.hasSelection) return null;
+  return (
+    <>
+      {(many || ops.mergeable) && (
+        <>
+          <BarDivider />
+          <span role="group" aria-label="Combine shapes" className="flex shrink-0 items-center gap-0.5">
+            <span className="pr-0.5 text-[11px] text-[var(--text-faint)]">{many ? `Combine ${ops.combinable}:` : "Components:"}</span>
+            {many &&
+              COMBINE_OPS.map((o) => (
+                <ToolButton key={o.op} size="sm" title={`${o.label}: ${o.hint}`} onClick={() => ops.onCombine(o.op)}>
+                  <Icon name={COMBINE_ICONS[o.op]} size={14} />
+                </ToolButton>
+              ))}
+            {!many && ops.mergeable && (
+              <Button onClick={ops.onMerge} title="Merge this layer's components, with their operations, into one outline">
+                Merge components
+              </Button>
+            )}
+          </span>
+        </>
+      )}
+      {(ops.shapes > 0 || ops.hasSelection) && (
+        <>
+          <BarDivider />
+          <Button onClick={ops.onToSelection} disabled={!ops.shapes} title="Load the selected shape layers' area as a selection">
+            To selection
+          </Button>
+          <Button onClick={ops.onFromSelection} disabled={!ops.hasSelection} title="Trace the selection as a new shape layer">
+            From selection
+          </Button>
+        </>
+      )}
+    </>
+  );
+};
 
 const InlineText = ({
   label,
@@ -246,6 +308,8 @@ const OptionsBar = ({
   onShowCharacterPanel,
   select,
   paths,
+  slices,
+  shapeOps,
   fill,
   overflow = "wrap",
   onBarMenu,
@@ -809,7 +873,8 @@ const OptionsBar = ({
                   options={patternOptions}
                   onChange={(v) => {
                     const [type, id] = v.split(/:(.*)/s);
-                    if (type === "custom") setFill({ pattern: { ...fillSettings.pattern, pattern: { type: "custom", id } } });
+                    // A library pattern brings the tiling saved with it.
+                    if (type === "custom") setFill({ pattern: pickCustomPattern(fill?.patterns ?? [], id, fillSettings.pattern) });
                     else {
                       const spec = ref.type === "preset" ? ref.spec : { kind: "checker" as const, foreground: brush.color, background: brush.secondaryColor, scale: 4, angle: 0 };
                       setFill({ pattern: { ...fillSettings.pattern, pattern: { type: "preset", spec: { ...spec, kind: id as typeof spec.kind } } } });
@@ -939,6 +1004,9 @@ const OptionsBar = ({
       case "path-select":
       case "direct-select":
         return paths ? <PathOptions tool={tool} {...paths} /> : null;
+
+      case "slice":
+        return slices ? <SliceOptions {...slices} /> : null;
 
       case "measure": {
         if (!annotations) return null;
@@ -1123,10 +1191,12 @@ const OptionsBar = ({
     }
   };
 
+  // The Shape tool goes by the name of the shape tool in use: Rectangle, Ellipse, Line…
+  const toolName = tool === "shape" ? shapeToolLabel(toolDefaults.shape.kind, toolDefaults.shape.border.radius) : def.label;
   return (
     <div
       role="toolbar"
-      aria-label={`${def.label} tool options`}
+      aria-label={`${toolName} tool options`}
       data-overflow={overflow}
       onContextMenu={(e) => {
         // Right-click on the bar itself (not on one of its controls): how it lays out.
@@ -1141,7 +1211,7 @@ const OptionsBar = ({
       {/* Every control stays reachable however narrow the window: the row wraps, or scrolls. */}
       <OverflowStrip mode={overflow} label="tool options">
         <span className="flex shrink-0 items-center gap-1.5 pr-1 text-[11px] font-semibold text-[var(--text)]">
-          {def.label}
+          {toolName}
           {toolKey && (
             <kbd className="rounded-[3px] border border-[var(--border)] px-1 font-sans text-[9.5px] font-medium text-[var(--text-faint)]">
               {toolKey}
@@ -1150,6 +1220,7 @@ const OptionsBar = ({
         </span>
         <BarDivider />
         {transform ? <TransformOptions {...transform} /> : content()}
+        {!transform && shapeOps && (tool === "shape" || tool === "move" || tool === "path-select" || tool === "direct-select") && <ShapeOps ops={shapeOps} />}
       </OverflowStrip>
       {/* Kept beside the first row, never wrapped away from it. */}
       <div className={`flex h-7 shrink-0 items-center gap-3 pl-1 ${overflow === "wrap" ? "self-start" : ""}`}>

@@ -21,6 +21,8 @@ import type { GuidePrefs } from "./guides";
 import { DEFAULT_GUIDE_PREFS, normalizeGuidePrefs } from "./guides";
 import type { AnnotationPrefs } from "./annotations/model";
 import { DEFAULT_ANNOTATION_PREFS, normalizeAnnotationPrefs } from "./annotations/model";
+import type { SlicePrefs } from "./slices";
+import { DEFAULT_SLICE_PREFS, normalizeSlicePrefs } from "./slices";
 
 /**
  * The editor's own layout and preferences — which panels are open, where
@@ -29,7 +31,7 @@ import { DEFAULT_ANNOTATION_PREFS, normalizeAnnotationPrefs } from "./annotation
  */
 export const WORKSPACE_KEY = "label-number-generator:workspace:v1";
 
-export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels";
+export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling";
 export type DockSide = "left" | "right";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
@@ -45,6 +47,8 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   navigator: "Navigator",
   actions: "Actions",
   channels: "Channels",
+  timeline: "Timeline",
+  spelling: "Spelling",
 };
 
 /**
@@ -314,6 +318,8 @@ export interface WorkspacePrefs {
   guides: GuidePrefs;
   /** Measurements, count markers and notes: whether the canvas shows them. */
   annotations: AnnotationPrefs;
+  /** View ▸ Slices: show the slices on the canvas while other tools are in use. */
+  slices: SlicePrefs;
   /** Panel arrangements saved under a name (Window ▸ Workspace). The presets are built in, not stored. */
   workspaces: SavedWorkspace[];
   /** The workspace last picked or saved: a preset's id or a saved one's. */
@@ -403,7 +409,7 @@ export const DEFAULT_AI: AiPrefs = {
   negativePrompt: "",
 };
 
-export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels"];
+export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling"];
 
 /** Where a panel first floats: each a step down and right of the last, so none hides another. */
 const defaultFloat = (id: PanelId): FloatRect => {
@@ -446,8 +452,12 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
     navigator: docked("navigator", "right"),
     // Window ▸ Actions: record steps, and play them back on any document.
     actions: docked("actions", "right", false),
+    // Window ▸ Timeline: frame animation — frames of layer visibility and position, played and exported as a GIF.
+    timeline: docked("timeline", "right", true, true),
+    // Window ▸ Spelling (Edit ▸ Check spelling…): the words spell check doesn't know, one at a time.
+    spelling: docked("spelling", "right", true, true),
   },
-  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "history", "properties", "character", "ai", "brush", "print", "actions"],
+  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling"],
   activeTabs: {},
   flyout: null,
   layersPanel: { ...DEFAULT_LAYERS_PANEL },
@@ -472,6 +482,7 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
   autosave: { ...DEFAULT_AUTOSAVE },
   guides: { ...DEFAULT_GUIDE_PREFS },
   annotations: { ...DEFAULT_ANNOTATION_PREFS },
+  slices: { ...DEFAULT_SLICE_PREFS },
   workspaces: [],
   activeWorkspace: DEFAULT_WORKSPACE_ID,
 });
@@ -689,6 +700,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
     autosave: normalizeAutosave(value.autosave),
     guides: normalizeGuidePrefs(value.guides),
     annotations: normalizeAnnotationPrefs(value.annotations),
+    slices: normalizeSlicePrefs(value.slices),
     workspaces: normalizeSavedWorkspaces(value.workspaces, layoutOf(base)),
     activeWorkspace: typeof value.activeWorkspace === "string" && /^(user:)?[\w-]{1,40}$/.test(value.activeWorkspace) ? value.activeWorkspace : DEFAULT_WORKSPACE_ID,
   };

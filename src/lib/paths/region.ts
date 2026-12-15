@@ -238,7 +238,8 @@ export const selectionToPath = (sel: Selection, tolerance = 2): VectorPath => {
       area += a.x * b.y - b.x * a.y;
     }
     if (Math.abs(area) / 2 < 1) continue;
-    const points = fitCurve(simple, t, { closed: true, cornerAngle: 55 });
+    // A corner is a turn the outline makes over a few pixels, not each step of the pixel edge.
+    const points = fitCurve(simple, t, { closed: true, cornerAngle: 55, cornerSpan: Math.max(3, t * 2) });
     if (points.length < 2) continue;
     traced.push({ sp: { points, closed: true, op: area > 0 ? OUTER_OP : HOLE_OP }, size: Math.abs(area) });
   }

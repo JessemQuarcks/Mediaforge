@@ -4,6 +4,7 @@ import Label from "./Label";
 import { PX_PER_MM, round } from "../lib/units";
 import { isPathText, isPointText, MM_PER_PT } from "../lib/textLayout";
 import type { ToolId } from "../lib/tools";
+import { lineBox } from "../lib/shapes";
 import type { SelectMode } from "../lib/useDesigns";
 import type { CanvasBackdrop } from "../lib/workspace";
 import type { Rect } from "../lib/imageEdit";
@@ -56,6 +57,8 @@ import { useRetouch } from "./Retouch";
 import { maskStyle } from "../lib/masks";
 import type { CanvasAnnotations } from "./AnnotationTools";
 import { useAnnotationTools } from "./AnnotationTools";
+import type { CanvasSlices } from "./SliceTool";
+import { useSliceTool } from "./SliceTool";
 import type { PointSnap } from "../lib/annotations/model";
 
 export interface CropSession {
@@ -142,6 +145,8 @@ interface CanvasProps {
   onCreate: (type: CreatableType, rect: Rect | null, at: { x: number; y: number }) => void;
   /** The layer a draw tool would make in `rect`, shown live while it is dragged out. */
   makeDraft?: (type: CreatableType, rect: Rect) => LabelElement | null;
+  /** The Shape tool is drawing a line: the drag is the line itself, end to end, not a box around it. */
+  drawLine?: boolean;
   /** Double-click, or a text-tool click on existing text. */
   onEditElement: (id: string) => void;
   onStartCrop: (id: string) => void;
@@ -189,6 +194,8 @@ interface CanvasProps {
   highlightId?: string | null;
   /** Measurements, count markers and notes, and their tools. Optional: without it there are none. */
   annotations?: CanvasAnnotations;
+  /** The Slice tool's slices. Optional: without it the tool does nothing. */
+  slices?: CanvasSlices;
   /**
    * Select ▸ Color Range is open: a press samples the colour under it (a
    * drag keeps sampling) instead of doing what the tool does. Optional.
@@ -238,7 +245,7 @@ const snapTo = (value: number, on: boolean) =>
 
 const PAINT_TOOLS: ToolId[] = ["brush", "eraser"];
 /** Tools that work anywhere on the label, never on a layer's box (pixels, and the path tools). */
-const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
+const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", "slice", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
 /** Tools with a round brush cursor. */
 const ROUND_CURSOR: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "remove", "quick-select"];
 
@@ -254,6 +261,7 @@ const TOOL_CURSOR: Partial<Record<ToolId, string>> = {
   remove: "none",
   "quick-select": "none",
   "marquee-rect": "crosshair",
+  slice: "crosshair",
   "marquee-ellipse": "crosshair",
   lasso: "crosshair",
   "lasso-poly": "crosshair",
@@ -319,6 +327,7 @@ const Canvas = ({
   onPatch,
   onCreate,
   makeDraft,
+  drawLine = false,
   onEditElement,
   onStartCrop,
   onZoomStep,
@@ -345,6 +354,7 @@ const Canvas = ({
   retouch,
   highlightId,
   annotations,
+  slices,
   colorRange,
 }: CanvasProps) => {
   // The marked layer is drawn even when it is hidden, so a match on a switched-off layer can still be found.
@@ -406,8 +416,8 @@ const Canvas = ({
   const expandedIds = useMemo(() => expandSelection(selectedIds, layerState), [selectedIds, layerState]);
 
   // Latest props for window-level handlers that outlive a render.
-  const latest = useRef({ design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale, canvasCrop });
-  latest.current = { design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale, canvasCrop };
+  const latest = useRef({ design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale, canvasCrop, drawLine });
+  latest.current = { design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale, canvasCrop, drawLine };
 
   /** The guides layers snap to right now (visible, with Snap to Guides on), and how close counts. */
   const guideSnap = () => {
@@ -491,6 +501,17 @@ const Canvas = ({
     unit: design.unit,
     hidden: !!canvasCrop,
     pointToMm,
+    snap: annotationSnap,
+  });
+
+  const sliceTool = useSliceTool({
+    tool,
+    slices,
+    label: { width: design.width, height: design.height },
+    unit: design.unit,
+    hidden: !!canvasCrop,
+    pointToMm,
+    // The same lines a measurement snaps to: guides, the label's edges and centre, the grid.
     snap: annotationSnap,
   });
 
@@ -1172,11 +1193,30 @@ const Canvas = ({
     const startClient = { x: event.clientX, y: event.clientY };
     let rect: Rect | null = null;
     const s = latest.current.snap;
+    // A line is drawn end to end: the drag is the line, at whatever angle, not a box around it.
+    const asLine = type === "shape" && latest.current.drawLine;
+    let lineLength = 0;
     track(
       (e) => {
         if (Math.hypot(e.clientX - startClient.x, e.clientY - startClient.y) < DRAG_THRESHOLD_PX) return;
         let end = pointToMm(e.clientX, e.clientY);
         if (lines) end = { x: snapValue(end.x, lines.xs, lines.tol), y: snapValue(end.y, lines.ys, lines.tol) };
+        if (asLine) {
+          let to = { x: snapTo(end.x, s), y: snapTo(end.y, s) };
+          const from = { x: snapTo(start.x, s), y: snapTo(start.y, s) };
+          if (e.shiftKey) {
+            // Shift holds the line to steps of 45°.
+            const length = Math.hypot(to.x - from.x, to.y - from.y);
+            const angle = Math.round(Math.atan2(to.y - from.y, to.x - from.x) / (Math.PI / 4)) * (Math.PI / 4);
+            to = { x: from.x + Math.cos(angle) * length, y: from.y + Math.sin(angle) * length };
+          }
+          // Alt draws outwards from the starting point.
+          const box = lineBox(e.altKey ? { x: 2 * from.x - to.x, y: 2 * from.y - to.y } : from, to);
+          lineLength = box.width;
+          rect = { ...box, width: Math.max(MIN_ELEMENT_MM, box.width) };
+          setDrawing({ type, rect });
+          return;
+        }
         if (e.shiftKey) {
           // Shift keeps width and height equal: a square, a circle.
           const size = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y));
@@ -1198,7 +1238,7 @@ const Canvas = ({
       },
       () => {
         setDrawing(null);
-        const tiny = !rect || (rect.width < 1.5 && rect.height < 1.5);
+        const tiny = !rect || (asLine ? lineLength < 1.5 : rect.width < 1.5 && rect.height < 1.5);
         onCreate(type, tiny ? null : rect, { x: snapTo(start.x, s), y: snapTo(start.y, s) });
       }
     );
@@ -1261,6 +1301,7 @@ const Canvas = ({
       return;
     }
     if (annotationTools.onPointerDown(event)) return;
+    if (sliceTool.onPointerDown(event)) return;
     if (startSelectionTool(event)) return;
     const createType = CREATE_TOOLS[tool];
     if (createType) {
@@ -1835,6 +1876,8 @@ const Canvas = ({
 
             {retouchTools.overlay(px)}
 
+            {sliceTool.overlay(px)}
+
             {annotationTools.overlay(px)}
 
             {!canvasCrop && (
@@ -1892,7 +1935,9 @@ const Canvas = ({
                 }}
               >
                 <span className="absolute -bottom-5 left-0 whitespace-nowrap rounded bg-[var(--accent)] px-1 text-[10px] text-[var(--accent-text)]">
-                  {round(drawing.rect.width, 1)} × {round(drawing.rect.height, 1)} mm
+                  {"rotation" in drawing.rect
+                    ? `${round(drawing.rect.width, 1)} mm · ${round(Number(drawing.rect.rotation), 1)}°`
+                    : `${round(drawing.rect.width, 1)} × ${round(drawing.rect.height, 1)} mm`}
                 </span>
               </div>
             )}

@@ -3,7 +3,7 @@ import { Modal } from "./Dialogs";
 import { Button, NumberInput, Select, Slider, Toggle } from "./controls";
 import { hasAnnotations } from "../lib/annotations/model";
 import { PAGE_MARGIN, PAPERS } from "../lib/printData";
-import type { ExportJob, ExportSettings } from "../lib/export/plan";
+import type { ExportJob, ExportSettings, ExportSource } from "../lib/export/plan";
 import {
   DPI_PRESETS,
   FORMATS,
@@ -15,6 +15,7 @@ import {
   exportSize,
   formatBytes,
   hasAlpha,
+  hasSlices,
   isLossy,
   paperOf,
   sanitizeSettings,
@@ -95,16 +96,23 @@ const ExportDialog = ({
   job,
   onClose,
   notify,
+  initialSource,
 }: {
   job: ExportJob;
   onClose: () => void;
   notify: (tone: "info" | "error", message: string) => void;
+  /** What to export, when the dialog is opened for one thing (Export slices…); otherwise what was used last. */
+  initialSource?: ExportSource;
 }) => {
   const selected = selectionKind(job);
+  const sliceCount = job.design.slices?.length ?? 0;
   const [settings, setSettings] = useState<ExportSettings>(() => {
     const stored = loadSettings();
     const format = stored.format === "webp" && !supportsWebp() ? "png" : stored.format;
-    return { ...stored, format, source: stored.source === "selection" && !selected ? "composite" : stored.source };
+    const wanted = initialSource ?? stored.source;
+    // What isn't there to export (no selection, no slices) falls back to the whole label.
+    const source = (wanted === "selection" && !selected) || (wanted === "slices" && !hasSlices(job.design)) ? "composite" : wanted;
+    return { ...stored, format, source };
   });
   const patch = (next: Partial<ExportSettings>) => setSettings((prev) => ({ ...prev, ...next }));
   useEffect(() => {
@@ -122,7 +130,7 @@ const ExportDialog = ({
   // Nothing selected any more (the dialog was opened on "Selection"): the size is simply unknown.
   const size = useMemo(() => exportSize(job, settings), [job, settings]);
   const problem = size ? sizeProblem(job, settings, size) : null;
-  const names = exportNames(job.design.name, settings, size?.pages ?? 1);
+  const names = exportNames(job.design.name, settings, size?.pages ?? 1, size?.pieces?.map((p) => p.label));
 
   /* ---------- the estimate ---------- */
 
@@ -222,13 +230,21 @@ const ExportDialog = ({
         ? `The ${plural(job.layerIds.length, "selected layer")} on ${job.layerIds.length === 1 ? "its" : "their"} own, trimmed to what ${job.layerIds.length === 1 ? "it draws" : "they draw"}.`
         : "Select an area or some layers first.";
 
+  const pieces = size?.pieces;
+  const sameSize = !!pieces && pieces.every((p) => p.width === pieces[0].width && p.height === pieces[0].height);
   const sizeText = !size
     ? "Nothing is selected"
-    : `${size.upTo && !done ? "up to " : ""}${pixelWidth} × ${pixelHeight} px`;
+    : pieces
+      ? sameSize
+        ? `${pieces[0].width} × ${pieces[0].height} px each`
+        : `up to ${size.width} × ${size.height} px`
+      : `${size.upTo && !done ? "up to " : ""}${pixelWidth} × ${pixelHeight} px`;
   const physicalText = size
     ? sheet
       ? `${round(size.widthMm, 1)} × ${round(size.heightMm, 1)} mm (${paper.label}) at ${round(dpi, 2)} DPI`
-      : `${round(pixelWidth * mmPerPx, 1)} × ${round(pixelHeight * mmPerPx, 1)} mm at ${round(dpi, 2)} DPI`
+      : pieces && !sameSize
+        ? `at ${round(dpi, 2)} DPI`
+        : `${round((pieces ? pieces[0].width : pixelWidth) * mmPerPx, 1)} × ${round((pieces ? pieces[0].height : pixelHeight) * mmPerPx, 1)} mm at ${round(dpi, 2)} DPI`
     : "";
   const fileText =
     size && size.pages > 1
@@ -263,6 +279,17 @@ const ExportDialog = ({
               checked={source === "selection"}
               disabled={!selected}
               onSelect={() => patch({ source: "selection" })}
+            />
+            <SourceOption
+              title="Slices"
+              detail={
+                sliceCount
+                  ? `The ${plural(sliceCount, "slice")}, each a picture of its own — or, as a PDF, a page each (a carousel).`
+                  : "Cut the label into pieces with the Slice tool (C) first."
+              }
+              checked={source === "slices"}
+              disabled={!sliceCount}
+              onSelect={() => patch({ source: "slices" })}
             />
             <SourceOption
               title="Print sheet"
@@ -391,6 +418,22 @@ const ExportDialog = ({
               </span>
               {physicalText && <span className="text-[var(--text-dim)]"> · {physicalText}</span>}
             </dd>
+            {pieces && (
+              <>
+                <dt className="text-[var(--text-faint)]">Slices</dt>
+                <dd className="text-[var(--text-dim)]">
+                  <ol data-testid="export-slices" className="flex max-h-24 flex-col gap-0.5 overflow-y-auto">
+                    {pieces.map((p, i) => (
+                      <li key={i} className="tabular-nums">
+                        <span className="text-[var(--text)]">{p.label}</span> · {p.width} × {p.height} px
+                        {names.pages[i] && <span className="text-[var(--text-faint)]"> · {names.pages[i]}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                  <span className="text-[var(--text-faint)]">The preview shows slice {pieces[0].label}.</span>
+                </dd>
+              </>
+            )}
             {sheet && (
               <>
                 <dt className="text-[var(--text-faint)]">Sheet</dt>
@@ -422,7 +465,9 @@ const ExportDialog = ({
       <div className="mt-4 flex items-center justify-end gap-2">
         {exporting && (
           <span className="mr-auto text-[11px] text-[var(--text-dim)]" role="status">
-            {exporting.total > 1 ? `Drawing label ${Math.min(exporting.done + 1, exporting.total)} of ${exporting.total}…` : "Drawing…"}
+            {exporting.total > 1
+              ? `Drawing ${source === "slices" ? "slice" : "label"} ${Math.min(exporting.done + 1, exporting.total)} of ${exporting.total}…`
+              : "Drawing…"}
           </span>
         )}
         <Button onClick={cancel}>Cancel</Button>

@@ -187,19 +187,68 @@ const fitRun = (pts: Pt[], tanL: Pt, tanR: Pt, error: number, out: Cubic[], dept
   fitRun(pts.slice(at), scale(centre, -1), tanR, error, out, depth + 1);
 };
 
-/** Indices of sharp turns (more than `angleDeg` between incoming and outgoing directions). */
-const cornerIndices = (pts: Pt[], angleDeg: number, closed: boolean): number[] => {
-  const out: number[] = [];
+/**
+ * Indices of sharp turns (more than `angleDeg` between incoming and outgoing
+ * directions). With `span`, the directions are taken over that much of the
+ * line on either side rather than to the very next point — so the steps of
+ * a traced pixel edge, each a right angle a pixel long, are not corners,
+ * while a turn the whole line makes still is. Of neighbours that all see
+ * the same turn, the sharpest is the corner.
+ */
+const cornerIndices = (pts: Pt[], angleDeg: number, closed: boolean, span = 0): number[] => {
   const n = pts.length;
   const cos = Math.cos((angleDeg * Math.PI) / 180);
+  /** The point `span` along the line from `i`, going `step` (±1) — or as far as the line goes. */
+  const reach = (i: number, step: 1 | -1): Pt => {
+    let at = i;
+    let gone = 0;
+    for (let k = 0; k < n - 1; k += 1) {
+      const next = at + step;
+      if (!closed && (next < 0 || next >= n)) break;
+      const from = pts[((at % n) + n) % n];
+      const to = pts[((next % n) + n) % n];
+      const d = dist(from, to);
+      if (gone + d >= span && d > 0) {
+        const t = (span - gone) / d;
+        return pt(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+      }
+      gone += d;
+      at = next;
+    }
+    return pts[((at % n) + n) % n];
+  };
+  const turn = new Float64Array(n).fill(2);
   for (let i = 0; i < n; i += 1) {
     if (!closed && (i === 0 || i === n - 1)) continue;
-    const a = pts[(i - 1 + n) % n];
     const b = pts[i];
-    const c = pts[(i + 1) % n];
-    const d1 = norm(sub(b, a));
-    const d2 = norm(sub(c, b));
-    if (dot(d1, d2) < cos) out.push(i);
+    const a = span > 0 ? reach(i, -1) : pts[(i - 1 + n) % n];
+    const c = span > 0 ? reach(i, 1) : pts[(i + 1) % n];
+    const d = dot(norm(sub(b, a)), norm(sub(c, b)));
+    if (d < cos) turn[i] = d;
+  }
+  const out: number[] = [];
+  for (let i = 0; i < n; i += 1) {
+    if (turn[i] > 1) continue;
+    if (span > 0) {
+      // Not the corner if a neighbour within the span turns more sharply (or as sharply, and comes first).
+      let beaten = false;
+      for (const step of [-1, 1] as const) {
+        let at = i;
+        let gone = 0;
+        for (let k = 0; k < n - 1 && !beaten; k += 1) {
+          const next = at + step;
+          if (!closed && (next < 0 || next >= n)) break;
+          gone += dist(pts[((at % n) + n) % n], pts[((next % n) + n) % n]);
+          if (gone > span) break;
+          const j = ((next % n) + n) % n;
+          if (j === i) break;
+          if (turn[j] < turn[i] || (turn[j] === turn[i] && step === -1)) beaten = true;
+          at = next;
+        }
+      }
+      if (beaten) continue;
+    }
+    out.push(i);
   }
   return out;
 };
@@ -232,7 +281,7 @@ const cubicsToPoints = (cubics: Cubic[], closed: boolean): PathPoint[] => {
  * curve may stray from the input; turns sharper than `cornerAngle` degrees
  * stay corners.
  */
-export const fitCurve = (input: Pt[], error: number, { closed = false, cornerAngle = 70 } = {}): PathPoint[] => {
+export const fitCurve = (input: Pt[], error: number, { closed = false, cornerAngle = 70, cornerSpan = 0 } = {}): PathPoint[] => {
   let pts = dedupe(input, error * 0.05);
   if (closed && pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < error) pts = pts.slice(0, -1);
   if (pts.length === 0) return [];
@@ -240,7 +289,7 @@ export const fitCurve = (input: Pt[], error: number, { closed = false, cornerAng
   if (pts.length === 2 && !closed) return pts.map((p) => ({ x: p.x, y: p.y }));
 
   // Split at corners; a closed run without corners is split at its start.
-  let corners = cornerIndices(pts, cornerAngle, closed);
+  let corners = cornerIndices(pts, cornerAngle, closed, cornerSpan);
   if (closed) {
     if (corners.length === 0) corners = [0];
     // Rotate so the run starts at a corner.
@@ -254,7 +303,7 @@ export const fitCurve = (input: Pt[], error: number, { closed = false, cornerAng
   if (closed) corners = [...corners, pts.length - 1];
 
   const cubics: Cubic[] = [];
-  const smoothClosed = closed && cornerIndices(pts.slice(0, -1), cornerAngle, true).length === 0;
+  const smoothClosed = closed && cornerIndices(pts.slice(0, -1), cornerAngle, true, cornerSpan).length === 0;
   for (let k = 0; k + 1 < corners.length; k += 1) {
     const run = pts.slice(corners[k], corners[k + 1] + 1);
     if (run.length < 2) continue;

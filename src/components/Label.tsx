@@ -438,9 +438,11 @@ const ElementView = memo(function ElementView({ element, number, hidePlaceholder
         element.type === "text"
           ? element.text
           : formatNumber(number, element);
+      // The layer's own words (not an effect's copy of them), for spell check to find on the canvas.
+      const words = effect ? {} : { "data-text-layer": element.id };
       if (isPathText(element)) {
         return (
-          <div {...fx} style={{ ...frame, overflow: "visible" }}>
+          <div {...fx} {...words} style={{ ...frame, overflow: "visible" }}>
             <PathTextSvg el={element} />
           </div>
         );
@@ -448,6 +450,7 @@ const ElementView = memo(function ElementView({ element, number, hidePlaceholder
       return (
         <div
           {...fx}
+          {...words}
           style={{
             ...frame,
             ...typographyToCss(element.typography),

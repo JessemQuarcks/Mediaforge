@@ -117,7 +117,8 @@ describe("tools and keyboard shortcuts", () => {
   it.each([
     ["t", "Text"],
     ["n", "Serial number"],
-    ["u", "Shape"],
+    // U is the shape tools; the one in use to begin with is the Rectangle.
+    ["u", "Rectangle"],
     ["b", "Brush"],
     ["e", "Eraser"],
     ["c", "Crop"],

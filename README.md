@@ -217,6 +217,219 @@ editor keeps responding, but it is slower — roughly a third of a second per me
 under an adjustment layer — and an action that mixes pixel filters with layer changes can
 still make the editor pause for a second on a 24-megapixel picture.
 
+## Spell check
+
+Spell check reads the words on the design's **text layers** (type on a path included) and
+on **serial numbers' prefixes and suffixes**. Words it doesn't know get a subtle wavy red
+underline on the canvas, and the **Spelling** panel (Window ▸ Spelling, or **Edit ▸ Check
+spelling…**) walks through them.
+
+- **Per design.** *Check spelling in this design* switches it on or off for the open design,
+  and the language beside it picks the dictionary: English (US), English (UK), French,
+  Spanish or Dutch. Both are saved with the design. A design that has never been set is
+  checked, in the browser's language if there is a dictionary for it, otherwise English
+  (US). Settings changes are undo steps.
+- **Check whole document** starts at the first word it doesn't know and goes layer by
+  layer: down the label, then across each row. Each layer is selected and scrolled into
+  view, and the word is marked on the canvas. For each word you can:
+  - click a **suggestion** to change it;
+  - type a spelling and press **Change**, or **All** to change every occurrence in the
+    design, each keeping its own capitals (*Teh*→*The*, *teh*→*the*, *TEH*→*THE*);
+  - **Skip** it, or go back with the arrows;
+  - **Ignore** it: this design stops flagging the word;
+  - **Add to dictionary**: no design flags it again.
+
+  Changes are ordinary edits of the layer's text, each one undo step. At the end the panel
+  says how many skipped words are still underlined.
+- **On the canvas.** Right-click an underlined word for its suggestions, *Ignore in this
+  design* and *Add to dictionary*. Selecting a layer shows its first wrong word in the
+  panel. While the design's spell check is on, the Properties text field says how many
+  words in the layer need checking and turns the browser's own spell check off, so the
+  two don't disagree about your brand terms. New mistakes are found as you type.
+- **Custom dictionary.** Brand terms and product names, shared by every design and
+  language and matched whatever their case (*Acme* passes *ACME*). Add words in the panel
+  (several at once, separated by commas or spaces), remove them, and import or export the
+  list as a text file (Hunspell `.dic` files work too). *Ignore words in CAPITALS* leaves
+  acronyms and codes alone in every design. The list is kept in the browser, apart from
+  the designs, so it survives Reset workspace.
+- **What isn't checked.** Words containing digits (*500g*, *SKU12*), web and email
+  addresses, and single letters. Hyphenated words are checked part by part. Possessives
+  of known words pass.
+- **Nothing reaches paper.** The underlines are CSS custom highlights over the canvas's
+  own text. Type on a path, which browsers can't highlight cleanly, gets a line drawn along
+  its path in a screen-only layer. Neither changes the label's markup, so prints and
+  exports never carry them. In a browser without custom highlights (Firefox before 140,
+  Safari before 17.2), ordinary text isn't underlined but the panel works the same.
+
+How it works: the dictionaries are Hunspell dictionaries read by
+[nspell](https://github.com/wooorm/nspell), running in a Web Worker. A dictionary is
+fetched the first time its language is used and is never part of the editor's startup
+code. Loading takes about a quarter of a second for English and four to five seconds for
+French, without holding the editor up. Each word's verdict is remembered, so only new
+words are looked up as you type. The dictionaries come from the `dictionary-*` packages:
+English (US, UK) MIT and BSD; French MPL-2.0; Spanish GPL-3.0 / LGPL-3.0 / MPL-1.1; Dutch
+BSD-3-Clause / CC-BY-3.0. German and Italian are left out because their dictionaries are
+GPL-only, and Portuguese because its dictionary is too large for nspell to load in
+reasonable time.
+
+## Slices (carousels and other cut-up layouts)
+
+The **Slice** tool cuts the label into pieces that are exported as pictures of their own:
+lay out a carousel as one wide design, slice it, and each slide comes out as its own
+image, or as a page of one PDF. It shares the Crop tool's slot: **C**, then **Shift+C**.
+
+- **Drawing.** Drag on the label to draw a slice (Shift: square). Drag a slice to move it,
+  its handles to resize it, Alt-drag to draw a new one over it. Every edge snaps to the
+  guides, the label's edges and centre, the other slices' edges and, with Snap on, the
+  grid. Hold Ctrl/Cmd to place it exactly. Arrows nudge the picked slice (0.5 mm, Shift
+  5 mm), Delete removes it, Esc lets go. Slices always stay on the label.
+- **Dividing.** In the options bar, *Divide label* cuts the whole label into equal slices,
+  *Across* × *Down*, three across by default, in place of any slices there were. With a
+  slice picked, it is *Divide slice* and only that slice is replaced by its pieces. The
+  bar shows each piece's size. *From guides* cuts the label along every guide that
+  crosses it. *Clear* removes them all.
+- **Order and names.** Slices are numbered in reading order, top to bottom then left to
+  right, from where they are rather than when they were drawn, so slides export in
+  layout order. A slice can be given a name in the options bar; the name becomes its
+  file name.
+- **Exporting.** *Export slices…* (options bar, File menu, or a slice's right-click menu)
+  opens File ▸ Export image or PDF… on **Slices**. Every setting there applies: PNG,
+  JPEG or WebP, one file per slice in a zip (a single slice is a plain file), or **PDF**,
+  one page per slice at its physical size, which is how LinkedIn carousels are uploaded.
+  Resolution, quality, transparency and *Include annotations* work as for the whole
+  label, and the dialog lists every slice with its pixel size and file name. The label is
+  drawn once and each slice cut from it. Each cut is rounded to a whole pixel on its own,
+  so neighbouring slices meet exactly: artwork running across a cut continues from one
+  slide to the next with no pixel lost or repeated.
+- Slices are part of the design: saved with it, undoable, kept by a duplicated design,
+  and moved and trimmed with the artwork by a canvas crop. They are never drawn on the
+  label, printed or included in an ordinary export. **View ▸ Slices** shows or hides
+  them while other tools are in use; with the Slice tool they always show.
+
+## Vector shapes
+
+The **Vector** section of the tool strip holds everything that draws outlines instead of
+pixels: a tool for each shape, the Pen tools and the path selection tools.
+
+- **Shape tools** — *Rectangle*, *Rounded rectangle*, *Ellipse*, *Line*, *Polygon*, and a
+  slot for the other shapes (triangle, star, arrow, heart…; right-click it or press
+  Shift+U). Drag to draw; Shift keeps the sides equal, Alt draws from the centre. A *Line*
+  runs from where you press to where you let go, at any angle (Shift: steps of 45°). Each
+  drag makes a **shape layer**, and the layer stays live: kind, corner radius, polygon
+  sides, size, **fill** and **stroke** (style, width, colour) can be changed at any time in
+  the options bar or Properties. A rounded rectangle is a rectangle with a corner radius,
+  so its *Corners* setting is still there afterwards.
+- **Combining shapes.** Select two or more shape layers and choose **Unite**, **Subtract
+  front**, **Intersect** or **Exclude overlap** — in the options bar (Move, shape and path
+  selection tools), Layer ▸ Combine shapes, or the layers' right-click menu. They become
+  **one shape layer with one outline**: the layer at the back of the stack stays, with its
+  fill, stroke, styles and name, and the others are folded into it — so *Subtract front*
+  cuts the shapes in front out of the one at the back. One undo step.
+  - The outline is worked out exactly from the shapes' own curves: a circle's arc stays
+    that arc, straight edges that carry on in a line become one edge, and the only new
+    anchors are where outlines cross. Holes are components that subtract. The stroke
+    follows the combined outline, with no seams inside.
+  - It is an ordinary path afterwards: reshape it with Direct Selection, add or remove
+    anchors, draw more into it with the Pen (Shape mode, with a path operation), restyle
+    it, or combine it again with other shapes.
+  - A shape layer drawn as several overlapping components (the Pen in Shape mode) can be
+    flattened the same way: **Merge shape components**.
+  - Lines have no area and are left out. A warped layer has to lose its warp first. When
+    nothing would be left (intersecting shapes that don't overlap), nothing is changed and
+    the editor says why. Outlines that only graze each other can occasionally not be
+    resolved into one outline; the shapes are then kept as components of one layer with
+    their operations — the same picture, edited the same way — and a notice says so.
+- **To and from selections.** *To selection* (options bar; Select ▸ Load from shape layers;
+  the layers' right-click menu) selects the area the selected shape layers cover.
+  *From selection* (Select ▸ Make shape layer from selection; Layer ▸ New layer ▸ Selection
+  as shape) traces the selection as a new shape layer with the Shape tool's fill and
+  stroke, and the selection gives way to it. Tracing follows the selection's pixels, so
+  the outline is accurate to about two of them and a traced circle is a handful of curves,
+  not an exact circle. Select ▸ Load from path… and Make work path from selection… do the
+  same through the Paths panel, with feather and tolerance settings.
+
+## Fills and patterns
+
+**Edit ▸ Fill…** (Shift+F5) fills the selected pixel layer — or the selection on it, a path
+(Fill Path), or a new layer — with a colour, Content-Aware, or a **pattern**. The Paint
+Bucket (G) fills with the same settings, and a fill is recorded in actions.
+
+- **Define a pattern.** Select an area and choose **Edit ▸ Define Pattern…** (or *Define*
+  at the bottom of the Fill dialog): what is visible inside the selection becomes a tile,
+  its shape kept as transparency. With nothing selected the whole label is the tile.
+- **Tiling.** *Script* lays the tile out: Tiled, Brick fill, Cross weave, Symmetry fill
+  (tiles mirrored in alternate rows and columns), Random, Spiral. Then:
+  - **Scale** and **Angle**;
+  - **Offset X / Y** — where the tiling starts, in tiles: 50 % moves the whole pattern half
+    a tile right or down. Tiles are counted from the label's corner, not the layer's, so
+    fills on different layers line up;
+  - for Brick fill, **Shift** every other row *or column* **By** any part of a tile (50 %
+    is ordinary brickwork);
+  - **Seamless** (defined patterns only) — each tile is cross-faded into its neighbours
+    over that much of its width and height, so no edge shows. The tiles overlap by the
+    faded strip, so they sit that much closer together. For a pattern that should not be
+    blurred at its edges, *Symmetry fill* removes the seams by mirroring instead.
+
+  The preview shows about four tiles across with all of this applied.
+- **Reapplying.** *Save tiling with pattern* keeps the script, scale, angle, offsets, shift
+  and seamless amount with the pattern. Picking the pattern later — in the Fill dialog or
+  the Paint Bucket's list — puts them back, so the same fill can be made again on another
+  layer, selection or design. *Update saved tiling*, *Use saved* and *Forget* do what they
+  say. Without a saved tiling a pattern takes the settings in use.
+- **The library.** Defined patterns are the **Patterns** of the preset library
+  (**Edit ▸ Preset library…**, or *Manage patterns…* in the Fill dialog): each with its
+  tile as a thumbnail, to rename, delete, file into groups, and **export** as a set file
+  or **import** from one — with name clashes shown and decided first, like every other
+  preset. A set carries the tiles and their saved tilings. Patterns can also be renamed
+  and deleted where they are picked. Up to 40, each tile at most 512 px on its long side
+  (they are kept in browser storage).
+
+A fill is pixels once made: changing a pattern or its saved tiling afterwards does not
+change layers already filled. Scattered layouts (Random, Spiral) place separate tiles, so
+they have no offsets or seamless edges.
+
+## Animation (Timeline panel)
+
+**Window ▸ Timeline** makes a simple frame animation out of a design and exports it as an
+animated GIF. It is built on the layers: a frame is a snapshot of **which layers and groups
+are shown and where each layer sits** — nothing else is per frame, so colour, text, size,
+styles and filters are the same throughout.
+
+- **Frames.** *Create frame animation* makes the first frame from the design as it stands.
+  The frame selected in the panel is the one on the canvas, and it simply *is* the layers:
+  move a layer or click an eye and that frame has changed, with no "save frame" step. Click
+  another frame to show and edit that one. So: pose the layers, **New frame** (a frame at
+  the end holding the pose you are looking at), pose them again.
+- **Duplicate**, **Move earlier / later** (or drag a frame onto another) and **Delete** act
+  on the selected frame; right-click a frame for the same commands. Deleting the last frame
+  ends the animation and leaves the layers as they were on it. Up to 200 frames.
+- **Delay.** The field under each frame is how long it shows, in seconds (0.02–60, in
+  hundredths, which is what a GIF holds). Right-click ▸ *Use … for Every Frame* copies one
+  frame's delay to all.
+- **Play** previews the animation on the canvas, from the first frame, as many times as
+  **Looping** says — *Forever*, *Once* or a number of times. The preview is only a view:
+  the design is not touched, and it stops at *Stop*, Esc, a press on the canvas or any edit.
+- **Export GIF…** (also File ▸ Export animated GIF…) asks for a *Scale* (100 % is the label
+  at screen size; every frame is laid out again at that size) and whether to *Keep
+  transparency* (otherwise frames are drawn on white). The file carries each frame's delay
+  and the loop count. Neighbouring frames that look the same are written once, shown for
+  as long as both.
+
+Frames are part of the design: they are saved with it, travel in project files, follow a
+duplicated design, and adding, deleting, reordering and retiming them are undo steps.
+Looking at another frame is not a step of its own. A layer made after a frame was (one the
+frame has never seen) appears in that frame as it stands when the frame is next shown.
+
+How the export stays out of the way: each frame is drawn by the rasteriser exports use
+(on the page, a band at a time) and its pixels are handed straight to the pool's Web
+Workers, which fit it into 256 colours and compress it. Frames are encoded independently —
+several at once — so drawing the next never waits, only a few frames are in memory at a
+time, and the editor stays usable; progress and Cancel are in the indicator over the
+canvas. A frame with 256 colours or fewer (most labels) keeps every colour exactly;
+photographs, gradients and soft shadows are reduced by median cut, per frame, so such areas
+can shimmer slightly from frame to frame. Every frame is written whole (no
+frame-to-frame differencing), so long animations of large pictures make large files.
+
 ## Layers panel
 
 Each row shows what the layer is and what is on it, without opening anything:
@@ -1208,6 +1421,24 @@ src/lib/crop/        the Crop tool on the canvas
   pixels.ts            Delete cropped pixels: what the canvas keeps of a layer, and cutting it down
   useCanvasCrop.ts     the crop in progress, applying it as one undo step, Reveal All
 src/components/CropTool.tsx   the crop box on the canvas: dragging, snapping, the thirds, the Straighten line
+src/lib/animation/   frame animation (the Timeline panel)
+  frames.ts            frames as snapshots of layer visibility and position; add, duplicate, move, delete, select (pure)
+  gif.ts               the GIF encoder: 256 colours a frame (exact, or median cut), LZW, the file's blocks (pure)
+  export.ts            draws each frame and has the job pool encode it; joins the file
+  useAnimation.ts      the panel's commands, and playing the frames on the canvas
+src/lib/spelling/
+  text.ts              words, verdicts, issues in check order, fixes, case matching, settings (pure)
+  core.ts              the Hunspell dictionaries through nspell, one per language
+  spellWorker.ts       the spell check worker; engine.ts asks it (or the page, without workers) and keeps verdicts
+  dictionaries.ts      where each language's dictionary files are (fetched when first used)
+  userDictionary.ts    the custom dictionary and the CAPITALS preference, kept in the browser
+  useSpelling.ts       spell check for the active design: issues, the walk through them, every fix
+src/components/SpellingPanel.tsx      the Spelling panel
+src/components/spellingHighlights.ts  the underlines on the canvas, and what is under a right-click
+src/lib/slices.ts               slices: dividing, from guides, reading order, names, kept on the label through a crop (pure)
+src/components/SliceTool.tsx    the Slice tool on the canvas; SliceOptions.tsx its options bar
+src/lib/paths/boolean.ts        unite / subtract / intersect / exclude on outlines, exactly, from their own curves (pure)
+src/lib/paths/combineShapes.ts  combining shape layers into one; merging a layer's components
 src/lib/channels/    the Channels panel
   channels.ts          what is shown and targeted (view state), one channel of a picture, an edit held
                        to some channels, stored alpha channels (pure)
@@ -1253,7 +1484,8 @@ src/lib/jobs/        heavy pixel work off the main thread
   pool.ts              a pool of Web Workers: priorities, cancellation, progress; inline where there are none
   pixelWorker.ts       a pool worker
   tasks.ts             the jobs: render (decode → room → filter stack through the mask → trim → PNG),
-                       Content-Aware Fill, decode, encode (pure; what pulls in every engine)
+                       Content-Aware Fill, decode, encode, convert (batch), gifFrame (one frame of an
+                       animated GIF) (pure; what pulls in every engine)
   codec.ts             decoding and PNG encoding with OffscreenCanvas, for workers
   render.ts            the main thread's side: renderPixels, decodePixels, encodePng, with <canvas> fallbacks
   progress.ts          how an engine's loop reports how far it is (reportProgress, progressSpan)

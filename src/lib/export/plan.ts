@@ -15,11 +15,12 @@ import { sampleGray, selectionBounds } from "../selection/mask";
 import type { Rgba } from "../selection/wand";
 import { numberSeries } from "../numbering";
 import { hasAnnotations } from "../annotations/model";
+import { readingOrder, sliceLabel, slicesOf } from "../slices";
 import type { Paper } from "../printData";
 import { PAGE_MARGIN, PAPERS, activeData, applyRow, sheetLayout } from "../printData";
 
 export type ExportFormat = "png" | "jpeg" | "webp" | "pdf";
-export type ExportSource = "composite" | "selection" | "sheet";
+export type ExportSource = "composite" | "selection" | "sheet" | "slices";
 
 export interface ExportSettings {
   format: ExportFormat;
@@ -95,7 +96,7 @@ export const sanitizeSettings = (raw: unknown): ExportSettings => {
     typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : fallback;
   return {
     format: FORMATS.some((f) => f.value === r.format) ? (r.format as ExportFormat) : DEFAULT_EXPORT.format,
-    source: r.source === "selection" || r.source === "sheet" ? r.source : "composite",
+    source: r.source === "selection" || r.source === "sheet" || r.source === "slices" ? r.source : "composite",
     dpi: num(r.dpi, MIN_DPI, MAX_DPI, DEFAULT_EXPORT.dpi),
     quality: Math.round(num(r.quality, 1, 100, DEFAULT_EXPORT.quality)),
     transparent: typeof r.transparent === "boolean" ? r.transparent : DEFAULT_EXPORT.transparent,
@@ -193,6 +194,36 @@ export const opaqueBounds = (img: Rgba): PxRect | null => {
 };
 
 /* -------------------------------------------------------------------------
+ * Slices
+ * ---------------------------------------------------------------------- */
+
+/** A slice as it is exported: where it is cut from the label, in pixels, and what its file is called. */
+export interface SlicePiece extends PxRect {
+  /** "01", or the slice's own name. */
+  label: string;
+}
+
+/**
+ * The design's slices at `pxPerMm`, in reading order. Each edge is rounded
+ * to a whole pixel on its own, so slices that meet on the label meet in the
+ * pixels too: a carousel's slides carry on from one to the next with not a
+ * pixel lost or repeated.
+ */
+export const slicePieces = (design: LabelDesign, pxPerMm: number): SlicePiece[] => {
+  const whole = { width: Math.max(1, Math.round(design.width * pxPerMm)), height: Math.max(1, Math.round(design.height * pxPerMm)) };
+  const ordered = readingOrder(slicesOf(design));
+  return ordered.map((s, i) => {
+    const x0 = Math.min(whole.width - 1, Math.max(0, Math.round(s.x * pxPerMm)));
+    const y0 = Math.min(whole.height - 1, Math.max(0, Math.round(s.y * pxPerMm)));
+    const x1 = Math.min(whole.width, Math.max(x0 + 1, Math.round((s.x + s.width) * pxPerMm)));
+    const y1 = Math.min(whole.height, Math.max(y0 + 1, Math.round((s.y + s.height) * pxPerMm)));
+    return { x: x0, y: y0, width: x1 - x0, height: y1 - y0, label: sliceLabel(s, i, ordered.length) };
+  });
+};
+
+export const hasSlices = (design: Pick<LabelDesign, "slices">) => slicesOf(design).length > 0;
+
+/* -------------------------------------------------------------------------
  * The print sheet
  * ---------------------------------------------------------------------- */
 
@@ -272,6 +303,8 @@ export interface ExportSize {
   renderHeight: number;
   /** True when the size is an upper bound: selected layers are trimmed to what they draw. */
   upTo: boolean;
+  /** Slices: each piece, in the order written. `width` and `height` above are then the largest piece's. */
+  pieces?: SlicePiece[];
 }
 
 const px = (mm: number, pxPerMm: number) => Math.max(1, Math.round(mm * pxPerMm));
@@ -305,6 +338,13 @@ export const exportSize = (job: ExportJob, settings: ExportSettings): ExportSize
     upTo: false,
   };
   if (settings.source === "composite") return full;
+  if (settings.source === "slices") {
+    const pieces = slicePieces(design, k);
+    if (!pieces.length) return null;
+    const width = Math.max(...pieces.map((p) => p.width));
+    const height = Math.max(...pieces.map((p) => p.height));
+    return { ...full, width, height, widthMm: width / k, heightMm: height / k, pages: pieces.length, pieces };
+  }
   const kind = selectionKind(job);
   if (kind === "layers") return { ...full, upTo: true };
   const rect = kind === "pixels" && job.selection ? selectionRectPx(job.selection, k, whole.width, whole.height) : null;
@@ -401,8 +441,28 @@ export interface ExportNames {
  * One file per export. A PDF holds every page; page images of a sheet that
  * runs to several pages go into one zip.
  */
-export const exportNames = (designName: string, settings: Pick<ExportSettings, "format" | "source">, pages: number): ExportNames => {
+export const exportNames = (
+  designName: string,
+  settings: Pick<ExportSettings, "format" | "source">,
+  pages: number,
+  /** Slices: what each one is called ("01", or its own name), in order. */
+  pieceLabels?: string[]
+): ExportNames => {
   const ext = formatInfo(settings.format).extension;
+  if (settings.source === "slices" && pieceLabels?.length) {
+    const base = safeName(designName);
+    if (settings.format === "pdf") return { file: `${base}-slices.pdf`, pages: [] };
+    // Two slices of the same name: the second is "name (2)".
+    const seen = new Map<string, number>();
+    const files = pieceLabels.map((label) => {
+      const stem = `${base}-${label.replace(/[\\/:*?"<>|]+/g, " ").trim() || "slice"}`;
+      const key = stem.toLowerCase();
+      const n = (seen.get(key) ?? 0) + 1;
+      seen.set(key, n);
+      return `${stem}${n > 1 ? ` (${n})` : ""}.${ext}`;
+    });
+    return files.length === 1 ? { file: files[0], pages: [] } : { file: `${base}-slices-${ext}.zip`, pages: files };
+  }
   const suffix = settings.source === "selection" ? "-selection" : settings.source === "sheet" ? "-sheet" : "";
   const base = `${safeName(designName)}${suffix}`;
   if (pages <= 1 || settings.format === "pdf") return { file: `${base}.${ext}`, pages: [] };

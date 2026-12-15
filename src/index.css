@@ -637,3 +637,20 @@ body.panel-dragging * {
     animation: none;
   }
 }
+
+/* Spell check: a subtle wavy underline under each word it doesn't know, and a
+   tint on the one the Spelling panel is on. Custom highlights paint over the
+   canvas's text without changing it, so they never reach a print or an export. */
+::highlight(label-spelling) {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: rgb(225 29 72 / 0.85);
+  text-decoration-thickness: 1px;
+}
+::highlight(label-spelling-current) {
+  background-color: rgb(250 204 21 / 0.4);
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: rgb(225 29 72);
+  text-decoration-thickness: 1.5px;
+}

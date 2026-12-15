@@ -165,6 +165,12 @@ export interface PropertiesProps {
   focusContentNonce?: number;
   /** Take a type-on-path layer off its path. */
   onReleaseTextPath?: (id: string) => void;
+  /**
+   * Spell check, when it is on for this design: the browser's own is
+   * switched off in the text field (so it doesn't flag the custom
+   * dictionary's words), and the layer's wrong words are counted under it.
+   */
+  spelling?: { language: string; count: (id: string) => number; onReview: (id: string) => void };
   /** The selected group, when the primary selection is a group. */
   selectedGroup: LayerGroup | null;
   groupMemberCount: number;
@@ -233,6 +239,7 @@ const Properties = ({
   onClearCrop,
   focusContentNonce,
   onReleaseTextPath,
+  spelling,
   selectedGroup,
   groupMemberCount,
   onGroupChange,
@@ -552,7 +559,19 @@ const Properties = ({
             value={selected.text}
             hint="Line breaks are preserved."
             onChange={(text) => onElementChange(selected.id, { text })}
+            spellCheck={spelling ? false : undefined}
+            lang={spelling?.language}
           />
+          {spelling && spelling.count(selected.id) > 0 && (
+            <button
+              type="button"
+              onClick={() => spelling.onReview(selected.id)}
+              className="-mt-1.5 self-start text-[11px] text-[var(--danger)] hover:underline"
+              title="Open the Spelling panel on this layer's words"
+            >
+              {spelling.count(selected.id)} {spelling.count(selected.id) === 1 ? "word" : "words"} to check →
+            </button>
+          )}
           {selected.textPath ? (
             <Group title="Type on path">
               <PathTypeFields

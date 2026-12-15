@@ -1,7 +1,8 @@
 import type { ShapeKind } from "../types";
 import type { ToolId } from "../lib/tools";
 import { familyOf, TOOLS } from "../lib/tools";
-import { SHAPE_ICONS, shapeDef } from "../lib/shapes";
+import type { ShapeToolId } from "../lib/shapes";
+import { CUSTOM_SHAPE_KINDS, DEFAULT_CUSTOM_SHAPE, SHAPE_ICONS, SHAPE_TOOLS, shapeDef, shapeToolFor } from "../lib/shapes";
 import { Icon } from "./icons";
 import { ariaShortcuts, shortcutLabel, toolActionId, toolShortcut, useKeymap } from "../lib/shortcuts";
 import type { IconName } from "./icons";
@@ -20,6 +21,7 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
   "spot-heal": "spotHeal",
   "paint-bucket": "paintBucket",
   crop: "crop",
+  slice: "slice",
   measure: "measure",
   count: "countMarker",
   note: "note",
@@ -43,28 +45,48 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
 };
 
 /**
- * Groups separated by a rule: navigate, select, create, paint, edit. A tool
- * family (marquees, lassos, selection tools) takes one slot, showing
- * whichever of its tools was used last.
+ * Groups separated by a rule: navigate, select, place, the vector section,
+ * paint, edit. A tool family (marquees, lassos, selection tools) takes one
+ * slot, showing whichever of its tools was used last.
  */
-const GROUPS: ToolId[][] = [
+const GROUPS: (ToolId[] | "vector")[] = [
   ["move", "hand", "zoom"],
   ["marquee-rect", "lasso", "object-select"],
-  ["pen", "text", "number", "barcode", "path-select", "shape"],
+  ["text", "number", "barcode"],
+  "vector",
   ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket"],
   ["crop", "measure"],
 ];
 
+/** The family slots that sit in the vector section, after the shape tools. */
+const VECTOR_FAMILIES: ToolId[] = ["pen", "path-select"];
+
+/** The corner triangle that marks a tool with more behind it. */
+const More = () => (
+  <span
+    aria-hidden="true"
+    className="absolute bottom-[2px] left-[2px] h-0 w-0 border-l-[4px] border-t-[4px] border-l-transparent border-t-current opacity-60"
+    style={{ transform: "rotate(180deg)" }}
+  />
+);
+
 /**
  * The tool strip. Each tool's key is shown in its tooltip and as a small
  * badge, so the shortcut is learnt by using the button.
+ *
+ * The Vector section holds everything that draws or edits outlines rather
+ * than pixels: a button for each shape tool, the Pen tools and the path
+ * selection tools, two abreast under their own heading.
  */
 const Toolbar = ({
   tool,
   shapeKind,
+  shapeRadius = 0,
+  customShape,
   familyTools,
   colors,
   onSelect,
+  onShapeTool,
   onContextMenu,
   side = "left",
   onStripMenu,
@@ -72,8 +94,12 @@ const Toolbar = ({
   tool: ToolId;
   /** The tool each family slot currently shows, by family id. */
   familyTools: Record<string, ToolId>;
-  /** The shape the Shape tool draws; its icon and name follow it. */
+  /** The shape the Shape tool draws; which shape button is pressed follows it. */
   shapeKind: ShapeKind;
+  /** The corner radius new shapes get, mm: a rectangle with one is the Rounded rectangle tool. */
+  shapeRadius?: number;
+  /** The shape the Custom shape slot shows while one of the other shape tools is in use. */
+  customShape?: ShapeKind;
   colors: {
     foreground: string;
     background: string;
@@ -83,6 +109,8 @@ const Toolbar = ({
     onReset: () => void;
   };
   onSelect: (tool: ToolId) => void;
+  /** Pick a shape tool, or — with a shape kind — the Custom shape slot's shape. */
+  onShapeTool?: (pick: ShapeToolId | { custom: ShapeKind }) => void;
   onContextMenu: (event: React.MouseEvent, tool: ToolId) => void;
   /** The window edge it sits on. */
   side?: "left" | "right";
@@ -91,6 +119,100 @@ const Toolbar = ({
 }) => {
   // Tooltips and key badges follow the user's shortcuts.
   const keymap = useKeymap();
+  const drawing = tool === "shape" ? shapeToolFor(shapeKind, shapeRadius) : null;
+  // The custom slot shows the shape in use when it is one of its own, else the last one it drew.
+  const custom: ShapeKind = CUSTOM_SHAPE_KINDS.includes(shapeKind) ? shapeKind : customShape ?? DEFAULT_CUSTOM_SHAPE;
+  const customActive = tool === "shape" && drawing === null;
+
+  const pressed = (active: boolean) =>
+    active ? "bg-[var(--accent)] text-[var(--accent-text)]" : "text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]";
+
+  /** A tool, or the family slot it stands for. `compact` is the vector section's smaller button. */
+  const slotButton = (slot: ToolId, compact = false) => {
+    const family = familyOf(slot);
+    // A family slot shows its active member, or the one used last.
+    const id: ToolId = family ? (family.tools.includes(tool) ? tool : familyTools[family.id] ?? slot) : slot;
+    const def = TOOLS.find((t) => t.id === id);
+    if (!def) return null;
+    const active = tool === id;
+    const key = toolShortcut(id, keymap);
+    const own = key ? ` (${key})` : "";
+    const cycle = family ? shortcutLabel(`toolCycle.${family.id}`, keymap) : "";
+    return (
+      <button
+        key={slot}
+        type="button"
+        title={family ? `${def.label} tool${own} · right-click${cycle ? ` or ${cycle}` : ""} for the other ${family.label.toLowerCase()}` : `${def.label} tool${own}`}
+        aria-label={`${def.label} tool`}
+        aria-keyshortcuts={ariaShortcuts(toolActionId(id), keymap)}
+        aria-pressed={active}
+        onClick={() => onSelect(id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onContextMenu(e, id);
+        }}
+        className={`relative flex items-center justify-center transition-colors ${compact ? "h-[22px] w-[22px] rounded-[5px]" : "h-8 w-8 rounded-[6px]"} ${pressed(active)}`}
+      >
+        <Icon name={TOOL_ICONS[id]} size={compact ? 13 : undefined} />
+        {!!family && <More />}
+        {!compact && (
+          <span
+            aria-hidden="true"
+            className={`absolute bottom-[1px] right-[2px] text-[8px] font-semibold leading-none ${active ? "text-[var(--accent-text)] opacity-80" : "text-[var(--text-faint)]"}`}
+          >
+            {key}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const shapeKey = toolShortcut("shape", keymap);
+  const nextShapeKey = shortcutLabel("tool.nextShape", keymap);
+  const vector = (
+    <div role="group" aria-label="Vector tools" className="flex shrink-0 flex-col items-center gap-0.5 rounded-[7px] bg-[var(--surface-2)] px-px pb-0.5 pt-1">
+      <span aria-hidden="true" className="text-[7px] font-semibold uppercase leading-none tracking-[0.08em] text-[var(--text-faint)]">
+        Vector
+      </span>
+      <div className="grid grid-cols-2 gap-0.5">
+        {SHAPE_TOOLS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            title={`${t.label} tool${shapeKey ? ` (${shapeKey})` : ""} · drag to draw a shape layer`}
+            aria-label={`${t.label} tool`}
+            aria-pressed={drawing === t.id}
+            onClick={() => onShapeTool?.(t.id)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              onContextMenu(e, "shape");
+            }}
+            className={`relative flex h-[22px] w-[22px] items-center justify-center rounded-[5px] transition-colors ${pressed(drawing === t.id)}`}
+          >
+            <Icon name={t.icon} size={13} />
+          </button>
+        ))}
+        <button
+          type="button"
+          title={`${shapeDef(custom).label} tool${shapeKey ? ` (${shapeKey})` : ""} · right-click${nextShapeKey ? ` or ${nextShapeKey}` : ""} for more shapes`}
+          aria-label="Shape tool"
+          aria-keyshortcuts={ariaShortcuts(toolActionId("shape"), keymap)}
+          aria-pressed={customActive}
+          onClick={() => onShapeTool?.({ custom })}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onContextMenu(e, "shape");
+          }}
+          className={`relative flex h-[22px] w-[22px] items-center justify-center rounded-[5px] transition-colors ${pressed(customActive)}`}
+        >
+          <Icon name={SHAPE_ICONS[custom]} size={13} />
+          <More />
+        </button>
+        {VECTOR_FAMILIES.map((slot) => slotButton(slot, true))}
+      </div>
+    </div>
+  );
+
   return (
   <nav
     aria-label="Tools"
@@ -101,74 +223,14 @@ const Toolbar = ({
       onStripMenu(e);
     }}
     // A short window scrolls the strip (wheel or drag), so the colours at its foot stay reachable.
-    className={`no-scrollbar flex w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-[var(--border)] bg-[var(--surface)] py-2 ${
+    className={`no-scrollbar flex w-12 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-[var(--border)] bg-[var(--surface)] py-2 ${
       side === "left" ? "border-r" : "border-l"
     }`}
   >
     {GROUPS.map((group, i) => (
       <div key={i} className="flex shrink-0 flex-col items-center gap-0.5">
         {i > 0 && <span aria-hidden="true" className="my-1 h-px w-6 bg-[var(--border)]" />}
-        {group.map((slot) => {
-          const family = familyOf(slot);
-          // A family slot shows its active member, or the one used last.
-          const id: ToolId = family ? (family.tools.includes(tool) ? tool : familyTools[family.id] ?? slot) : slot;
-          const def = TOOLS.find((t) => t.id === id);
-          if (!def) return null;
-          const active = tool === id;
-          const isShape = id === "shape";
-          const label = isShape ? shapeDef(shapeKind).label : def.label;
-          const hasMore = isShape || !!family;
-          return (
-            <button
-              key={slot}
-              type="button"
-              title={(() => {
-                const key = toolShortcut(id, keymap);
-                const own = key ? ` (${key})` : "";
-                if (isShape) {
-                  const next = shortcutLabel("tool.nextShape", keymap);
-                  return `${label} tool${own} · right-click${next ? ` or ${next}` : ""} for more shapes`;
-                }
-                if (family) {
-                  const cycle = shortcutLabel(`toolCycle.${family.id}`, keymap);
-                  return `${def.label} tool${own} · right-click${cycle ? ` or ${cycle}` : ""} for the other ${family.label.toLowerCase()}`;
-                }
-                return `${def.label} tool${own}`;
-              })()}
-              aria-label={isShape ? "Shape tool" : `${def.label} tool`}
-              aria-keyshortcuts={ariaShortcuts(toolActionId(id), keymap)}
-              aria-pressed={active}
-              onClick={() => onSelect(id)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                onContextMenu(e, id);
-              }}
-              className={`relative flex h-8 w-8 items-center justify-center rounded-[6px] transition-colors ${
-                active
-                  ? "bg-[var(--accent)] text-[var(--accent-text)]"
-                  : "text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Icon name={isShape ? SHAPE_ICONS[shapeKind] : TOOL_ICONS[id]} />
-              {hasMore && (
-                // The small corner triangle marks a tool with more options.
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-[2px] left-[2px] h-0 w-0 border-l-[4px] border-t-[4px] border-l-transparent border-t-current opacity-60"
-                  style={{ transform: "rotate(180deg)" }}
-                />
-              )}
-              <span
-                aria-hidden="true"
-                className={`absolute bottom-[1px] right-[2px] text-[8px] font-semibold leading-none ${
-                  active ? "text-[var(--accent-text)] opacity-80" : "text-[var(--text-faint)]"
-                }`}
-              >
-                {toolShortcut(id, keymap)}
-              </span>
-            </button>
-          );
-        })}
+        {group === "vector" ? vector : group.map((slot) => slotButton(slot))}
       </div>
     ))}
 

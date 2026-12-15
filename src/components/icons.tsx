@@ -125,6 +125,14 @@ export type IconName =
   | "history"
   | "character"
   | "navigator"
+  | "timeline"
+  | "roundedRect"
+  | "slice"
+  | "spelling"
+  | "shapeUnite"
+  | "shapeSubtract"
+  | "shapeIntersect"
+  | "shapeExclude"
   | "play"
   | "record"
   | "stop"
@@ -297,6 +305,40 @@ const PATHS: Record<IconName, ReactNode> = {
   ellipse: <ellipse cx="8" cy="8" rx="6" ry="4.5" />,
   triangle: <path d="M8 2.5l6 11H2z" />,
   polygon: <path d="M8 2l5.2 3v6L8 14l-5.2-3V5z" />,
+  roundedRect: <rect x="2" y="3.5" width="12" height="9" rx="3" />,
+  // "abc" with a wavy underline: spell check.
+  spelling: (
+    <>
+      <path d="M2.2 9.2l1.6-4.6 1.6 4.6 M2.8 7.6h2 M7 4.4v4.8 M7 6.8c0-1 .7-1.5 1.4-1.5S9.8 5.9 9.8 7s-.6 2.2-1.4 2.2S7 8.6 7 7.8 M13.8 5.8c-.3-.4-.8-.6-1.3-.6-.9 0-1.5.8-1.5 2s.6 2 1.5 2c.5 0 1-.2 1.3-.6" />
+      <path d="M2 12.6c.9-.9 1.6-.9 2.5 0s1.6.9 2.5 0 1.6-.9 2.5 0 1.6.9 2.5 0 1.6-.9 2.5 0" />
+    </>
+  ),
+  // A knife's blade over a cut: Photoshop's Slice tool.
+  slice: (
+    <>
+      <path d="M13.8 2.2L5.6 10.4l-2.3.5.5-2.3 8.2-8.2c.7-.3 1.5.1 1.8 1.8z" />
+      <path d="M2 13.8h12" strokeDasharray="1.6 1.4" />
+    </>
+  ),
+  // Two overlapping squares: what is filled is what the operation keeps.
+  shapeUnite: <path d="M2.5 2.5h7v4h4v7h-7v-4h-4z" fill="currentColor" fillOpacity={0.45} />,
+  shapeSubtract: (
+    <>
+      <path d="M2.5 2.5h7v4h-3v3h-4z" fill="currentColor" fillOpacity={0.45} />
+      <path d="M9.5 6.5h4v7h-7v-4" strokeDasharray="1.6 1.6" />
+    </>
+  ),
+  shapeIntersect: (
+    <>
+      <path d="M6.5 6.5h3v3h-3z" fill="currentColor" fillOpacity={0.45} />
+      <path d="M6.5 9.5h-4v-7h7v4 M9.5 6.5h4v7h-7v-4" strokeDasharray="1.6 1.6" />
+    </>
+  ),
+  shapeExclude: (
+    <>
+      <path d="M2.5 2.5h7v4h-3v3h-4z M9.5 6.5h4v7h-7v-4h3z" fill="currentColor" fillOpacity={0.45} />
+    </>
+  ),
   star: <path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" />,
   line: <path d="M2.5 13.5l11-11" />,
   arrow: <path d="M1.5 6h7V3l5.5 5-5.5 5v-3h-7z" />,
@@ -459,6 +501,12 @@ const PATHS: Record<IconName, ReactNode> = {
   pathSelect: <path d="M4 2l8.5 7H8.3l2.3 4.6-1.6.8-2.3-4.6L4 12.6z" fill="currentColor" />,
   directSelect: <path d="M4 2l8.5 7H8.3l2.3 4.6-1.6.8-2.3-4.6L4 12.6z" />,
   character: <path d="M2.5 12.5L6 3.5l3.5 9 M3.8 9.5h4.4 M11.5 3.5v9 M10 3.5h3 M10 12.5h3" />,
+  timeline: (
+    <>
+      <rect x="1.5" y="4" width="13" height="8" rx="1" />
+      <path d="M5.8 4v8 M10.2 4v8 M3.6 2v2 M8 2v2 M12.4 2v2 M3.6 12v2 M8 12v2 M12.4 12v2" />
+    </>
+  ),
   play: <path d="M5 3.2v9.6L12.6 8z" fill="currentColor" />,
   record: <circle cx="8" cy="8" r="4.2" fill="currentColor" stroke="none" />,
   stop: <rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor" stroke="none" />,

@@ -1,10 +1,11 @@
 /**
  * The preset library: every preset the user has saved — brushes, gradients,
- * layer styles, strokes and Camera Raw presets — behind one interface, so
- * they can be browsed, renamed, grouped, exported and imported together.
+ * layer styles, strokes, Camera Raw presets and fill patterns — behind one
+ * interface, so they can be browsed, renamed, grouped, exported and imported
+ * together.
  *
- * Stroke and Camera Raw presets stay in the storage they always had (the
- * Layer Style and Camera Raw dialogs read it directly); brushes, gradients
+ * Stroke and Camera Raw presets and patterns stay in the storage they always
+ * had (the Layer Style and Camera Raw dialogs and the fills read it); brushes, gradients
  * and whole layer styles, and the list of groups, are kept under the
  * library's own key. Everything read back is validated per kind, so a stale
  * or hand-edited entry can't reach a filter or a brush.
@@ -30,6 +31,9 @@ import {
 } from "../cameraRawPresets";
 import { CAMERA_RAW_PRESETS } from "../filters/cameraRaw";
 import type { CameraRawPresetPatch } from "../filters/cameraRaw";
+import type { PatternData } from "../fill/patterns";
+import { FILL_PATTERNS_KEY, loadCustomPatterns, MAX_CUSTOM_PATTERNS, normalizePatternData, saveCustomPatterns } from "../fill/patterns";
+import { PATTERN_SCRIPTS } from "../fill/settings";
 
 export const PRESET_LIBRARY_KEY = "label-number-generator:preset-library:v1";
 
@@ -37,7 +41,7 @@ export const PRESET_LIBRARY_KEY = "label-number-generator:preset-library:v1";
  * Kinds
  * ------------------------------------------------------------------ */
 
-export type PresetKind = "brush" | "gradient" | "layerStyle" | "stroke" | "cameraRaw";
+export type PresetKind = "brush" | "gradient" | "layerStyle" | "stroke" | "cameraRaw" | "pattern";
 
 /** A brush preset keeps the tip and its dynamics, not the colours in use. */
 export type BrushPresetData = Omit<BrushSettings, "color" | "secondaryColor">;
@@ -48,6 +52,7 @@ export interface PresetDataMap {
   layerStyle: LayerStyle;
   stroke: StrokeStyle;
   cameraRaw: CameraRawPresetPatch;
+  pattern: PatternData;
 }
 
 export interface KindInfo {
@@ -66,6 +71,7 @@ export const PRESET_KINDS: KindInfo[] = [
   { kind: "layerStyle", title: "Layer styles", noun: "layer style", limit: 500 },
   { kind: "stroke", title: "Strokes", noun: "stroke", limit: MAX_STROKE_PRESETS },
   { kind: "cameraRaw", title: "Camera Raw", noun: "Camera Raw", limit: USER_PRESET_LIMIT },
+  { kind: "pattern", title: "Patterns", noun: "pattern", limit: MAX_CUSTOM_PATTERNS },
 ];
 
 export const kindInfo = (kind: PresetKind): KindInfo => PRESET_KINDS.find((k) => k.kind === kind) ?? PRESET_KINDS[0];
@@ -167,6 +173,8 @@ export const normalizePresetData = <K extends PresetKind>(kind: K, v: unknown): 
       const patch = normalizePresetPatch(v);
       return done(Object.keys(patch).length ? patch : null);
     }
+    case "pattern":
+      return done(normalizePatternData(v));
   }
   return null;
 };
@@ -227,6 +235,22 @@ export const describePreset = (p: LibraryPreset): string => {
       const panels = Object.keys(p.data as Rec).map((k) => CAMERA_RAW_PANELS[k] ?? k);
       return panels.length ? panels.join(", ") : "No settings";
     }
+    case "pattern": {
+      const d = p.data as PatternData;
+      const size = `${Math.round(d.widthMm * 10) / 10} × ${Math.round(d.heightMm * 10) / 10} mm tile`;
+      if (!d.tiling) return size;
+      const t = d.tiling;
+      const layout = PATTERN_SCRIPTS.find((s) => s.value === t.script)?.label ?? "Tiled";
+      return [
+        size,
+        `saved tiling: ${layout}, ${Math.round(t.scale)}%`,
+        t.angle ? `${Math.round(t.angle)}°` : "",
+        t.offsetX || t.offsetY ? `offset ${Math.round(t.offsetX)}%, ${Math.round(t.offsetY)}%` : "",
+        t.seamless ? "seamless edges" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
   }
 };
 
@@ -256,7 +280,7 @@ export const builtInPresets = (): LibraryPreset[] => {
  * Reading
  * ------------------------------------------------------------------ */
 
-const STORE_KEYS = [PRESET_LIBRARY_KEY, STROKE_PRESETS_KEY, CAMERA_RAW_PRESETS_KEY] as const;
+const STORE_KEYS = [PRESET_LIBRARY_KEY, STROKE_PRESETS_KEY, CAMERA_RAW_PRESETS_KEY, FILL_PATTERNS_KEY] as const;
 
 const rawOf = (key: string): string | null => {
   try {
@@ -325,6 +349,18 @@ const readAll = (raws: (string | null)[]): LibraryState => {
     ...loadUserPresets().map(
       (p): LibraryPreset => ({ id: fullId("cameraRaw", p.id), kind: "cameraRaw", name: p.name, ...(p.group ? { group: p.group } : {}), created: p.created, data: p.patch })
     ),
+    ...loadCustomPatterns().map((p): LibraryPreset => {
+      const group = cleanGroupName(p.group);
+      const { src, widthMm, heightMm, tiling } = p;
+      return {
+        id: fullId("pattern", p.id),
+        kind: "pattern",
+        name: cleanPresetName(p.name) || "Untitled pattern",
+        ...(group ? { group } : {}),
+        created: p.created ?? 0,
+        data: { src, widthMm, heightMm, ...(tiling ? { tiling } : {}) },
+      };
+    }),
   ];
   // A preset may name a group the list has lost (a hand-edited store): the group exists all the same.
   const groups = [...own.groups];
@@ -388,7 +424,7 @@ const serializeOwn = (state: LibraryState): string | null => {
 };
 
 /**
- * Store `next` as the whole library. All three stores change, or none: when
+ * Store `next` as the whole library. All of its stores change, or none: when
  * the browser refuses a write (storage full or blocked), the ones already
  * made are undone and false comes back.
  */
@@ -406,6 +442,11 @@ export const commitLibrary = (next: LibraryState): boolean => {
     // The other two are only rewritten when their presets changed, so an untouched store keeps its exact text.
     if (!sameAs(presetsOf(next, "stroke"), presetsOf(current, "stroke"))) ok = writeStrokeEntries(strokes);
     if (ok && !sameAs(presetsOf(next, "cameraRaw"), presetsOf(current, "cameraRaw"))) ok = writeUserPresets(raw);
+    if (ok && !sameAs(presetsOf(next, "pattern"), presetsOf(current, "pattern"))) {
+      ok = saveCustomPatterns(
+        presetsOf(next, "pattern").map((p) => ({ id: storeId(p), name: p.name, ...p.data, ...(p.group ? { group: p.group } : {}), created: p.created }))
+      );
+    }
   } catch {
     ok = false;
   }
@@ -551,4 +592,22 @@ export const deleteGroup = (name: string): LibraryResult => {
     }),
   };
   return commitLibrary(next) ? { ok: true } : fail("storage", STORAGE_MESSAGE);
+};
+
+/* ---------------------------------------------------------------------
+ * Patterns
+ * ------------------------------------------------------------------ */
+
+/** The id fills know a library pattern by (`{ type: "custom", id }`), and back. */
+export const patternIdOf = (preset: LibraryPreset): string => storeId(preset);
+export const patternPresetId = (patternId: string): string => fullId("pattern", patternId);
+
+/** Change what a pattern holds — the tiling saved with it — keeping its name, group and place. */
+export const updatePatternData = (patternId: string, data: unknown): LibraryResult => {
+  const state = getLibrary();
+  const id = patternPresetId(patternId);
+  if (!state.presets.some((p) => p.id === id)) return fail("missing", "That pattern is no longer in the library.");
+  const safe = normalizePatternData(data);
+  if (!safe) return fail("invalid", "These aren't pattern settings.");
+  return commitLibrary({ ...state, presets: state.presets.map((p) => (p.id === id ? { ...p, data: safe } : p)) }) ? { ok: true } : fail("storage", STORAGE_MESSAGE);
 };

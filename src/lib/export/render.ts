@@ -42,6 +42,7 @@ import {
   sheetPlacements,
   sheetPlan,
   sizeProblem,
+  slicePieces,
 } from "./plan";
 
 /** Something the user can act on: shown as it is. */
@@ -206,7 +207,21 @@ const draw = async (job: ExportJob, settings: ExportSettings, pxPerMm: number, p
   }
 
   let picture: HTMLCanvasElement;
-  if (settings.source === "composite") {
+  if (settings.source === "slices") {
+    // The whole label is drawn once (and kept in the store), and each slice cut from it.
+    const piece = slicePieces(design, pxPerMm)[page];
+    if (!piece) throw new ExportError("This design has no slices. Draw some with the Slice tool first.");
+    const whole = await labelPicture(design, job.number, width, height, opts.store);
+    const { canvas, ctx } = blank(piece.width, piece.height, false);
+    ctx.drawImage(whole, -piece.x, -piece.y);
+    if (marks) {
+      ctx.save();
+      ctx.translate(-piece.x, -piece.y);
+      drawAnnotations(ctx, annotationsOf(design), design.unit, width / design.width);
+      ctx.restore();
+    }
+    picture = canvas;
+  } else if (settings.source === "composite") {
     picture = await labelPicture(design, job.number, width, height, opts.store);
     if (marks) {
       // On a copy: the label's picture is kept for the next export, without them.
@@ -329,6 +344,19 @@ export const estimateExport = async (job: ExportJob, settings: ExportSettings, s
     // What was drawn, at full size: for selected layers this is where the trimmed size comes from.
     const width = size.upTo ? Math.max(1, Math.round(big.canvas.width / scale)) : size.width;
     const height = size.upTo ? Math.max(1, Math.round(big.canvas.height / scale)) : size.height;
+    if (size.pieces?.length) {
+      // Slices: the first one measured, the rest taken to be like it, pixel for pixel.
+      const first = size.pieces[0];
+      const firstBytes = scale === 1 ? bigBlob.size : extrapolateBytes(bigSample, smallSample, first.width * first.height);
+      const total = size.pieces.reduce((sum, p) => sum + p.width * p.height, 0);
+      return {
+        bytes: Math.round(firstBytes * (total / (first.width * first.height))) + extra,
+        measured: true,
+        width: first.width,
+        height: first.height,
+        preview: URL.createObjectURL(bigBlob),
+      };
+    }
     const perImage = scale === 1 ? bigBlob.size : extrapolateBytes(bigSample, smallSample, width * height);
     // Pages hold bytes in proportion to their labels: the last one may be part full.
     return {
@@ -370,7 +398,8 @@ export const runExport = async (
   const problem = sizeProblem(job, settings, size);
   if (problem) throw new ExportError(problem);
   const sheet = settings.source === "sheet";
-  const total = sheet ? sheetLabels(job.design, job.print).length : 1;
+  const sliced = settings.source === "slices";
+  const total = sheet ? sheetLabels(job.design, job.print).length : sliced ? size.pages : 1;
   if (total === 0) throw new ExportError("The print run has no labels.");
 
   // As for printing: text drawn before its font loads wraps differently.
@@ -391,11 +420,12 @@ export const runExport = async (
     const { canvas } = await draw(job, settings, k, page, opts);
     images.push({ blob: await encode(canvas, settings), width: canvas.width, height: canvas.height });
     // Give the pixels back now rather than whenever the canvas is collected.
-    if (sheet) canvas.width = canvas.height = 0;
+    if (sheet || sliced) canvas.width = canvas.height = 0;
+    if (sliced) onProgress?.({ done: (done += 1), total });
   }
   check(signal);
 
-  const names = exportNames(job.design.name, settings, images.length);
+  const names = exportNames(job.design.name, settings, images.length, size.pieces?.map((p) => p.label));
   let blob: Blob;
   if (settings.format === "pdf") {
     const parts = pdfParts(
@@ -416,7 +446,7 @@ export const runExport = async (
   } else {
     blob = new Blob([(await withDpi(images[0].blob, settings)) as BlobPart], { type: formatInfo(settings.format).mime });
   }
-  if (!sheet) onProgress?.({ done: 1, total: 1 });
+  if (!sheet && !sliced) onProgress?.({ done: 1, total: 1 });
   return { blob, filename: names.file, pages: images.length };
 };
 

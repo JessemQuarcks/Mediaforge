@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Gradient, StrokeStyle } from "../types";
+import type { PatternData } from "../lib/fill/patterns";
 import type { BrushPresetData, LibraryPreset, PresetKind } from "../lib/presets/library";
 import {
   builtInPresets,
@@ -102,6 +103,18 @@ export const PresetPreview = ({ preset }: { preset: LibraryPreset }) => {
           <Icon name="sliders" size={13} />
         </span>
       );
+    case "pattern":
+      // The tile itself, larger than the other previews: it is the only way to tell patterns apart.
+      return (
+        <img
+          data-pattern-thumb=""
+          src={(preset.data as PatternData).src}
+          alt=""
+          draggable={false}
+          className="h-10 w-10 shrink-0 rounded-[4px] border border-[var(--border)] object-contain"
+          style={{ backgroundImage: CHECKER, backgroundSize: "8px 8px" }}
+        />
+      );
   }
 };
 
@@ -132,13 +145,16 @@ const importSummary = (result: ImportResult, problems: ImportProblem[]): string 
 const PresetLibraryDialog = ({
   onClose,
   onSaveFile,
+  initialKind,
 }: {
+  /** The kind to show first; left out, every kind. */
+  initialKind?: PresetKind;
   onClose: () => void;
   /** Hand a file to the browser to save. */
   onSaveFile: (text: string, filename: string) => void;
 }) => {
   const library = useLibrary();
-  const [kind, setKind] = useState<KindFilter>("all");
+  const [kind, setKind] = useState<KindFilter>(initialKind ?? "all");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<{ id: string; name: string; error?: string } | null>(null);
@@ -730,8 +746,8 @@ const PresetLibraryDialog = ({
 
         {total === 0 && !filtering && (
           <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] px-3 py-4 text-center text-[11.5px] leading-relaxed text-[var(--text-dim)]">
-            You haven’t saved any presets yet. Save one from the Brush settings panel, a gradient editor, the Layer Style dialog or Camera Raw — or
-            import a set below. The built-in presets are listed underneath for reference.
+            You haven’t saved any presets yet. Save one from the Brush settings panel, a gradient editor, the Layer Style dialog or Camera Raw, define
+            a pattern with Edit ▸ Define Pattern… — or import a set below. The built-in presets are listed underneath for reference.
           </p>
         )}
 

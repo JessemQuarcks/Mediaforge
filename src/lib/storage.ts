@@ -61,6 +61,9 @@ import { COLOR_MODELS } from "./colorMode";
 import { normalizeGuides } from "./guides";
 import { normalizeAnnotations } from "./annotations/model";
 import { normalizeChannels } from "./channels/channels";
+import { normalizeAnimation } from "./animation/frames";
+import { normalizeSlices } from "./slices";
+import { normalizeSpelling } from "./spelling/text";
 import { normalizeBarcodeFields } from "./barcode";
 import { normalizeDesignPaths, normalizeVectorMask, normalizeVectorPath } from "./paths/normalize";
 import { normalizeTypography } from "./typography";
@@ -865,10 +868,23 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(normalizeAnnotations(value.annotations) ? { annotations: normalizeAnnotations(value.annotations)! } : {}),
     ...(normalizeDesignPaths(value.paths).length ? { paths: normalizeDesignPaths(value.paths) } : {}),
     ...(normalizeChannels(value.channels).length ? { channels: normalizeChannels(value.channels) } : {}),
+    ...(normalizeAnimation(value.animation) ? { animation: normalizeAnimation(value.animation)! } : {}),
+    ...slicesField(value.slices, value.width, value.height),
+    ...(normalizeSpelling(value.spelling) ? { spelling: normalizeSpelling(value.spelling)! } : {}),
     ...(typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) && value.updatedAt > 0
       ? { updatedAt: Math.round(value.updatedAt) }
       : {}),
   });
+};
+
+/** Stored slices, kept on the label as it is read back (its size clamped as `normalizeDesign` clamps it). */
+const slicesField = (value: unknown, width: unknown, height: unknown): { slices?: LabelDesign["slices"] } => {
+  const label = {
+    width: Math.min(Math.max(asPositive(width, 120), MIN_SIZE_MM), MAX_SIZE_MM),
+    height: Math.min(Math.max(asPositive(height, 90), MIN_SIZE_MM), MAX_SIZE_MM),
+  };
+  const slices = normalizeSlices(value, label);
+  return slices.length ? { slices } : {};
 };
 
 /** An open smart object's contents tab: its edits already live on the parent, so it never outlives the session. */

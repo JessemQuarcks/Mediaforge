@@ -5,7 +5,7 @@
  * behave alike and share their settings.
  */
 import type { ActionCommand } from "../actions/model";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { LabelDesign, RasterElement, VectorPath } from "../../types";
 import { DEFAULT_PATTERN } from "../gradients";
 import type { PaintTarget } from "../../components/Canvas";
@@ -15,10 +15,11 @@ import { composeRgba } from "../selection/compose";
 import { decodeToRgba, encodeRgbaPng } from "../selection/pixels";
 import type { Pt } from "../paths/bezier";
 import type { Rgba } from "./blend";
-import type { FillSettings } from "./settings";
+import type { FillSettings, PatternTiling } from "./settings";
 import { solidColorOf } from "./settings";
 import type { CustomPattern, PatternTile } from "./patterns";
-import { applyAffine, CUSTOM_TILE_MAX_PX, loadCustomPatterns, MAX_CUSTOM_PATTERNS, presetTile, saveCustomPatterns } from "./patterns";
+import { applyAffine, CUSTOM_TILE_MAX_PX, MAX_CUSTOM_PATTERNS, presetTile } from "./patterns";
+import { addPreset, deletePresets, nameKey, patternIdOf, patternPresetId, presetsOf, renamePreset, uniqueName, updatePatternData, useLibrary } from "../presets/library";
 import {
   applyFill,
   bucketCoverage,
@@ -69,16 +70,12 @@ export const useFill = (deps: FillDeps) => {
   const latest = useRef(deps);
   latest.current = deps;
   const [busy, setBusy] = useState<string | null>(null);
-  const [patterns, setPatterns] = useState<CustomPattern[]>(() => loadCustomPatterns());
-
-  // Another tab may define patterns too.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key.includes("fill-patterns")) setPatterns(loadCustomPatterns());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  // The defined patterns are the preset library's Patterns: one list, whichever window changes it.
+  const library = useLibrary();
+  const patterns = useMemo(
+    () => presetsOf(library, "pattern").map((p): CustomPattern => ({ id: patternIdOf(p), name: p.name, ...p.data, ...(p.group ? { group: p.group } : {}), created: p.created })),
+    [library]
+  );
 
   const patternsRef = useRef(patterns);
   patternsRef.current = patterns;
@@ -96,7 +93,7 @@ export const useFill = (deps: FillDeps) => {
     const perMm = pxPerMmOf(grid);
     if (ref.type === "preset") {
       const mm = Math.max(0.2, ref.spec.scale);
-      return { img: presetTile(ref.spec, Math.min(1024, Math.max(8, mm * scale * perMm))), widthMm: mm, heightMm: mm };
+      return { img: presetTile(ref.spec, Math.min(1024, Math.max(8, mm * scale * perMm))), widthMm: mm, heightMm: mm, seamless: true };
     }
     const custom = patternsRef.current.find((p) => p.id === ref.id);
     if (!custom) return null;
@@ -357,13 +354,11 @@ export const useFill = (deps: FillDeps) => {
 
   /* ---------- patterns from the picture ---------- */
 
-  const storePatterns = useCallback((next: CustomPattern[]) => {
-    if (!saveCustomPatterns(next)) {
-      latest.current.notify("error", "Browser storage is full — delete some patterns first.");
-      return false;
-    }
-    setPatterns(next);
-    return true;
+  /** Say why the library refused, if it did. */
+  const settled = useCallback((result: { ok: true } | { ok: false; reason: string; message: string }): boolean => {
+    if (result.ok) return true;
+    latest.current.notify("error", result.reason === "storage" ? "Browser storage is full — delete some patterns first." : result.message);
+    return false;
   }, []);
 
   /**
@@ -396,41 +391,57 @@ export const useFill = (deps: FillDeps) => {
           }
         }
       }
-      const pattern: CustomPattern = {
-        id: `pattern-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-        name: name.trim() || `Pattern ${patternsRef.current.length + 1}`,
+      if (patternsRef.current.length >= MAX_CUSTOM_PATTERNS) {
+        d.notify("error", `The library holds at most ${MAX_CUSTOM_PATTERNS} patterns — delete some first (Edit ▸ Preset library…).`);
+        return null;
+      }
+      // Two patterns never share a name: the second "Dots" is "Dots (2)".
+      const taken = new Set(patternsRef.current.map((p) => nameKey(p.name)));
+      const result = addPreset("pattern", uniqueName(name.trim() || `Pattern ${patternsRef.current.length + 1}`, taken), {
         src: encodeRgbaPng(rgba),
         widthMm: rect.width,
         heightMm: rect.height,
-      };
-      const next = [pattern, ...patternsRef.current].slice(0, MAX_CUSTOM_PATTERNS);
-      if (!storePatterns(next)) return null;
+      });
+      if (!settled(result) || !result.ok) return null;
+      const pattern: CustomPattern = { id: patternIdOf(result.preset), name: result.preset.name, ...result.preset.data };
       // The new pattern is ready to use.
       d.setSettings({ pattern: { ...d.settings.pattern, pattern: { type: "custom", id: pattern.id } } });
       d.notify("info", `Pattern "${pattern.name}" defined — pick Pattern in Edit ▸ Fill or the Paint Bucket.`);
       return pattern;
     },
-    [renderLabel, storePatterns]
+    [renderLabel, settled]
   );
 
   const deletePattern = useCallback(
     (id: string) => {
       const d = latest.current;
-      storePatterns(patternsRef.current.filter((p) => p.id !== id));
+      if (!settled(deletePresets([patternPresetId(id)]))) return;
       const ref = d.settings.pattern.pattern;
       if (ref.type === "custom" && ref.id === id) {
         d.setSettings({ pattern: { ...d.settings.pattern, pattern: { type: "preset", spec: { ...DEFAULT_PATTERN } } } });
       }
     },
-    [storePatterns]
+    [settled]
   );
 
-  const renamePattern = useCallback(
-    (id: string, name: string) => storePatterns(patternsRef.current.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p))),
-    [storePatterns]
+  /** False, with the reason shown, when the name is taken or empty. */
+  const renamePattern = useCallback((id: string, name: string) => settled(renamePreset(patternPresetId(id), name)), [settled]);
+
+  /**
+   * Keep a tiling with a pattern — scale, angle, offsets, layout, seamless
+   * edges — so picking the pattern later lays it out the same way again.
+   * Null forgets it.
+   */
+  const savePatternTiling = useCallback(
+    (id: string, tiling: PatternTiling | null): boolean => {
+      const p = patternsRef.current.find((x) => x.id === id);
+      if (!p) return false;
+      return settled(updatePatternData(id, { src: p.src, widthMm: p.widthMm, heightMm: p.heightMm, ...(tiling ? { tiling } : {}) }));
+    },
+    [settled]
   );
 
-  return { busy, patterns, run, fill, quickFill, bucket, definePattern, deletePattern, renamePattern };
+  return { busy, patterns, run, fill, quickFill, bucket, definePattern, deletePattern, renamePattern, savePatternTiling };
 };
 
 export type FillApi = ReturnType<typeof useFill>;

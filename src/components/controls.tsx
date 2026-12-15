@@ -249,17 +249,24 @@ export const TextArea = ({
   onChange,
   rows = 4,
   hint,
+  spellCheck,
+  lang,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   rows?: number;
   hint?: string;
+  /** The browser's own spell check in the field. Unset: the browser decides. */
+  spellCheck?: boolean;
+  lang?: string;
 }) => (
   <Field label={label} hint={hint}>
     {(props) => (
       <textarea
         {...props}
+        spellCheck={spellCheck}
+        lang={lang}
         className={`${inputClass} resize-y leading-relaxed`}
         rows={rows}
         value={value}

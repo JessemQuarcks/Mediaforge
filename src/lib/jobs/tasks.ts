@@ -18,6 +18,7 @@ import { decodeGray, decodeRgba, encodePng, openPicture, picturePixels, pixelsPi
 import type { ResizeSettings } from "../batch/size";
 import { targetSize } from "../batch/size";
 import { enterSpan, withProgress, withProgressAsync } from "./progress";
+import { encodeGifFrame } from "../animation/gif";
 
 /** What a running job is given. */
 export interface TaskContext {
@@ -206,6 +207,24 @@ const convert = async (req: ConvertRequest, ctx: TaskContext): Promise<ConvertRe
   }
 };
 
+/**
+ * Animated GIF export: one frame's pixels fitted into 256 colours and
+ * compressed, as its finished part of the file. Frames don't depend on each
+ * other, so several are encoded at once on separate workers.
+ */
+export interface GifFrameRequest {
+  img: Pixels;
+  /** How long the frame shows, ms. */
+  delay: number;
+  /** Leave see-through pixels see-through, rather than drawing the frame on white. */
+  transparent: boolean;
+}
+
+const gifFrame = async (req: GifFrameRequest, ctx: TaskContext): Promise<{ data: Uint8Array }> => {
+  await ctx.checkpoint();
+  return { data: withProgress(ctx.progress, () => encodeGifFrame(req.img, req.delay, req.transparent)) };
+};
+
 /** Every kind of job, with what goes in and what comes out. */
 export interface Jobs {
   render: { in: RenderRequest; out: RenderResult };
@@ -213,6 +232,7 @@ export interface Jobs {
   decode: { in: { src: string; width?: number; height?: number }; out: Pixels | null };
   encode: { in: Pixels; out: string | null };
   convert: { in: ConvertRequest; out: ConvertResult | null };
+  gifFrame: { in: GifFrameRequest; out: { data: Uint8Array } };
 }
 
 export type JobKind = keyof Jobs;
@@ -223,6 +243,7 @@ export const tasks: { [K in JobKind]: (payload: Jobs[K]["in"], ctx: TaskContext)
   decode,
   encode,
   convert,
+  gifFrame,
 };
 
 /** The buffers in a job's answer, to hand over rather than copy. */

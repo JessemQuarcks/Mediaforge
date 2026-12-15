@@ -20,6 +20,9 @@ import { DEFAULT_BRUSH } from "../brush";
 import { defaultStyle } from "../layerStyle";
 import { CAMERA_RAW_PRESETS_KEY, loadUserPresets, saveUserPreset } from "../cameraRawPresets";
 import { loadStrokePresets, saveStrokePreset, STROKE_PRESETS_KEY } from "../styleDefaults";
+import { FILL_PATTERNS_KEY, loadCustomPatterns } from "../fill/patterns";
+import { DEFAULT_FILL, tilingOf } from "../fill/settings";
+import { describePreset, patternIdOf, updatePatternData } from "./library";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -410,5 +413,116 @@ describe("importing", () => {
     expect(result).toMatchObject({ ok: true, added: 1 });
     expect(result.overLimit.map((p) => p.name)).toEqual(["New 2", "New 3"]);
     expect(presetsOf(getLibrary(), "stroke")).toHaveLength(200);
+  });
+});
+
+describe("patterns in the library", () => {
+  const tile = (seed: string) => `data:image/png;base64,iVBORw0KGgo${seed}=`;
+  const pattern = (seed: string, extra: object = {}) => ({ src: tile(seed), widthMm: 12, heightMm: 8, ...extra });
+  const tiling = { ...tilingOf(DEFAULT_FILL.pattern), script: "brick" as const, scale: 150, angle: 30, offsetX: 25, shift: 33, seamless: 20 };
+
+  it("are a kind of their own, kept where the fills have always read them", () => {
+    ok(addPreset("pattern", "Dots", pattern("A")));
+    ok(addPreset("pattern", "Weave", pattern("B"), { group: "Fabric" }));
+    expect(names("pattern")).toEqual(["Dots", "Weave"]);
+    // The fills' own list: same patterns, same ids.
+    const stored = loadCustomPatterns();
+    expect(stored.map((p) => p.name)).toEqual(["Dots", "Weave"]);
+    expect(stored[1]).toMatchObject({ group: "Fabric", widthMm: 12, heightMm: 8, src: tile("B") });
+    expect(stored.map((p) => p.id)).toEqual(presetsOf(getLibrary(), "pattern").map(patternIdOf));
+    // Nothing of them under the library's own key.
+    expect(JSON.parse(localStorage.getItem(PRESET_LIBRARY_KEY)!).presets).toEqual([]);
+  });
+
+  it("shows patterns defined before the library knew of them", () => {
+    localStorage.setItem(FILL_PATTERNS_KEY, JSON.stringify([{ id: "pattern-old", name: "Old one", src: tile("C"), widthMm: 3, heightMm: 3 }]));
+    const [p] = presetsOf(getLibrary(), "pattern");
+    expect(p).toMatchObject({ name: "Old one", created: 0 });
+    expect(patternIdOf(p)).toBe("pattern-old");
+    expect(describePreset(p)).toBe("3 × 3 mm tile");
+  });
+
+  it("renames and deletes them, and a fill finds the change", () => {
+    const made = ok(addPreset("pattern", "Dots", pattern("A")));
+    ok(addPreset("pattern", "Weave", pattern("B")));
+    if (!made.ok) return;
+    ok(renamePreset(made.preset.id, "Polka"));
+    expect(loadCustomPatterns().map((p) => p.name)).toEqual(["Polka", "Weave"]);
+    // The id a fill remembers the pattern by is unchanged by a rename.
+    expect(loadCustomPatterns()[0].id).toBe(patternIdOf(made.preset));
+    expect(renamePreset(made.preset.id, "weave")).toMatchObject({ ok: false, reason: "exists" });
+    ok(deletePresets([made.preset.id]));
+    expect(loadCustomPatterns().map((p) => p.name)).toEqual(["Weave"]);
+  });
+
+  it("keeps a tiling with a pattern, and forgets it again", () => {
+    const made = ok(addPreset("pattern", "Dots", pattern("A")));
+    if (!made.ok) return;
+    const id = patternIdOf(made.preset);
+    ok(updatePatternData(id, pattern("A", { tiling })));
+    expect(loadCustomPatterns()[0].tiling).toEqual(tiling);
+    expect(describePreset(presetsOf(getLibrary(), "pattern")[0])).toBe("12 × 8 mm tile · saved tiling: Brick fill, 150% · 30° · offset 25%, 0% · seamless edges");
+    // Name and place are untouched.
+    expect(names("pattern")).toEqual(["Dots"]);
+    ok(updatePatternData(id, pattern("A")));
+    expect(loadCustomPatterns()[0].tiling).toBeUndefined();
+    expect(updatePatternData("gone", pattern("A"))).toMatchObject({ ok: false, reason: "missing" });
+  });
+
+  it("refuses what is not a pattern tile, and more than the library holds", () => {
+    expect(addPreset("pattern", "Remote", { src: "https://example.com/a.png", widthMm: 5, heightMm: 5 })).toMatchObject({ ok: false, reason: "invalid" });
+    expect(normalizePresetData("pattern", { src: "data:image/svg+xml;base64,AAAA", widthMm: 5, heightMm: 5 })).toBeNull();
+    for (let i = 0; i < 40; i += 1) ok(addPreset("pattern", `P${i}`, pattern(String.fromCharCode(65 + (i % 26)) + i)));
+    expect(addPreset("pattern", "One too many", pattern("Z"))).toMatchObject({ ok: false, reason: "limit" });
+  });
+
+  it("exports a pattern set and reads it back, tile and tiling and group", () => {
+    ok(addPreset("pattern", "Dots", pattern("A", { tiling }), { group: "Fabric" }));
+    ok(addPreset("pattern", "Weave", pattern("B")));
+    ok(addPreset("gradient", "Dusk", gradient("#110033", "#ff8800")));
+    const text = serializePresetSet("My patterns", presetsOf(getLibrary(), "pattern"));
+    expect(JSON.parse(text).presets.map((p: { kind: string; name: string }) => [p.kind, p.name])).toEqual([
+      ["pattern", "Dots"],
+      ["pattern", "Weave"],
+    ]);
+    localStorage.clear();
+    const parsed = parsePresetFile(text, "My patterns.presets.json");
+    expect(parsed.problems).toEqual([]);
+    const plan = planImport(getLibrary(), parsed.presets);
+    expect(plan.fresh).toHaveLength(2);
+    expect(applyImport(plan, {})).toMatchObject({ ok: true, added: 2 });
+    const back = loadCustomPatterns();
+    expect(back.map((p) => [p.name, p.group, p.src])).toEqual([
+      ["Dots", "Fabric", tile("A")],
+      ["Weave", undefined, tile("B")],
+    ]);
+    expect(back[0].tiling).toEqual(tiling);
+  });
+
+  it("on import, tells a pattern it already has from one of the same name with another tile", () => {
+    ok(addPreset("pattern", "Dots", pattern("A")));
+    ok(addPreset("pattern", "Weave", pattern("B")));
+    const before = loadCustomPatterns().map((p) => p.id);
+    const incoming = JSON.stringify({
+      presets: [
+        { kind: "pattern", name: "Dots", data: pattern("A") },
+        { kind: "patterns", name: "Weave", data: pattern("X") },
+        { name: "Guessed", pattern: pattern("G") },
+        { kind: "pattern", name: "Broken", data: { src: "javascript:alert(1)", widthMm: 1, heightMm: 1 } },
+      ],
+    });
+    const parsed = parsePresetFile(incoming, "set.json");
+    expect(parsed.problems.map((p) => p.item)).toEqual(["“Broken”"]);
+    const plan = planImport(getLibrary(), parsed.presets);
+    expect(plan.identical.map((p) => p.name)).toEqual(["Dots"]);
+    expect(plan.conflicts.map((c) => c.incoming.name)).toEqual(["Weave"]);
+    expect(plan.fresh.map((p) => p.name)).toEqual(["Guessed"]);
+    // Replace: the pattern keeps its id, so fills and actions that use it get the new tile.
+    const decisions: ConflictDecisions = { [plan.conflicts[0].key]: { action: "replace" } };
+    expect(applyImport(plan, decisions)).toMatchObject({ ok: true, added: 1, replaced: 1 });
+    const after = loadCustomPatterns();
+    expect(after.map((p) => p.name)).toEqual(["Dots", "Weave", "Guessed"]);
+    expect(after.slice(0, 2).map((p) => p.id)).toEqual(before);
+    expect(after[1].src).toBe(tile("X"));
   });
 });

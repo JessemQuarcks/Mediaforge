@@ -9,7 +9,8 @@
 import type { PatternKind, PatternSpec } from "../../types";
 import type { Rgba } from "./blend";
 import { hexRgb } from "./blend";
-import type { FillPatternSettings } from "./settings";
+import type { FillPatternSettings, PatternTiling } from "./settings";
+import { normalizeTiling } from "./settings";
 
 /** Label mm → target px, and back: both affine. */
 export interface Affine {
@@ -110,7 +111,64 @@ export interface PatternTile {
   /** mm, before the fill's own scale. */
   widthMm: number;
   heightMm: number;
+  /** Drawn to repeat without a seam (the preset tiles): Seamless edges leaves it alone. */
+  seamless?: boolean;
 }
+
+/**
+ * A tile whose edges meet without a seam: each side is cross-faded into the
+ * opposite one over `percent` of the tile, so what leaves on the right is
+ * what arrives on the left. The tiles overlap by the faded strip, so the
+ * tile comes back that much smaller (in pixels and on the label), and
+ * laying it edge to edge is the overlapped layout.
+ */
+export const seamlessTile = (tile: PatternTile, percent: number): PatternTile => {
+  const { img } = tile;
+  const W = img.width;
+  const H = img.height;
+  const share = Math.min(50, Math.max(0, percent)) / 100;
+  const ox = Math.min(Math.floor(W / 2), Math.round(W * share));
+  const oy = Math.min(Math.floor(H / 2), Math.round(H * share));
+  if (tile.seamless || (ox < 1 && oy < 1)) return tile;
+  const w = W - ox;
+  const h = H - oy;
+  // How much of the tile's own pixel shows at each place in the strip: none at the edge, all of it past the strip.
+  const fade = (i: number, overlap: number) => {
+    if (i >= overlap) return 1;
+    const t = (i + 0.5) / overlap;
+    return t * t * (3 - 2 * t);
+  };
+  // Across first, into premultiplied colour (a transparent pixel must not lend its colour), then down.
+  const wide = new Float32Array(w * H * 4);
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const t = fade(x, ox);
+      const a = (y * W + x) * 4;
+      const b = (y * W + x + w) * 4;
+      const o = (y * w + x) * 4;
+      const aa = (img.data[a + 3] / 255) * t;
+      const ab = t < 1 ? (img.data[b + 3] / 255) * (1 - t) : 0;
+      for (let c = 0; c < 3; c += 1) wide[o + c] = img.data[a + c] * aa + (ab ? img.data[b + c] * ab : 0);
+      wide[o + 3] = aa + ab;
+    }
+  }
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y += 1) {
+    const t = fade(y, oy);
+    for (let x = 0; x < w; x += 1) {
+      const a = (y * w + x) * 4;
+      const b = ((y + h) * w + x) * 4;
+      const o = a;
+      const alpha = wide[a + 3] * t + (t < 1 ? wide[b + 3] * (1 - t) : 0);
+      for (let c = 0; c < 3; c += 1) {
+        const v = wide[a + c] * t + (t < 1 ? wide[b + c] * (1 - t) : 0);
+        data[o + c] = alpha > 0 ? Math.round(v / alpha) : 0;
+      }
+      data[o + 3] = Math.round(alpha * 255);
+    }
+  }
+  return { img: { width: w, height: h, data }, widthMm: (tile.widthMm * w) / W, heightMm: (tile.heightMm * h) / H };
+};
 
 /** Bilinear sample with wrap-around; writes RGBA (premultiplied-safe enough for tiles) into `out`. */
 const sampleWrap = (img: Rgba, x: number, y: number, out: number[]) => {
@@ -167,8 +225,12 @@ export interface PatternRenderInput {
 }
 
 /** The pattern over a target, as RGBA ready for `compositeFill`. */
-export const renderPattern = ({ width, height, toLabel, tile, settings, bounds }: PatternRenderInput): Rgba => {
+export const renderPattern = ({ width, height, toLabel, tile: given, settings, bounds }: PatternRenderInput): Rgba => {
   const out = new Uint8ClampedArray(width * height * 4);
+  const script = settings.script;
+  const scattered = script === "random" || script === "spiral";
+  // Scattered tiles are separate pictures: there are no shared edges to blend.
+  const tile = !scattered && settings.seamless > 0 ? seamlessTile(given, settings.seamless) : given;
   const k = Math.max(0.01, settings.scale / 100);
   const tw = Math.max(0.01, tile.widthMm * k);
   const th = Math.max(0.01, tile.heightMm * k);
@@ -178,25 +240,32 @@ export const renderPattern = ({ width, height, toLabel, tile, settings, bounds }
   const iw = tile.img.width;
   const ih = tile.img.height;
   const s = [0, 0, 0, 0];
-  const script = settings.script;
 
-  if (script === "random" || script === "spiral") {
+  if (scattered) {
     stampInstances(out, { width, height, toLabel, tile, settings, bounds }, tw, th);
     return { width, height, data: out };
   }
+  // In tiles: the pattern moved right / down, and how far Brick fill pushes every other row or column.
+  const offU = settings.offsetX / 100;
+  const offV = settings.offsetY / 100;
+  const shift = script === "brick" ? settings.shift / 100 : 0;
+  const byColumns = settings.shiftAxis === "columns";
 
   for (let y = bounds.y0; y < bounds.y1; y += 1) {
     for (let x = bounds.x0; x < bounds.x1; x += 1) {
       const l = applyAffine(toLabel, x + 0.5, y + 0.5);
       // Into pattern space: rotate about the label origin, then in tile units.
-      const U = (l.x * cos - l.y * sin) / tw;
-      const V = (l.x * sin + l.y * cos) / th;
-      const j = Math.floor(V);
-      let u = U;
-      if (script === "brick" && j % 2 !== 0) u += 0.5;
+      let u = (l.x * cos - l.y * sin) / tw - offU;
+      let v = (l.x * sin + l.y * cos) / th - offV;
+      if (shift) {
+        if (byColumns) {
+          if (Math.floor(u) % 2 !== 0) v -= shift;
+        } else if (Math.floor(v) % 2 !== 0) u -= shift;
+      }
       const i = Math.floor(u);
+      const j = Math.floor(v);
       let fu = u - i;
-      let fv = V - j;
+      let fv = v - j;
       if (script === "cross-weave" && (i + j) % 2 !== 0) {
         const t = fu;
         fu = fv;
@@ -318,41 +387,83 @@ const stampInstances = (out: Uint8ClampedArray, input: PatternRenderInput, tw: n
 
 /* ---------- patterns defined from the picture ---------- */
 
-export interface CustomPattern {
-  id: string;
-  name: string;
-  /** PNG data URL of the tile. */
+/** What a pattern is, apart from its name: the tile, its size, and how it was last laid out. */
+export interface PatternData {
+  /** Data URL of the tile (PNG; JPEG and WebP are read too). */
   src: string;
   /** The tile's size on the label, mm. */
   widthMm: number;
   heightMm: number;
+  /**
+   * The tiling saved with the pattern — scale, angle, offsets, layout,
+   * seamless edges — which picking the pattern puts back, so a fill can be
+   * made again later exactly as it was. Optional: unset means none saved.
+   */
+  tiling?: PatternTiling;
+}
+
+/** A pattern in the library (Edit ▸ Preset library…, Patterns). */
+export interface CustomPattern extends PatternData {
+  id: string;
+  name: string;
+  /** The library group it is filed under. Optional: unset means none. */
+  group?: string;
+  /** When it was defined (ms since 1970). Optional: older patterns predate it. */
+  created?: number;
 }
 
 export const FILL_PATTERNS_KEY = "label-number-generator:fill-patterns:v1";
 export const MAX_CUSTOM_PATTERNS = 40;
 /** Longest side of a stored tile, px — keeps storage small. */
 export const CUSTOM_TILE_MAX_PX = 512;
+/** Longest a tile's data URL may be (about 1.5 MB of picture): the patterns live in browser storage. */
+export const PATTERN_SRC_MAX = 2_000_000;
+const MAX_TILE_MM = 5000;
 
-const isPattern = (v: unknown): v is CustomPattern => {
-  if (typeof v !== "object" || v === null) return false;
+/** Only pictures a canvas decodes and nothing that could be anything else: no SVG, no remote address. */
+const TILE_SRC = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+
+/** A pattern's tile, size and saved tiling made safe, or null when `v` holds no usable tile. */
+export const normalizePatternData = (v: unknown): PatternData | null => {
+  if (typeof v !== "object" || v === null) return null;
   const p = v as Record<string, unknown>;
-  return (
-    typeof p.id === "string" &&
-    typeof p.name === "string" &&
-    typeof p.src === "string" &&
-    p.src.startsWith("data:image/") &&
-    typeof p.widthMm === "number" &&
-    typeof p.heightMm === "number" &&
-    p.widthMm > 0 &&
-    p.heightMm > 0
-  );
+  if (typeof p.src !== "string" || p.src.length > PATTERN_SRC_MAX || !TILE_SRC.test(p.src)) return null;
+  const size = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.min(MAX_TILE_MM, n) : null);
+  const widthMm = size(p.widthMm);
+  const heightMm = size(p.heightMm);
+  if (widthMm === null || heightMm === null) return null;
+  const tiling = typeof p.tiling === "object" && p.tiling !== null && !Array.isArray(p.tiling) ? normalizeTiling(p.tiling) : null;
+  return { src: p.src, widthMm, heightMm, ...(tiling ? { tiling } : {}) };
+};
+
+const readPattern = (v: unknown): CustomPattern | null => {
+  const data = normalizePatternData(v);
+  if (!data) return null;
+  const p = v as Record<string, unknown>;
+  if (typeof p.id !== "string" || !p.id || p.id.length >= 80 || typeof p.name !== "string") return null;
+  return {
+    id: p.id,
+    name: p.name,
+    ...data,
+    ...(typeof p.group === "string" && p.group ? { group: p.group } : {}),
+    ...(typeof p.created === "number" && Number.isFinite(p.created) ? { created: p.created } : {}),
+  };
 };
 
 export const loadCustomPatterns = (): CustomPattern[] => {
   try {
     const raw = localStorage.getItem(FILL_PATTERNS_KEY);
     const list: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter(isPattern).slice(0, MAX_CUSTOM_PATTERNS) : [];
+    if (!Array.isArray(list)) return [];
+    const seen = new Set<string>();
+    const out: CustomPattern[] = [];
+    for (const item of list) {
+      const p = readPattern(item);
+      if (!p || seen.has(p.id) || out.length >= MAX_CUSTOM_PATTERNS) continue;
+      seen.add(p.id);
+      out.push(p);
+    }
+    return out;
   } catch {
     return [];
   }
@@ -366,3 +477,18 @@ export const saveCustomPatterns = (list: CustomPattern[]): boolean => {
     return false; // storage full: the caller says so
   }
 };
+
+/**
+ * The pattern settings after picking library pattern `id`: the tiling saved
+ * with it, if there is one, comes with it — that is what makes a saved
+ * pattern a fill that can be made again.
+ */
+export const pickCustomPattern = (patterns: CustomPattern[], id: string, current: FillPatternSettings): FillPatternSettings => ({
+  ...current,
+  ...(patterns.find((p) => p.id === id)?.tiling ?? {}),
+  pattern: { type: "custom", id },
+});
+
+/** Whether a pattern's saved tiling is exactly `tiling`. */
+export const sameTiling = (a: PatternTiling | undefined, b: PatternTiling): boolean =>
+  !!a && (Object.keys(b) as (keyof PatternTiling)[]).every((k) => a[k] === b[k]);

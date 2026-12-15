@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { STORAGE_KEY } from "./lib/storage";
 import { PX_PER_MM } from "./lib/units";
 import { FILL_PATTERNS_KEY } from "./lib/fill/patterns";
+import type { CustomPattern } from "./lib/fill/patterns";
+import { DEFAULT_PATTERN } from "./lib/gradients";
 import type { AppState, LabelDesign } from "./types";
 
 /**
@@ -302,6 +304,270 @@ describe("Define Pattern", () => {
     await userEvent.keyboard("g");
     await userEvent.selectOptions(screen.getByLabelText("Fill"), "pattern");
     expect((screen.getByLabelText("Pattern") as HTMLSelectElement).value).toMatch(/^custom:/);
+  });
+});
+
+const storedPatterns = () => JSON.parse(localStorage.getItem(FILL_PATTERNS_KEY) ?? "[]") as CustomPattern[];
+const setAmount = (label: string, value: number): void => {
+  fireEvent.change(within(dialog()).getByLabelText(label), { target: { value: String(value) } });
+};
+/** The slider's value: the number box beside it shows what was typed until it loses the focus. */
+const amount = (label: string) => Number((within(dialog()).getByLabelText(label) as HTMLInputElement).value);
+
+describe("pattern tiling", () => {
+  /**
+   * Fill the layer with the Stripes preset, after `adjust` has set the dialog up; the pixels of the row 5 px down.
+   * In a fresh editor each time: jsdom can't read a layer's pixels back, so a layer takes one fill.
+   */
+  const stripeFill = async (adjust: () => void | Promise<void>) => {
+    cleanup();
+    await setup();
+    await userEvent.keyboard("{Shift>}{F5}{/Shift}");
+    await userEvent.selectOptions(within(dialog()).getByLabelText("Contents"), "pattern");
+    await userEvent.click(within(dialog()).getByRole("radio", { name: "Stripes" }));
+    await adjust();
+    await userEvent.click(within(dialog()).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(lastFill()).toBeDefined(), { timeout: 4000 });
+    return Array.from({ length: PX_W }, (_, x) => pixel(x, 5)[0]);
+  };
+  /** A tile across, in the layer's pixels (2 px per mm). */
+  const TILE = DEFAULT_PATTERN.scale * 2;
+
+  it("offsets move where the tiling starts, and are remembered like the rest", async () => {
+    const plain = await stripeFill(() => setAmount("Offset across", 0));
+    expect(new Set(plain).size).toBeGreaterThan(1);
+    const moved = await stripeFill(() => setAmount("Offset across", 50));
+    for (let x = TILE; x < PX_W; x += 1) expect(moved[x], `x=${x}`).toBe(plain[x - TILE / 2]);
+    expect(moved).not.toEqual(plain);
+    // The next fill starts from the offset.
+    await userEvent.keyboard("{Shift>}{F5}{/Shift}");
+    expect(amount("Offset across")).toBe(50);
+  }, 20000);
+
+  it("Brick fill shifts rows by the amount set, or columns", async () => {
+    await setup();
+    await userEvent.keyboard("{Shift>}{F5}{/Shift}");
+    await userEvent.selectOptions(within(dialog()).getByLabelText("Contents"), "pattern");
+    // Only Brick fill has a shift to set.
+    expect(within(dialog()).queryByLabelText("Shift amount")).toBeNull();
+    await userEvent.selectOptions(within(dialog()).getByLabelText("Script"), "brick");
+    expect(amount("Shift amount")).toBe(50);
+    expect(within(dialog()).getByLabelText("Shift")).toHaveValue("rows");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+
+    const plain = await stripeFill(async () => {
+      await userEvent.selectOptions(within(dialog()).getByLabelText("Script"), "none");
+      setAmount("Offset across", 0);
+    });
+    await stripeFill(async () => {
+      await userEvent.selectOptions(within(dialog()).getByLabelText("Script"), "brick");
+      setAmount("Shift amount", 25);
+    });
+    // The first row of tiles is where it was; the second is a quarter of a tile along.
+    const first = Array.from({ length: PX_W }, (_, x) => pixel(x, 2)[0]);
+    const second = Array.from({ length: PX_W }, (_, x) => pixel(x, TILE + 2)[0]);
+    expect(first).toEqual(plain);
+    for (let x = TILE; x < PX_W; x += 1) expect(second[x], `x=${x}`).toBe(plain[x - TILE / 4]);
+  }, 20000);
+
+  it("scattered layouts have no offsets or edges to set", async () => {
+    await setup();
+    await userEvent.keyboard("{Shift>}{F5}{/Shift}");
+    await userEvent.selectOptions(within(dialog()).getByLabelText("Contents"), "pattern");
+    expect(within(dialog()).getByLabelText("Offset across")).toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog()).getByLabelText("Script"), "random");
+    expect(within(dialog()).queryByLabelText("Offset across")).toBeNull();
+    expect(within(dialog()).queryByLabelText("Seamless edges")).toBeNull();
+  });
+});
+
+describe("the pattern library", () => {
+  /** A pattern called Stripy, defined from the left half of the label, and the Fill dialog open on it. */
+  const defined = async () => {
+    localStorage.removeItem(FILL_PATTERNS_KEY);
+    await setup();
+    await selectLeftHalf();
+    await openMenu("Edit", "Define Pattern…");
+    const name = within(dialog()).getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Stripy");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(storedPatterns()).toHaveLength(1));
+    await userEvent.keyboard("{Shift>}{F5}{/Shift}");
+    await userEvent.selectOptions(within(dialog()).getByLabelText("Contents"), "pattern");
+  };
+  const tuneAndSave = async () => {
+    setAmount("Pattern scale", 150);
+    setAmount("Pattern angle", 30);
+    setAmount("Offset down", -25);
+    setAmount("Seamless edges", 20);
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Save tiling with pattern" }));
+    await waitFor(() => expect(storedPatterns()[0].tiling).toBeDefined());
+  };
+
+  it("a defined pattern has seamless edges to set; the presets, drawn to repeat, don't", async () => {
+    await defined();
+    expect(within(dialog()).getByLabelText("Seamless edges")).toBeInTheDocument();
+    await userEvent.click(within(dialog()).getByRole("radio", { name: "Stripes" }));
+    expect(within(dialog()).queryByLabelText("Seamless edges")).toBeNull();
+  });
+
+  it("keeps a tiling with a pattern, and picking the pattern later puts it back", async () => {
+    await defined();
+    expect(within(dialog()).getByTestId("saved-tiling")).toHaveTextContent("No tiling saved with this pattern yet.");
+    await tuneAndSave();
+    expect(storedPatterns()[0].tiling).toMatchObject({ scale: 150, angle: 30, offsetX: 0, offsetY: -25, seamless: 20, script: "none" });
+    expect(within(dialog()).getByTestId("saved-tiling")).toHaveTextContent("These are the settings saved with this pattern.");
+
+    // Later, with other settings in use (another pattern, another scale)…
+    await userEvent.click(within(dialog()).getByRole("radio", { name: "Stripes" }));
+    setAmount("Pattern scale", 400);
+    setAmount("Pattern angle", 0);
+    await userEvent.selectOptions(within(dialog()).getByLabelText("Script"), "brick");
+    // …picking the pattern lays it out as it was saved.
+    await userEvent.click(within(dialog()).getByRole("radio", { name: "Defined pattern: Stripy" }));
+    expect(amount("Pattern scale")).toBe(150);
+    expect(amount("Pattern angle")).toBe(30);
+    expect(amount("Offset down")).toBe(-25);
+    expect(amount("Seamless edges")).toBe(20);
+    expect(within(dialog()).getByLabelText("Script")).toHaveValue("none");
+
+    // A change is offered to be saved over it, or dropped for the saved one.
+    setAmount("Pattern scale", 90);
+    expect(within(dialog()).getByTestId("saved-tiling")).toHaveTextContent("Changed from the tiling saved with this pattern.");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Use saved" }));
+    expect(amount("Pattern scale")).toBe(150);
+    setAmount("Pattern scale", 90);
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Update saved tiling" }));
+    await waitFor(() => expect(storedPatterns()[0].tiling?.scale).toBe(90));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Forget" }));
+    await waitFor(() => expect(storedPatterns()[0].tiling).toBeUndefined());
+  });
+
+  it("the Paint Bucket's pattern list brings the saved tiling too", async () => {
+    await defined();
+    await tuneAndSave();
+    await userEvent.click(within(dialog()).getByRole("radio", { name: "Stripes" }));
+    setAmount("Pattern scale", 400);
+    await userEvent.click(within(dialog()).getByRole("button", { name: "OK" }));
+    await userEvent.keyboard("g");
+    await userEvent.selectOptions(screen.getByLabelText("Fill"), "pattern");
+    await userEvent.selectOptions(screen.getByLabelText("Pattern"), `custom:${storedPatterns()[0].id}`);
+    await openMenu("Edit", /^Fill…/);
+    expect(within(dialog()).getByRole("radio", { name: "Defined pattern: Stripy" })).toHaveAttribute("aria-checked", "true");
+    expect(amount("Pattern scale")).toBe(150);
+    expect(amount("Seamless edges")).toBe(20);
+  });
+
+  it("renames a pattern where it is picked, and refuses a name another pattern has", async () => {
+    await defined();
+    const id = storedPatterns()[0].id;
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Rename" }));
+    const field = within(dialog()).getByLabelText("Pattern name");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Pinstripe{Enter}");
+    await waitFor(() => expect(storedPatterns()[0].name).toBe("Pinstripe"));
+    // Enter renamed; it did not press the dialog's OK.
+    expect(within(dialog()).getByRole("radio", { name: "Defined pattern: Pinstripe" })).toHaveAttribute("aria-checked", "true");
+    expect(storedPatterns()[0].id).toBe(id);
+
+    // A second pattern can't take the first one's name; defining one of the same name numbers it.
+    await userEvent.type(within(dialog()).getByLabelText("New pattern name"), "pinstripe");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Define" }));
+    await waitFor(() => expect(storedPatterns().map((p) => p.name)).toEqual(["Pinstripe", "pinstripe (2)"]));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Rename" }));
+    await userEvent.clear(within(dialog()).getByLabelText("Pattern name"));
+    await userEvent.type(within(dialog()).getByLabelText("Pattern name"), "PINSTRIPE{Enter}");
+    expect(await screen.findByText(/already a pattern preset called “Pinstripe”/)).toBeInTheDocument();
+    expect(storedPatterns().map((p) => p.name)).toEqual(["Pinstripe", "pinstripe (2)"]);
+  });
+
+  it("is the preset library's Patterns: thumbnails, rename, delete — and a fill that used a deleted pattern falls back", async () => {
+    await defined();
+    await userEvent.click(within(dialog()).getByRole("button", { name: /^Manage patterns…/ }));
+    const library = await screen.findByRole("dialog", { name: "Preset library" });
+    expect(within(library).getByRole("button", { name: "Patterns (1)" })).toHaveAttribute("aria-pressed", "true");
+    const row = within(library).getByRole("listitem", { name: "Stripy" });
+    expect(row).toHaveTextContent(/10(\.\d)? × 10 mm tile/);
+    // The tile itself is the thumbnail.
+    expect(row.querySelector("img[data-pattern-thumb]")).toHaveAttribute("src", storedPatterns()[0].src);
+
+    await userEvent.click(within(row).getByRole("button", { name: "Rename Stripy" }));
+    const field = within(library).getByLabelText("New name for Stripy");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Awning{Enter}");
+    await waitFor(() => expect(storedPatterns()[0].name).toBe("Awning"));
+
+    await userEvent.click(within(library).getByRole("button", { name: "Delete Awning" }));
+    await userEvent.click(within(within(library).getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(storedPatterns()).toHaveLength(0));
+    await userEvent.click(within(library).getByRole("button", { name: "Done" }));
+
+    // The fill settings pointed at it: the dialog offers the presets, with nothing of the pattern left.
+    await userEvent.keyboard("{Shift>}{F5}{/Shift}");
+    await userEvent.selectOptions(within(dialog()).getByLabelText("Contents"), "pattern");
+    expect(within(dialog()).queryByRole("radio", { name: /^Defined pattern/ })).toBeNull();
+    expect(within(dialog()).getByText(/no longer in the library/)).toBeInTheDocument();
+  });
+
+  it("exports a pattern set to a file and imports it back", async () => {
+    await defined();
+    await tuneAndSave();
+    const original = storedPatterns()[0];
+    await userEvent.click(within(dialog()).getByRole("button", { name: /^Manage patterns…/ }));
+    const library = await screen.findByRole("dialog", { name: "Preset library" });
+
+    // Export: caught on its way to the browser.
+    const saved: { text: string; name: string }[] = [];
+    const realCreate = URL.createObjectURL;
+    const realClick = HTMLAnchorElement.prototype.click;
+    const blobs = new Map<string, Blob>();
+    URL.createObjectURL = (b: Blob | MediaSource) => {
+      const url = `blob:test-${blobs.size}`;
+      blobs.set(url, b as Blob);
+      return url;
+    };
+    URL.revokeObjectURL ??= () => {};
+    HTMLAnchorElement.prototype.click = function click(this: HTMLAnchorElement) {
+      const blob = blobs.get(this.href);
+      if (blob) saved.push({ text: "", name: this.download });
+      pending.push(
+        new Promise<void>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            saved[saved.length - 1].text = String(reader.result);
+            resolve();
+          };
+          reader.readAsText(blob as Blob);
+        })
+      );
+    };
+    const pending: Promise<void>[] = [];
+    try {
+      await userEvent.click(within(library).getByRole("button", { name: "Export shown (1)" }));
+      const setName = within(library).getByLabelText("Set name");
+      await userEvent.clear(setName);
+      await userEvent.type(setName, "Awnings{Enter}");
+      await Promise.all(pending);
+    } finally {
+      URL.createObjectURL = realCreate;
+      HTMLAnchorElement.prototype.click = realClick;
+    }
+    expect(saved.map((f) => f.name)).toEqual(["Awnings.presets.json"]);
+    const file = JSON.parse(saved[0].text) as { presets: { kind: string; name: string; data: CustomPattern }[] };
+    expect(file.presets).toHaveLength(1);
+    expect(file.presets[0]).toMatchObject({ kind: "pattern", name: "Stripy", data: { src: original.src, widthMm: original.widthMm, heightMm: original.heightMm, tiling: { scale: 150, seamless: 20 } } });
+
+    // Gone from the library, then brought back from the file.
+    await userEvent.click(within(library).getByRole("button", { name: "Delete Stripy" }));
+    await userEvent.click(within(within(library).getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(storedPatterns()).toHaveLength(0));
+    await userEvent.upload(within(library).getByLabelText("Preset set files"), new File([saved[0].text], "Awnings.presets.json", { type: "application/json" }));
+    const review = await within(library).findByRole("region", { name: "Import presets" });
+    expect(within(review).getAllByRole("status")[0]).toHaveTextContent("1 new");
+    await userEvent.click(within(review).getByRole("button", { name: /^Import/ }));
+    await waitFor(() => expect(storedPatterns()).toHaveLength(1));
+    expect(storedPatterns()[0]).toMatchObject({ name: "Stripy", src: original.src, widthMm: original.widthMm, heightMm: original.heightMm, tiling: original.tiling });
   });
 });
 
