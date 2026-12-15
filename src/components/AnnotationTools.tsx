@@ -16,6 +16,7 @@ import {
 import { newId, round } from "../lib/units";
 import { track } from "../lib/track";
 import { AnnotationMarks } from "./AnnotationMarks";
+import { tr } from "../i18n";
 
 /** The working overlay on the canvas: what there is, and what changing it does. */
 export interface CanvasAnnotations {
@@ -114,13 +115,13 @@ export const useAnnotationTools = ({
     openNote(null);
     const text = note.text.trim().slice(0, MAX_NOTE_LENGTH);
     if (note.fresh) {
-      if (text && !discard) change((a) => ({ ...a, notes: [...a.notes, { id: note.id, x: note.x, y: note.y, text }] }), "note-add", "Add Note");
+      if (text && !discard) change((a) => ({ ...a, notes: [...a.notes, { id: note.id, x: note.x, y: note.y, text }] }), "note-add", tr("annotationTools.addNote"));
       return;
     }
     const stored = latest.current?.data.notes.find((n) => n.id === note.id);
     if (!stored) return;
-    if (discard || !text) change((a) => removeAnnotation(a, { kind: "note", id: note.id }), "note-remove", "Delete Note");
-    else if (text !== stored.text) change((a) => ({ ...a, notes: a.notes.map((n) => (n.id === note.id ? { ...n, text } : n)) }), "note-edit", "Edit Note");
+    if (discard || !text) change((a) => removeAnnotation(a, { kind: "note", id: note.id }), "note-remove", tr("annotationTools.deleteNote"));
+    else if (text !== stored.text) change((a) => ({ ...a, notes: a.notes.map((n) => (n.id === note.id ? { ...n, text } : n)) }), "note-edit", tr("annotationTools.editNote"));
   };
 
   // Leaving for a tool that cannot open notes, or hiding the overlay, closes the note (and keeps it).
@@ -146,7 +147,7 @@ export const useAnnotationTools = ({
       () => {
         setMoving(null);
         const to = at;
-        if (to) change((a) => ({ ...a, notes: a.notes.map((n) => (n.id === note.id ? { ...n, ...to } : n)) }), "note-move", "Move Note");
+        if (to) change((a) => ({ ...a, notes: a.notes.map((n) => (n.id === note.id ? { ...n, ...to } : n)) }), "note-move", tr("annotationTools.moveNote"));
         // A click, not a drag: open it.
         else openNote({ ...note, fresh: false });
       }
@@ -167,8 +168,8 @@ export const useAnnotationTools = ({
       () => {
         setMoving(null);
         const placed = { ...marker, ...(at ?? {}) };
-        if (fresh) change((a) => ({ ...a, counts: [...a.counts, placed] }), "count-add", "Add Count Marker");
-        else if (at) change((a) => ({ ...a, counts: a.counts.map((c) => (c.id === marker.id ? placed : c)) }), "count-move", "Move Count Marker");
+        if (fresh) change((a) => ({ ...a, counts: [...a.counts, placed] }), "count-add", tr("annotationTools.addCountMarker"));
+        else if (at) change((a) => ({ ...a, counts: a.counts.map((c) => (c.id === marker.id ? placed : c)) }), "count-move", tr("annotationTools.moveCountMarker"));
         latest.current?.onSelect({ kind: "count", id: marker.id });
       }
     );
@@ -180,7 +181,7 @@ export const useAnnotationTools = ({
     event.preventDefault();
     // Alt-click takes a marker off; the rest renumber.
     if (event.altKey) {
-      change((a) => removeAnnotation(a, { kind: "count", id: marker.id }), "count-remove", "Remove Count Marker");
+      change((a) => removeAnnotation(a, { kind: "count", id: marker.id }), "count-remove", tr("annotationTools.removeCountMarker"));
       return;
     }
     dragMarker(event, marker, false);
@@ -208,8 +209,8 @@ export const useAnnotationTools = ({
           if (fresh) latest.current?.onSelect(null);
           return;
         }
-        if (fresh) change((a) => ({ ...a, measures: [...a.measures, made] }), "measure-add", "Measure");
-        else change((a) => ({ ...a, measures: a.measures.map((m) => (m.id === made.id ? made : m)) }), "measure-edit", which === "c" && !line.c ? "Measure Angle" : "Move Measurement");
+        if (fresh) change((a) => ({ ...a, measures: [...a.measures, made] }), "measure-add", tr("annotationTools.measure"));
+        else change((a) => ({ ...a, measures: a.measures.map((m) => (m.id === made.id ? made : m)) }), "measure-edit", which === "c" && !line.c ? tr("annotationTools.measureAngle") : tr("annotationTools.moveMeasurement"));
         latest.current?.onSelect({ kind: "measure", id: made.id });
       }
     );
@@ -249,7 +250,7 @@ export const useAnnotationTools = ({
       () => {
         setDraft(null);
         const made = next;
-        if (made) change((a) => ({ ...a, measures: a.measures.map((m) => (m.id === made.id ? made : m)) }), "measure-move", "Move Measurement");
+        if (made) change((a) => ({ ...a, measures: a.measures.map((m) => (m.id === made.id ? made : m)) }), "measure-move", tr("annotationTools.moveMeasurement"));
       }
     );
   };
@@ -291,7 +292,7 @@ export const useAnnotationTools = ({
       if (event.key === "Delete" || event.key === "Backspace") {
         const ref = a.selected;
         a.onSelect(null);
-        a.onChange(removeAnnotation(a.data, ref), `annotation-remove:${Date.now()}`, ref.kind === "measure" ? "Delete Measurement" : ref.kind === "count" ? "Remove Count Marker" : "Delete Note");
+        a.onChange(removeAnnotation(a.data, ref), `annotation-remove:${Date.now()}`, ref.kind === "measure" ? tr("annotationTools.deleteMeasurement") : ref.kind === "count" ? tr("annotationTools.removeCountMarker") : tr("annotationTools.deleteNote"));
       } else if (event.key === "Escape") a.onSelect(null);
       else return;
       event.preventDefault();
@@ -356,7 +357,7 @@ export const useAnnotationTools = ({
                   <circle
                     key={which}
                     role={measuring ? "button" : undefined}
-                    aria-label={measuring ? `Measurement point ${which.toUpperCase()}` : undefined}
+                    aria-label={measuring ? tr("annotationTools.measurementPointWhich", { which: which.toUpperCase() }) : undefined}
                     cx={px(p.x)}
                     cy={px(p.y)}
                     r={picked ? 4.5 : 7}
@@ -367,7 +368,7 @@ export const useAnnotationTools = ({
                     style={{ cursor: "crosshair" }}
                     onPointerDown={(e) => pressPoint(e, m, which)}
                   >
-                    {measuring && <title>{m.c ? "Drag to move this point" : "Drag to move this end · Alt-drag to pull out a second line and measure the angle"}</title>}
+                    {measuring && <title>{m.c ? tr("annotationTools.dragToMoveThisPoint") : tr("annotationTools.dragToMoveThisEndAlt")}</title>}
                   </circle>
                 ))}
               </g>
@@ -380,7 +381,7 @@ export const useAnnotationTools = ({
               {counting && (
                 <circle
                   role="button"
-                  aria-label={`Count marker ${i + 1}`}
+                  aria-label={tr("annotationTools.countMarkerI", { i: i + 1 })}
                   cx={px(c.x)}
                   cy={px(c.y)}
                   r={MARK.count + 1}
@@ -390,7 +391,7 @@ export const useAnnotationTools = ({
                   onPointerDown={(e) => pressMarker(e, c)}
                   onContextMenu={menu({ kind: "count", id: c.id })}
                 >
-                  <title>Drag to move · Alt-click to remove</title>
+                  <title>{tr("annotationTools.dragToMoveAltClickRemove")}</title>
                 </circle>
               )}
             </g>
@@ -407,7 +408,7 @@ export const useAnnotationTools = ({
                 {reading && !(open && noteEdit?.fresh) && (
                   <rect
                     role="button"
-                    aria-label={`Note: ${n.text}`}
+                    aria-label={tr("annotationTools.noteText", { text: n.text })}
                     x={px(n.x) - h}
                     y={px(n.y) - h}
                     width={h * 2}
@@ -429,7 +430,7 @@ export const useAnnotationTools = ({
         {noteEdit && (
           <div
             role="group"
-            aria-label="Note"
+            aria-label={tr("annotationTools.note")}
             className="pointer-events-auto absolute z-10 flex w-56 cursor-default flex-col gap-1.5 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-2 shadow-xl"
             style={{ left: px(noteEdit.x) + MARK.note + 8, top: px(noteEdit.y) - MARK.note }}
             onPointerDown={(e) => e.stopPropagation()}
@@ -440,11 +441,11 @@ export const useAnnotationTools = ({
             }}
           >
             <textarea
-              aria-label="Note text"
+              aria-label={tr("annotationTools.noteText2")}
               autoFocus
               rows={4}
               maxLength={MAX_NOTE_LENGTH}
-              placeholder="Type a note…"
+              placeholder={tr("annotationTools.typeANote")}
               className="w-full resize-y rounded-[5px] border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
               value={noteEdit.text}
               onChange={(e) => openNote({ ...noteEdit, text: e.target.value })}
@@ -462,15 +463,15 @@ export const useAnnotationTools = ({
                 className="rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium text-[var(--danger)] hover:bg-[var(--surface-3)]"
                 onClick={() => closeNote(true)}
               >
-                Delete note
+                {tr("annotationTools.deleteNote2")}
               </button>
               <button
                 type="button"
-                title="Keep the note and close (Esc)"
+                title={tr("annotationTools.keepTheNoteAndCloseEsc")}
                 className="rounded-[5px] bg-[var(--accent)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)]"
                 onClick={() => closeNote()}
               >
-                Done
+                {tr("common.done")}
               </button>
             </div>
           </div>

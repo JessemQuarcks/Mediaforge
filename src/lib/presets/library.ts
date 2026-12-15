@@ -34,6 +34,7 @@ import type { CameraRawPresetPatch } from "../filters/cameraRaw";
 import type { PatternData } from "../fill/patterns";
 import { FILL_PATTERNS_KEY, loadCustomPatterns, MAX_CUSTOM_PATTERNS, normalizePatternData, saveCustomPatterns } from "../fill/patterns";
 import { PATTERN_SCRIPTS } from "../fill/settings";
+import { getLocaleStamp, tr } from "../../i18n";
 
 export const PRESET_LIBRARY_KEY = "label-number-generator:preset-library:v1";
 
@@ -66,12 +67,12 @@ export interface KindInfo {
 }
 
 export const PRESET_KINDS: KindInfo[] = [
-  { kind: "brush", title: "Brushes", noun: "brush", limit: 500 },
-  { kind: "gradient", title: "Gradients", noun: "gradient", limit: 500 },
-  { kind: "layerStyle", title: "Layer styles", noun: "layer style", limit: 500 },
-  { kind: "stroke", title: "Strokes", noun: "stroke", limit: MAX_STROKE_PRESETS },
-  { kind: "cameraRaw", title: "Camera Raw", noun: "Camera Raw", limit: USER_PRESET_LIMIT },
-  { kind: "pattern", title: "Patterns", noun: "pattern", limit: MAX_CUSTOM_PATTERNS },
+  { kind: "brush", get title() { return tr("presets.library.brushes"); }, get noun() { return tr("presets.library.brush"); }, limit: 500 },
+  { kind: "gradient", get title() { return tr("presets.library.gradients"); }, get noun() { return tr("presets.library.gradient"); }, limit: 500 },
+  { kind: "layerStyle", get title() { return tr("presets.library.layerStyles"); }, get noun() { return tr("common.layerStyle2"); }, limit: 500 },
+  { kind: "stroke", get title() { return tr("common.strokes"); }, get noun() { return tr("presets.library.stroke"); }, limit: MAX_STROKE_PRESETS },
+  { kind: "cameraRaw", get title() { return tr("common.cameraRaw"); }, get noun() { return tr("common.cameraRaw"); }, limit: USER_PRESET_LIMIT },
+  { kind: "pattern", get title() { return tr("presets.library.patterns"); }, get noun() { return tr("presets.library.pattern"); }, limit: MAX_CUSTOM_PATTERNS },
 ];
 
 export const kindInfo = (kind: PresetKind): KindInfo => PRESET_KINDS.find((k) => k.kind === kind) ?? PRESET_KINDS[0];
@@ -121,7 +122,7 @@ export const nameKey = (name: string): string => name.normalize("NFC").toLowerCa
 
 /** `base`, or "base (2)", "base (3)"… — the first that isn't in `taken` (a set of `nameKey`s). */
 export const uniqueName = (base: string, taken: ReadonlySet<string>, max = PRESET_NAME_MAX): string => {
-  const start = clean(base, max) || "Untitled";
+  const start = clean(base, max) || tr("presets.library.untitled");
   if (!taken.has(nameKey(start))) return start;
   const stem = start.replace(/\s*\(\d+\)$/, "") || start;
   for (let n = 2; ; n++) {
@@ -196,16 +197,16 @@ const stable = (v: unknown): string => {
 export const sameData = (a: unknown, b: unknown): boolean => stable(a) === stable(b);
 
 const CAMERA_RAW_PANELS: Record<string, string> = {
-  profile: "Profile",
-  treatment: "Treatment",
-  basic: "Basic",
-  curve: "Curve",
-  mixer: "Colour mixer",
-  grading: "Colour grading",
-  detail: "Detail",
-  optics: "Optics",
-  effects: "Effects",
-  calibration: "Calibration",
+  get profile() { return tr("common.profile"); },
+  get treatment() { return tr("presets.library.treatment"); },
+  get basic() { return tr("common.basic"); },
+  get curve() { return tr("common.curve"); },
+  get mixer() { return tr("presets.library.colourMixer"); },
+  get grading() { return tr("presets.library.colourGrading"); },
+  get detail() { return tr("common.detail"); },
+  get optics() { return tr("presets.library.optics"); },
+  get effects() { return tr("common.effects"); },
+  get calibration() { return tr("presets.library.calibration"); },
 };
 
 /** One line on what a preset holds, for the library list. */
@@ -213,19 +214,19 @@ export const describePreset = (p: LibraryPreset): string => {
   switch (p.kind) {
     case "brush": {
       const b = p.data as Partial<BrushPresetData>;
-      const tip = BRUSH_TIPS.find((t) => t.value === b.tip)?.label ?? "Round";
-      return [tip, b.size !== undefined ? `${Math.round(b.size)} px` : "", b.hardness !== undefined ? `hardness ${Math.round(b.hardness)}%` : ""]
+      const tip = BRUSH_TIPS.find((t) => t.value === b.tip)?.label ?? tr("common.round");
+      return [tip, b.size !== undefined ? `${Math.round(b.size)} px` : "", b.hardness !== undefined ? tr("presets.library.hardnessPercent", { hardness: Math.round(b.hardness) }) : ""]
         .filter(Boolean)
         .join(" · ");
     }
     case "gradient": {
       const g = p.data as Gradient;
       const clear = g.stops.some((s) => s.opacity !== undefined && s.opacity < 100);
-      return `${g.stops.length} colour stops${clear ? " · with transparency" : ""}`;
+      return tr("presets.library.countColourStopsWithTransparency", { count: g.stops.length, clear });
     }
     case "layerStyle": {
       const on = enabledStyles(p.data as LayerStyle);
-      return on.length ? on.map(styleLabel).join(", ") : "Blending options";
+      return on.length ? on.map(styleLabel).join(", ") : tr("presets.library.blendingOptions");
     }
     case "stroke": {
       const st = p.data as StrokeStyle;
@@ -233,14 +234,14 @@ export const describePreset = (p: LibraryPreset): string => {
     }
     case "cameraRaw": {
       const panels = Object.keys(p.data as Rec).map((k) => CAMERA_RAW_PANELS[k] ?? k);
-      return panels.length ? panels.join(", ") : "No settings";
+      return panels.length ? panels.join(", ") : tr("presets.library.noSettings");
     }
     case "pattern": {
       const d = p.data as PatternData;
-      const size = `${Math.round(d.widthMm * 10) / 10} × ${Math.round(d.heightMm * 10) / 10} mm tile`;
+      const size = tr("presets.library.widthmmHeightmmMmTile", { widthMm: Math.round(d.widthMm * 10) / 10, heightMm: Math.round(d.heightMm * 10) / 10 });
       if (!d.tiling) return size;
       const t = d.tiling;
-      const layout = PATTERN_SCRIPTS.find((s) => s.value === t.script)?.label ?? "Tiled";
+      const layout = PATTERN_SCRIPTS.find((s) => s.value === t.script)?.label ?? tr("presets.library.tiled");
       return [
         size,
         `saved tiling: ${layout}, ${Math.round(t.scale)}%`,
@@ -258,11 +259,13 @@ export const describePreset = (p: LibraryPreset): string => {
  * Built-in presets
  * ------------------------------------------------------------------ */
 
-let builtIns: LibraryPreset[] | null = null;
+let builtIns: { stamp: string; list: LibraryPreset[] } | null = null;
 
 /** The presets that ship with the editor, for browsing alongside the user's own. */
 export const builtInPresets = (): LibraryPreset[] => {
-  builtIns ??= [
+  // Their names are messages: the list is made again when the language changes.
+  if (builtIns?.stamp === getLocaleStamp()) return builtIns.list;
+  const list = [
     ...BRUSH_PRESETS.map(
       (p): LibraryPreset => ({ id: `builtin:brush:${p.key}`, kind: "brush", name: p.label, created: 0, data: p.settings as BrushPresetData, builtIn: true })
     ),
@@ -273,7 +276,8 @@ export const builtInPresets = (): LibraryPreset[] => {
       (p): LibraryPreset => ({ id: `builtin:cameraRaw:${p.id}`, kind: "cameraRaw", name: p.name, group: p.group, created: 0, data: p.patch, builtIn: true })
     ),
   ];
-  return builtIns;
+  builtIns = { stamp: getLocaleStamp(), list };
+  return list;
 };
 
 /* ---------------------------------------------------------------------
@@ -330,7 +334,7 @@ const readOwn = (raw: string | null): LibraryState => {
     presets.push({
       id,
       kind,
-      name: cleanPresetName(item.name) || `Untitled ${kindInfo(kind).noun}`,
+      name: cleanPresetName(item.name) || tr("presets.library.untitledNoun", { noun: kindInfo(kind).noun }),
       ...(group ? { group } : {}),
       created: typeof item.created === "number" && Number.isFinite(item.created) ? item.created : 0,
       data,
@@ -355,7 +359,7 @@ const readAll = (raws: (string | null)[]): LibraryState => {
       return {
         id: fullId("pattern", p.id),
         kind: "pattern",
-        name: cleanPresetName(p.name) || "Untitled pattern",
+        name: cleanPresetName(p.name) || tr("presets.library.untitledPattern"),
         ...(group ? { group } : {}),
         created: p.created ?? 0,
         data: { src, widthMm, heightMm, ...(tiling ? { tiling } : {}) },
@@ -474,7 +478,7 @@ const fail = (reason: Exclude<LibraryResult, { ok: true }>["reason"], message: s
   message,
 });
 
-const STORAGE_MESSAGE = "The browser refused to save it (storage is full or blocked). Nothing was changed.";
+const STORAGE_MESSAGE = () => tr("presets.library.theBrowserRefusedToSaveIt");
 
 const withGroup = (state: LibraryState, group: string): string[] =>
   state.groups.some((g) => nameKey(g) === nameKey(group)) ? state.groups : [...state.groups, group];
@@ -495,38 +499,38 @@ export const addPreset = <K extends PresetKind>(
 ): LibraryResult<{ preset: LibraryPreset<K> }> => {
   const info = kindInfo(kind);
   const cleanName = cleanPresetName(name);
-  if (!cleanName) return fail("name", "Give the preset a name first.");
+  if (!cleanName) return fail("name", tr("presets.library.giveThePresetANameFirst"));
   const safe = normalizePresetData(kind, data);
-  if (!safe) return fail("invalid", `These aren't ${info.noun} settings.`);
+  if (!safe) return fail("invalid", tr("presets.library.theseArentNounSettings", { noun: info.noun }));
   const state = getLibrary();
   const group = cleanGroupName(options.group);
   const existing = findByName(state, kind, cleanName);
-  if (existing && !options.replace) return fail("exists", `There is already a ${info.noun} preset called “${existing.name}”.`);
+  if (existing && !options.replace) return fail("exists", tr("presets.library.thereIsAlreadyANounPreset", { noun: info.noun, name: existing.name }));
   let preset: LibraryPreset;
   let presets: LibraryPreset[];
   if (existing) {
     preset = { ...existing, name: cleanName, data: safe, created: Date.now(), ...(group ? { group: groupNamed(state, group) } : {}) };
     presets = state.presets.map((p) => (p.id === existing.id ? preset : p));
   } else {
-    if (presetsOf(state, kind).length >= info.limit) return fail("limit", `The library holds at most ${info.limit} ${info.noun} presets. Delete some first.`);
+    if (presetsOf(state, kind).length >= info.limit) return fail("limit", tr("presets.library.theLibraryHoldsAtMostLimit", { limit: info.limit, noun: info.noun }));
     preset = { id: fullId(kind, newId()), kind, name: cleanName, ...(group ? { group: groupNamed(state, group) } : {}), created: Date.now(), data: safe };
     presets = [...state.presets, preset];
   }
   const next = { presets, groups: group ? withGroup(state, group) : state.groups };
-  return commitLibrary(next) ? { ok: true, preset: preset as unknown as LibraryPreset<K> } : fail("storage", STORAGE_MESSAGE);
+  return commitLibrary(next) ? { ok: true, preset: preset as unknown as LibraryPreset<K> } : fail("storage", STORAGE_MESSAGE());
 };
 
 export const renamePreset = (id: string, name: string): LibraryResult => {
   const state = getLibrary();
   const preset = state.presets.find((p) => p.id === id);
-  if (!preset) return fail("missing", "That preset is no longer in the library.");
+  if (!preset) return fail("missing", tr("presets.library.thatPresetIsNoLongerIn"));
   const cleanName = cleanPresetName(name);
-  if (!cleanName) return fail("name", "A preset needs a name.");
+  if (!cleanName) return fail("name", tr("presets.library.aPresetNeedsAName"));
   if (cleanName === preset.name) return { ok: true };
   const clash = findByName(state, preset.kind, cleanName, id);
-  if (clash) return fail("exists", `There is already a ${kindInfo(preset.kind).noun} preset called “${clash.name}”.`);
+  if (clash) return fail("exists", tr("presets.library.thereIsAlreadyANounPreset", { noun: kindInfo(preset.kind).noun, name: clash.name }));
   const next = { ...state, presets: state.presets.map((p) => (p.id === id ? { ...p, name: cleanName } : p)) };
-  return commitLibrary(next) ? { ok: true } : fail("storage", STORAGE_MESSAGE);
+  return commitLibrary(next) ? { ok: true } : fail("storage", STORAGE_MESSAGE());
 };
 
 export const deletePresets = (ids: string[]): LibraryResult<{ count: number }> => {
@@ -535,17 +539,17 @@ export const deletePresets = (ids: string[]): LibraryResult<{ count: number }> =
   const presets = state.presets.filter((p) => !gone.has(p.id));
   const count = state.presets.length - presets.length;
   if (count === 0) return { ok: true, count };
-  return commitLibrary({ ...state, presets }) ? { ok: true, count } : fail("storage", STORAGE_MESSAGE);
+  return commitLibrary({ ...state, presets }) ? { ok: true, count } : fail("storage", STORAGE_MESSAGE());
 };
 
 /** File presets under a group (made if it doesn't exist), or under none. */
 export const movePresets = (ids: string[], group: string | null): LibraryResult => {
   const state = getLibrary();
   const target = group === null ? "" : cleanGroupName(group);
-  if (group !== null && !target) return fail("name", "Give the group a name first.");
+  if (group !== null && !target) return fail("name", tr("presets.library.giveTheGroupANameFirst"));
   const known = target ? groupNamed(state, target) : "";
   if (target && known === target && !state.groups.includes(target) && state.groups.length >= GROUP_LIMIT)
-    return fail("limit", `The library holds at most ${GROUP_LIMIT} groups.`);
+    return fail("limit", tr("presets.library.theLibraryHoldsAtMostGrouplimit", { groupLimit: GROUP_LIMIT }));
   const moving = new Set(ids);
   const presets = state.presets.map((p) => {
     if (!moving.has(p.id)) return p;
@@ -553,30 +557,30 @@ export const movePresets = (ids: string[], group: string | null): LibraryResult 
     void _old;
     return known ? { ...rest, group: known } : rest;
   });
-  return commitLibrary({ presets, groups: known ? withGroup(state, known) : state.groups }) ? { ok: true } : fail("storage", STORAGE_MESSAGE);
+  return commitLibrary({ presets, groups: known ? withGroup(state, known) : state.groups }) ? { ok: true } : fail("storage", STORAGE_MESSAGE());
 };
 
 export const createGroup = (name: string): LibraryResult<{ group: string }> => {
   const state = getLibrary();
   const group = cleanGroupName(name);
-  if (!group) return fail("name", "Give the group a name first.");
-  if (state.groups.some((g) => nameKey(g) === nameKey(group))) return fail("exists", `There is already a group called “${groupNamed(state, group)}”.`);
-  if (state.groups.length >= GROUP_LIMIT) return fail("limit", `The library holds at most ${GROUP_LIMIT} groups.`);
-  return commitLibrary({ ...state, groups: [...state.groups, group] }) ? { ok: true, group } : fail("storage", STORAGE_MESSAGE);
+  if (!group) return fail("name", tr("presets.library.giveTheGroupANameFirst"));
+  if (state.groups.some((g) => nameKey(g) === nameKey(group))) return fail("exists", tr("presets.library.thereIsAlreadyAGroupCalled", { state: groupNamed(state, group) }));
+  if (state.groups.length >= GROUP_LIMIT) return fail("limit", tr("presets.library.theLibraryHoldsAtMostGrouplimit", { groupLimit: GROUP_LIMIT }));
+  return commitLibrary({ ...state, groups: [...state.groups, group] }) ? { ok: true, group } : fail("storage", STORAGE_MESSAGE());
 };
 
 export const renameGroup = (from: string, to: string): LibraryResult<{ group: string }> => {
   const state = getLibrary();
   const group = cleanGroupName(to);
-  if (!group) return fail("name", "A group needs a name.");
-  if (!state.groups.includes(from)) return fail("missing", "That group is no longer in the library.");
+  if (!group) return fail("name", tr("presets.library.aGroupNeedsAName"));
+  if (!state.groups.includes(from)) return fail("missing", tr("presets.library.thatGroupIsNoLongerIn"));
   if (group === from) return { ok: true, group };
-  if (state.groups.some((g) => g !== from && nameKey(g) === nameKey(group))) return fail("exists", `There is already a group called “${groupNamed(state, group)}”.`);
+  if (state.groups.some((g) => g !== from && nameKey(g) === nameKey(group))) return fail("exists", tr("presets.library.thereIsAlreadyAGroupCalled", { state: groupNamed(state, group) }));
   const next = {
     groups: state.groups.map((g) => (g === from ? group : g)),
     presets: state.presets.map((p) => (p.group === from ? { ...p, group } : p)),
   };
-  return commitLibrary(next) ? { ok: true, group } : fail("storage", STORAGE_MESSAGE);
+  return commitLibrary(next) ? { ok: true, group } : fail("storage", STORAGE_MESSAGE());
 };
 
 /** Remove a group. Its presets are kept, ungrouped. */
@@ -591,7 +595,7 @@ export const deleteGroup = (name: string): LibraryResult => {
       return rest;
     }),
   };
-  return commitLibrary(next) ? { ok: true } : fail("storage", STORAGE_MESSAGE);
+  return commitLibrary(next) ? { ok: true } : fail("storage", STORAGE_MESSAGE());
 };
 
 /* ---------------------------------------------------------------------
@@ -606,8 +610,8 @@ export const patternPresetId = (patternId: string): string => fullId("pattern", 
 export const updatePatternData = (patternId: string, data: unknown): LibraryResult => {
   const state = getLibrary();
   const id = patternPresetId(patternId);
-  if (!state.presets.some((p) => p.id === id)) return fail("missing", "That pattern is no longer in the library.");
+  if (!state.presets.some((p) => p.id === id)) return fail("missing", tr("presets.library.thatPatternIsNoLongerIn"));
   const safe = normalizePatternData(data);
-  if (!safe) return fail("invalid", "These aren't pattern settings.");
-  return commitLibrary({ ...state, presets: state.presets.map((p) => (p.id === id ? { ...p, data: safe } : p)) }) ? { ok: true } : fail("storage", STORAGE_MESSAGE);
+  if (!safe) return fail("invalid", tr("presets.library.theseArentPatternSettings"));
+  return commitLibrary({ ...state, presets: state.presets.map((p) => (p.id === id ? { ...p, data: safe } : p)) }) ? { ok: true } : fail("storage", STORAGE_MESSAGE());
 };

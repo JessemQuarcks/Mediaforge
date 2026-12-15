@@ -35,6 +35,7 @@ import { gridOf, coverageBounds } from "../lib/fill/engine";
 import { compositeFill, greyRgba } from "../lib/fill/blend";
 import { context2d, encodeRgbaPng, makeCanvas } from "../lib/selection/pixels";
 import type { PaintCommit, PaintSession, PaintTarget } from "./Canvas";
+import { tr } from "../i18n";
 
 /** What the App gives the retouching tools. */
 export interface CanvasRetouch {
@@ -310,7 +311,7 @@ export const useRetouch = (deps: Deps) => {
     }
     const src = sourceRef.current;
     if (!src || src.designId !== d.design.id) {
-      r.notify("info", "Alt-click to set where the Clone Stamp copies from, then paint.");
+      r.notify("info", tr("retouch.altClickToSetWhereThe"));
       return;
     }
     const s = r.clone;
@@ -414,9 +415,9 @@ export const useRetouch = (deps: Deps) => {
           strokeMap.current = null;
           setPainting(false);
           const out = p ? dataUrl(d.paintCanvasRef.current) : "";
-          if (!p) r.notify("error", "Couldn't read the clone source in this browser.");
+          if (!p) r.notify("error", tr("retouch.couldntReadTheCloneSourceIn"));
           if (out.startsWith("data:image/png")) {
-            void Promise.resolve(d.onCommitPaint(target, out, "Clone Stamp"))
+            void Promise.resolve(d.onCommitPaint(target, out, tr("retouch.cloneStamp")))
               .then((final) => decodeRaster(final || out))
               .catch(() => null)
               .then(() => d.setPaint(null));
@@ -558,7 +559,7 @@ export const useRetouch = (deps: Deps) => {
               setBusy(false);
               setPainting(false);
               if (out.startsWith("data:image/png")) {
-                void Promise.resolve(d.onCommitPaint(target, out, "Spot Healing Brush"))
+                void Promise.resolve(d.onCommitPaint(target, out, tr("retouch.spotHealingBrush")))
                   .then((final) => decodeRaster(final || out))
                   .catch(() => null)
                   .then(() => d.setPaint(null));

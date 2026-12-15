@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { PresetKind } from "../lib/presets/library";
 import { addPreset, kindInfo } from "../lib/presets/library";
 import { Button, inputClass } from "./controls";
+import { tr } from "../i18n";
 
 /**
  * "Save as preset…": names the current settings and files them in the preset
@@ -11,7 +12,7 @@ import { Button, inputClass } from "./controls";
 export const SavePreset = ({
   kind,
   data,
-  label = "Save as preset…",
+  label = tr("savePreset.saveAsPreset"),
   disabled,
   disabledTitle,
   onSaved,
@@ -48,7 +49,7 @@ export const SavePreset = ({
           <Button
             variant="ghost"
             disabled={disabled}
-            title={disabled ? disabledTitle : `Save these settings as a ${kindInfo(kind).noun} preset`}
+            title={disabled ? disabledTitle : tr("savePreset.saveTheseSettingsAsANoun", { noun: kindInfo(kind).noun })}
             onClick={() => {
               setSaved("");
               setName("");
@@ -71,9 +72,9 @@ export const SavePreset = ({
       <div className="flex flex-wrap items-center gap-1.5">
         <input
           autoFocus
-          aria-label="Preset name"
+          aria-label={tr("common.presetName")}
           aria-invalid={!!problem}
-          placeholder="Preset name"
+          placeholder={tr("common.presetName")}
           className={`${inputClass} min-w-0 flex-1 !py-1`}
           value={name}
           onChange={(e) => {
@@ -93,10 +94,10 @@ export const SavePreset = ({
           }}
         />
         <Button variant="primary" onClick={() => save(false)}>
-          Save
+          {tr("common.save")}
         </Button>
         <Button variant="ghost" onClick={() => (setName(null), setProblem(null))}>
-          Cancel
+          {tr("common.cancel")}
         </Button>
       </div>
       {problem && (
@@ -104,7 +105,7 @@ export const SavePreset = ({
           {problem.message}
           {problem.canReplace && (
             <Button variant="danger" onClick={() => save(true)}>
-              Replace it
+              {tr("savePreset.replaceIt")}
             </Button>
           )}
         </p>

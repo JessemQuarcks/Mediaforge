@@ -14,6 +14,7 @@ import type { GifSettings } from "../lib/animation/export";
 import { MAX_GIF_SCALE, MIN_GIF_SCALE, gifProblem, gifShots, gifSize, sanitizeGifSettings } from "../lib/animation/export";
 import { Modal } from "./Dialogs";
 import { Button, NumberInput, Toggle } from "./controls";
+import { tr } from "../i18n";
 
 export const GIF_SETTINGS_KEY = "label-number-generator:gif-export:v1";
 
@@ -43,26 +44,26 @@ const GifExportDialog = ({ design, onExport, onClose }: { design: LabelDesign; o
   const seconds = Math.round(durationOf(frames) / 10) / 100;
 
   return (
-    <Modal title="Export animated GIF" onClose={onClose} width="24rem">
+    <Modal title={tr("gifExportDialog.exportAnimatedGif")} onClose={onClose} width="24rem">
       <div className="flex flex-col gap-4">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
-          <dt className="text-[var(--text-faint)]">Frames</dt>
+          <dt className="text-[var(--text-faint)]">{tr("gifExportDialog.frames")}</dt>
           <dd className="text-[var(--text-dim)]" data-testid="gif-frames">
             {frames.length}
-            {pictures < frames.length && ` (${pictures} drawn: neighbours that look the same share a picture)`} · {seconds} s a pass
+            {pictures < frames.length && tr("gifExportDialog.picturesDrawnNeighboursThatLookThe", { pictures })} {tr("gifExportDialog.secondsSAPass", { seconds })}
           </dd>
-          <dt className="text-[var(--text-faint)]">Plays</dt>
+          <dt className="text-[var(--text-faint)]">{tr("gifExportDialog.plays")}</dt>
           <dd className="text-[var(--text-dim)]" data-testid="gif-loop">
-            {loop === 0 ? "Forever" : loop === 1 ? "Once" : `${loop} times`}
+            {loop === 0 ? tr("gifExportDialog.forever") : loop === 1 ? tr("gifExportDialog.once") : tr("gifExportDialog.loopTimes", { loop })}
           </dd>
-          <dt className="text-[var(--text-faint)]">Size</dt>
+          <dt className="text-[var(--text-faint)]">{tr("common.size")}</dt>
           <dd className="font-semibold tabular-nums text-[var(--text)]" data-testid="gif-size">
-            {size.width} × {size.height} px
+            {tr("gifExportDialog.widthHeightPx", { width: size.width, height: size.height })}
           </dd>
         </dl>
 
         <NumberInput
-          label="Scale"
+          label={tr("common.scale")}
           value={settings.scale}
           onChange={(scale) => setSettings((s) => ({ ...s, scale }))}
           min={MIN_GIF_SCALE}
@@ -71,18 +72,15 @@ const GifExportDialog = ({ design, onExport, onClose }: { design: LabelDesign; o
           allowMin
           integer
           suffix="%"
-          hint="100% is the label at screen size. Every frame is drawn at this size, not enlarged from the screen."
+          hint={tr("gifExportDialog.n100IsTheLabelAtScreen")}
         />
         <Toggle
-          label="Keep transparency"
+          label={tr("gifExportDialog.keepTransparency")}
           checked={settings.transparent}
           onChange={(transparent) => setSettings((s) => ({ ...s, transparent }))}
         />
         <p className="-mt-2 text-[11px] leading-snug text-[var(--text-faint)]">
-          {settings.transparent
-            ? "Rounded corners and a transparent background stay see-through. A GIF pixel is there or it isn't, so soft edges turn hard."
-            : "Frames are drawn on white."}{" "}
-          A GIF holds 256 colours a frame: flat artwork keeps its colours exactly, photographs and gradients are reduced.
+          {tr("gifExportDialog.roundedCornersAndATransparentBackground", { transparent: settings.transparent })}
         </p>
 
         {problem && (
@@ -93,7 +91,7 @@ const GifExportDialog = ({ design, onExport, onClose }: { design: LabelDesign; o
       </div>
 
       <div className="mt-4 flex items-center justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{tr("common.cancel")}</Button>
         <Button
           variant="primary"
           disabled={!!problem}
@@ -102,7 +100,7 @@ const GifExportDialog = ({ design, onExport, onClose }: { design: LabelDesign; o
             onClose();
           }}
         >
-          Export
+          {tr("common.export")}
         </Button>
       </div>
     </Modal>

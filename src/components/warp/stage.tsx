@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 import type { WarpStage } from "./useWarpStage";
 import { ZOOM_STEPS } from "./useWarpStage";
+import { tr } from "../../i18n";
 
 const CHECKER: React.CSSProperties = {
   backgroundImage:
@@ -77,12 +78,12 @@ export const WarpStageView = ({
               {children}
             </div>
           ) : (
-            <p className="px-6 text-center text-[11px] text-[var(--text-faint)]">Loading the layer… (or its pixels can't be read in this browser)</p>
+            <p className="px-6 text-center text-[11px] text-[var(--text-faint)]">{tr("warp.stage.loadingTheLayerOrItsPixels")}</p>
           )}
         </div>
       </div>
       <div role="status" className="shrink-0 truncate border-t border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-[10.5px] text-[var(--text-faint)]">
-        {sample && !stage.base ? "Preparing the layer…" : status}
+        {sample && !stage.base ? tr("common.preparingTheLayer") : status}
       </div>
     </div>
   );
@@ -91,14 +92,14 @@ export const WarpStageView = ({
 /** The zoom menu in a workspace's title bar. */
 export const ZoomSelect = ({ stage }: { stage: WarpStage }) => (
   <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-    Zoom
+    {tr("common.zoom")}
     <select
-      aria-label="Zoom"
+      aria-label={tr("common.zoom")}
       value={stage.zoom === "fit" ? "fit" : String(stage.zoom)}
       onChange={(e) => stage.setZoom(e.target.value === "fit" ? "fit" : Number(e.target.value))}
       className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-[11px]"
     >
-      <option value="fit">Fit in View</option>
+      <option value="fit">{tr("common.fitInView")}</option>
       {ZOOM_STEPS.map((z) => (
         <option key={z} value={z}>
           {z * 100} %

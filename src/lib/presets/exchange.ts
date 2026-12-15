@@ -29,6 +29,7 @@ import {
   sameData,
   uniqueName,
 } from "./library";
+import { tr } from "../../i18n";
 
 export const PRESET_SET_FORMAT = "label-number-generator/preset-set";
 export const PRESET_SET_VERSION = 1;
@@ -46,7 +47,7 @@ export const serializePresetSet = (name: string, presets: LibraryPreset[]): stri
     {
       format: PRESET_SET_FORMAT,
       version: PRESET_SET_VERSION,
-      name: cleanPresetName(name) || "Presets",
+      name: cleanPresetName(name) || tr("common.presets"),
       exported: new Date().toISOString(),
       presets: presets
         .filter((p) => !p.builtIn)
@@ -62,7 +63,7 @@ export const presetSetFileName = (name: string): string => {
     .replace(/[\\/:*?"<>|]/g, "-")
     .replace(/^\.+/, "")
     .trim();
-  return `${safe || "Presets"}.presets.json`;
+  return `${safe || tr("common.presets")}.presets.json`;
 };
 
 /* ---------------------------------------------------------------------
@@ -160,12 +161,12 @@ const fileProblem = (file: string, reason: string): ParsedImport => ({ presets: 
 export const parsePresetFile = (text: string, file: string): ParsedImport => {
   // A byte-order mark or stray whitespace is not a reason to refuse a file.
   const body = text.replace(/^\uFEFF/, "").trim();
-  if (!body) return fileProblem(file, "The file is empty.");
+  if (!body) return fileProblem(file, tr("presets.exchange.theFileIsEmpty"));
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
   } catch {
-    return fileProblem(file, "This isn’t a preset file: it can’t be read as JSON (it may be damaged or cut short).");
+    return fileProblem(file, tr("presets.exchange.thisIsntAPresetFileIt"));
   }
   let list: unknown;
   let version: unknown;
@@ -175,27 +176,27 @@ export const parsePresetFile = (text: string, file: string): ParsedImport => {
     version = parsed.version;
     if (!Array.isArray(list)) {
       if (Array.isArray(parsed.designs)) {
-        return fileProblem(file, "This is a project or design file, not a preset set. Open it with File ▸ Open project… or File ▸ Import….");
+        return fileProblem(file, tr("presets.exchange.thisIsAProjectOrDesign"));
       }
-      if (isRec(parsed.overrides)) return fileProblem(file, "This is a keyboard shortcuts file, not a preset set.");
-      return fileProblem(file, "This isn’t a preset set: it has no list of presets.");
+      if (isRec(parsed.overrides)) return fileProblem(file, tr("presets.exchange.thisIsAKeyboardShortcutsFile"));
+      return fileProblem(file, tr("presets.exchange.thisIsntAPresetSetIt"));
     }
-  } else return fileProblem(file, "This isn’t a preset set: it has no list of presets.");
+  } else return fileProblem(file, tr("presets.exchange.thisIsntAPresetSetIt"));
 
   const out: ParsedImport = { presets: [], problems: [], notes: [] };
   const entries = list as unknown[];
-  if (entries.length === 0) return fileProblem(file, "The set has no presets in it.");
+  if (entries.length === 0) return fileProblem(file, tr("presets.exchange.theSetHasNoPresetsIn"));
   if (typeof version === "number" && version > PRESET_SET_VERSION) {
-    out.notes.push(`“${file}” was made by a newer version of the editor; settings this version doesn’t know were left out.`);
+    out.notes.push(tr("presets.exchange.fileWasMadeByANewer", { file }));
   }
   if (entries.length > IMPORT_MAX_PRESETS) {
-    out.notes.push(`“${file}” has ${entries.length} entries; only the first ${IMPORT_MAX_PRESETS} were read.`);
+    out.notes.push(tr("presets.exchange.fileHasCountEntriesOnlyThe", { file, count: entries.length, importMaxPresets: IMPORT_MAX_PRESETS }));
   }
   let unnamed = 0;
   entries.slice(0, IMPORT_MAX_PRESETS).forEach((entry, i) => {
-    const label = isRec(entry) && cleanPresetName(entry.name) ? `“${cleanPresetName(entry.name)}”` : `Entry ${i + 1}`;
+    const label = isRec(entry) && cleanPresetName(entry.name) ? `“${cleanPresetName(entry.name)}”` : tr("presets.exchange.entryI", { i: i + 1 });
     if (!isRec(entry)) {
-      out.problems.push({ file, item: label, reason: "It isn’t a preset." });
+      out.problems.push({ file, item: label, reason: tr("presets.exchange.itIsntAPreset") });
       return;
     }
     const kind = entry.kind === undefined || entry.kind === null ? guessKind(entry) : kindFrom(entry.kind);
@@ -205,26 +206,26 @@ export const parsePresetFile = (text: string, file: string): ParsedImport => {
         item: label,
         reason:
           entry.kind === undefined || entry.kind === null
-            ? "It doesn’t say what kind of preset it is."
-            : `“${String(entry.kind).slice(0, 40)}” is not a kind of preset this editor has (${PRESET_KINDS.map((k) => k.title.toLowerCase()).join(", ")}).`,
+            ? tr("presets.exchange.itDoesntSayWhatKindOf")
+            : tr("presets.exchange.kindIsNotAOfPreset", { kind: String(entry.kind).slice(0, 40), presetKinds: PRESET_KINDS.map((k) => k.title.toLowerCase()).join(", ") }),
       });
       return;
     }
     const data = normalizePresetData(kind, dataOf(entry, kind));
     if (!data) {
-      out.problems.push({ file, item: label, reason: `Its ${kindInfo(kind).noun} settings are missing or unreadable.` });
+      out.problems.push({ file, item: label, reason: tr("presets.exchange.itsNounSettingsAreMissingOr", { noun: kindInfo(kind).noun }) });
       return;
     }
     let name = cleanPresetName(entry.name);
     if (!name) {
       unnamed += 1;
-      name = `Untitled ${kindInfo(kind).noun}`;
+      name = tr("presets.exchange.untitledNoun", { noun: kindInfo(kind).noun });
     }
     const group = cleanGroupName(entry.group);
     out.presets.push({ key: `${file}#${i}`, kind, name, ...(group ? { group } : {}), data, file });
   });
-  if (unnamed) out.notes.push(`${unnamed} ${unnamed === 1 ? "preset" : "presets"} in “${file}” had no name and ${unnamed === 1 ? "was" : "were"} given one.`);
-  if (out.presets.length === 0 && out.problems.length === 0) return fileProblem(file, "The set has no presets in it.");
+  if (unnamed) out.notes.push(tr("presets.exchange.unnamedPresetInFileHadNo", { unnamed, file }));
+  if (out.presets.length === 0 && out.problems.length === 0) return fileProblem(file, tr("presets.exchange.theSetHasNoPresetsIn"));
   return out;
 };
 
@@ -249,12 +250,12 @@ export const readPresetFiles = async (files: File[]): Promise<ParsedImport> => {
     seen.set(file.name, n);
     const label = n > 1 ? `${file.name} (${n})` : file.name;
     let part: ParsedImport;
-    if (file.size > IMPORT_MAX_BYTES) part = fileProblem(label, `The file is too big to be a preset set (over ${Math.round(IMPORT_MAX_BYTES / 1024 / 1024)} MB).`);
+    if (file.size > IMPORT_MAX_BYTES) part = fileProblem(label, tr("presets.exchange.theFileIsTooBigTo", { importMaxBytes: Math.round(IMPORT_MAX_BYTES / 1024 / 1024) }));
     else {
       try {
         part = parsePresetFile(await readText(file), label);
       } catch {
-        part = fileProblem(label, "The file couldn’t be read.");
+        part = fileProblem(label, tr("presets.exchange.theFileCouldntBeRead"));
       }
     }
     out.presets.push(...part.presets);
@@ -310,7 +311,7 @@ export const planImport = (state: LibraryState, incoming: IncomingPreset[]): Imp
         continue;
       }
       const name = uniqueName(item.name, taken.get(item.kind) as Set<string>);
-      plan.notes.push(`“${item.name}” (${kindInfo(item.kind).noun}) is in the import more than once with different settings; the later one comes in as “${name}”.`);
+      plan.notes.push(tr("presets.exchange.nameNounIsInTheImport", { name: item.name, noun: kindInfo(item.kind).noun, name2: name }));
       item = { ...item, name };
     }
     placed.set(`${item.kind}|${nameKey(item.name)}`, item);
@@ -327,7 +328,7 @@ export const planImport = (state: LibraryState, incoming: IncomingPreset[]): Imp
     conflict.suggestedName = uniqueName(conflict.incoming.name, names);
     names.add(nameKey(conflict.suggestedName));
   }
-  if (repeats) plan.notes.push(`${repeats} ${repeats === 1 ? "preset was" : "presets were"} in the import twice; the copies were left out.`);
+  if (repeats) plan.notes.push(tr("presets.exchange.repeatsPresetWasInTheImport", { repeats }));
   return plan;
 };
 
@@ -369,14 +370,14 @@ export const decisionErrors = (state: LibraryState, plan: ImportPlan, decisions:
   for (const c of plan.conflicts) {
     const decision = decisions[c.key];
     if (!decision) {
-      errors[c.key] = "Choose what to do with this one.";
+      errors[c.key] = tr("presets.exchange.chooseWhatToDoWithThis");
       continue;
     }
     if (decision.action !== "keepBoth") continue;
     const name = keepBothName(c, decision);
-    if (!name) errors[c.key] = "Give the incoming preset a name.";
+    if (!name) errors[c.key] = tr("presets.exchange.giveTheIncomingPresetAName");
     else if ((used.get(c.incoming.kind)?.get(nameKey(name)) ?? 0) > 1) {
-      errors[c.key] = `“${name}” is already taken by another ${kindInfo(c.incoming.kind).noun} preset. Pick a different name.`;
+      errors[c.key] = tr("presets.exchange.nameIsAlreadyTakenByAnother", { name, noun: kindInfo(c.incoming.kind).noun });
     }
   }
   return errors;
@@ -457,7 +458,7 @@ export const applyImport = (plan: ImportPlan, decisions: ConflictDecisions): Imp
 
   if (result.added === 0 && result.replaced === 0) return result;
   if (!commitLibrary({ presets, groups })) {
-    return { ...result, ok: false, added: 0, replaced: 0, error: "The browser refused to save the import (storage is full or blocked). Nothing was changed." };
+    return { ...result, ok: false, added: 0, replaced: 0, error: tr("presets.exchange.theBrowserRefusedToSaveThe") };
   }
   return result;
 };

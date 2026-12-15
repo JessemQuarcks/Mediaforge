@@ -4,6 +4,7 @@ import type { MemoryReport } from "./memory";
 import { measureAlternatives, measureDesigns, readHeap, savedBytes } from "./memory";
 import type { HistoryMemory } from "./scratch/pager";
 import type { ServerSystem } from "./scratch/store";
+import { tr } from "../i18n";
 
 export interface MemorySources {
   designs: LabelDesign[];
@@ -33,10 +34,10 @@ export const takeReading = async (src: MemorySources): Promise<MemoryReport> => 
     try {
       server = await src.server();
     } catch (e) {
-      serverError = e instanceof Error ? e.message : "The AI server did not answer.";
+      serverError = e instanceof Error ? e.message : tr("useMemoryChecks.theAiServerDidNotAnswer");
     }
   } else {
-    serverError = "The AI server is not running.";
+    serverError = tr("useMemoryChecks.theAiServerIsNotRunning");
   }
   return { at, ...local, server, serverError };
 };

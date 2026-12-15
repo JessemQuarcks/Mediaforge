@@ -6,6 +6,7 @@
  */
 import type { FilterGallerySettings, GalleryEffect, GalleryFilterId, GalleryParams } from "../../types";
 import { defaultParams, galleryFilterDef, normalizeParams } from "./galleryCatalog";
+import { tr } from "../../i18n";
 
 /** Effect layers one gallery can hold. */
 export const GALLERY_EFFECT_MAX = 16;
@@ -42,6 +43,6 @@ export const visibleEffects = (s: FilterGallerySettings) => s.effects.filter((e)
 /** "Watercolor + Grain" — the layers that apply, bottom first. */
 export const filterGalleryLabel = (s: FilterGallerySettings): string => {
   const on = visibleEffects(s);
-  if (!on.length) return "No visible effect layers";
+  if (!on.length) return tr("filters.filterGallery.noVisibleEffectLayers");
   return on.map((e) => galleryFilterDef(e.filter).label + (e.opacity < 100 ? ` ${e.opacity} %` : "")).join(" + ");
 };

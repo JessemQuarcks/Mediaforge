@@ -23,6 +23,7 @@ import { expandSelection } from "../layers";
 import { isPointText } from "../textLayout";
 import type { DocPatch, LayerPatch, LayerTarget, LayerTransform, StepOp } from "./model";
 import { DOC_FIELDS, sanitizeLayerPatch, sanitizeNewLayer } from "./model";
+import { tr } from "../../i18n";
 
 type Rec = Record<string, unknown>;
 const isPlain = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -249,11 +250,11 @@ export const captureOps = ({ before, after, selectedIds, pixelSelectionChanged, 
     }
   }
 
-  if (pixelSelectionChanged) cannot.push(`this kind of pixel selection (${label})`);
+  if (pixelSelectionChanged) cannot.push(tr("actions.capture.thisKindOfPixelSelectionLabel", { label }));
 
   if (cannot.length) {
     const reasons = [...new Set(cannot)];
-    return [{ op: "unsupported", reason: `Can’t be played back: ${reasons.join("; ")}.` }];
+    return [{ op: "unsupported", reason: tr("actions.capture.cantBePlayedBackReasons", { reasons: reasons.join("; ") }) }];
   }
   return ops;
 };

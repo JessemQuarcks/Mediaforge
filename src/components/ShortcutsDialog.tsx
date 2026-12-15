@@ -14,12 +14,14 @@ import {
   setBindings,
   SHORTCUT_ACTIONS,
   SHORTCUT_CATEGORIES,
+  shortcutCategoryLabel,
   useKeymap,
   useShortcutOverrides,
 } from "../lib/shortcuts";
 import { Modal } from "./Dialogs";
 import { Button, inputClass, SegmentedControl } from "./controls";
 import { Icon } from "./icons";
+import { tr, trRich } from "../i18n";
 
 type Filter = "all" | "customised" | "conflicts";
 
@@ -77,26 +79,26 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
     if (!action) return;
     const ok = saved(setBindings(id, next, takeFrom.map((a) => a.id)));
     if (!binding) return;
-    const parts = [`“${action.label}” is now ${formatBinding(binding)}.`];
+    const parts = [tr("shortcutsDialog.labelIsNowBinding", { label: action.label, binding: formatBinding(binding) })];
     for (const other of takeFrom) {
       const left = (keymap[other.id] ?? []).filter((b) => b !== binding);
       parts.push(
         left.length
-          ? `Removed it from “${other.label}”, which keeps ${left.map(formatBinding).join(", ")}.`
-          : `Removed it from “${other.label}”, which now has no shortcut.`
+          ? tr("shortcutsDialog.removedItFromLabelWhichKeeps", { label: other.label, left: left.map(formatBinding).join(", ") })
+          : tr("shortcutsDialog.removedItFromLabelWhichNow", { label: other.label })
       );
     }
     const { shared } = findConflicts(keymap, id, binding);
     for (const other of shared) {
       parts.push(
         action.scope === "selectionTool"
-          ? `“${other.label}” keeps it too; with a selection tool active this one wins.`
-          : `“${other.label}” also uses it while a selection tool is active, and wins there.`
+          ? tr("shortcutsDialog.labelKeepsItTooWithA", { label: other.label })
+          : tr("shortcutsDialog.labelAlsoUsesItWhileA", { label: other.label })
       );
     }
     const warning = browserWarning(binding);
     if (warning) parts.push(warning);
-    if (!ok) parts.push("It couldn’t be saved, so it lasts until the editor is reloaded.");
+    if (!ok) parts.push(tr("shortcutsDialog.itCouldntBeSavedSoIt"));
     setNotice({ id, tone: ok ? "info" : "error", text: parts.join(" ") });
   };
 
@@ -125,13 +127,13 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
       const { id, replace } = recording;
       const reason = reservedReason(binding);
       if (reason) {
-        setNotice({ id, tone: "error", text: `${reason} Try another key, or press Esc to cancel.` });
+        setNotice({ id, tone: "error", text: tr("shortcutsDialog.reasonTryAnotherKeyOrPress", { reason }) });
         return;
       }
       setRecording(null);
       const current = keymap[id] ?? [];
       if (current.includes(binding) && binding !== replace) {
-        setNotice({ id, tone: "info", text: `${formatBinding(binding)} is already one of its shortcuts.` });
+        setNotice({ id, tone: "info", text: tr("shortcutsDialog.bindingIsAlreadyOneOfIts", { binding: formatBinding(binding) }) });
         return;
       }
       const next = replace ? current.map((b) => (b === replace ? binding : b)) : [...current, binding];
@@ -180,7 +182,7 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
     const keys = keymap[a.id] ?? [];
     if (keyFilter) return keys.includes(keyFilter);
     if (!q) return true;
-    const text = squash(`${a.label} ${a.category} ${a.keywords ?? ""}`);
+    const text = squash(`${a.label} ${shortcutCategoryLabel(a.category)} ${a.keywords ?? ""}`);
     return text.includes(q) || keys.some((b) => squash(formatBinding(b)).includes(q) || squash(b).includes(q));
   });
 
@@ -191,7 +193,8 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
     const isRecording = recording?.kind === "bind" && recording.id === a.id;
     const rowNotice = notice?.id === a.id ? notice : null;
     const rowPending = pending?.id === a.id ? pending : null;
-    const defaults = a.defaults.length ? a.defaults.map(formatBinding).join(", ") : "none";
+    const defaults = a.defaults.map(formatBinding).join(", ");
+    const has = a.defaults.length > 0;
     return (
       <li key={a.id} aria-label={a.label} className="flex flex-col gap-1.5 border-b border-[var(--border)] px-3 py-2 last:border-b-0">
         <div className="flex items-center gap-3">
@@ -199,17 +202,17 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
             <span className="truncate">{a.label}</span>
             {customised && (
               <span
-                title={`Changed from the default (${defaults})`}
+                title={tr("shortcutsDialog.changedFromTheDefaultDefaults", { defaults, has })}
                 className="shrink-0 rounded-full bg-[var(--accent-soft)] px-1.5 py-px text-[9.5px] font-medium text-[var(--accent)]"
               >
-                Customised
+                {tr("shortcutsDialog.customised")}
               </span>
             )}
             {clash && (
               <span
                 role="img"
-                aria-label={`Conflict: ${clash.map(formatBinding).join(", ")} is used by another action too`}
-                title={`${clash.map(formatBinding).join(", ")} is used by another action too — only one of them will run`}
+                aria-label={tr("shortcutsDialog.conflictClashIsUsedByAnother", { clash: clash.map(formatBinding).join(", ") })}
+                title={tr("shortcutsDialog.clashIsUsedByAnotherAction", { clash: clash.map(formatBinding).join(", ") })}
                 className="shrink-0 text-[var(--danger)]"
               >
                 <Icon name="warning" size={12} />
@@ -223,8 +226,8 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
                   <button
                     type="button"
                     onClick={() => startRecording({ kind: "bind", id: a.id, replace: b })}
-                    aria-label={`Change ${formatBinding(b)} for ${a.label}`}
-                    title="Click, then press the new keys"
+                    aria-label={tr("shortcutsDialog.changeBForLabel", { b: formatBinding(b), label: a.label })}
+                    title={tr("shortcutsDialog.clickThenPressTheNewKeys")}
                     className={`${kbd} rounded-r-none border-r-0 ${
                       clash?.includes(b)
                         ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]"
@@ -239,8 +242,8 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
                       setNotice(null);
                       commit(a.id, keys.filter((k) => k !== b), null);
                     }}
-                    aria-label={`Remove ${formatBinding(b)} from ${a.label}`}
-                    title="Remove this shortcut"
+                    aria-label={tr("shortcutsDialog.removeBFromLabel", { b: formatBinding(b), label: a.label })}
+                    title={tr("shortcutsDialog.removeThisShortcut")}
                     className={`${kbd} min-w-0 rounded-l-none border-[var(--border)] bg-[var(--surface-2)] px-1 text-[var(--text-faint)] hover:text-[var(--danger)]`}
                   >
                     <Icon name="close" size={9} />
@@ -253,21 +256,21 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
                 role="status"
                 className={`${kbd} border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]`}
               >
-                {held || "Press keys…"}
+                {held || tr("shortcutsDialog.pressKeys")}
               </span>
             ) : (
-              keys.length === 0 && <span className="text-[10.5px] text-[var(--text-faint)]">No shortcut</span>
+              keys.length === 0 && <span className="text-[10.5px] text-[var(--text-faint)]">{tr("shortcutsDialog.noShortcut")}</span>
             )}
             {isRecording ? (
               <Button variant="ghost" onClick={() => setRecording(null)}>
-                Cancel
+                {tr("common.cancel")}
               </Button>
             ) : (
               <button
                 type="button"
                 onClick={() => startRecording({ kind: "bind", id: a.id })}
-                aria-label={`Add a shortcut for ${a.label}`}
-                title="Add a shortcut"
+                aria-label={tr("shortcutsDialog.addAShortcutForLabel", { label: a.label })}
+                title={tr("shortcutsDialog.addAShortcut")}
                 className={`${kbd} border-dashed border-[var(--border)] text-[var(--text-faint)] hover:border-[var(--border-strong)] hover:text-[var(--text)]`}
               >
                 <Icon name="plus" size={10} />
@@ -281,8 +284,8 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
                 setPending(null);
                 saved(resetAction(a.id));
               }}
-              aria-label={`Reset ${a.label} to its default (${defaults})`}
-              title={customised ? `Back to the default: ${defaults}` : "Already the default"}
+              aria-label={tr("shortcutsDialog.resetLabelToItsDefaultDefaults", { label: a.label, defaults, has })}
+              title={customised ? tr("shortcutsDialog.backToTheDefaultDefaults", { defaults, has }) : tr("shortcutsDialog.alreadyTheDefault")}
               className={`${kbd} border-transparent text-[var(--text-faint)] enabled:hover:bg-[var(--surface-3)] enabled:hover:text-[var(--text)] disabled:opacity-30`}
             >
               <Icon name="undo" size={11} />
@@ -292,17 +295,17 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
         {rowPending && (
           <div role="alert" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--danger)] bg-[var(--danger-soft)] p-2 text-[11px] text-[var(--text)]">
             <span>
-              <strong>{formatBinding(rowPending.binding)}</strong> is already used by{" "}
+              {trRich("shortcutsDialog.bindingIsAlreadyUsedBy", { binding: formatBinding(rowPending.binding) }, { strong: (c) => <strong>{c}</strong> })}
               {rowPending.conflicts.map((c, i) => (
                 <span key={c.id}>
-                  {i > 0 && ", "}“{c.label}” ({c.category})
+                  {i > 0 && ", "}“{c.label}” ({shortcutCategoryLabel(c.category)})
                 </span>
               ))}
-              . Only one action can have it.
+              {tr("shortcutsDialog.onlyOneActionCanHaveIt")}
               {rowPending.conflicts
                 .filter((c) => (keymap[c.id] ?? []).every((b) => b === rowPending.binding))
                 .map((c) => (
-                  <span key={c.id}> “{c.label}” would be left without a shortcut.</span>
+                  <span key={c.id}> {tr("shortcutsDialog.labelWouldBeLeftWithoutA", { label: c.label })}</span>
                 ))}
             </span>
             <span className="flex gap-2">
@@ -313,10 +316,10 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
                   commit(rowPending.id, rowPending.next, rowPending.binding, rowPending.conflicts);
                 }}
               >
-                Reassign to “{a.label}”
+                {tr("shortcutsDialog.reassignToLabel", { label: a.label })}
               </Button>
               <Button variant="ghost" onClick={() => setPending(null)}>
-                Keep the current one
+                {tr("shortcutsDialog.keepTheCurrentOne")}
               </Button>
             </span>
           </div>
@@ -334,15 +337,15 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
   };
 
   return (
-    <Modal title="Keyboard shortcuts" onClose={onClose} width="46rem" escapeCloses={!recording && !pending}>
+    <Modal title={tr("common.keyboardShortcuts")} onClose={onClose} width="46rem" escapeCloses={!recording && !pending}>
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <input
               ref={searchRef}
               type="search"
-              aria-label="Search shortcuts"
-              placeholder="Search actions or keys (“undo”, “ctrl+z”)"
+              aria-label={tr("shortcutsDialog.searchShortcuts")}
+              placeholder={tr("shortcutsDialog.searchActionsOrKeysUndoCtrl")}
               className={inputClass}
               value={keyFilter ? formatBinding(keyFilter) : query}
               readOnly={!!keyFilter}
@@ -361,51 +364,50 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
                 searchRef.current?.focus();
               }}
             >
-              Clear
+              {tr("common.clear")}
             </Button>
           ) : null}
           <Button
             variant={recording?.kind === "search" ? "primary" : "default"}
             onClick={() => (recording?.kind === "search" ? setRecording(null) : startRecording({ kind: "search" }))}
-            title="Press keys to see which action uses them"
+            title={tr("shortcutsDialog.pressKeysToSeeWhichAction")}
           >
-            {recording?.kind === "search" ? held || "Press keys…" : "Find by key"}
+            {recording?.kind === "search" ? held || tr("shortcutsDialog.pressKeys") : tr("shortcutsDialog.findByKey")}
           </Button>
         </div>
         <div className="flex items-center justify-between gap-3">
           <SegmentedControl<Filter>
-            label="Show"
+            label={tr("common.show")}
             value={filter}
             options={[
-              { label: "All", value: "all" },
-              { label: `Customised (${customisedCount})`, value: "customised" },
-              { label: `Conflicts (${conflicts.size})`, value: "conflicts" },
+              { label: tr("common.all"), value: "all" },
+              { label: tr("shortcutsDialog.customisedCustomisedcount", { customisedCount }), value: "customised" },
+              { label: tr("shortcutsDialog.conflictsSize", { size: conflicts.size }), value: "conflicts" },
             ]}
             onChange={setFilter}
           />
           <p className="max-w-[18rem] text-right text-[10.5px] leading-snug text-[var(--text-faint)]">
-            Click a key to change it. Changes are saved as you make them and work everywhere in the editor.
+            {tr("shortcutsDialog.clickAKeyToChangeIt")}
           </p>
         </div>
 
         {saveFailed && (
           <p role="alert" className="rounded-[var(--radius)] border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1.5 text-[11px] text-[var(--danger)]">
-            The browser refused to save your shortcuts (storage full or blocked). They work until the editor is
-            reloaded; free some space in Help ▸ Memory and change one again to save them.
+            {tr("shortcutsDialog.theBrowserRefusedToSaveYour")}
           </p>
         )}
 
         {visible.length === 0 ? (
           <p className="py-6 text-center text-[11.5px] text-[var(--text-faint)]">
-            {keyFilter ? `Nothing uses ${formatBinding(keyFilter)} — it’s free.` : "No actions match."}
+            {keyFilter ? tr("shortcutsDialog.nothingUsesKeyfilterItsFree", { keyFilter: formatBinding(keyFilter) }) : tr("shortcutsDialog.noActionsMatch")}
           </p>
         ) : (
           SHORTCUT_CATEGORIES.map((category) => {
             const items = visible.filter((a) => a.category === category);
             if (!items.length) return null;
             return (
-              <section key={category} aria-label={category} className="flex flex-col gap-1">
-                <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{category}</h3>
+              <section key={category} aria-label={shortcutCategoryLabel(category)} className="flex flex-col gap-1">
+                <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{shortcutCategoryLabel(category)}</h3>
                 <ul className="flex flex-col rounded-[var(--radius)] border border-[var(--border)]">{items.map(row)}</ul>
               </section>
             );
@@ -413,7 +415,7 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
         )}
 
         <details className="text-[11.5px]">
-          <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-dim)]">Fixed keys and mouse gestures</summary>
+          <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-dim)]">{tr("shortcutsDialog.fixedKeysAndMouseGestures")}</summary>
           <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5">
             {FIXED_SHORTCUTS.map(([keys, action]) => (
               <div key={keys} className="flex items-center justify-between gap-3">
@@ -429,7 +431,7 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
         <div className="flex items-center justify-between border-t border-[var(--border)] pt-3">
           {confirmReset ? (
             <span className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
-              Reset all {customisedCount} customised {customisedCount === 1 ? "action" : "actions"}?
+              {tr("shortcutsDialog.resetAllCustomisedcountCustomisedAction", { customisedCount })}
               <Button
                 variant="danger"
                 onClick={() => {
@@ -439,19 +441,19 @@ const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => {
                   saved(resetAllShortcuts());
                 }}
               >
-                Reset all
+                {tr("shortcutsDialog.resetAll")}
               </Button>
               <Button variant="ghost" onClick={() => setConfirmReset(false)}>
-                Cancel
+                {tr("common.cancel")}
               </Button>
             </span>
           ) : (
             <Button variant="ghost" disabled={customisedCount === 0} onClick={() => setConfirmReset(true)}>
-              Reset all to defaults
+              {tr("shortcutsDialog.resetAllToDefaults")}
             </Button>
           )}
           <Button variant="primary" onClick={onClose}>
-            Done
+            {tr("common.done")}
           </Button>
         </div>
       </div>

@@ -8,8 +8,9 @@ import { Button, Select, Slider } from "./controls";
 import { Icon } from "./icons";
 import type { LayerStylePage } from "./LayerStyleDialog";
 import { preferredStyle } from "../lib/styleDefaults";
+import { perLocale, tr } from "../i18n";
 
-const LAYER_MODES = BLEND_MODE_GROUPS.flat().map((m) => ({ label: m.label, value: m.mode }));
+const LAYER_MODES = perLocale(() => BLEND_MODE_GROUPS.flat().map((m) => ({ label: m.label, value: m.mode })));
 
 export interface BlendingEditorProps {
   style: LayerStyle | undefined;
@@ -47,20 +48,20 @@ const BlendingEditor = ({ style, opacity, onOpacityChange, onChange, stylesAllow
         // Inner Shadow is edited in the Layer Style dialog, with its preview.
         return (
           <Button onClick={() => onBlendingOptions?.("innerShadow")} disabled={!onBlendingOptions}>
-            Inner Shadow settings…
+            {tr("blendingEditor.innerShadowSettings")}
           </Button>
         );
       case "innerGlow":
         return (
           <Button onClick={() => onBlendingOptions?.("innerGlow")} disabled={!onBlendingOptions}>
-            Inner Glow settings…
+            {tr("blendingEditor.innerGlowSettings")}
           </Button>
         );
       case "bevel":
         // Bevel & Emboss is edited in the Layer Style dialog, with its preview.
         return (
           <Button onClick={() => onBlendingOptions?.("bevel")} disabled={!onBlendingOptions}>
-            Bevel &amp; Emboss settings…
+            {tr("blendingEditor.bevelEmbossSettings")}
           </Button>
         );
       case "satin":
@@ -73,7 +74,7 @@ const BlendingEditor = ({ style, opacity, onOpacityChange, onChange, stylesAllow
         const label = STYLE_DEFS.find((d) => d.key === key)?.label;
         return (
           <Button onClick={() => onBlendingOptions?.(key)} disabled={!onBlendingOptions}>
-            {label} settings…
+            {tr("blendingEditor.labelSettings", { label: label ?? "" })}
           </Button>
         );
       }
@@ -83,16 +84,16 @@ const BlendingEditor = ({ style, opacity, onOpacityChange, onChange, stylesAllow
         return (
           <>
             {strokes.length > 0 && (
-              <ul className="flex flex-col gap-1 text-[11px]" aria-label="Strokes">
+              <ul className="flex flex-col gap-1 text-[11px]" aria-label={tr("common.strokes")}>
                 {strokes.map((st, i) => (
                   <li key={i} className={st.enabled ? "text-[var(--text)]" : "text-[var(--text-faint)] line-through"}>
-                    Stroke {i + 1}: {strokeSummary(st, PX_PER_MM)}
+                    {tr("blendingEditor.strokeISt", { i: i + 1, st: strokeSummary(st, PX_PER_MM) })}
                   </li>
                 ))}
               </ul>
             )}
             <Button onClick={() => onBlendingOptions?.("stroke")} disabled={!onBlendingOptions}>
-              Stroke settings…
+              {tr("blendingEditor.strokeSettings")}
             </Button>
           </>
         );
@@ -102,18 +103,18 @@ const BlendingEditor = ({ style, opacity, onOpacityChange, onChange, stylesAllow
 
   return (
     <div className="flex flex-col gap-3">
-      <h4 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">General blending</h4>
+      <h4 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("blendingEditor.generalBlending")}</h4>
       <Select
-        label="Blend mode"
+        label={tr("common.blendMode")}
         value={s.blendMode ?? "normal"}
         options={LAYER_MODES}
         onChange={(m) => commit({ ...s, blendMode: m as BlendMode })}
       />
-      <Slider label="Opacity" value={opacity} min={0} max={100} suffix="%" resetTo={100} onChange={onOpacityChange} />
+      <Slider label={tr("common.opacity")} value={opacity} min={0} max={100} suffix="%" resetTo={100} onChange={onOpacityChange} />
       {stylesAllowed && (
         <>
           <Slider
-            label="Fill opacity"
+            label={tr("blendingEditor.fillOpacity")}
             value={s.fillOpacity ?? 100}
             min={0}
             max={100}
@@ -122,25 +123,25 @@ const BlendingEditor = ({ style, opacity, onOpacityChange, onChange, stylesAllow
             onChange={(fillOpacity) => commit({ ...s, fillOpacity })}
           />
           <p className="-mt-2 text-[11px] leading-snug text-[var(--text-faint)]">
-            Fill opacity fades the layer's own pixels but keeps its styles.
+            {tr("blendingEditor.fillOpacityFadesTheLayersOwn")}
           </p>
 
           {onBlendingOptions && (
             <div className="flex flex-col gap-1.5">
-              <Button onClick={() => onBlendingOptions()} title="Channels, Knockout and Blend If, in the Layer Style dialog">
-                Blending Options…
+              <Button onClick={() => onBlendingOptions()} title={tr("blendingEditor.channelsKnockoutAndBlendIfIn")}>
+                {tr("blendingEditor.blendingOptions")}
               </Button>
               {(s.channels || s.knockout || s.blendIf) && (
                 <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-                  Advanced blending is on:{" "}
-                  {[s.channels && "Channels", s.knockout && "Knockout", s.blendIf && "Blend If"].filter(Boolean).join(", ")}.
+                  {tr("blendingEditor.advancedBlendingIsOn")}
+                  {[s.channels && tr("blendingEditor.channels"), s.knockout && tr("blendingEditor.knockout"), s.blendIf && tr("blendingEditor.blendIf")].filter(Boolean).join(", ")}.
                 </p>
               )}
             </div>
           )}
 
-          <h4 className="mt-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">Layer styles</h4>
-          <ul className="flex flex-col gap-1" aria-label="Layer styles">
+          <h4 className="mt-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("blendingEditor.layerStyles")}</h4>
+          <ul className="flex flex-col gap-1" aria-label={tr("blendingEditor.layerStyles")}>
             {STYLE_DEFS.map(({ key, label }) => {
               const on = styleEnabled(s, key);
               const expanded = open === key;
@@ -149,7 +150,7 @@ const BlendingEditor = ({ style, opacity, onOpacityChange, onChange, stylesAllow
                   <div className="flex items-center gap-2 px-2 py-1.5">
                     <input
                       type="checkbox"
-                      aria-label={`${label} on`}
+                      aria-label={tr("blendingEditor.labelOn", { label })}
                       checked={on}
                       onChange={(e) => {
                         const enabled = e.target.checked;
@@ -187,7 +188,7 @@ const BlendingEditor = ({ style, opacity, onOpacityChange, onChange, stylesAllow
               onChange(tidyStyle(kept));
             }}
           >
-            Clear layer styles
+            {tr("blendingEditor.clearLayerStyles")}
           </button>
         </>
       )}

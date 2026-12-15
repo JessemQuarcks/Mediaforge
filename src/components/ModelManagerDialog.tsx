@@ -9,12 +9,13 @@ import type { AiPrefs } from "../lib/workspace";
 import { Modal } from "./Dialogs";
 import { Button, SegmentedControl } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 const FIT_LABEL: Record<ModelFit, string> = {
-  good: "Runs well",
-  ok: "Runs OK",
-  slow: "Slow here",
-  too_heavy: "Too heavy",
+  get good() { return tr("modelManagerDialog.runsWell"); },
+  get ok() { return tr("modelManagerDialog.runsOk"); },
+  get slow() { return tr("modelManagerDialog.slowHere"); },
+  get too_heavy() { return tr("modelManagerDialog.tooHeavy"); },
 };
 
 const FIT_STYLE: Record<ModelFit, string> = {
@@ -24,12 +25,12 @@ const FIT_STYLE: Record<ModelFit, string> = {
   too_heavy: "border-transparent bg-[var(--danger-soft)] text-[var(--danger)]",
 };
 
-const TIER_LABEL: Record<string, string> = { basic: "Basic", lite: "Lite", standard: "Standard", quality: "Quality" };
+const TIER_LABEL: Record<string, string> = { get basic() { return tr("common.basic"); }, get lite() { return tr("modelManagerDialog.lite"); }, get standard() { return tr("common.standard"); }, get quality() { return tr("common.quality"); } };
 
 const PROFILE_HINT: Record<Exclude<ProfileName, "auto">, string> = {
-  lite: "Small models that run on the CPU or a small graphics card.",
-  standard: "Full-size models for a mid-range graphics card (8–16 GB).",
-  quality: "The largest models, for 24 GB+ graphics cards.",
+  get lite() { return tr("modelManagerDialog.smallModelsThatRunOnThe"); },
+  get standard() { return tr("modelManagerDialog.fullSizeModelsForAMid"); },
+  get quality() { return tr("modelManagerDialog.theLargestModelsFor24Gb"); },
 };
 
 const H = ({ children }: { children: ReactNode }) => (
@@ -102,11 +103,11 @@ const ModelRow = ({
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] font-medium text-[var(--text)]">{model.name}</span>
             {model.recommended && (
-              <Chip className="border-transparent bg-[var(--accent-soft)] text-[var(--accent)]" title="Best fit for this computer">
-                ★ Recommended
+              <Chip className="border-transparent bg-[var(--accent-soft)] text-[var(--accent)]" title={tr("modelManagerDialog.bestFitForThisComputer")}>
+                {tr("modelManagerDialog.recommended")}
               </Chip>
             )}
-            {inUse && <Chip className="border-[var(--accent)] text-[var(--accent)]">In use</Chip>}
+            {inUse && <Chip className="border-[var(--accent)] text-[var(--accent)]">{tr("modelManagerDialog.inUse")}</Chip>}
             {model.tier && <Chip className="border-[var(--border)] text-[var(--text-faint)]">{TIER_LABEL[model.tier] ?? model.tier}</Chip>}
             {model.fit && (
               <Chip className={FIT_STYLE[model.fit]} title={model.fitNote ?? undefined}>
@@ -117,16 +118,16 @@ const ModelRow = ({
           <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-dim)]">{model.description}</p>
           <p className="mt-0.5 text-[10.5px] text-[var(--text-faint)]">
             {state === "builtin"
-              ? "Built in, nothing to download"
+              ? tr("modelManagerDialog.builtInNothingToDownload")
               : state === "ready"
-                ? `Downloaded · ${gb(dl?.diskBytes)} on disk`
+                ? tr("modelManagerDialog.downloadedDiskbytesOnDisk", { diskBytes: gb(dl?.diskBytes) })
                 : state === "partial"
-                  ? `Partly downloaded · ${model.size ?? "?"}`
+                  ? tr("modelManagerDialog.partlyDownloadedSize", { size: model.size ?? "?" })
                   : state === "on_first_use"
-                    ? `Downloads on first use · ${model.size ?? "?"}`
+                    ? tr("modelManagerDialog.downloadsOnFirstUseSize", { size: model.size ?? "?" })
                     : state === "downloading"
-                      ? "Downloading…"
-                      : `Not downloaded · ${model.size ?? "size unknown"}`}
+                      ? tr("modelManagerDialog.downloading")
+                      : tr("modelManagerDialog.notDownloadedSize", { size: model.size ?? tr("modelManagerDialog.sizeUnknown") })}
             {" · "}
             {model.license.split(" (")[0]}
             {model.fitNote && model.fit !== "good" ? ` · ${model.fitNote}` : ""}
@@ -134,7 +135,7 @@ const ModelRow = ({
           {!model.available && model.reason && (
             <p className="mt-0.5 text-[10.5px] text-[var(--danger)]" title={model.reason}>
               {/missing python package|requirements-models/i.test(model.reason)
-                ? "Needs the AI packages (see Setup above)."
+                ? tr("modelManagerDialog.needsTheAiPackagesSeeSetup")
                 : model.reason}
             </p>
           )}
@@ -144,15 +145,15 @@ const ModelRow = ({
             <Button
               disabled={!online || !canDownload}
               onClick={onDownload}
-              title={canDownload ? `Download ${model.size ?? ""}`.trim() : "Install the AI packages first (Setup above)"}
+              title={canDownload ? `Download ${model.size ?? ""}`.trim() : tr("modelManagerDialog.installTheAiPackagesFirstSetup")}
             >
-              {state === "partial" ? "Resume" : "Download"}
+              {state === "partial" ? tr("modelManagerDialog.resume") : tr("modelManagerDialog.download")}
             </Button>
           )}
           {state === "ready" && (
-            <Button variant="ghost" disabled={!online} onClick={onDelete} title="Delete the downloaded files to free disk space">
+            <Button variant="ghost" disabled={!online} onClick={onDelete} title={tr("modelManagerDialog.deleteTheDownloadedFilesToFree")}>
               <Icon name="trash" size={12} />
-              <span className="sr-only">Delete {model.name}</span>
+              <span className="sr-only">{tr("modelManagerDialog.deleteName", { name: model.name })}</span>
             </Button>
           )}
           {inUse ? null : (
@@ -160,21 +161,21 @@ const ModelRow = ({
               variant={model.recommended ? "primary" : "default"}
               disabled={!online || !model.available}
               onClick={onUse}
-              title={model.available ? `Use ${model.name} for this tool` : (model.reason ?? "Not available")}
+              title={model.available ? tr("modelManagerDialog.useNameForThisTool", { name: model.name }) : (model.reason ?? tr("modelManagerDialog.notAvailable"))}
             >
-              Use
+              {tr("common.use")}
             </Button>
           )}
         </div>
       </div>
       {running && job && (
         <div className="flex items-center gap-2">
-          <Bar fraction={job.progress} label={`Downloading ${model.name}`} />
+          <Bar fraction={job.progress} label={tr("modelManagerDialog.downloadingName", { name: model.name })} />
           <span className="w-28 shrink-0 text-right text-[10.5px] tabular-nums text-[var(--text-faint)]">
-            {job.totalBytes ? `${gb(job.doneBytes)} / ${gb(job.totalBytes)}` : "Preparing…"}
+            {job.totalBytes ? `${gb(job.doneBytes)} / ${gb(job.totalBytes)}` : tr("modelManagerDialog.preparing")}
           </span>
           <Button variant="danger" onClick={onCancel}>
-            Cancel
+            {tr("common.cancel")}
           </Button>
         </div>
       )}
@@ -231,8 +232,8 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
     const shared = [...byId.values()].filter(
       (o) => o.id !== m.id && o.download?.repos.some((r) => m.download?.repos.includes(r))
     );
-    const also = shared.length ? `\n\nThis also removes the files of: ${shared.map((o) => o.name).join(", ")}.` : "";
-    if (!window.confirm(`Delete the downloaded files of ${m.name} (${gb(m.download?.diskBytes)})?${also}\n\nYou can download it again later.`)) return;
+    const also = shared.length ? tr("modelManagerDialog.thisAlsoRemovesTheFilesOf", { shared: shared.map((o) => o.name).join(", ") }) : "";
+    if (!window.confirm(tr("modelManagerDialog.deleteTheDownloadedFilesOfName", { name: m.name, diskBytes: gb(m.download?.diskBytes), also }))) return;
     const out = await mgr.deleteModel(m.id);
     if (out) {
       const picks = { ...prefs.models };
@@ -245,49 +246,48 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
   const gpu = hw?.gpus.find((g) => g.vendor === "nvidia") ?? hw?.gpus[0];
 
   return (
-    <Modal title="AI models" onClose={onClose} width="48rem">
+    <Modal title={tr("modelManagerDialog.aiModels")} onClose={onClose} width="48rem">
       <div className="flex flex-col gap-5 text-[11.5px]">
         {!online && (
           <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-3 text-[var(--text-dim)]">
-            The local AI server is not running. Start it (see the Generative AI panel) to manage models.
+            {tr("modelManagerDialog.theLocalAiServerIsNot")}
           </p>
         )}
         {online && !mgr.supported && (
           <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-3 text-[var(--text-dim)]">
-            This AI server is too old to manage models. Update the ai-server folder and restart it.
+            {tr("modelManagerDialog.thisAiServerIsTooOld")}
           </p>
         )}
         {mgr.error && (
           <div role="alert" className="flex items-start gap-2 rounded-[var(--radius)] bg-[var(--danger-soft)] p-2.5 text-[var(--danger)]">
             <span className="flex-1">{mgr.error}</span>
             <button type="button" className="text-[10.5px] underline" onClick={mgr.clearError}>
-              Dismiss
+              {tr("modelManagerDialog.dismiss")}
             </button>
           </div>
         )}
 
         {/* ---------- This computer ---------- */}
         {hw && rec && (
-          <section aria-label="This computer" className="flex flex-col gap-2">
-            <H>This computer</H>
+          <section aria-label={tr("modelManagerDialog.thisComputer")} className="flex flex-col gap-2">
+            <H>{tr("modelManagerDialog.thisComputer")}</H>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[11.5px]">
-              <dt className="text-[var(--text-faint)]">Processor</dt>
+              <dt className="text-[var(--text-faint)]">{tr("modelManagerDialog.processor")}</dt>
               <dd className="text-[var(--text)]">
-                {hw.cpu.name ?? "Unknown"}
-                {hw.cpu.cores ? ` · ${hw.cpu.cores} threads` : ""}
+                {hw.cpu.name ?? tr("modelManagerDialog.unknown")}
+                {hw.cpu.cores ? tr("modelManagerDialog.coresThreads", { cores: hw.cpu.cores }) : ""}
               </dd>
-              <dt className="text-[var(--text-faint)]">Memory</dt>
+              <dt className="text-[var(--text-faint)]">{tr("modelManagerDialog.memory")}</dt>
               <dd className="text-[var(--text)]">{gb(hw.ramBytes)}</dd>
-              <dt className="text-[var(--text-faint)]">Graphics</dt>
+              <dt className="text-[var(--text-faint)]">{tr("modelManagerDialog.graphics")}</dt>
               <dd className="text-[var(--text)]">
-                {gpu ? `${gpu.name}${gpu.vramBytes ? ` · ${gb(gpu.vramBytes)}` : ""}` : "No supported graphics card (NVIDIA or Apple Silicon)"}
+                {gpu ? `${gpu.name}${gpu.vramBytes ? ` · ${gb(gpu.vramBytes)}` : ""}` : tr("modelManagerDialog.noSupportedGraphicsCardNvidiaOr")}
               </dd>
-              <dt className="text-[var(--text-faint)]">AI runs on</dt>
+              <dt className="text-[var(--text-faint)]">{tr("modelManagerDialog.aiRunsOn")}</dt>
               <dd className="text-[var(--text)]">
-                {rec.accelerator.kind === "cuda" ? "Graphics card (CUDA)" : rec.accelerator.kind === "mps" ? "Apple GPU (Metal)" : "Processor (CPU)"}
-                {rec.accelerator.potential ? " — once the AI packages are installed" : ""}
+                {tr("modelManagerDialog.graphicsCardCudaOnceTheAi", { isMps: rec.accelerator.kind === "cuda" ? "" : rec.accelerator.kind === "mps", isCuda: rec.accelerator.kind === "cuda", potential: rec.accelerator.potential })}
               </dd>
-              <dt className="text-[var(--text-faint)]">Free disk</dt>
+              <dt className="text-[var(--text-faint)]">{tr("modelManagerDialog.freeDisk")}</dt>
               <dd className="text-[var(--text)]">{gb(hw.diskFreeBytes)}</dd>
             </dl>
             <div className="rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--accent-soft)] p-2.5 leading-relaxed">
@@ -305,30 +305,29 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
 
         {/* ---------- Setup ---------- */}
         {setup && (!setup.ready || setup.buildMismatch || (install && install.state !== "idle")) && (
-          <section aria-label="Setup" className="flex flex-col gap-2">
-            <H>Setup</H>
+          <section aria-label={tr("modelManagerDialog.setup")} className="flex flex-col gap-2">
+            <H>{tr("modelManagerDialog.setup")}</H>
             {install?.state === "running" ? (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2">
                   <span aria-hidden="true" className="ai-spinner" />
                   <span className="font-medium text-[var(--text)]">
-                    Step {install.step + 1} of {install.steps.length}: {install.steps[install.step]}…
+                    {tr("modelManagerDialog.stepStepOfCountSteps", { step: install.step + 1, count: install.steps.length, steps: install.steps[install.step] })}
                   </span>
                   <span className="ml-auto">
                     <Button variant="danger" onClick={() => void mgr.cancelInstall()}>
-                      Cancel
+                      {tr("common.cancel")}
                     </Button>
                   </span>
                 </div>
-                <Bar fraction={install.steps.length ? install.step / install.steps.length : null} label="Installing AI packages" />
-                <pre aria-label="Install log" className="max-h-28 overflow-auto rounded bg-[var(--surface-3)] p-1.5 text-[10px] leading-snug text-[var(--text-dim)]">
+                <Bar fraction={install.steps.length ? install.step / install.steps.length : null} label={tr("modelManagerDialog.installingAiPackages")} />
+                <pre aria-label={tr("modelManagerDialog.installLog")} className="max-h-28 overflow-auto rounded bg-[var(--surface-3)] p-1.5 text-[10px] leading-snug text-[var(--text-dim)]">
                   {install.log.slice(-8).join("\n")}
                 </pre>
               </div>
             ) : install?.state === "done" ? (
               <p className="text-[var(--ok)]">
-                ✓ AI packages installed.
-                {install.restartRequired ? " Restart the AI server to use the new PyTorch build." : " The AI models are ready to download."}
+                {tr("modelManagerDialog.aiPackagesInstalledRestartTheServer", { restartRequired: install.restartRequired })}
               </p>
             ) : (
               <>
@@ -343,10 +342,7 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
                   </div>
                 )}
                 <p className="leading-relaxed text-[var(--text-dim)]">
-                  {setup.buildMismatch
-                    ? "PyTorch is installed, but not the build that suits this computer."
-                    : "The AI packages (PyTorch and friends) are not installed yet, so only the basic built-in tools work."}{" "}
-                  Pick how to install them; the recommended option matches your hardware.
+                  {tr("modelManagerDialog.pytorchIsInstalledButNotThe", { buildMismatch: setup.buildMismatch })}
                 </p>
                 {!setup.virtualenv && (
                   <p className="text-[10.5px] text-[var(--text-faint)]">
@@ -365,13 +361,13 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
                         <div className="flex items-center gap-1.5">
                           <span className="font-medium text-[var(--text)]">{p.label}</span>
                           {p.recommended && (
-                            <Chip className="border-transparent bg-[var(--accent-soft)] text-[var(--accent)]">★ Recommended</Chip>
+                            <Chip className="border-transparent bg-[var(--accent-soft)] text-[var(--accent)]">{tr("modelManagerDialog.recommended")}</Chip>
                           )}
                         </div>
                         <p className="text-[11px] text-[var(--text-dim)]">{p.description}</p>
                         <span>
                           <Button variant={p.recommended ? "primary" : "default"} onClick={() => void mgr.install(p.id)}>
-                            Install {p.label.split(" (")[0]}
+                            {tr("modelManagerDialog.installValue", { value: p.label.split(" (")[0] })}
                           </Button>
                         </span>
                       </div>
@@ -392,25 +388,23 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
 
         {/* ---------- Profile ---------- */}
         {mgr.supported && (
-          <section aria-label="Default models" className="flex flex-col gap-2">
-            <H>Default models</H>
+          <section aria-label={tr("modelManagerDialog.defaultModels")} className="flex flex-col gap-2">
+            <H>{tr("modelManagerDialog.defaultModels")}</H>
             <SegmentedControl<ProfileName>
-              label="Profile"
+              label={tr("common.profile")}
               value={profileValue}
               onChange={(p) => void mgr.setProfile(p)}
               options={[
-                { value: "auto", label: rec ? `Automatic (${rec.profile})` : "Automatic", title: "Pick the best models for this computer" },
-                { value: "lite", label: "Lite", title: PROFILE_HINT.lite },
-                { value: "standard", label: "Standard", title: PROFILE_HINT.standard },
-                { value: "quality", label: "Quality", title: PROFILE_HINT.quality },
+                { value: "auto", label: rec ? tr("modelManagerDialog.automaticProfile", { profile: rec.profile }) : tr("modelManagerDialog.automatic"), title: tr("modelManagerDialog.pickTheBestModelsForThis") },
+                { value: "lite", label: tr("modelManagerDialog.lite"), title: PROFILE_HINT.lite },
+                { value: "standard", label: tr("common.standard"), title: PROFILE_HINT.standard },
+                { value: "quality", label: tr("common.quality"), title: PROFILE_HINT.quality },
               ]}
             />
             <p className="text-[11px] text-[var(--text-dim)]">
-              {profileValue === "auto"
-                ? "Each tool uses the best model that runs well here. Pick a model below to override it for one tool."
-                : PROFILE_HINT[profileValue]}{" "}
+              {tr("modelManagerDialog.eachToolUsesTheBestModel", { profileHint: profileValue === "auto" ? "" : PROFILE_HINT[profileValue], isAuto: profileValue === "auto" })}
               {rec && profileValue !== "auto" && profileValue !== rec.profile && (
-                <span className="text-[var(--danger)]">This computer suits “{rec.profile}” better.</span>
+                <span className="text-[var(--danger)]">{tr("modelManagerDialog.thisComputerSuitsProfileBetter", { profile: rec.profile })}</span>
               )}
             </p>
             {toFetch.length > 0 && (
@@ -418,14 +412,13 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
                 <Button
                   variant="primary"
                   disabled={!online || !canDownload}
-                  title={canDownload ? undefined : "Install the AI packages first (Setup above)"}
+                  title={canDownload ? undefined : tr("modelManagerDialog.installTheAiPackagesFirstSetup")}
                   onClick={() => toFetch.forEach((m) => void mgr.download(m.id))}
                 >
-                  <Icon name="sparkle" size={12} /> Download recommended models
+                  <Icon name="sparkle" size={12} /> {tr("modelManagerDialog.downloadRecommendedModels")}
                 </Button>
                 <span className="text-[10.5px] text-[var(--text-faint)]">
-                  {toFetch.length} model{toFetch.length === 1 ? "" : "s"}
-                  {toFetchBytes ? `, about ${formatBytes(toFetchBytes)}` : ""}
+                  {tr("modelManagerDialog.countModelAboutTofetchbytesModels", { count: toFetch.length, toFetchBytes: toFetchBytes ? formatBytes(toFetchBytes) : "", toFetchBytes2: !!(toFetchBytes) })}
                 </span>
               </div>
             )}
@@ -433,17 +426,17 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
         )}
 
         {/* ---------- Models ---------- */}
-        <section aria-label="Models" className="flex flex-col gap-2">
+        <section aria-label={tr("modelManagerDialog.models")} className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <H>Models</H>
+            <H>{tr("modelManagerDialog.models")}</H>
             <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-              Show
+              {tr("common.show")}
               <select
                 value={filter}
                 onChange={(e) => setFilter(e.target.value as Capability | "all")}
                 className="rounded-[5px] border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 text-[11px] text-[var(--text)]"
               >
-                <option value="all">All tools</option>
+                <option value="all">{tr("modelManagerDialog.allTools")}</option>
                 {CAPABILITIES.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.label}
@@ -481,7 +474,7 @@ const ModelManagerDialog = ({ ai, mgr, prefs, onPrefs, onClose }: ModelManagerDi
               </div>
             );
           })}
-          {online && Object.keys(ai.catalog).length === 0 && <p className="text-[var(--text-faint)]">No models reported by the server.</p>}
+          {online && Object.keys(ai.catalog).length === 0 && <p className="text-[var(--text-faint)]">{tr("modelManagerDialog.noModelsReportedByTheServer")}</p>}
         </section>
       </div>
     </Modal>

@@ -2,12 +2,13 @@ import { useState } from "react";
 import type { BorderStyle, LabelDesign, Unit } from "../types";
 import type { Preset } from "../lib/defaults";
 import type { PresetSettings, ProjectSettings, SavedPreset } from "../lib/home";
-import { COMMON_PRESETS, DEFAULT_PROJECT, designFromSettings, sizeLabel } from "../lib/home";
+import { COMMON_PRESETS, DEFAULT_PROJECT, designFromSettings, presetGroupLabel, sizeLabel } from "../lib/home";
 import { MAX_SIZE_MM } from "../lib/storage";
 import { fromMm, toMm } from "../lib/units";
 import { Modal } from "./Dialogs";
 import { Button, ColorInput, IconButton, NumberInput, SegmentedControl, Select, TextInput, Toggle } from "./controls";
 import { Icon } from "./icons";
+import { tr, trRich } from "../i18n";
 
 /** Which preset the form was filled from. Editing a field makes it "custom". */
 export type PresetChoice =
@@ -34,11 +35,11 @@ const settingsFor = (choice: PresetChoice | undefined, saved: SavedPreset[]): Pr
 };
 
 const BORDERS: { label: string; value: BorderStyle }[] = [
-  { label: "None", value: "none" },
-  { label: "Solid", value: "solid" },
-  { label: "Dashed", value: "dashed" },
-  { label: "Dotted", value: "dotted" },
-  { label: "Double", value: "double" },
+  { get label() { return tr("common.none"); }, value: "none" },
+  { get label() { return tr("common.solid"); }, value: "solid" },
+  { get label() { return tr("common.dashed"); }, value: "dashed" },
+  { get label() { return tr("common.dotted"); }, value: "dotted" },
+  { get label() { return tr("common.double"); }, value: "double" },
 ];
 
 /** A small proportional swatch of a preset's shape. */
@@ -140,7 +141,7 @@ const NewProjectDialog = ({
   const groups = [...new Set(COMMON_PRESETS.map((p) => p.group))];
 
   return (
-    <Modal title="New project" onClose={onClose} width="52rem">
+    <Modal title={tr("newProjectDialog.newProject")} onClose={onClose} width="52rem">
       <form
         className="grid min-h-0 grid-cols-[17rem_1fr] gap-0"
         onSubmit={(e) => {
@@ -149,11 +150,11 @@ const NewProjectDialog = ({
         }}
       >
         {/* ---------- presets ---------- */}
-        <nav aria-label="Presets" className="max-h-[70vh] overflow-y-auto border-r border-[var(--border)] p-2">
+        <nav aria-label={tr("common.presets")} className="max-h-[70vh] overflow-y-auto border-r border-[var(--border)] p-2">
           {saved.length > 0 && (
-            <section aria-label="Saved presets" className="mb-2">
+            <section aria-label={tr("newProjectDialog.savedPresets")} className="mb-2">
               <h3 className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
-                Saved presets
+                {tr("newProjectDialog.savedPresets")}
               </h3>
               <ul className="flex flex-col">
                 {saved.map((p) => (
@@ -165,7 +166,7 @@ const NewProjectDialog = ({
                     onSelect={() => pick({ kind: "saved", id: p.id }, p.settings)}
                     swatch={<Swatch s={p.settings} />}
                     action={
-                      <IconButton title={`Delete preset ${p.label}`} danger onClick={() => onDeletePreset(p.id)}>
+                      <IconButton title={tr("newProjectDialog.deletePresetLabel", { label: p.label })} danger onClick={() => onDeletePreset(p.id)}>
                         <Icon name="trash" size={12} />
                       </IconButton>
                     }
@@ -175,9 +176,9 @@ const NewProjectDialog = ({
             </section>
           )}
           {groups.map((group) => (
-            <section key={group} aria-label={group} className="mb-2">
+            <section key={group} aria-label={presetGroupLabel(group)} className="mb-2">
               <h3 className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
-                {group}
+                {presetGroupLabel(group)}
               </h3>
               <ul className="flex flex-col">
                 {COMMON_PRESETS.filter((p) => p.group === group).map((p) => (
@@ -193,9 +194,9 @@ const NewProjectDialog = ({
               </ul>
             </section>
           ))}
-          <section aria-label="Templates">
+          <section aria-label={tr("newProjectDialog.templates")}>
             <h3 className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
-              Templates
+              {tr("newProjectDialog.templates")}
             </h3>
             <ul className="flex flex-col">
               {templates.map((t) => (
@@ -221,19 +222,17 @@ const NewProjectDialog = ({
 
         {/* ---------- settings ---------- */}
         <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto p-4">
-          <TextInput label="Project name" value={settings.name} onChange={(name) => patch({ name })} />
+          <TextInput label={tr("newProjectDialog.projectName")} value={settings.name} onChange={(name) => patch({ name })} />
 
           {template && templatePreview ? (
             <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-dim)]">
-              <strong className="font-semibold text-[var(--text)]">{template.label}</strong> starts at{" "}
-              {sizeLabel({ ...templatePreview, unit: templatePreview.unit })} with its artwork ready to edit. Resize it
-              in the editor (Properties ▸ Label).
+              {trRich("newProjectDialog.labelStartsAtValueWithIts", { label: template.label, value: sizeLabel({ ...templatePreview, unit: templatePreview.unit }) }, { strong: (c) => <strong className="font-semibold text-[var(--text)]">{c}</strong> })}
             </p>
           ) : (
             <>
               <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
                 <NumberInput
-                  label="Width"
+                  label={tr("common.width")}
                   suffix={unit}
                   value={Math.round(fromMm(settings.width, unit) * 1000) / 1000}
                   max={maxInUnit}
@@ -241,7 +240,7 @@ const NewProjectDialog = ({
                   onChange={(v) => patch({ width: toMm(v, unit) })}
                 />
                 <NumberInput
-                  label="Height"
+                  label={tr("common.height")}
                   suffix={unit}
                   value={Math.round(fromMm(settings.height, unit) * 1000) / 1000}
                   max={maxInUnit}
@@ -250,24 +249,24 @@ const NewProjectDialog = ({
                 />
                 <Button
                   onClick={() => patch({ width: settings.height, height: settings.width })}
-                  title="Swap width and height"
+                  title={tr("newProjectDialog.swapWidthAndHeight")}
                 >
-                  {settings.width >= settings.height ? "Landscape" : "Portrait"} ⇄
+                  {tr("newProjectDialog.landscapePortrait", { hasWidth: settings.width >= settings.height })}
                 </Button>
               </div>
               <SegmentedControl<Unit>
-                label="Units"
+                label={tr("newProjectDialog.units")}
                 value={unit}
                 options={[
-                  { label: "Millimetres", value: "mm" },
-                  { label: "Centimetres", value: "cm" },
+                  { label: tr("common.millimetres"), value: "mm" },
+                  { label: tr("common.centimetres"), value: "cm" },
                 ]}
                 onChange={(next) => patch({ unit: next })}
               />
-              <ColorInput label="Background" value={settings.background} onChange={(background) => patch({ background })} />
+              <ColorInput label={tr("common.background")} value={settings.background} onChange={(background) => patch({ background })} />
               <div className="grid grid-cols-3 items-end gap-2">
                 <Select<BorderStyle>
-                  label="Border"
+                  label={tr("newProjectDialog.border")}
                   value={settings.borderStyle}
                   options={BORDERS}
                   onChange={(borderStyle) =>
@@ -275,7 +274,7 @@ const NewProjectDialog = ({
                   }
                 />
                 <NumberInput
-                  label="Border width"
+                  label={tr("newProjectDialog.borderWidth")}
                   suffix="mm"
                   value={settings.borderWidth}
                   min={0}
@@ -285,7 +284,7 @@ const NewProjectDialog = ({
                   onChange={(borderWidth) => patch({ borderWidth })}
                 />
                 <NumberInput
-                  label="Corner radius"
+                  label={tr("newProjectDialog.cornerRadius")}
                   suffix="mm"
                   value={settings.cornerRadius}
                   min={0}
@@ -296,10 +295,10 @@ const NewProjectDialog = ({
                 />
               </div>
               {settings.borderStyle !== "none" && (
-                <ColorInput label="Border colour" value={settings.borderColor} onChange={(borderColor) => patch({ borderColor })} />
+                <ColorInput label={tr("newProjectDialog.borderColour")} value={settings.borderColor} onChange={(borderColor) => patch({ borderColor })} />
               )}
               <Toggle
-                label="Start with a serial number"
+                label={tr("newProjectDialog.startWithASerialNumber")}
                 checked={settings.serialNumber}
                 onChange={(serialNumber) => patch({ serialNumber })}
               />
@@ -307,15 +306,15 @@ const NewProjectDialog = ({
               <div className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-2.5">
                 {presetName === null ? (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[var(--text-faint)]">Use these settings again later.</span>
-                    <Button onClick={() => setPresetName(sizeLabel(presetSettings))}>Save as preset…</Button>
+                    <span className="text-[11px] text-[var(--text-faint)]">{tr("newProjectDialog.useTheseSettingsAgainLater")}</span>
+                    <Button onClick={() => setPresetName(sizeLabel(presetSettings))}>{tr("newProjectDialog.saveAsPreset")}</Button>
                   </div>
                 ) : (
                   <div className="flex items-end gap-2">
                     <div className="flex-1">
-                      <TextInput label="Preset name" value={presetName} onChange={setPresetName} />
+                      <TextInput label={tr("common.presetName")} value={presetName} onChange={setPresetName} />
                     </div>
-                    <Button onClick={() => setPresetName(null)}>Cancel</Button>
+                    <Button onClick={() => setPresetName(null)}>{tr("common.cancel")}</Button>
                     <Button
                       onClick={() => {
                         const preset = onSavePreset(presetName, presetSettings);
@@ -323,7 +322,7 @@ const NewProjectDialog = ({
                         setPresetName(null);
                       }}
                     >
-                      Save preset
+                      {tr("newProjectDialog.savePreset")}
                     </Button>
                   </div>
                 )}
@@ -333,11 +332,11 @@ const NewProjectDialog = ({
 
           <div className="mt-auto flex items-center justify-end gap-2 border-t border-[var(--border)] pt-3">
             <span className="mr-auto text-[11px] text-[var(--text-faint)]">
-              {template && templatePreview ? "Template" : sizeLabel(presetSettings)}
+              {template && templatePreview ? tr("newProjectDialog.template") : sizeLabel(presetSettings)}
             </span>
-            <Button onClick={onClose}>Cancel</Button>
+            <Button onClick={onClose}>{tr("common.cancel")}</Button>
             <Button variant="primary" type="submit">
-              Create project
+              {tr("newProjectDialog.createProject")}
             </Button>
           </div>
         </div>

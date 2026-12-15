@@ -29,6 +29,7 @@ import { BLUR_SHAPES, kernelCoverage } from "../lib/filters/blur";
 import { BLEND_MODE_GROUPS } from "../lib/layerStyle";
 import { context2d } from "../lib/selection/pixels";
 import { PREVIEW_SIZE } from "../lib/filterOps";
+import { tr, trRich } from "../i18n";
 
 const Actions = ({ children }: { children: ReactNode }) => <div className="mt-4 flex justify-end gap-2">{children}</div>;
 
@@ -128,7 +129,7 @@ const PreviewSquare = ({
               ref={ref}
               width={sample.width}
               height={sample.height}
-              aria-label={fit ? "Filter preview of the whole layer" : "Filter preview at 100 %"}
+              aria-label={fit ? tr("filterDialogs.filterPreviewOfTheWholeLayer") : tr("filterDialogs.filterPreviewAt100")}
               role="img"
               style={{ display: "block", width: sample.width, height: sample.height, imageRendering: "pixelated" }}
             />
@@ -142,12 +143,12 @@ const PreviewSquare = ({
           </div>
         ) : (
           <span className="flex h-full items-center justify-center px-3 text-center text-[10.5px] text-[var(--text-faint)]">
-            Preview unavailable here — the canvas shows the result.
+            {tr("filterDialogs.previewUnavailableHereTheCanvasShows")}
           </span>
         )}
       </div>
       <figcaption className="text-[10px] text-[var(--text-faint)]">
-        {busy ? "Rendering…" : fit ? (onPick ? "Whole layer · click to set the centre" : "Whole layer") : "100 %"}
+        {busy ? tr("common.rendering") : fit ? (onPick ? tr("filterDialogs.wholeLayerClickToSetThe") : tr("filterDialogs.wholeLayer")) : "100 %"}
       </figcaption>
     </figure>
   );
@@ -164,7 +165,7 @@ const PctSlider = ({ label, value, onChange, resetTo }: { label: string; value: 
 const RadiusInput = ({ value, onChange }: { value: number; onChange: (v: number) => void }) => (
   <div className="flex flex-col gap-2">
     <NumberInput
-      label="Radius"
+      label={tr("common.radius")}
       suffix="px"
       value={value}
       min={FILTER_LIMITS.radius.min}
@@ -173,9 +174,9 @@ const RadiusInput = ({ value, onChange }: { value: number; onChange: (v: number)
       step={1}
       integer
       onChange={(v) => onChange(Math.round(v))}
-      hint="Document pixels: 1 px = 1/300 inch."
+      hint={tr("filterDialogs.documentPixels1Px300Inch")}
     />
-    <Slider label="Radius" value={Math.min(value, 100)} min={1} max={100} step={1} suffix=" px" onChange={(v) => onChange(Math.round(v))} />
+    <Slider label={tr("common.radius")} value={Math.min(value, 100)} min={1} max={100} step={1} suffix=" px" onChange={(v) => onChange(Math.round(v))} />
   </div>
 );
 
@@ -235,7 +236,7 @@ const ValueField = ({
   );
 };
 
-const PX_HINT = "Document pixels: 1 px = 1/300 inch.";
+const PX_HINT = () => tr("filterDialogs.documentPixels1Px300Inch");
 
 /** How far Offset's sliders go each way; the boxes take more. */
 const OFFSET_SLIDER = 2000;
@@ -267,7 +268,7 @@ const AngleDial = ({ value, onChange }: { value: number; onChange: (deg: number)
       height={size}
       viewBox="-22 -22 44 44"
       role="img"
-      aria-label={`Angle dial, ${value}°`}
+      aria-label={tr("filterDialogs.angleDialValue", { value })}
       className="shrink-0 cursor-pointer touch-none"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -306,8 +307,8 @@ const ShapeSwatch = ({ shape }: { shape: ShapeBlurShape }) => {
 
 const ShapePicker = ({ value, onChange }: { value: ShapeBlurShape; onChange: (shape: ShapeBlurShape) => void }) => (
   <fieldset>
-    <Legend>Shape</Legend>
-    <div role="radiogroup" aria-label="Shape" className="grid grid-cols-6 gap-1">
+    <Legend>{tr("common.shape")}</Legend>
+    <div role="radiogroup" aria-label={tr("common.shape")} className="grid grid-cols-6 gap-1">
       {BLUR_SHAPES.map((b) => (
         <button
           key={b.shape}
@@ -337,48 +338,48 @@ const LensBlurControls = ({ s, set }: { s: Of<"lensBlur">; set: (patch: Partial<
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-3">
       <fieldset className="flex flex-col gap-2">
-        <Legend>Iris</Legend>
-        <Select label="Shape" value={s.blades} onChange={(blades) => set({ blades })} options={IRIS_SHAPES.map((i) => ({ label: i.label, value: i.blades }))} />
-        <Slider label="Radius" value={s.radius} min={0} max={100} suffix=" px" onChange={(v) => set({ radius: int(v) })} resetTo={d.radius} />
-        <Slider label="Blade Curvature" value={s.bladeCurvature} min={0} max={100} onChange={(v) => set({ bladeCurvature: int(v) })} resetTo={d.bladeCurvature} />
-        <Slider label="Rotation" value={s.rotation} min={0} max={360} suffix="°" onChange={(v) => set({ rotation: int(v) })} resetTo={d.rotation} />
+        <Legend>{tr("filterDialogs.iris")}</Legend>
+        <Select label={tr("common.shape")} value={s.blades} onChange={(blades) => set({ blades })} options={IRIS_SHAPES.map((i) => ({ label: i.label, value: i.blades }))} />
+        <Slider label={tr("common.radius")} value={s.radius} min={0} max={100} suffix=" px" onChange={(v) => set({ radius: int(v) })} resetTo={d.radius} />
+        <Slider label={tr("filterDialogs.bladeCurvature")} value={s.bladeCurvature} min={0} max={100} onChange={(v) => set({ bladeCurvature: int(v) })} resetTo={d.bladeCurvature} />
+        <Slider label={tr("common.rotation")} value={s.rotation} min={0} max={360} suffix="°" onChange={(v) => set({ rotation: int(v) })} resetTo={d.rotation} />
       </fieldset>
       <div className="flex flex-col gap-3">
         <fieldset className="flex flex-col gap-2">
-          <Legend>Specular Highlights</Legend>
-          <Slider label="Brightness" value={s.brightness} min={0} max={100} onChange={(v) => set({ brightness: int(v) })} resetTo={d.brightness} />
-          <Slider label="Threshold" value={s.threshold} min={0} max={255} onChange={(v) => set({ threshold: int(v) })} resetTo={d.threshold} />
+          <Legend>{tr("filterDialogs.specularHighlights")}</Legend>
+          <Slider label={tr("common.brightness")} value={s.brightness} min={0} max={100} onChange={(v) => set({ brightness: int(v) })} resetTo={d.brightness} />
+          <Slider label={tr("filterDialogs.threshold")} value={s.threshold} min={0} max={255} onChange={(v) => set({ threshold: int(v) })} resetTo={d.threshold} />
         </fieldset>
         <fieldset className="flex flex-col gap-2">
-          <Legend>Depth Map</Legend>
+          <Legend>{tr("filterDialogs.depthMap")}</Legend>
           <Select
-            label="Source"
+            label={tr("common.source")}
             value={s.depthSource}
             onChange={(depthSource) => set({ depthSource })}
             options={[
-              { label: "None", value: "none" },
-              { label: "Transparency", value: "transparency" },
+              { label: tr("common.none"), value: "none" },
+              { label: tr("filterDialogs.transparency"), value: "transparency" },
             ]}
           />
           {depth && (
             <>
-              <Slider label="Blur Focal Distance" value={s.focalDistance} min={0} max={255} onChange={(v) => set({ focalDistance: int(v) })} resetTo={d.focalDistance} />
-              <Check label="Invert" checked={s.invertDepth} onChange={(invertDepth) => set({ invertDepth })} />
+              <Slider label={tr("filterDialogs.blurFocalDistance")} value={s.focalDistance} min={0} max={255} onChange={(v) => set({ focalDistance: int(v) })} resetTo={d.focalDistance} />
+              <Check label={tr("common.invert")} checked={s.invertDepth} onChange={(invertDepth) => set({ invertDepth })} />
             </>
           )}
         </fieldset>
       </div>
       <fieldset className="col-span-2 flex flex-col gap-2">
-        <Legend>Noise</Legend>
-        <Slider label="Amount" value={s.noiseAmount} min={0} max={100} suffix=" %" onChange={(v) => set({ noiseAmount: int(v) })} resetTo={d.noiseAmount} />
+        <Legend>{tr("common.noise")}</Legend>
+        <Slider label={tr("common.amount")} value={s.noiseAmount} min={0} max={100} suffix=" %" onChange={(v) => set({ noiseAmount: int(v) })} resetTo={d.noiseAmount} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           {(["uniform", "gaussian"] as const).map((dist) => (
             <label key={dist} className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
               <input type="radio" name="lens-noise-distribution" checked={s.noiseDistribution === dist} onChange={() => set({ noiseDistribution: dist })} />
-              {dist === "uniform" ? "Uniform" : "Gaussian"}
+              {dist === "uniform" ? tr("filterDialogs.uniform") : tr("common.gaussian")}
             </label>
           ))}
-          <Check label="Monochromatic" checked={s.noiseMonochromatic} onChange={(noiseMonochromatic) => set({ noiseMonochromatic })} />
+          <Check label={tr("filterDialogs.monochromatic")} checked={s.noiseMonochromatic} onChange={(noiseMonochromatic) => set({ noiseMonochromatic })} />
         </div>
       </fieldset>
     </div>
@@ -405,38 +406,38 @@ const ReduceNoiseControls = ({
   const defaults = defaultSettings("reduceNoise") as typeof s;
   const overall = (
     <>
-      <Slider label="Strength" value={s.strength} min={0} max={10} step={1} onChange={(v) => set({ strength: Math.round(v) })} resetTo={defaults.strength} />
-      <PctSlider label="Preserve Details" value={s.preserveDetails} onChange={(v) => set({ preserveDetails: v })} resetTo={defaults.preserveDetails} />
-      <PctSlider label="Reduce Color Noise" value={s.reduceColorNoise} onChange={(v) => set({ reduceColorNoise: v })} resetTo={defaults.reduceColorNoise} />
-      <PctSlider label="Sharpen Details" value={s.sharpenDetails} onChange={(v) => set({ sharpenDetails: v })} resetTo={defaults.sharpenDetails} />
+      <Slider label={tr("common.strength")} value={s.strength} min={0} max={10} step={1} onChange={(v) => set({ strength: Math.round(v) })} resetTo={defaults.strength} />
+      <PctSlider label={tr("filterDialogs.preserveDetails")} value={s.preserveDetails} onChange={(v) => set({ preserveDetails: v })} resetTo={defaults.preserveDetails} />
+      <PctSlider label={tr("filterDialogs.reduceColorNoise")} value={s.reduceColorNoise} onChange={(v) => set({ reduceColorNoise: v })} resetTo={defaults.reduceColorNoise} />
+      <PctSlider label={tr("filterDialogs.sharpenDetails")} value={s.sharpenDetails} onChange={(v) => set({ sharpenDetails: v })} resetTo={defaults.sharpenDetails} />
       <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
         <input type="checkbox" checked={s.removeJpegArtifact} onChange={(e) => set({ removeJpegArtifact: e.target.checked })} />
-        Remove JPEG Artifact
+        {tr("filterDialogs.removeJpegArtifact")}
       </label>
     </>
   );
   return (
     <div className="flex flex-col gap-3">
       <SegmentedControl
-        label="Mode"
+        label={tr("common.mode")}
         value={mode}
         onChange={(m) => {
           setMode(m);
           if (m === "basic") setTab("overall");
         }}
         options={[
-          { label: "Basic", value: "basic" },
-          { label: "Advanced", value: "advanced" },
+          { label: tr("common.basic"), value: "basic" },
+          { label: tr("filterDialogs.advanced"), value: "advanced" },
         ]}
       />
       {mode === "advanced" && (
         <SegmentedControl
-          label="Settings for"
+          label={tr("filterDialogs.settingsFor")}
           value={tab}
           onChange={setTab}
           options={[
-            { label: "Overall", value: "overall" },
-            { label: "Per Channel", value: "perChannel" },
+            { label: tr("filterDialogs.overall"), value: "overall" },
+            { label: tr("filterDialogs.perChannel"), value: "perChannel" },
           ]}
         />
       )}
@@ -445,19 +446,19 @@ const ReduceNoiseControls = ({
       ) : (
         <>
           <Select
-            label="Channel"
+            label={tr("common.channel")}
             value={channel}
             onChange={setChannel}
             options={[
-              { label: "Red", value: "red" },
-              { label: "Green", value: "green" },
-              { label: "Blue", value: "blue" },
+              { label: tr("common.red"), value: "red" },
+              { label: tr("common.green"), value: "green" },
+              { label: tr("common.blue"), value: "blue" },
             ]}
           />
-          <Slider label="Strength" value={pc[channel].strength} min={0} max={10} step={1} onChange={(v) => setChannelValue({ strength: Math.round(v) })} resetTo={0} />
-          <PctSlider label="Preserve Details" value={pc[channel].preserveDetails} onChange={(v) => setChannelValue({ preserveDetails: v })} resetTo={0} />
+          <Slider label={tr("common.strength")} value={pc[channel].strength} min={0} max={10} step={1} onChange={(v) => setChannelValue({ strength: Math.round(v) })} resetTo={0} />
+          <PctSlider label={tr("filterDialogs.preserveDetails")} value={pc[channel].preserveDetails} onChange={(v) => setChannelValue({ preserveDetails: v })} resetTo={0} />
           <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
-            Noise often sits in one channel — usually blue. Smoothing just that channel keeps detail in the others.
+            {tr("filterDialogs.noiseOftenSitsInOneChannel")}
           </p>
         </>
       )}
@@ -476,7 +477,7 @@ const KernelCell = ({ label, value, centre, onChange }: { label: string; value: 
       type="text"
       inputMode="numeric"
       aria-label={label}
-      title={centre ? "The pixel itself" : undefined}
+      title={centre ? tr("filterDialogs.thePixelItself") : undefined}
       className={`${inputClass} text-center tabular-nums`}
       style={{ paddingLeft: 4, paddingRight: 4, ...(centre ? { borderColor: "var(--accent)" } : {}) }}
       value={text}
@@ -496,11 +497,11 @@ const CustomControls = ({ s, set }: { s: Of<"custom">; set: (patch: Partial<Of<"
   const centre = (KERNEL_SIZE * KERNEL_SIZE - 1) / 2;
   return (
     <div className="flex flex-col gap-3">
-      <div role="group" aria-label="Weights" className="grid grid-cols-5 gap-1">
+      <div role="group" aria-label={tr("filterDialogs.weights")} className="grid grid-cols-5 gap-1">
         {s.kernel.map((w, k) => (
           <KernelCell
             key={k}
-            label={`Row ${Math.floor(k / KERNEL_SIZE) + 1}, column ${(k % KERNEL_SIZE) + 1}`}
+            label={tr("filterDialogs.rowKColumnK2", { k: Math.floor(k / KERNEL_SIZE) + 1, k2: (k % KERNEL_SIZE) + 1 })}
             value={w}
             centre={k === centre}
             onChange={(v) => set({ kernel: s.kernel.map((old, j) => (j === k ? v : old)) })}
@@ -508,16 +509,11 @@ const CustomControls = ({ s, set }: { s: Of<"custom">; set: (patch: Partial<Of<"
         ))}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <NumberInput label="Scale" value={s.scale} {...OTHER_LIMITS.kernelScale} allowMin step={1} integer onChange={(v) => set({ scale: Math.round(v) })} />
-        <NumberInput label="Offset" value={s.offset} {...OTHER_LIMITS.kernelOffset} allowMin step={1} integer onChange={(v) => set({ offset: Math.round(v) })} />
+        <NumberInput label={tr("common.scale")} value={s.scale} {...OTHER_LIMITS.kernelScale} allowMin step={1} integer onChange={(v) => set({ scale: Math.round(v) })} />
+        <NumberInput label={tr("common.offset")} value={s.offset} {...OTHER_LIMITS.kernelOffset} allowMin step={1} integer onChange={(v) => set({ offset: Math.round(v) })} />
       </div>
       <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
-        The weights add up to {sum}.{" "}
-        {sum === s.scale
-          ? "With Scale the same, overall brightness is kept."
-          : sum > 0
-            ? `Set Scale to ${Math.min(sum, OTHER_LIMITS.kernelScale.max)} to keep overall brightness.`
-            : "Weights that add up to zero leave only edges: an Offset of 128 puts them on grey."}
+        {tr("filterDialogs.theWeightsAddUpToSum", { sum, sum2: sum === s.scale ? "" : sum > 0 ? Math.min(sum, OTHER_LIMITS.kernelScale.max) : "", hasSum: sum === s.scale ? "" : sum > 0, sum3: sum === s.scale })}
       </p>
     </div>
   );
@@ -559,7 +555,7 @@ const asOptions = <T extends string>(labels: Record<T, string>) => entries(label
 
 /** Wrap Around or Repeat Edge Pixels: what shows where the picture was moved away from. */
 const UndefinedAreas = ({ name, value, onChange }: { name: string; value: DistortEdge; onChange: (edge: DistortEdge) => void }) => (
-  <Radios legend="Undefined Areas" name={name} value={value} options={entries(DISTORT_EDGE_LABELS)} onChange={onChange} />
+  <Radios legend={tr("filterDialogs.undefinedAreas")} name={name} value={value} options={entries(DISTORT_EDGE_LABELS)} onChange={onChange} />
 );
 
 const SHEAR_W = 132;
@@ -599,14 +595,14 @@ const ShearCurve = ({ points, onChange }: { points: [number, number][]; onChange
   ].join(" ");
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-[11px] font-medium text-[var(--text-dim)]">Curve</span>
+      <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("common.curve")}</span>
       <svg
         ref={ref}
         width={SHEAR_W}
         height={SHEAR_H}
         viewBox={`0 0 ${SHEAR_W} ${SHEAR_H}`}
         role="group"
-        aria-label="Shear curve"
+        aria-label={tr("filterDialogs.shearCurve")}
         className="touch-none cursor-crosshair overflow-visible rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface-2)]"
         onPointerDown={(e) => {
           const at = where(e);
@@ -652,11 +648,11 @@ const ShearCurve = ({ points, onChange }: { points: [number, number][]; onChange
             strokeWidth="1.5"
             tabIndex={0}
             role="slider"
-            aria-label={`Point ${i + 1} of ${points.length}`}
+            aria-label={tr("filterDialogs.pointIOfCount", { i: i + 1, count: points.length })}
             aria-valuemin={-100}
             aria-valuemax={100}
             aria-valuenow={Math.round(p[0] * 100)}
-            aria-valuetext={`${Math.round(p[0] * 100)} % across, ${Math.round(p[1] * 100)} % down`}
+            aria-valuetext={tr("filterDialogs.pAcrossP2Down", { p: Math.round(p[0] * 100), p2: Math.round(p[1] * 100) })}
             className="cursor-grab"
             onPointerDown={(e) => {
               e.stopPropagation();
@@ -677,8 +673,7 @@ const ShearCurve = ({ points, onChange }: { points: [number, number][]; onChange
         ))}
       </svg>
       <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
-        Top to bottom is the layer; left and right is how far each row slides. Click to add a point, drag to bend the line; drag a point off the side
-        (or press Delete) to remove it. Arrow keys nudge.
+        {tr("filterDialogs.topToBottomIsTheLayer")}
       </p>
     </div>
   );
@@ -704,7 +699,7 @@ const DisplaceControls = ({ s, set }: { s: Of<"displace">; set: (patch: Partial<
   return (
     <div className="flex flex-col gap-3">
       <ValueField
-        label="Horizontal Scale"
+        label={tr("filterDialogs.horizontalScale")}
         suffix="%"
         value={s.horizontalScale}
         {...DISTORT_LIMITS.displaceScale}
@@ -714,37 +709,37 @@ const DisplaceControls = ({ s, set }: { s: Of<"displace">; set: (patch: Partial<
         onChange={(horizontalScale) => set({ horizontalScale })}
       />
       <ValueField
-        label="Vertical Scale"
+        label={tr("filterDialogs.verticalScale")}
         suffix="%"
         value={s.verticalScale}
         {...DISTORT_LIMITS.displaceScale}
         sliderMin={-200}
         sliderMax={200}
         resetTo={10}
-        hint="At 100 % the map's lightest and darkest values move the picture 128 px."
+        hint={tr("filterDialogs.at100TheMapsLightestAnd")}
         onChange={(verticalScale) => set({ verticalScale })}
       />
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <Select
-            label="Map"
+            label={tr("filterDialogs.map")}
             value={s.map}
             onChange={(map) => set({ map: map as DisplacePreset | "image" })}
             options={[
               ...DISPLACE_PRESETS.map((p) => ({ label: p.label, value: p.preset as string })),
-              ...(s.image ? [{ label: `Picture: ${s.image.name}`, value: "image" }] : []),
+              ...(s.image ? [{ label: tr("filterDialogs.pictureName", { name: s.image.name }), value: "image" }] : []),
             ]}
           />
         </div>
-        <Button onClick={() => fileRef.current?.click()} title="Use a picture of your own as the displacement map">
-          Choose picture…
+        <Button onClick={() => fileRef.current?.click()} title={tr("filterDialogs.useAPictureOfYourOwn")}>
+          {tr("filterDialogs.choosePicture")}
         </Button>
         <input
           ref={fileRef}
           type="file"
           accept="image/*"
           hidden
-          aria-label="Displacement map picture"
+          aria-label={tr("filterDialogs.displacementMapPicture")}
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
@@ -760,16 +755,16 @@ const DisplaceControls = ({ s, set }: { s: Of<"displace">; set: (patch: Partial<
       <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
         {preset
           ? preset.description
-          : "The picture's red channel moves the layer across and its green channel down. Middle grey leaves it; lighter pulls up and left, darker down and right."}
+          : tr("filterDialogs.thePicturesRedChannelMovesThe")}
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Radios
-          legend="Displacement Map"
+          legend={tr("filterDialogs.displacementMap")}
           name="displace-map-mode"
           value={s.mapMode}
           options={[
-            ["stretch", "Stretch To Fit"],
-            ["tile", "Tile"],
+            ["stretch", tr("filterDialogs.stretchToFit")],
+            ["tile", tr("filterDialogs.tile")],
           ]}
           onChange={(mapMode) => set({ mapMode })}
         />
@@ -786,7 +781,7 @@ const WaveControls = ({ s, set }: { s: Of<"wave">; set: (patch: Partial<Of<"wave
   return (
     <div className="flex flex-col gap-3">
       <ValueField
-        label="Number of Generators"
+        label={tr("filterDialogs.numberOfGenerators")}
         value={s.generators}
         {...DISTORT_LIMITS.waveGenerators}
         sliderMax={20}
@@ -794,34 +789,34 @@ const WaveControls = ({ s, set }: { s: Of<"wave">; set: (patch: Partial<Of<"wave
         onChange={(generators) => set({ generators })}
       />
       <fieldset>
-        <Legend>Wavelength</Legend>
+        <Legend>{tr("filterDialogs.wavelength")}</Legend>
         <div className="grid grid-cols-2 gap-2">
-          {field("Wavelength Min", s.wavelengthMin, "px", DISTORT_LIMITS.waveLength, (v) => set({ wavelengthMin: v, wavelengthMax: Math.max(v, s.wavelengthMax) }))}
-          {field("Wavelength Max", s.wavelengthMax, "px", DISTORT_LIMITS.waveLength, (v) => set({ wavelengthMax: v, wavelengthMin: Math.min(v, s.wavelengthMin) }))}
+          {field(tr("filterDialogs.wavelengthMin"), s.wavelengthMin, "px", DISTORT_LIMITS.waveLength, (v) => set({ wavelengthMin: v, wavelengthMax: Math.max(v, s.wavelengthMax) }))}
+          {field(tr("filterDialogs.wavelengthMax"), s.wavelengthMax, "px", DISTORT_LIMITS.waveLength, (v) => set({ wavelengthMax: v, wavelengthMin: Math.min(v, s.wavelengthMin) }))}
         </div>
       </fieldset>
       <fieldset>
-        <Legend>Amplitude</Legend>
+        <Legend>{tr("filterDialogs.amplitude")}</Legend>
         <div className="grid grid-cols-2 gap-2">
-          {field("Amplitude Min", s.amplitudeMin, "px", DISTORT_LIMITS.waveLength, (v) => set({ amplitudeMin: v, amplitudeMax: Math.max(v, s.amplitudeMax) }))}
-          {field("Amplitude Max", s.amplitudeMax, "px", DISTORT_LIMITS.waveLength, (v) => set({ amplitudeMax: v, amplitudeMin: Math.min(v, s.amplitudeMin) }))}
+          {field(tr("filterDialogs.amplitudeMin"), s.amplitudeMin, "px", DISTORT_LIMITS.waveLength, (v) => set({ amplitudeMin: v, amplitudeMax: Math.max(v, s.amplitudeMax) }))}
+          {field(tr("filterDialogs.amplitudeMax"), s.amplitudeMax, "px", DISTORT_LIMITS.waveLength, (v) => set({ amplitudeMax: v, amplitudeMin: Math.min(v, s.amplitudeMin) }))}
         </div>
       </fieldset>
       <fieldset>
-        <Legend>Scale</Legend>
+        <Legend>{tr("common.scale")}</Legend>
         <div className="grid grid-cols-2 gap-2">
-          {field("Scale Horiz.", s.scaleH, "%", DISTORT_LIMITS.waveScale, (scaleH) => set({ scaleH }))}
-          {field("Scale Vert.", s.scaleV, "%", DISTORT_LIMITS.waveScale, (scaleV) => set({ scaleV }))}
+          {field(tr("filterDialogs.scaleHoriz"), s.scaleH, "%", DISTORT_LIMITS.waveScale, (scaleH) => set({ scaleH }))}
+          {field(tr("filterDialogs.scaleVert"), s.scaleV, "%", DISTORT_LIMITS.waveScale, (scaleV) => set({ scaleV }))}
         </div>
       </fieldset>
-      <SegmentedControl label="Type" value={s.type} onChange={(type) => set({ type })} options={asOptions(WAVE_TYPE_LABELS)} />
+      <SegmentedControl label={tr("common.type")} value={s.type} onChange={(type) => set({ type })} options={asOptions(WAVE_TYPE_LABELS)} />
       <div className="flex items-start justify-between gap-3">
         <UndefinedAreas name="wave-undefined-areas" value={s.undefinedAreas} onChange={(undefinedAreas) => set({ undefinedAreas })} />
-        <Button onClick={() => set({ seed: newSeed() })} title="Draw each generator's wavelength, height and start afresh">
-          Randomize
+        <Button onClick={() => set({ seed: newSeed() })} title={tr("filterDialogs.drawEachGeneratorsWavelengthHeightAnd")}>
+          {tr("filterDialogs.randomize")}
         </Button>
       </div>
-      <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">{PX_HINT} The generators' waves add up, so many tall ones move the picture a long way.</p>
+      <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">{tr("filterDialogs.pxhintTheGeneratorsWavesAddUp", { pxHint: PX_HINT() })}</p>
     </div>
   );
 };
@@ -874,7 +869,7 @@ export const FilterDialog = ({
       controls = (
         <div className="flex flex-col gap-3">
           <NumberInput
-            label="Amount"
+            label={tr("common.amount")}
             suffix="%"
             value={s.amount}
             min={FILTER_LIMITS.amount.min}
@@ -883,19 +878,19 @@ export const FilterDialog = ({
             step={0.1}
             onChange={(v) => set<"addNoise">({ amount: Math.round(v * 10) / 10 })}
           />
-          <Slider label="Amount" value={s.amount} min={0.1} max={400} step={0.1} suffix=" %" onChange={(v) => set<"addNoise">({ amount: Math.round(v * 10) / 10 })} resetTo={12.5} />
+          <Slider label={tr("common.amount")} value={s.amount} min={0.1} max={400} step={0.1} suffix=" %" onChange={(v) => set<"addNoise">({ amount: Math.round(v * 10) / 10 })} resetTo={12.5} />
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1 text-[11px] font-medium text-[var(--text-dim)]">Distribution</legend>
+            <legend className="mb-1 text-[11px] font-medium text-[var(--text-dim)]">{tr("filterDialogs.distribution")}</legend>
             {(["uniform", "gaussian"] as const).map((d) => (
               <label key={d} className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
                 <input type="radio" name="noise-distribution" checked={s.distribution === d} onChange={() => set<"addNoise">({ distribution: d })} />
-                {d === "uniform" ? "Uniform" : "Gaussian"}
+                {d === "uniform" ? tr("filterDialogs.uniform") : tr("common.gaussian")}
               </label>
             ))}
           </fieldset>
           <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
             <input type="checkbox" checked={s.monochromatic} onChange={(e) => set<"addNoise">({ monochromatic: e.target.checked })} />
-            Monochromatic
+            {tr("filterDialogs.monochromatic")}
           </label>
         </div>
       );
@@ -905,8 +900,8 @@ export const FilterDialog = ({
         <div className="flex flex-col gap-3">
           <RadiusInput value={s.radius} onChange={(radius) => set<"dustScratches">({ radius })} />
           <NumberInput
-            label="Threshold"
-            suffix="levels"
+            label={tr("filterDialogs.threshold")}
+            suffix={tr("filterDialogs.levels")}
             value={s.threshold}
             min={0}
             allowMin
@@ -915,7 +910,7 @@ export const FilterDialog = ({
             integer
             onChange={(v) => set<"dustScratches">({ threshold: Math.round(v) })}
           />
-          <Slider label="Threshold" value={s.threshold} min={0} max={255} step={1} onChange={(v) => set<"dustScratches">({ threshold: Math.round(v) })} resetTo={0} />
+          <Slider label={tr("filterDialogs.threshold")} value={s.threshold} min={0} max={255} step={1} onChange={(v) => set<"dustScratches">({ threshold: Math.round(v) })} resetTo={0} />
         </div>
       );
       break;
@@ -928,12 +923,12 @@ export const FilterDialog = ({
     case "boxBlur":
       controls = (
         <ValueField
-          label="Radius"
+          label={tr("common.radius")}
           suffix="px"
           value={s.radius}
           {...BLUR_LIMITS.boxRadius}
           sliderMax={250}
-          hint={PX_HINT}
+          hint={PX_HINT()}
           onChange={(radius) => set<"boxBlur">({ radius })}
         />
       );
@@ -941,13 +936,13 @@ export const FilterDialog = ({
     case "gaussianBlur":
       controls = (
         <ValueField
-          label="Radius"
+          label={tr("common.radius")}
           suffix="px"
           value={s.radius}
           {...BLUR_LIMITS.gaussianRadius}
           sliderMax={250}
           step={0.1}
-          hint={PX_HINT}
+          hint={PX_HINT()}
           onChange={(radius) => set<"gaussianBlur">({ radius })}
         />
       );
@@ -958,7 +953,7 @@ export const FilterDialog = ({
           <div className="flex items-end gap-3">
             <div className="min-w-0 flex-1">
               <NumberInput
-                label="Angle"
+                label={tr("common.angle")}
                 suffix="°"
                 value={s.angle}
                 min={BLUR_LIMITS.motionAngle.min}
@@ -972,12 +967,12 @@ export const FilterDialog = ({
             <AngleDial value={s.angle} onChange={(angle) => set<"motionBlur">({ angle })} />
           </div>
           <ValueField
-            label="Distance"
+            label={tr("common.distance")}
             suffix="px"
             value={s.distance}
             {...BLUR_LIMITS.motionDistance}
             sliderMax={500}
-            hint={PX_HINT}
+            hint={PX_HINT()}
             onChange={(distance) => set<"motionBlur">({ distance })}
           />
         </div>
@@ -986,31 +981,31 @@ export const FilterDialog = ({
     case "radialBlur":
       controls = (
         <div className="flex flex-col gap-3">
-          <ValueField label="Amount" value={s.amount} {...BLUR_LIMITS.radialAmount} resetTo={10} onChange={(amount) => set<"radialBlur">({ amount })} />
+          <ValueField label={tr("common.amount")} value={s.amount} {...BLUR_LIMITS.radialAmount} resetTo={10} onChange={(amount) => set<"radialBlur">({ amount })} />
           <SegmentedControl
-            label="Blur Method"
+            label={tr("filterDialogs.blurMethod")}
             value={s.method}
             onChange={(method) => set<"radialBlur">({ method })}
             options={[
-              { label: "Spin", value: "spin", title: "Blur along circles around the centre; Amount is the rotation in degrees" },
-              { label: "Zoom", value: "zoom", title: "Blur along lines out from the centre" },
+              { label: tr("filterDialogs.spin"), value: "spin", title: tr("filterDialogs.blurAlongCirclesAroundTheCentre") },
+              { label: tr("common.zoom"), value: "zoom", title: tr("filterDialogs.blurAlongLinesOutFromThe") },
             ]}
           />
           <SegmentedControl
-            label="Quality"
+            label={tr("common.quality")}
             value={s.quality}
             onChange={(quality) => set<"radialBlur">({ quality })}
             options={[
-              { label: "Draft", value: "draft", title: "Fastest, a little grainy" },
-              { label: "Good", value: "good", title: "Smooth" },
-              { label: "Best", value: "best", title: "Smoothest on large blurs; slower" },
+              { label: tr("filterDialogs.draft"), value: "draft", title: tr("filterDialogs.fastestALittleGrainy") },
+              { label: tr("filterDialogs.good"), value: "good", title: tr("common.smooth") },
+              { label: tr("filterDialogs.best"), value: "best", title: tr("filterDialogs.smoothestOnLargeBlursSlower") },
             ]}
           />
           <fieldset>
-            <Legend>Blur Center</Legend>
+            <Legend>{tr("filterDialogs.blurCenter")}</Legend>
             <div className="grid grid-cols-2 gap-2">
               <NumberInput
-                label="Across"
+                label={tr("filterDialogs.across")}
                 suffix="%"
                 value={Math.round(s.centerX * 100)}
                 min={0}
@@ -1021,7 +1016,7 @@ export const FilterDialog = ({
                 onChange={(v) => set<"radialBlur">({ centerX: v / 100 })}
               />
               <NumberInput
-                label="Down"
+                label={tr("common.down")}
                 suffix="%"
                 value={Math.round(s.centerY * 100)}
                 min={0}
@@ -1040,12 +1035,12 @@ export const FilterDialog = ({
       controls = (
         <div className="flex flex-col gap-3">
           <ValueField
-            label="Radius"
+            label={tr("common.radius")}
             suffix="px"
             value={s.radius}
             {...BLUR_LIMITS.shapeRadius}
             sliderMax={250}
-            hint={PX_HINT}
+            hint={PX_HINT()}
             onChange={(radius) => set<"shapeBlur">({ radius })}
           />
           <ShapePicker value={s.shape} onChange={(shape) => set<"shapeBlur">({ shape })} />
@@ -1055,10 +1050,10 @@ export const FilterDialog = ({
     case "smartBlur":
       controls = (
         <div className="flex flex-col gap-3">
-          <ValueField label="Radius" suffix="px" value={s.radius} {...BLUR_LIMITS.smartRadius} step={0.1} resetTo={3} onChange={(radius) => set<"smartBlur">({ radius })} />
+          <ValueField label={tr("common.radius")} suffix="px" value={s.radius} {...BLUR_LIMITS.smartRadius} step={0.1} resetTo={3} onChange={(radius) => set<"smartBlur">({ radius })} />
           <ValueField
-            label="Threshold"
-            suffix="levels"
+            label={tr("filterDialogs.threshold")}
+            suffix={tr("filterDialogs.levels")}
             value={s.threshold}
             {...BLUR_LIMITS.smartThreshold}
             step={0.1}
@@ -1066,23 +1061,23 @@ export const FilterDialog = ({
             onChange={(threshold) => set<"smartBlur">({ threshold })}
           />
           <Select
-            label="Quality"
+            label={tr("common.quality")}
             value={s.quality}
             onChange={(quality) => set<"smartBlur">({ quality })}
             options={[
-              { label: "Low", value: "low" },
-              { label: "Medium", value: "medium" },
-              { label: "High", value: "high" },
+              { label: tr("filterDialogs.low"), value: "low" },
+              { label: tr("common.medium"), value: "medium" },
+              { label: tr("filterDialogs.high"), value: "high" },
             ]}
           />
           <Select
-            label="Mode"
+            label={tr("common.mode")}
             value={s.mode}
             onChange={(mode) => set<"smartBlur">({ mode })}
             options={[
-              { label: "Normal", value: "normal" },
-              { label: "Edge Only", value: "edgeOnly" },
-              { label: "Overlay Edge", value: "overlayEdge" },
+              { label: tr("common.normal"), value: "normal" },
+              { label: tr("filterDialogs.edgeOnly"), value: "edgeOnly" },
+              { label: tr("filterDialogs.overlayEdge"), value: "overlayEdge" },
             ]}
           />
         </div>
@@ -1091,10 +1086,10 @@ export const FilterDialog = ({
     case "surfaceBlur":
       controls = (
         <div className="flex flex-col gap-3">
-          <ValueField label="Radius" suffix="px" value={s.radius} {...BLUR_LIMITS.surfaceRadius} resetTo={5} hint={PX_HINT} onChange={(radius) => set<"surfaceBlur">({ radius })} />
+          <ValueField label={tr("common.radius")} suffix="px" value={s.radius} {...BLUR_LIMITS.surfaceRadius} resetTo={5} hint={PX_HINT()} onChange={(radius) => set<"surfaceBlur">({ radius })} />
           <ValueField
-            label="Threshold"
-            suffix="levels"
+            label={tr("filterDialogs.threshold")}
+            suffix={tr("filterDialogs.levels")}
             value={s.threshold}
             {...BLUR_LIMITS.surfaceThreshold}
             resetTo={15}
@@ -1109,21 +1104,21 @@ export const FilterDialog = ({
     case "convertToAlpha":
       controls = (
         <div className="flex flex-col gap-3">
-          <ColorInput label="Colour to remove" value={s.color} onChange={(color) => set<"convertToAlpha">({ color })} />
+          <ColorInput label={tr("filterDialogs.colourToRemove")} value={s.color} onChange={(color) => set<"convertToAlpha">({ color })} />
           <PctSlider
-            label="Transparency Threshold"
+            label={tr("filterDialogs.transparencyThreshold")}
             value={s.transparencyThreshold}
             resetTo={0}
             onChange={(v) => set<"convertToAlpha">({ transparencyThreshold: v, opacityThreshold: Math.max(v, s.opacityThreshold) })}
           />
           <PctSlider
-            label="Opacity Threshold"
+            label={tr("filterDialogs.opacityThreshold")}
             value={s.opacityThreshold}
             resetTo={100}
             onChange={(v) => set<"convertToAlpha">({ opacityThreshold: v, transparencyThreshold: Math.min(v, s.transparencyThreshold) })}
           />
           <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
-            Colours within the first threshold of the one removed become fully transparent; colours past the second stay fully opaque.
+            {tr("filterDialogs.coloursWithinTheFirstThresholdOf")}
           </p>
         </div>
       );
@@ -1134,14 +1129,14 @@ export const FilterDialog = ({
     case "highPass":
       controls = (
         <ValueField
-          label="Radius"
+          label={tr("common.radius")}
           suffix="px"
           value={s.radius}
           {...OTHER_LIMITS.highPassRadius}
           sliderMax={250}
           step={0.1}
           resetTo={10}
-          hint={PX_HINT}
+          hint={PX_HINT()}
           onChange={(radius) => set<"highPass">({ radius })}
         />
       );
@@ -1149,14 +1144,14 @@ export const FilterDialog = ({
     case "hsbHsl":
       controls = (
         <div className="flex flex-col gap-3">
-          <SegmentedControl label="Input Mode" value={s.input} onChange={(input) => set<"hsbHsl">({ input })} options={COLOR_TRIPLE_OPTIONS} />
-          <SegmentedControl label="Row Order" value={s.output} onChange={(output) => set<"hsbHsl">({ output })} options={COLOR_TRIPLE_OPTIONS} />
+          <SegmentedControl label={tr("filterDialogs.inputMode")} value={s.input} onChange={(input) => set<"hsbHsl">({ input })} options={COLOR_TRIPLE_OPTIONS} />
+          <SegmentedControl label={tr("filterDialogs.rowOrder")} value={s.output} onChange={(output) => set<"hsbHsl">({ output })} options={COLOR_TRIPLE_OPTIONS} />
           <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
             {s.input === s.output
-              ? "Input and row order are the same: nothing changes."
+              ? tr("filterDialogs.inputAndRowOrderAreThe")
               : s.output === "rgb"
-                ? `Reads the channels as ${s.input === "hsb" ? "hue, saturation and brightness" : "hue, saturation and lightness"} and brings the colours back.`
-                : `Red will hold hue, green saturation and blue ${s.output === "hsb" ? "brightness" : "lightness"}.`}
+                ? tr("filterDialogs.readsTheChannelsAsHueSaturation", { isHsb: s.input === "hsb" })
+                : tr("filterDialogs.redWillHoldHueGreenSaturation", { isHsb: s.output === "hsb" })}
           </p>
         </div>
       );
@@ -1166,23 +1161,23 @@ export const FilterDialog = ({
       controls = (
         <div className="flex flex-col gap-3">
           <ValueField
-            label="Radius"
+            label={tr("common.radius")}
             suffix="px"
             value={s.radius}
             {...OTHER_LIMITS.morphRadius}
             sliderMax={100}
             step={0.1}
             resetTo={1}
-            hint={PX_HINT}
+            hint={PX_HINT()}
             onChange={(radius) => set<"maximum" | "minimum">({ radius })}
           />
           <Select
-            label="Preserve"
+            label={tr("filterDialogs.preserve")}
             value={s.preserve}
             onChange={(preserve) => set<"maximum" | "minimum">({ preserve })}
             options={[
-              { label: "Squareness", value: "squareness" },
-              { label: "Roundness", value: "roundness" },
+              { label: tr("filterDialogs.squareness"), value: "squareness" },
+              { label: tr("common.roundness"), value: "roundness" },
             ]}
           />
         </div>
@@ -1192,8 +1187,8 @@ export const FilterDialog = ({
       controls = (
         <div className="flex flex-col gap-3">
           <ValueField
-            label="Horizontal"
-            suffix="px right"
+            label={tr("common.horizontal")}
+            suffix={tr("filterDialogs.pxRight")}
             value={s.horizontal}
             {...OTHER_LIMITS.offset}
             sliderMin={-OFFSET_SLIDER}
@@ -1202,23 +1197,23 @@ export const FilterDialog = ({
             onChange={(horizontal) => set<"offset">({ horizontal })}
           />
           <ValueField
-            label="Vertical"
-            suffix="px down"
+            label={tr("common.vertical")}
+            suffix={tr("filterDialogs.pxDown")}
             value={s.vertical}
             {...OTHER_LIMITS.offset}
             sliderMin={-OFFSET_SLIDER}
             sliderMax={OFFSET_SLIDER}
             resetTo={0}
-            hint={PX_HINT}
+            hint={PX_HINT()}
             onChange={(vertical) => set<"offset">({ vertical })}
           />
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1 text-[11px] font-medium text-[var(--text-dim)]">Undefined Areas</legend>
+            <legend className="mb-1 text-[11px] font-medium text-[var(--text-dim)]">{tr("filterDialogs.undefinedAreas")}</legend>
             {(
               [
-                ["transparent", "Set to Transparent"],
-                ["repeat", "Repeat Edge Pixels"],
-                ["wrap", "Wrap Around"],
+                ["transparent", tr("filterDialogs.setToTransparent")],
+                ["repeat", tr("filterDialogs.repeatEdgePixels")],
+                ["wrap", tr("filterDialogs.wrapAround")],
               ] as const
             ).map(([value, label]) => (
               <label key={value} className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
@@ -1236,12 +1231,12 @@ export const FilterDialog = ({
     case "pinch":
       controls = (
         <ValueField
-          label="Amount"
+          label={tr("common.amount")}
           suffix="%"
           value={s.amount}
           {...DISTORT_LIMITS.pinchAmount}
           resetTo={50}
-          hint="Above zero squeezes towards the centre; below, pushes out from it."
+          hint={tr("filterDialogs.aboveZeroSqueezesTowardsTheCentre")}
           onChange={(amount) => set<"pinch">({ amount })}
         />
       );
@@ -1249,11 +1244,11 @@ export const FilterDialog = ({
     case "polarCoordinates":
       controls = (
         <div className="flex flex-col gap-3">
-          <Radios legend="Convert" name="polar-mode" value={s.mode} options={entries(POLAR_MODE_LABELS)} onChange={(mode) => set<"polarCoordinates">({ mode })} />
+          <Radios legend={tr("filterDialogs.convert")} name="polar-mode" value={s.mode} options={entries(POLAR_MODE_LABELS)} onChange={(mode) => set<"polarCoordinates">({ mode })} />
           <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
             {s.mode === "rectangularToPolar"
-              ? "The top edge shrinks to the centre and the bottom edge becomes the rim; the left and right edges meet above the centre."
-              : "Unrolls a picture that goes round its centre into a strip: the centre becomes the top edge."}
+              ? tr("filterDialogs.theTopEdgeShrinksToThe")
+              : tr("filterDialogs.unrollsAPictureThatGoesRound")}
           </p>
         </div>
       );
@@ -1261,8 +1256,8 @@ export const FilterDialog = ({
     case "ripple":
       controls = (
         <div className="flex flex-col gap-3">
-          <ValueField label="Amount" suffix="%" value={s.amount} {...DISTORT_LIMITS.rippleAmount} resetTo={100} onChange={(amount) => set<"ripple">({ amount })} />
-          <Select label="Size" value={s.size} onChange={(size) => set<"ripple">({ size })} options={asOptions(RIPPLE_SIZE_LABELS)} />
+          <ValueField label={tr("common.amount")} suffix="%" value={s.amount} {...DISTORT_LIMITS.rippleAmount} resetTo={100} onChange={(amount) => set<"ripple">({ amount })} />
+          <Select label={tr("common.size")} value={s.size} onChange={(size) => set<"ripple">({ size })} options={asOptions(RIPPLE_SIZE_LABELS)} />
         </div>
       );
       break;
@@ -1278,27 +1273,27 @@ export const FilterDialog = ({
       controls = (
         <div className="flex flex-col gap-3">
           <ValueField
-            label="Amount"
+            label={tr("common.amount")}
             suffix="%"
             value={s.amount}
             {...DISTORT_LIMITS.spherizeAmount}
             resetTo={100}
-            hint="Above zero bulges like a ball; below, dips like a bowl."
+            hint={tr("filterDialogs.aboveZeroBulgesLikeABall")}
             onChange={(amount) => set<"spherize">({ amount })}
           />
-          <Select label="Mode" value={s.mode} onChange={(mode) => set<"spherize">({ mode })} options={asOptions(SPHERIZE_MODE_LABELS)} />
+          <Select label={tr("common.mode")} value={s.mode} onChange={(mode) => set<"spherize">({ mode })} options={asOptions(SPHERIZE_MODE_LABELS)} />
         </div>
       );
       break;
     case "twirl":
       controls = (
         <ValueField
-          label="Angle"
+          label={tr("common.angle")}
           suffix="°"
           value={s.angle}
           {...DISTORT_LIMITS.twirlAngle}
           resetTo={50}
-          hint="How far the centre turns: clockwise above zero, anticlockwise below."
+          hint={tr("filterDialogs.howFarTheCentreTurnsClockwise")}
           onChange={(angle) => set<"twirl">({ angle })}
         />
       );
@@ -1309,16 +1304,16 @@ export const FilterDialog = ({
     case "zigzag":
       controls = (
         <div className="flex flex-col gap-3">
-          <ValueField label="Amount" value={s.amount} {...DISTORT_LIMITS.zigzagAmount} resetTo={10} onChange={(amount) => set<"zigzag">({ amount })} />
+          <ValueField label={tr("common.amount")} value={s.amount} {...DISTORT_LIMITS.zigzagAmount} resetTo={10} onChange={(amount) => set<"zigzag">({ amount })} />
           <ValueField
-            label="Ridges"
+            label={tr("filterDialogs.ridges")}
             value={s.ridges}
             {...DISTORT_LIMITS.zigzagRidges}
             resetTo={5}
-            hint="How often the movement turns back between the centre and the edge."
+            hint={tr("filterDialogs.howOftenTheMovementTurnsBack")}
             onChange={(ridges) => set<"zigzag">({ ridges })}
           />
-          <Select label="Style" value={s.style} onChange={(style) => set<"zigzag">({ style })} options={asOptions(ZIGZAG_STYLE_LABELS)} />
+          <Select label={tr("common.style")} value={s.style} onChange={(style) => set<"zigzag">({ style })} options={asOptions(ZIGZAG_STYLE_LABELS)} />
         </div>
       );
       break;
@@ -1326,7 +1321,7 @@ export const FilterDialog = ({
     case "average":
     case "blur":
     case "blurMore":
-      controls = <p className="text-[11px] text-[var(--text-dim)]">{def.label} has no settings.</p>;
+      controls = <p className="text-[11px] text-[var(--text-dim)]">{tr("filterDialogs.labelHasNoSettings", { label: def.label })}</p>;
       break;
   }
   const wide = s.kind === "lensBlur";
@@ -1357,7 +1352,7 @@ export const FilterDialog = ({
         <div className="mt-4 flex items-center justify-between gap-2">
           <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
             <input type="checkbox" checked={preview} onChange={(e) => onPreviewChange(e.target.checked)} />
-            Preview
+            {tr("common.preview")}
           </label>
           <div className="flex gap-2">
             <Button
@@ -1366,11 +1361,11 @@ export const FilterDialog = ({
                 // Keep the grain: "Reset" restores settings, not the random pattern.
                 update("seed" in s && "seed" in fresh ? ({ ...fresh, seed: s.seed } as FilterSettings) : fresh);
               }}
-              title="Back to Photoshop's default settings"
+              title={tr("filterDialogs.backToPhotoshopsDefaultSettings")}
             >
-              Reset
+              {tr("common.reset")}
             </Button>
-            <Button onClick={onCancel}>Cancel</Button>
+            <Button onClick={onCancel}>{tr("common.cancel")}</Button>
             <Button type="submit" variant="primary">
               OK
             </Button>
@@ -1408,7 +1403,7 @@ export const SmartFilterBlendingDialog = ({
   const [mode, setMode] = useState(initialMode);
   const [opacity, setOpacity] = useState(initialOpacity);
   return (
-    <Modal title={`Blending Options (${name})`} onClose={onCancel} width="22rem">
+    <Modal title={tr("filterDialogs.blendingOptionsName", { name })} onClose={onCancel} width="22rem">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -1417,7 +1412,7 @@ export const SmartFilterBlendingDialog = ({
         className="flex flex-col gap-3"
       >
         <Select
-          label="Mode"
+          label={tr("common.mode")}
           value={mode}
           onChange={(m) => {
             setMode(m);
@@ -1426,7 +1421,7 @@ export const SmartFilterBlendingDialog = ({
           options={BLEND_MODE_GROUPS.flat().map((m) => ({ label: m.label, value: m.mode }))}
         />
         <NumberInput
-          label="Opacity"
+          label={tr("common.opacity")}
           suffix="%"
           value={opacity}
           min={0}
@@ -1440,7 +1435,7 @@ export const SmartFilterBlendingDialog = ({
           }}
         />
         <Slider
-          label="Opacity"
+          label={tr("common.opacity")}
           value={opacity}
           min={0}
           max={100}
@@ -1455,10 +1450,10 @@ export const SmartFilterBlendingDialog = ({
         <div className="mt-1 flex items-center justify-between">
           <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
             <input type="checkbox" checked={preview} onChange={(e) => onPreviewChange(e.target.checked)} />
-            Preview
+            {tr("common.preview")}
           </label>
           <div className="flex gap-2">
-            <Button onClick={onCancel}>Cancel</Button>
+            <Button onClick={onCancel}>{tr("common.cancel")}</Button>
             <Button type="submit" variant="primary">
               OK
             </Button>
@@ -1484,25 +1479,23 @@ export const ConvertForFilterDialog = ({
   onRasterize: () => void;
   onCancel: () => void;
 }) => (
-  <Modal title="Smart object or rasterize?" onClose={onCancel} width="26rem">
+  <Modal title={tr("filterDialogs.smartObjectOrRasterize")} onClose={onCancel} width="26rem">
     <p className="text-[11.5px] leading-relaxed text-[var(--text-dim)]">
-      This {layerKind} layer must be converted to a smart object or rasterized before a filter can run on it.
+      {tr("filterDialogs.thisLayerkindLayerMustBeConverted", { layerKind })}
     </p>
     <ul className="mt-2 list-disc pl-5 text-[11px] leading-relaxed text-[var(--text-faint)]">
       <li>
-        <strong className="text-[var(--text-dim)]">Convert to Smart Object</strong> keeps the layer editable; the filter is added as a smart filter you
-        can change or remove later.
+        {trRich("filterDialogs.convertToSmartObjectKeepsThe", undefined, { strong: (c) => <strong className="text-[var(--text-dim)]">{c}</strong> })}
       </li>
       <li>
-        <strong className="text-[var(--text-dim)]">Rasterize</strong> turns it into pixels for good
-        {layerKind === "type" ? " — the text will no longer be editable" : ""}.
+        {trRich("filterDialogs.rasterizeTurnsItIntoPixelsFor", { isType: layerKind === "type" }, { strong: (c) => <strong className="text-[var(--text-dim)]">{c}</strong> })}
       </li>
     </ul>
     <Actions>
-      <Button onClick={onCancel}>Cancel</Button>
-      <Button onClick={onRasterize}>Rasterize</Button>
+      <Button onClick={onCancel}>{tr("common.cancel")}</Button>
+      <Button onClick={onRasterize}>{tr("common.rasterize")}</Button>
       <Button variant="primary" onClick={onSmart}>
-        Convert to Smart Object
+        {tr("common.convertToSmartObject")}
       </Button>
     </Actions>
   </Modal>

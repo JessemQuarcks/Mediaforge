@@ -20,6 +20,7 @@ import {
 import type { ParsedActions } from "../lib/actions/store";
 import { Button, inputClass } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 export interface ActionsPanelProps {
   /** What is being recorded right now, or null. */
@@ -37,11 +38,10 @@ export interface ActionsPanelProps {
 const small = `${inputClass} !py-1`;
 const iconButton =
   "flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:pointer-events-none disabled:opacity-30";
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Read text from a file, or why it couldn't be. */
 const readFile = async (file: File): Promise<ParsedActions> => {
-  if (file.size > IMPORT_MAX_BYTES) return { actions: [], problems: [`${file.name}: the file is too big to be an actions file.`], unplayable: [] };
+  if (file.size > IMPORT_MAX_BYTES) return { actions: [], problems: [tr("actionsPanel.nameTheFileIsTooBig", { name: file.name })], unplayable: [] };
   try {
     const text =
       typeof file.text === "function"
@@ -54,7 +54,7 @@ const readFile = async (file: File): Promise<ParsedActions> => {
           });
     return parseActionsFile(text, file.name);
   } catch {
-    return { actions: [], problems: [`${file.name}: the file couldn’t be read.`], unplayable: [] };
+    return { actions: [], problems: [tr("actionsPanel.nameTheFileCouldntBeRead", { name: file.name })], unplayable: [] };
   }
 };
 
@@ -79,12 +79,12 @@ const StepRow = ({
   const report = (r: { ok: boolean; message?: string }) => !r.ok && r.message && onError(r.message);
   const detail = describeStep(step);
   return (
-    <li aria-label={`Step ${index + 1}: ${step.label}`} className={`flex items-start gap-1.5 px-2 py-1 ${blocked ? "bg-[var(--danger-soft)]" : ""}`}>
+    <li aria-label={tr("actionsPanel.stepIndexLabel", { index: index + 1, label: step.label })} className={`flex items-start gap-1.5 px-2 py-1 ${blocked ? "bg-[var(--danger-soft)]" : ""}`}>
       <input
         type="checkbox"
         className="mt-[3px] shrink-0"
-        aria-label={`Play step ${index + 1}, ${step.label}`}
-        title={blocked ? "This step can’t be played back" : step.enabled ? "On: played with the action. Untick to skip it." : "Off: skipped when the action plays"}
+        aria-label={tr("actionsPanel.playStepIndexLabel", { index: index + 1, label: step.label })}
+        title={blocked ? tr("actionsPanel.thisStepCantBePlayedBack") : step.enabled ? tr("actionsPanel.onPlayedWithTheActionUntick") : tr("actionsPanel.offSkippedWhenTheActionPlays")}
         checked={step.enabled && !blocked}
         disabled={blocked || live}
         onChange={() => report(toggleStep(actionId, step.id))}
@@ -94,7 +94,7 @@ const StepRow = ({
           <span className="tabular-nums text-[var(--text-faint)]">{index + 1}.</span>
           <span className="truncate">{step.label}</span>
           {blocked && (
-            <span role="img" aria-label="Can’t be played back" className="shrink-0 text-[var(--danger)] no-underline">
+            <span role="img" aria-label={tr("actionsPanel.cantBePlayedBack")} className="shrink-0 text-[var(--danger)] no-underline">
               <Icon name="warning" size={11} />
             </span>
           )}
@@ -105,13 +105,13 @@ const StepRow = ({
       </span>
       {!live && (
         <span className="flex shrink-0 items-center">
-          <button type="button" className={iconButton} aria-label={`Move step ${index + 1} up`} title="Move up" disabled={index === 0} onClick={() => report(moveStep(actionId, step.id, -1))}>
+          <button type="button" className={iconButton} aria-label={tr("actionsPanel.moveStepIndexUp", { index: index + 1 })} title={tr("actionsPanel.moveUp")} disabled={index === 0} onClick={() => report(moveStep(actionId, step.id, -1))}>
             <Icon name="up" size={11} />
           </button>
-          <button type="button" className={iconButton} aria-label={`Move step ${index + 1} down`} title="Move down" disabled={index === count - 1} onClick={() => report(moveStep(actionId, step.id, 1))}>
+          <button type="button" className={iconButton} aria-label={tr("actionsPanel.moveStepIndexDown", { index: index + 1 })} title={tr("actionsPanel.moveDown")} disabled={index === count - 1} onClick={() => report(moveStep(actionId, step.id, 1))}>
             <Icon name="down" size={11} />
           </button>
-          <button type="button" className={`${iconButton} hover:!text-[var(--danger)]`} aria-label={`Delete step ${index + 1}`} title="Delete step" onClick={() => report(deleteStep(actionId, step.id))}>
+          <button type="button" className={`${iconButton} hover:!text-[var(--danger)]`} aria-label={tr("actionsPanel.deleteStepIndex", { index: index + 1 })} title={tr("actionsPanel.deleteStep")} onClick={() => report(deleteStep(actionId, step.id))}>
             <Icon name="trash" size={11} />
           </button>
         </span>
@@ -154,10 +154,10 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
   };
 
   const exportActions = (list: ActionDef[], name: string) => {
-    if (list.length === 0) return say("info", "There is no action of your own to export yet.");
+    if (list.length === 0) return say("info", tr("actionsPanel.thereIsNoActionOfYour"));
     const filename = actionsFileName(name);
     onSaveFile(serializeActions(list), filename);
-    say("info", `Exported ${plural(list.length, "action")} to “${filename}”.`);
+    say("info", tr("actionsPanel.exportedCountActionToFilenameActions", { count: list.length, filename }));
   };
 
   const importFiles = async (files: File[]) => {
@@ -167,13 +167,13 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
     const result = importActions(merged);
     if (result.error) return say("error", result.error, result.problems);
     const details = [
-      ...result.added.filter((a) => a.renamed).map((a) => `“${a.name}” was already taken, so it came in as “${a.renamed}”.`),
-      ...result.unplayable.map((u) => `“${u.name}”: ${plural(u.steps, "step")} can’t be played back here — ${u.steps === 1 ? "it is" : "they are"} marked and switched off.`),
+      ...result.added.filter((a) => a.renamed).map((a) => tr("actionsPanel.nameWasAlreadyTakenSoIt", { name: a.name, renamed: a.renamed ?? "" })),
+      ...result.unplayable.map((u) => tr("actionsPanel.nameStepsStepCantBePlayed", { name: u.name, steps: u.steps })),
       ...result.problems,
     ];
-    if (result.added.length === 0) return say("error", "Nothing was imported.", details);
+    if (result.added.length === 0) return say("error", tr("actionsPanel.nothingWasImported"), details);
     setOpen((cur) => new Set([...cur, ...getAddedIds(result.added.map((a) => a.renamed ?? a.name))]));
-    say(result.problems.length || result.unplayable.length ? "error" : "info", `Imported ${plural(result.added.length, "action")}.`, details);
+    say(result.problems.length || result.unplayable.length ? "error" : "info", tr("actionsPanel.importedCountActionActions", { count: result.added.length }), details);
   };
   /** The ids of just-imported actions, to open them. */
   const getAddedIds = (names: string[]) => getActions().filter((a) => names.includes(a.name)).map((a) => a.id);
@@ -196,7 +196,7 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
             <button
               type="button"
               className={iconButton}
-              aria-label={expanded ? `Hide the steps of ${a.name}` : `Show the steps of ${a.name}`}
+              aria-label={expanded ? tr("actionsPanel.hideTheStepsOfName", { name: a.name }) : tr("actionsPanel.showTheStepsOfName", { name: a.name })}
               aria-expanded={expanded}
               onClick={(e) => {
                 e.stopPropagation();
@@ -214,7 +214,7 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
             <span className="flex min-w-0 flex-1 flex-col gap-0.5" onClick={(e) => e.stopPropagation()}>
               <input
                 autoFocus
-                aria-label={`New name for ${a.name}`}
+                aria-label={tr("actionsPanel.newNameFor", { name: a.name })}
                 aria-invalid={!!renaming.error}
                 className={small}
                 value={renaming.name}
@@ -237,12 +237,11 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
             <span className="flex min-w-0 flex-1 flex-col" onDoubleClick={() => mine && !busy && setRenaming({ id: a.id, name: a.name })}>
               <span className="flex items-center gap-1">
                 <span className="truncate text-[11.5px] text-[var(--text)]">{a.name}</span>
-                {!mine && <span className="shrink-0 rounded-full bg-[var(--surface-3)] px-1.5 py-px text-[9px] text-[var(--text-dim)]">built-in</span>}
+                {!mine && <span className="shrink-0 rounded-full bg-[var(--surface-3)] px-1.5 py-px text-[9px] text-[var(--text-dim)]">{tr("actionsPanel.builtInTag")}</span>}
               </span>
               {mine && (
                 <span className="text-[10px] text-[var(--text-faint)]">
-                  {plural(a.steps.length, "step")}
-                  {onCount !== a.steps.length ? ` · ${onCount} on` : ""}
+                  {tr("actionsPanel.countStepOncountOnSteps", { count: a.steps.length, onCount: onCount !== a.steps.length ? onCount : "", onCount2: onCount !== a.steps.length })}
                 </span>
               )}
             </span>
@@ -250,8 +249,8 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
           <button
             type="button"
             className={`${iconButton} !text-[var(--accent)]`}
-            aria-label={`Play ${a.name}`}
-            title={busy ? (recording ? "Stop recording first" : "An action is playing") : onCount ? `Play on this document (${plural(onCount, "step")})` : "No steps are switched on"}
+            aria-label={tr("actionsPanel.playName", { name: a.name })}
+            title={busy ? (recording ? tr("actionsPanel.stopRecordingFirst") : tr("actionsPanel.anActionIsPlaying")) : onCount ? tr("actionsPanel.playOnThisDocumentOncountStep", { onCount }) : tr("actionsPanel.noStepsAreSwitchedOn")}
             disabled={busy || onCount === 0}
             onClick={(e) => {
               e.stopPropagation();
@@ -262,18 +261,18 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
           </button>
           {mine && (
             <>
-              <button type="button" className={iconButton} aria-label={`Move ${a.name} up`} title="Move up" disabled={index === 0} onClick={(e) => (e.stopPropagation(), moveAction(a.id, -1))}>
+              <button type="button" className={iconButton} aria-label={tr("actionsPanel.moveNameUp", { name: a.name })} title={tr("actionsPanel.moveUp")} disabled={index === 0} onClick={(e) => (e.stopPropagation(), moveAction(a.id, -1))}>
                 <Icon name="up" size={11} />
               </button>
-              <button type="button" className={iconButton} aria-label={`Move ${a.name} down`} title="Move down" disabled={index === own.length - 1} onClick={(e) => (e.stopPropagation(), moveAction(a.id, 1))}>
+              <button type="button" className={iconButton} aria-label={tr("actionsPanel.moveNameDown", { name: a.name })} title={tr("actionsPanel.moveDown")} disabled={index === own.length - 1} onClick={(e) => (e.stopPropagation(), moveAction(a.id, 1))}>
                 <Icon name="down" size={11} />
               </button>
             </>
           )}
         </div>
         {confirmDelete === a.id && (
-          <div role="alertdialog" aria-label={`Delete ${a.name}?`} className="flex flex-wrap items-center gap-1.5 bg-[var(--danger-soft)] px-2 py-1.5 text-[11px]">
-            <span className="min-w-0 flex-1">Delete “{a.name}”? This can’t be undone.</span>
+          <div role="alertdialog" aria-label={tr("actionsPanel.deleteName", { name: a.name })} className="flex flex-wrap items-center gap-1.5 bg-[var(--danger-soft)] px-2 py-1.5 text-[11px]">
+            <span className="min-w-0 flex-1">{tr("actionsPanel.deleteNameThisCantBeUndone", { name: a.name })}</span>
             <Button
               variant="danger"
               onClick={() => {
@@ -283,19 +282,19 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
                 if (selectedId === a.id) setSelectedId(null);
               }}
             >
-              Delete
+              {tr("common.delete")}
             </Button>
             <Button variant="ghost" onClick={() => setConfirmDelete(null)}>
-              Cancel
+              {tr("common.cancel")}
             </Button>
           </div>
         )}
         {(expanded || live) && (
           <div className="border-t border-[var(--border)] bg-[var(--surface-2)]">
             {a.steps.length === 0 && !live ? (
-              <p className="px-3 py-1.5 text-[10.5px] text-[var(--text-faint)]">No steps. Record some with “Record more”.</p>
+              <p className="px-3 py-1.5 text-[10.5px] text-[var(--text-faint)]">{tr("actionsPanel.noStepsRecordSomeWithMore")}</p>
             ) : (
-              <ol aria-label={`Steps of ${a.name}`} className="flex flex-col">
+              <ol aria-label={tr("actionsPanel.stepsOfName", { name: a.name })} className="flex flex-col">
                 {a.steps.map((s, i) => (
                   <StepRow key={s.id} step={s} index={i} count={a.steps.length} actionId={a.id} live={busy} onError={(m) => say("error", m)} />
                 ))}
@@ -303,17 +302,17 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
               </ol>
             )}
             <div className="flex flex-wrap gap-1 px-2 py-1.5">
-              <Button variant="ghost" disabled={busy || a.steps.length >= MAX_STEPS} onClick={() => onRecordMore(a.id, a.name)} title="Record more steps onto the end of this action">
-                <Icon name="record" size={11} /> Record more
+              <Button variant="ghost" disabled={busy || a.steps.length >= MAX_STEPS} onClick={() => onRecordMore(a.id, a.name)} title={tr("actionsPanel.recordMoreStepsOntoTheEnd")}>
+                <Icon name="record" size={11} /> {tr("actionsPanel.recordMore")}
               </Button>
               <Button variant="ghost" disabled={busy} onClick={() => setRenaming({ id: a.id, name: a.name })}>
-                Rename
+                {tr("common.rename")}
               </Button>
               <Button variant="ghost" onClick={() => exportActions([a], a.name)}>
-                Export
+                {tr("common.export")}
               </Button>
               <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(a.id)}>
-                Delete
+                {tr("common.delete")}
               </Button>
             </div>
           </div>
@@ -323,19 +322,19 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
   };
 
   return (
-    <div role="region" aria-label="Actions" className="flex flex-col gap-2 p-2.5">
+    <div role="region" aria-label={tr("common.actions")} className="flex flex-col gap-2 p-2.5">
       {recording ? (
-        <div role="status" aria-label="Recording" className="flex flex-col gap-1.5 rounded-[var(--radius)] border border-[var(--danger)] bg-[var(--danger-soft)] p-2">
+        <div role="status" aria-label={tr("actionsPanel.recording")} className="flex flex-col gap-1.5 rounded-[var(--radius)] border border-[var(--danger)] bg-[var(--danger-soft)] p-2">
           <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text)]">
             <span aria-hidden="true" className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[var(--danger)]" />
-            Recording “{recording.name}” · {plural(recording.steps.length, "step")}
+            {tr("actionsPanel.recordingNameCountStepSteps", { name: recording.name, count: recording.steps.length })}
           </span>
           <span className="flex gap-1.5">
             <Button variant="primary" onClick={() => onStopRecording(true)}>
-              <Icon name="stop" size={10} /> Stop and save
+              <Icon name="stop" size={10} /> {tr("actionsPanel.stopAndSave")}
             </Button>
             <Button variant="ghost" onClick={() => onStopRecording(false)}>
-              Cancel
+              {tr("common.cancel")}
             </Button>
           </span>
         </div>
@@ -343,7 +342,7 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
         <div className="flex flex-col gap-1.5">
           <input
             autoFocus
-            aria-label="Name of the new action"
+            aria-label={tr("actionsPanel.nameOfTheNewAction")}
             className={small}
             value={naming}
             onFocus={(e) => e.target.select()}
@@ -365,29 +364,29 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
                 setNaming(null);
               }}
             >
-              <Icon name="record" size={11} /> Record
+              <Icon name="record" size={11} /> {tr("actionsPanel.record")}
             </Button>
             <Button variant="ghost" onClick={() => setNaming(null)}>
-              Cancel
+              {tr("common.cancel")}
             </Button>
           </span>
         </div>
       ) : (
         <div className="flex flex-wrap gap-1.5">
-          <Button variant="primary" disabled={playing} onClick={() => setNaming(freeActionName(`Action ${own.length + 1}`))} title="Name a new action and start recording">
-            <Icon name="record" size={11} /> New action
+          <Button variant="primary" disabled={playing} onClick={() => setNaming(freeActionName(tr("actionsPanel.actionCount", { count: own.length + 1 })))} title={tr("actionsPanel.nameANewActionAndStart")}>
+            <Icon name="record" size={11} /> {tr("actionsPanel.newAction")}
           </Button>
-          <Button disabled={busy} onClick={() => fileRef.current?.click()} title="Bring in actions from a file">
-            Import…
+          <Button disabled={busy} onClick={() => fileRef.current?.click()} title={tr("actionsPanel.bringInActionsFromAFile")}>
+            {tr("common.import2")}
           </Button>
-          <Button disabled={own.length === 0} onClick={() => exportActions(own, "My actions")} title="Save every action of your own to a file">
-            Export all
+          <Button disabled={own.length === 0} onClick={() => exportActions(own, tr("actionsPanel.myActions"))} title={tr("actionsPanel.saveEveryActionOfYourOwn")}>
+            {tr("actionsPanel.exportAll")}
           </Button>
         </div>
       )}
 
       {recording && !recording.appendTo && recording.steps.length > 0 && (
-        <ol aria-label={`Steps of ${recording.name}`} className="flex flex-col rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]">
+        <ol aria-label={tr("actionsPanel.stepsOfName", { name: recording.name })} className="flex flex-col rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]">
           {recording.steps.map((s, i) => (
             <StepRow key={`live-${i}`} step={s} index={i} count={0} actionId="" live onError={() => {}} />
           ))}
@@ -397,14 +396,14 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
       {notice && (
         <div
           role={notice.tone === "error" ? "alert" : "status"}
-          aria-label="Actions message"
+          aria-label={tr("actionsPanel.actionsMessage")}
           className={`rounded-[var(--radius)] border px-2 py-1.5 text-[11px] leading-snug ${
             notice.tone === "error" ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--text)]" : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)]"
           }`}
         >
           <span className="flex items-start justify-between gap-2">
             <span>{notice.text}</span>
-            <button type="button" className={iconButton} aria-label="Dismiss message" onClick={() => setNotice(null)}>
+            <button type="button" className={iconButton} aria-label={tr("actionsPanel.dismissMessage")} onClick={() => setNotice(null)}>
               <Icon name="close" size={9} />
             </button>
           </span>
@@ -419,27 +418,26 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
       )}
 
       {own.length > 0 && (
-        <section aria-label="Your actions" className="flex flex-col gap-1">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">Your actions</h3>
+        <section aria-label={tr("actionsPanel.yourActions")} className="flex flex-col gap-1">
+          <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("actionsPanel.yourActions")}</h3>
           <ul className="flex flex-col rounded-[var(--radius)] border border-[var(--border)]">{own.map(actionRow)}</ul>
         </section>
       )}
       {own.length === 0 && !recording && (
         <p className="text-[10.5px] leading-snug text-[var(--text-faint)]">
-          Record what you do — an adjustment, a filter, a resize — then play it on any document with one click. Choose the layer to work on before you
-          play: steps act on the selected layer, or on the layers they name.
+          {tr("actionsPanel.recordWhatYouDoAnAdjustment")}
         </p>
       )}
 
-      <section aria-label="Built-in actions" className="flex flex-col gap-1">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">Built-in</h3>
+      <section aria-label={tr("actionsPanel.builtInActions")} className="flex flex-col gap-1">
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("actionsPanel.builtIn")}</h3>
         <ul className="flex flex-col rounded-[var(--radius)] border border-[var(--border)]">{BUILT_IN_ACTIONS.map((a, i) => actionRow(a, i))}</ul>
       </section>
 
       <input
         ref={fileRef}
         type="file"
-        aria-label="Actions files"
+        aria-label={tr("actionsPanel.actionsFiles")}
         accept=".json,application/json"
         multiple
         hidden

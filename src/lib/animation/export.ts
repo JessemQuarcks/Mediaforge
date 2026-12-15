@@ -18,6 +18,7 @@ import { MAX_AREA_PX, SCREEN_DPI, pxPerMmAt, scaleToDpi } from "../export/plan";
 import { ensureSmartRenders, rasterizeDesign } from "../smartRender";
 import { applyFrame, frameLook, framesOf } from "./frames";
 import { GIF_TRAILER, gifDelay, gifHeader } from "./gif";
+import { tr } from "../../i18n";
 
 export interface GifSettings {
   /** Percent of the label's size on screen (100 % is 96 DPI). */
@@ -47,11 +48,11 @@ export const gifSize = (design: Pick<LabelDesign, "width" | "height">, scale: nu
 
 /** Why this can't be exported, or null when it can. */
 export const gifProblem = (design: LabelDesign, settings: GifSettings): string | null => {
-  if (!framesOf(design).length) return "This design has no frames yet. Add some in the Timeline panel.";
+  if (!framesOf(design).length) return tr("animation.export.thisDesignHasNoFramesYet");
   const { width, height } = gifSize(design, settings.scale);
   if (width <= MAX_GIF_PX && height <= MAX_GIF_PX && width * height <= MAX_AREA_PX) return null;
   const fit = Math.floor((MAX_GIF_PX / Math.max(design.width, design.height) / pxPerMmAt(SCREEN_DPI)) * 100);
-  return `At ${settings.scale}% each frame would be ${width} × ${height} px. A GIF can be up to ${MAX_GIF_PX} px a side: ${Math.max(MIN_GIF_SCALE, fit)}% or less fits.`;
+  return tr("animation.export.atScaleEachFrameWouldBe", { scale: settings.scale, width, height, maxGifPx: MAX_GIF_PX, minGifScale: Math.max(MIN_GIF_SCALE, fit) });
 };
 
 /** Something the user can act on: shown as it is. */
@@ -117,7 +118,7 @@ export const exportGif = async (design: LabelDesign, number: number, settings: G
   const problem = gifProblem(design, settings);
   if (problem) throw new GifExportError(problem);
   const check = () => {
-    if (signal?.aborted) throw new JobCancelled("Export cancelled");
+    if (signal?.aborted) throw new JobCancelled(tr("animation.export.exportCancelled"));
   };
 
   const anim = framesOf(design);
@@ -147,7 +148,7 @@ export const exportGif = async (design: LabelDesign, number: number, settings: G
       const img = await rasterize(applyFrame(design, shots[i].frame), { width, height, number });
       check();
       if (failure) break;
-      if (!img) throw new GifExportError("This browser could not draw the design as a picture.");
+      if (!img) throw new GifExportError(tr("animation.export.thisBrowserCouldNotDrawThe"));
       done[i] = 0.5;
       report();
       const job: Promise<void> = runJob(

@@ -23,6 +23,7 @@ import type { LinkPrefs } from "./linkedLayers";
 import { syncLinkedLayers } from "./linkedLayers";
 import { MAX_FONTS } from "./storage";
 import { newId } from "./units";
+import { tr } from "../i18n";
 
 /* ---------------------------------------------------------------------
  * Finding
@@ -564,10 +565,9 @@ const linkedEffect = (ctx: ReplaceContext, built: Built) => {
   return { followers, sources };
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const designsOf = (layers: IssueLayer[]) => [...new Set(layers.map((l) => l.designName))];
 const listNames = (names: string[], max = 3) =>
-  names.length <= max ? names.map((n) => `“${n}”`).join(", ") : `${names.slice(0, max).map((n) => `“${n}”`).join(", ")} and ${names.length - max} more`;
+  names.length <= max ? names.map((n) => `“${n}”`).join(", ") : tr("findReplace.namesAndCountMore", { names: names.slice(0, max).map((n) => `“${n}”`).join(", "), count: names.length - max });
 
 /**
  * What needs deciding before `matches` can be replaced. Each issue lists the
@@ -583,14 +583,13 @@ export const replaceIssues = (matches: FindMatch[], spec: ReplaceSpec, ctx: Repl
     const fallback = spec.font ? splitStack(spec.font).slice(1).find((f) => GENERIC_FAMILY.test(f) || ctx.isAvailable(f)) : undefined;
     issues.push({
       kind: "fontMissing",
-      title: `“${family}” isn’t installed on this computer`,
+      title: tr("findReplace.familyIsntInstalledOnThisComputer", { family }),
       detail:
-        `${plural(flagged.fontMissing.length, "layer")} would be set in a font that can’t be drawn here, so the text would show in ` +
-        `${fallback ? `the fallback (${fallback})` : "a default font"} with different widths. Pick another font above, or choose:`,
+        tr("findReplace.countLayerWouldBeSetIn", { count: flagged.fontMissing.length, fallback: fallback ? fallback : "", fallback2: !!(fallback) }),
       layers: flagged.fontMissing,
       options: [
-        { value: "use", label: "Use it anyway — it shows properly once the font is installed or uploaded" },
-        { value: "skip", label: "Leave the font of these layers as it is" },
+        { value: "use", label: tr("findReplace.useItAnywayShowsProperlyOnce") },
+        { value: "skip", label: tr("findReplace.leaveTheFontOfTheseLayers") },
       ],
     });
   }
@@ -599,55 +598,53 @@ export const replaceIssues = (matches: FindMatch[], spec: ReplaceSpec, ctx: Repl
     const lacking = designsOf(flagged.fontNotCarried);
     issues.push({
       kind: "fontNotCarried",
-      title: `“${family}” is an uploaded font that ${lacking.length === 1 ? "one design doesn’t" : `${lacking.length} designs don’t`} have`,
+      title: tr("findReplace.familyIsAnUploadedFontThat", { family, count: lacking.length }),
       detail:
-        `It was uploaded to ${listNames(owners)}. ${listNames(lacking)} ${lacking.length === 1 ? "doesn’t" : "don’t"} carry it, so there the text ` +
-        "falls back to another font whenever the file isn’t loaded — after a reload, in an export, on another computer.",
+        tr("findReplace.itWasUploadedToOwnersLacking", { owners: listNames(owners), lacking: listNames(lacking), count: lacking.length }),
       layers: flagged.fontNotCarried,
       options: [
-        { value: "copy", label: `Copy the font into ${lacking.length === 1 ? "that design" : "those designs"}, so it travels with ${lacking.length === 1 ? "it" : "them"}` },
-        { value: "use", label: "Use it without copying" },
-        { value: "skip", label: `Leave the font as it is on ${lacking.length === 1 ? "that design" : "those designs"}` },
+        { value: "copy", label: tr("findReplace.copyTheFontIntoThatDesign", { count: lacking.length }) },
+        { value: "use", label: tr("findReplace.useItWithoutCopying") },
+        { value: "skip", label: tr("findReplace.leaveTheFontAsItIs", { count: lacking.length }) },
       ],
     });
   }
   if (flagged.partial.length) {
-    const what = spec.font !== null && spec.color !== null ? "font and colour" : spec.font !== null ? "font" : "colour";
+    const what = spec.font !== null && spec.color !== null ? "both" : spec.font !== null ? "font" : "colour";
     issues.push({
       kind: "partial",
-      title: `${plural(flagged.partial.length, "layer has", "layers have")} other text besides the match`,
-      detail: `A layer has one font and one colour, so the new ${what} would apply to the whole layer, not only the matched words.`,
+      title: tr("findReplace.countLayerHasOtherTextBesides", { count: flagged.partial.length }),
+      detail: tr("findReplace.aLayerHasOneFontAnd", { what }),
       layers: flagged.partial,
       options: [
-        { value: "whole", label: `Change the ${what} of the whole layer` },
-        { value: "skip", label: `Only change the ${what} where the match is all the layer says` },
+        { value: "whole", label: tr("findReplace.changeTheWhatOfWholeLayer", { what }) },
+        { value: "skip", label: tr("findReplace.onlyChangeTheWhatWhereMatch", { what }) },
       ],
     });
   }
   if (flagged.empties.length) {
     issues.push({
       kind: "empties",
-      title: `${plural(flagged.empties.length, "layer")} would be left with no text`,
-      detail: "The replacement removes everything these layers say.",
+      title: tr("findReplace.countLayerWouldBeLeftWith", { count: flagged.empties.length }),
+      detail: tr("findReplace.theReplacementRemovesEverythingTheseLayers"),
       layers: flagged.empties,
       options: [
-        { value: "keep", label: "Keep them as empty text layers" },
-        { value: "delete", label: `Delete ${flagged.empties.length === 1 ? "the layer" : "those layers"}` },
-        { value: "skip", label: "Skip them — leave their text as it is" },
+        { value: "keep", label: tr("findReplace.keepThemAsEmptyTextLayers") },
+        { value: "delete", label: tr("findReplace.deleteTheLayerThoseLayers", { count: flagged.empties.length }) },
+        { value: "skip", label: tr("findReplace.skipThemLeaveTheirTextAs") },
       ],
     });
   }
   if (flagged.dataBound.length) {
     issues.push({
       kind: "dataBound",
-      title: `${plural(flagged.dataBound.length, "layer is", "layers are")} filled from a spreadsheet when printing`,
+      title: tr("findReplace.countLayerIsFilledFromA", { count: flagged.dataBound.length }),
       detail:
-        `${ctx.print?.data?.fileName ? `“${ctx.print.data.fileName}”` : "The print data"} supplies what these layers say on each printed label. ` +
-        "Replacing changes the placeholder shown in the editor, not what prints.",
+        tr("findReplace.filenameSuppliesWhatTheseLayersSay", { fileName: ctx.print?.data?.fileName ? ctx.print.data.fileName : "", fileName2: !!(ctx.print?.data?.fileName) }),
       layers: flagged.dataBound,
       options: [
-        { value: "replace", label: "Replace the placeholder text anyway" },
-        { value: "skip", label: "Skip these layers" },
+        { value: "replace", label: tr("findReplace.replaceThePlaceholderTextAnyway") },
+        { value: "skip", label: tr("findReplace.skipTheseLayers") },
       ],
     });
   }
@@ -657,13 +654,13 @@ export const replaceIssues = (matches: FindMatch[], spec: ReplaceSpec, ctx: Repl
     );
     issues.push({
       kind: "overlay",
-      title: `${plural(flagged.overlay.length, "layer has", "layers have")} an overlay style covering the text colour`,
-      detail: "A Color Overlay or Gradient Overlay paints over the type, so a new text colour wouldn’t show while the overlay is on.",
+      title: tr("findReplace.countLayerHasAnOverlayStyle", { count: flagged.overlay.length }),
+      detail: tr("findReplace.aColorOverlayOrGradientPaints"),
       layers: flagged.overlay,
       options: [
-        { value: "text", label: "Change the text colour anyway (it shows if the overlay is switched off)" },
-        ...(recolourable ? [{ value: "overlay", label: "Change the text colour and set the Color Overlay to the new colour too" }] : []),
-        { value: "skip", label: "Leave the colour of these layers as it is" },
+        { value: "text", label: tr("findReplace.changeTheTextColourAnywayIt") },
+        ...(recolourable ? [{ value: "overlay", label: tr("findReplace.changeTheTextColourAndSet") }] : []),
+        { value: "skip", label: tr("findReplace.leaveTheColourOfTheseLayers") },
       ],
     });
   }
@@ -671,14 +668,14 @@ export const replaceIssues = (matches: FindMatch[], spec: ReplaceSpec, ctx: Repl
   if (followers.length) {
     issues.push({
       kind: "linked",
-      title: `${plural(followers.length, "linked layer")} on ${plural(designsOf(followers).length, "other design")} would change too`,
+      title: tr("findReplace.countLinkedLayerOnCount2Other", { count: followers.length, count2: designsOf(followers).length }),
       detail:
-        "Some matches are on linked layers and syncing is on, so the same change would be made to their copies, which aren’t among the matches being replaced.",
+        tr("findReplace.someMatchesAreOnLinkedLayers"),
       layers: followers,
       options: [
-        { value: "sync", label: "Change the linked copies too" },
-        { value: "local", label: "Change only the matched layers; leave their copies as they are" },
-        { value: "skip", label: "Skip the linked layers" },
+        { value: "sync", label: tr("findReplace.changeTheLinkedCopiesToo") },
+        { value: "local", label: tr("findReplace.changeOnlyTheMatchedLayersLeave") },
+        { value: "skip", label: tr("findReplace.skipTheLinkedLayers") },
       ],
     });
   }

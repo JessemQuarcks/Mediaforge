@@ -22,6 +22,7 @@ import { mapPath } from "../paths/bezier";
 import { asBoolean, asNumber, isRecord } from "../sanitize";
 import type { Selection, SelectionSize } from "../selection/mask";
 import { sampleGray, withData } from "../selection/mask";
+import { tr } from "../../i18n";
 
 /* -------------------------------------------------------------------------
  * Options
@@ -29,15 +30,15 @@ import { sampleGray, withData } from "../selection/mask";
 
 /** Aspect presets for the canvas crop. The value is the key stored in the tool's options. */
 export const CANVAS_CROP_RATIOS: { label: string; value: string }[] = [
-  { label: "Free", value: "free" },
-  { label: "Original ratio", value: "original" },
-  { label: "1 : 1 (Square)", value: "1:1" },
+  { get label() { return tr("common.free"); }, value: "free" },
+  { get label() { return tr("crop.canvasCrop.originalRatio"); }, value: "original" },
+  { get label() { return tr("crop.canvasCrop.n11Square"); }, value: "1:1" },
   { label: "4 : 5 (8 : 10)", value: "4:5" },
   { label: "5 : 7", value: "5:7" },
   { label: "2 : 3 (4 : 6)", value: "2:3" },
   { label: "3 : 4", value: "3:4" },
   { label: "16 : 9", value: "16:9" },
-  { label: "Custom…", value: "custom" },
+  { get label() { return tr("crop.canvasCrop.custom"); }, value: "custom" },
 ];
 
 export interface CropToolSettings {

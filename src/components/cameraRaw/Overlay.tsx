@@ -10,6 +10,7 @@ import { maskKindLabel } from "../../lib/filters/cameraRaw";
 import { outputPoint, sourcePoint } from "../../lib/filters/cameraRawRender";
 import type { Edit, S, Tool, View } from "./util";
 import { angleOf, clamp, componentCentre, local, norm180, toBox, toScreen, unlocal } from "./util";
+import { tr } from "../../i18n";
 
 export interface Pt {
   x: number;
@@ -122,7 +123,7 @@ export const CanvasOverlay = (p: OverlayProps) => {
                   <Dot
                     x={A.x}
                     y={A.y}
-                    label={`${label} start`}
+                    label={tr("cameraRaw.overlay.labelStart", { label })}
                     onDown={(e) =>
                       grab(e, (q) => {
                         const b = toBox(view, q.x, q.y);
@@ -133,7 +134,7 @@ export const CanvasOverlay = (p: OverlayProps) => {
                   <Dot
                     x={B.x}
                     y={B.y}
-                    label={`${label} end`}
+                    label={tr("cameraRaw.overlay.labelEnd", { label })}
                     onDown={(e) =>
                       grab(e, (q) => {
                         const b = toBox(view, q.x, q.y);
@@ -146,7 +147,7 @@ export const CanvasOverlay = (p: OverlayProps) => {
                     x={rot.x}
                     y={rot.y}
                     r={4}
-                    label={`${label} rotation`}
+                    label={tr("cameraRaw.overlay.labelRotation", { label })}
                     cursor="grab"
                     onDown={(e) => {
                       const a0 = Math.atan2(n.y, n.x);
@@ -184,9 +185,9 @@ export const CanvasOverlay = (p: OverlayProps) => {
                   {(
                     [
                       [1, 0, "width"],
-                      [-1, 0, "width (left)"],
+                      [-1, 0, tr("cameraRaw.overlay.widthLeft")],
                       [0, 1, "height"],
-                      [0, -1, "height (top)"],
+                      [0, -1, tr("cameraRaw.overlay.heightTop")],
                     ] as const
                   ).map(([su, sw, name]) => (
                     <Dot
@@ -205,14 +206,14 @@ export const CanvasOverlay = (p: OverlayProps) => {
                     {...local(ctr, c.rotation, 0, -b - 18)}
                     square
                     r={4}
-                    label={`${label} rotation`}
+                    label={tr("cameraRaw.overlay.labelRotation", { label })}
                     cursor="grab"
                     onDown={(e) => grab(e, (q) => patchComp(m.id, c.id, (x) => ({ ...x, rotation: norm180(angleOf(q.x - ctr.x, q.y - ctr.y) - 90) }) as CameraRawMaskComponent))}
                   />
                   <Dot
                     {...local(ctr, c.rotation, a * inner, 0)}
                     r={3.5}
-                    label={`${label} feather`}
+                    label={tr("cameraRaw.overlay.labelFeather", { label })}
                     onDown={(e) =>
                       grab(e, (q) => {
                         const l = unlocal(ctr, c.rotation, q.x, q.y);
@@ -234,7 +235,7 @@ export const CanvasOverlay = (p: OverlayProps) => {
               x={at.x}
               y={at.y}
               selected={selected}
-              label={`${label} pin`}
+              label={tr("cameraRaw.overlay.labelPin", { label })}
               onDown={(e) => {
                 p.selectMask(m.id, c.id);
                 if (c.kind === "radial") {
@@ -308,10 +309,10 @@ export const CanvasOverlay = (p: OverlayProps) => {
           {(selected || h.mode !== "remove") && (
             <>
               <Line x1={pts[0].x} y1={pts[0].y} x2={pts[0].x + off.x} y2={pts[0].y + off.y} dash="3 3" />
-              {shape(off, h.mode === "clone" ? "#7fd0ff" : "#7fff9f", `Spot ${i + 1} source`, moveSource, "4 3")}
+              {shape(off, h.mode === "clone" ? "#7fd0ff" : "#7fff9f", tr("cameraRaw.overlay.spotISource", { i: i + 1 }), moveSource, "4 3")}
             </>
           )}
-          {shape({ x: 0, y: 0 }, selected ? "#fff" : "rgba(255,255,255,.8)", `Spot ${i + 1}`, moveSpot)}
+          {shape({ x: 0, y: 0 }, selected ? "#fff" : "rgba(255,255,255,.8)", tr("cameraRaw.overlay.spotI", { i: i + 1 }), moveSpot)}
         </g>
       );
     });
@@ -324,7 +325,7 @@ export const CanvasOverlay = (p: OverlayProps) => {
       const c = toScreen(view, eye);
       const a = eye.rx * L;
       const b = eye.ry * L;
-      const label = `Eye ${i + 1}`;
+      const label = tr("cameraRaw.overlay.eyeI", { i: i + 1 });
       const resize = (axis: "rx" | "ry") => (e: React.PointerEvent) => {
         p.setSelEye(eye.id);
         grab(e, (q) => {
@@ -347,10 +348,10 @@ export const CanvasOverlay = (p: OverlayProps) => {
           <rect x={c.x - a} y={c.y - b} width={2 * a} height={2 * b} fill="none" stroke="#fff" strokeOpacity={0.5} strokeDasharray="2 3" pointerEvents="none" />
           {selected && (
             <>
-              <Dot x={c.x + a} y={c.y} r={3.5} square label={`${label} width`} onDown={resize("rx")} cursor="ew-resize" />
-              <Dot x={c.x - a} y={c.y} r={3.5} square label={`${label} width (left)`} onDown={resize("rx")} cursor="ew-resize" />
-              <Dot x={c.x} y={c.y + b} r={3.5} square label={`${label} height`} onDown={resize("ry")} cursor="ns-resize" />
-              <Dot x={c.x} y={c.y - b} r={3.5} square label={`${label} height (top)`} onDown={resize("ry")} cursor="ns-resize" />
+              <Dot x={c.x + a} y={c.y} r={3.5} square label={tr("cameraRaw.overlay.labelWidth", { label })} onDown={resize("rx")} cursor="ew-resize" />
+              <Dot x={c.x - a} y={c.y} r={3.5} square label={tr("cameraRaw.overlay.labelWidthLeft", { label })} onDown={resize("rx")} cursor="ew-resize" />
+              <Dot x={c.x} y={c.y + b} r={3.5} square label={tr("cameraRaw.overlay.labelHeight", { label })} onDown={resize("ry")} cursor="ns-resize" />
+              <Dot x={c.x} y={c.y - b} r={3.5} square label={tr("cameraRaw.overlay.labelHeightTop", { label })} onDown={resize("ry")} cursor="ns-resize" />
             </>
           )}
         </g>
@@ -379,8 +380,8 @@ export const CanvasOverlay = (p: OverlayProps) => {
       nodes.push(
         <g key={`guide-${i}`}>
           <line x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke="#ffd23f" strokeWidth={1.5} pointerEvents="none" />
-          <Dot x={A.x} y={A.y} r={4} color="#ffd23f" label={`Guide ${i + 1} start`} onDown={end("start")} />
-          <Dot x={B.x} y={B.y} r={4} color="#ffd23f" label={`Guide ${i + 1} end`} onDown={end("end")} />
+          <Dot x={A.x} y={A.y} r={4} color="#ffd23f" label={tr("cameraRaw.overlay.guideIStart", { i: i + 1 })} onDown={end("start")} />
+          <Dot x={B.x} y={B.y} r={4} color="#ffd23f" label={tr("cameraRaw.overlay.guideIEnd", { i: i + 1 })} onDown={end("end")} />
         </g>
       );
     });
@@ -411,7 +412,7 @@ export const CanvasOverlay = (p: OverlayProps) => {
           stroke="#fff"
           strokeWidth={1.5}
           role="button"
-          aria-label={`Color sampler ${i + 1}`}
+          aria-label={tr("cameraRaw.overlay.colorSamplerI", { i: i + 1 })}
           style={{ cursor: "move" }}
           onPointerDown={(e) =>
             grab(e, (pt) => {

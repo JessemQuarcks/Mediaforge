@@ -1,4 +1,5 @@
 import type { FontWarning } from "../lib/fontAvailability";
+import { tr } from "../i18n";
 
 interface FontWarningsProps {
   warnings: FontWarning[];
@@ -20,8 +21,8 @@ const FontWarnings = ({ warnings }: FontWarningsProps) => {
       <p className="flex items-start gap-1.5 text-[11px] font-semibold text-[var(--danger)]">
         <span aria-hidden="true">⚠</span>
         {warnings.length === 1
-          ? "1 font is not installed here"
-          : `${warnings.length} fonts are not installed here`}
+          ? tr("fontWarnings.n1FontIsNotInstalledHere")
+          : tr("fontWarnings.countFontsAreNotInstalledHere", { count: warnings.length })}
       </p>
 
       <ul className="flex flex-col gap-1.5">
@@ -30,23 +31,22 @@ const FontWarnings = ({ warnings }: FontWarningsProps) => {
             <span className="font-medium text-[var(--text)]">{warning.requested}</span>
             <span className="text-[var(--text-dim)]">
               {warning.substitute ? (
-                <> → printing as {warning.substitute}</>
+                <> {tr("fontWarnings.printingAsSubstitute", { substitute: warning.substitute })}</>
               ) : (
-                <> → printing in a system default</>
+                <> {tr("fontWarnings.printingInASystemDefault")}</>
               )}
             </span>
             <span className="mt-0.5 block text-[var(--text-faint)]">
               {warning.elements.length === 1
                 ? warning.elements[0]
-                : `${warning.elements.length} elements`}
+                : tr("fontWarnings.countElements", { count: warning.elements.length })}
             </span>
           </li>
         ))}
       </ul>
 
       <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-        Substituted text has different widths, so lines may wrap differently.
-        Upload the font above to make it travel with the design.
+        {tr("fontWarnings.substitutedTextHasDifferentWidthsSo")}
       </p>
     </div>
   );

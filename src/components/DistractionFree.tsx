@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { tr, trRich } from "../i18n";
 
 /** How long the "press F" reminder stays up after entering, ms. */
 export const REMINDER_MS = 2500;
@@ -31,16 +32,14 @@ export const DistractionFreeExit = ({ onExit }: { onExit: () => void }) => {
         }`}
       >
         <span>
-          Distraction-free · press{" "}
-          <kbd className="rounded-[3px] border border-[var(--border)] px-1 font-sans text-[10px] font-medium">F</kbd> to bring
-          everything back
+          {trRich("distractionFree.distractionFreePressFToBring", undefined, { kbd: (c) => <kbd className="rounded-[3px] border border-[var(--border)] px-1 font-sans text-[10px] font-medium">{c}</kbd> })}
         </span>
         <button
           type="button"
           onClick={onExit}
           className="rounded-full bg-[var(--surface-3)] px-2.5 py-0.5 font-medium text-[var(--text)] hover:bg-[var(--accent)] hover:text-[var(--accent-text)]"
         >
-          Exit
+          {tr("distractionFree.exit")}
         </button>
       </div>
     </div>

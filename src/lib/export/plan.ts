@@ -18,6 +18,10 @@ import { hasAnnotations } from "../annotations/model";
 import { readingOrder, sliceLabel, slicesOf } from "../slices";
 import type { Paper } from "../printData";
 import { PAGE_MARGIN, PAPERS, activeData, applyRow, sheetLayout } from "../printData";
+import type { PrintCondition } from "../color/condition";
+import type { ProofSettings } from "../color/proof";
+import { tr } from "../../i18n";
+import { fixed } from "../../i18n/format";
 
 export type ExportFormat = "png" | "jpeg" | "webp" | "pdf";
 export type ExportSource = "composite" | "selection" | "sheet" | "slices";
@@ -38,7 +42,20 @@ export interface ExportSettings {
    * for each time: never remembered, so no export carries them by accident.
    */
   annotations: boolean;
+  /**
+   * Write the colour profile into the file (sRGB; for a CMYK PDF, the press
+   * profile and the output intent). Off: bare numbers, for the rare program
+   * that chokes on a profile.
+   */
+  profile: boolean;
+  /**
+   * A PDF's colour: the working space, or converted to the print condition's
+   * process inks (see `exportsCmyk`). Other formats are always RGB.
+   */
+  color: ExportColor;
 }
+
+export type ExportColor = "rgb" | "cmyk";
 
 /** What the editor has open, as the export sees it. */
 export interface ExportJob {
@@ -50,12 +67,18 @@ export interface ExportJob {
   selection: Selection | null;
   /** The selected layers, groups expanded to their members. */
   layerIds: string[];
+  /** The print condition and rendering View ▸ Proof Setup has chosen: what a CMYK PDF is separated for. */
+  color?: { condition: PrintCondition; settings: ProofSettings };
 }
+
+/** Whether this export is converted to process colour: a PDF, asked for in CMYK, with a CMYK print condition to convert to. */
+export const exportsCmyk = (job: Pick<ExportJob, "color">, settings: Pick<ExportSettings, "format" | "color">): boolean =>
+  settings.format === "pdf" && settings.color === "cmyk" && job.color?.condition.space === "cmyk";
 
 export const FORMATS: { value: ExportFormat; label: string; extension: string; mime: string }[] = [
   { value: "png", label: "PNG", extension: "png", mime: "image/png" },
   { value: "jpeg", label: "JPEG", extension: "jpg", mime: "image/jpeg" },
-  { value: "webp", label: "WebP", extension: "webp", mime: "image/webp" },
+  { value: "webp", get label() { return tr("export.plan.webp"); }, extension: "webp", mime: "image/webp" },
   { value: "pdf", label: "PDF", extension: "pdf", mime: "application/pdf" },
 ];
 
@@ -87,6 +110,8 @@ export const DEFAULT_EXPORT: ExportSettings = {
   transparent: true,
   paperId: PAPERS[0].id,
   annotations: false,
+  profile: true,
+  color: "rgb",
 };
 
 /** Settings read back from storage: anything unusable falls back to the default. */
@@ -103,6 +128,8 @@ export const sanitizeSettings = (raw: unknown): ExportSettings => {
     paperId: PAPERS.some((p) => p.id === r.paperId) ? (r.paperId as string) : DEFAULT_EXPORT.paperId,
     // Deliberately not read back: annotations are left out unless asked for this time.
     annotations: false,
+    profile: typeof r.profile === "boolean" ? r.profile : DEFAULT_EXPORT.profile,
+    color: r.color === "cmyk" ? "cmyk" : "rgb",
   };
 };
 
@@ -369,8 +396,8 @@ export const sizeProblem = (job: ExportJob, settings: ExportSettings, size: Expo
     size.renderWidth <= MAX_SIDE_PX && size.renderHeight <= MAX_SIDE_PX && size.renderWidth * size.renderHeight <= MAX_AREA_PX;
   if (fits) return null;
   const drawn = settings.source === "sheet" ? paperOf(settings) : job.design;
-  const what = settings.source === "sheet" ? "A page this size" : "This label";
-  return `${what} is too many pixels for the browser at ${formatNumber(settings.dpi)} DPI. The most it can draw is ${maxDpiFor(drawn.width, drawn.height)} DPI.`;
+  const what = settings.source === "sheet" ? tr("export.plan.aPageThisSize") : tr("export.plan.thisLabel");
+  return tr("export.plan.whatIsTooManyPixelsFor", { what, dpi: formatNumber(settings.dpi), width: maxDpiFor(drawn.width, drawn.height) });
 };
 
 /* -------------------------------------------------------------------------
@@ -421,7 +448,7 @@ export const formatBytes = (bytes: number): string => {
     value /= 1000;
     unit += 1;
   }
-  return `${value >= 99.5 ? Math.round(value) : value >= 9.95 ? value.toFixed(1) : value.toFixed(2)} ${units[unit]}`;
+  return `${value >= 99.5 ? Math.round(value) : value >= 9.95 ? fixed(value, 1) : fixed(value, 2)} ${units[unit]}`;
 };
 
 /* -------------------------------------------------------------------------

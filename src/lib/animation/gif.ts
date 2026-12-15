@@ -11,6 +11,7 @@
  */
 import type { Pixels } from "../filters/noise";
 import { progressSpan, reportProgress } from "../jobs/progress";
+import { tr } from "../../i18n";
 
 /** The largest a GIF's side can be. */
 export const MAX_GIF_SIDE = 65535;
@@ -377,7 +378,7 @@ export const frameBlock = (frame: IndexedFrame, delayMs: number): Uint8Array => 
 
 /** A frame's pixels as its part of the file. The slow part: run it in a worker. */
 export const encodeGifFrame = (img: Pixels, delayMs: number, keepTransparency: boolean): Uint8Array => {
-  if (img.width < 1 || img.height < 1 || img.width > MAX_GIF_SIDE || img.height > MAX_GIF_SIDE) throw new Error("A GIF frame has to be between 1 and 65535 pixels a side.");
+  if (img.width < 1 || img.height < 1 || img.width > MAX_GIF_SIDE || img.height > MAX_GIF_SIDE) throw new Error(tr("animation.gif.aGifFrameHasToBe"));
   const indexed = progressSpan(0, 0.45, () => quantizeFrame(img, keepTransparency));
   return progressSpan(0.45, 1, () => frameBlock(indexed, delayMs));
 };

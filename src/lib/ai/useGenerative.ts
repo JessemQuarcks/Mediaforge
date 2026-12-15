@@ -17,6 +17,7 @@ import { decodeToGray, encodeGrayPng, encodeRgbaPng } from "../selection/pixels"
 import type { Rgba } from "../selection/wand";
 import { maskFrame, maskFromPixels, maskPixelSize, selectionToMaskPixels } from "../masks";
 import { compactImage, remapMask, renderBareLayer } from "../layerOps";
+import { tr } from "../../i18n";
 
 /** Results for one generated layer, kept for this session so the user can flip between them. */
 export interface Variations {
@@ -62,13 +63,13 @@ interface Deps {
 }
 
 const KIND_NAMES: Record<GenerativeKind, string> = {
-  fill: "Generative fill",
-  replace: "Generative replace",
-  remove: "Remove",
-  expand: "Generative expand",
-  generate: "Generated image",
-  similar: "Similar",
-  edit: "Edit",
+  get fill() { return tr("ai.useGenerative.generativeFill"); },
+  get replace() { return tr("ai.useGenerative.generativeReplace"); },
+  get remove() { return tr("common.remove"); },
+  get expand() { return tr("ai.useGenerative.generativeExpand"); },
+  get generate() { return tr("ai.useGenerative.generatedImage"); },
+  get similar() { return tr("ai.useGenerative.similar"); },
+  get edit() { return tr("common.edit"); },
 };
 
 const short = (text: string, n = 28) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
@@ -121,7 +122,7 @@ export const useGenerative = ({
 
   const fail = useCallback(
     (e: unknown, what: string) => {
-      if (!isCancel(e)) notify("error", e instanceof Error ? e.message : `${what} failed.`);
+      if (!isCancel(e)) notify("error", e instanceof Error ? e.message : tr("ai.useGenerative.whatFailed", { what }));
     },
     [notify]
   );
@@ -135,7 +136,7 @@ export const useGenerative = ({
       include: belowIndex === undefined ? undefined : (_e, i) => i < belowIndex,
       number: n,
     });
-    if (!rgba) throw new Error("This browser can't read the label's pixels (a remote image may block it).");
+    if (!rgba) throw new Error(tr("ai.useGenerative.thisBrowserCantReadTheLabels"));
     return encodeRgbaPng(flatten(rgba));
   };
 
@@ -159,7 +160,7 @@ export const useGenerative = ({
     extra: Partial<LabelElement> = {}
   ) => {
     const images = await Promise.all(result.images.map(compactImage));
-    if (!images.length) throw new Error("The AI server returned no images.");
+    if (!images.length) throw new Error(tr("ai.useGenerative.theAiServerReturnedNoImages"));
     if (latest.current.design.id !== designId) {
       throw new Error(`${KIND_NAMES[info.kind]} finished after you switched designs, so the result was discarded.`);
     }
@@ -177,7 +178,7 @@ export const useGenerative = ({
         ...extra,
       } as Partial<LabelElement>)
     );
-    if (!id) throw new Error("This design has reached its layer limit.");
+    if (!id) throw new Error(tr("ai.useGenerative.thisDesignHasReachedItsLayer"));
     setVariations((v) => ({ ...v, [id]: { images, seeds: result.seeds, index: 0, request } }));
     return id;
   };
@@ -188,7 +189,7 @@ export const useGenerative = ({
   const fill = useCallback(
     async (prompt: string, kind: "fill" | "replace" = "fill") => {
       const { selection: sel, design: d } = latest.current;
-      if (!sel) return notify("info", "Make a selection first.");
+      if (!sel) return notify("info", tr("ai.useGenerative.makeASelectionFirst"));
       // Replace grows the area a touch so the old object's outline goes too.
       const target = kind === "replace" ? expandSelection(sel, 0.6 * sel.pxPerMm) : sel;
       const region = regionForSelection(target, d, { margin: 0.35, minPx: 768, maxPx: 1280 });
@@ -235,20 +236,20 @@ export const useGenerative = ({
         const k = size.pxPerMm;
         target = strokeMask(size, stroke.points.map((p) => ({ x: p.x * k, y: p.y * k })), (stroke.diameterMm / 2) * k);
       }
-      if (!target || !selectionBounds(target, 8)) return notify("info", "Select or paint over what to remove.");
+      if (!target || !selectionBounds(target, 8)) return notify("info", tr("ai.useGenerative.selectOrPaintOverWhatTo"));
       // Removal needs a little room around the object and a soft seam.
       const grown = featherSelection(expandSelection(target, 0.4 * target.pxPerMm), 0.4 * target.pxPerMm);
       const region = regionForSelection(grown, d, { margin: 0.6, minMarginMm: 3, minPx: 512, maxPx: 1280 });
       if (!region) return;
       if (!ai.can("remove") && !ai.can("inpaint")) {
-        return notify("error", "Removing needs the local AI server — see the Generative AI panel.");
+        return notify("error", tr("ai.useGenerative.removingNeedsTheLocalAiServer"));
       }
       try {
         const image = await renderRegion(region);
         const mask = regionMask(grown, region);
         const result = ai.can("remove")
-          ? await ai.run("remove", { image, mask }, "Remove")
-          : await ai.run("inpaint", { image, mask, prompt: "background", count: 1 }, "Remove");
+          ? await ai.run("remove", { image, mask }, tr("common.remove"))
+          : await ai.run("inpaint", { image, mask, prompt: "background", count: 1 }, tr("common.remove"));
         await placeLayer(
           region.rect,
           result,
@@ -258,7 +259,7 @@ export const useGenerative = ({
           d.id
         );
       } catch (e) {
-        fail(e, "Remove");
+        fail(e, tr("common.remove"));
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,14 +271,14 @@ export const useGenerative = ({
   /** Generative expand (outpainting): grow an image layer outward and fill the new area. */
   const expand = useCallback(
     async (el: ImageElement, by: ExpandBy, prompt: string) => {
-      if (el.rotation) return notify("info", "Straighten the image (rotation 0°) before expanding it.");
+      if (el.rotation) return notify("info", tr("ai.useGenerative.straightenTheImageRotation0Before"));
       const { design: d, previewNumber: n } = latest.current;
       const rect: Rect = { x: el.x - by.left, y: el.y - by.top, width: el.width + by.left + by.right, height: el.height + by.top + by.bottom };
-      if (rect.width <= el.width && rect.height <= el.height) return notify("info", "Choose how far to expand on at least one side.");
+      if (rect.width <= el.width && rect.height <= el.height) return notify("info", tr("ai.useGenerative.chooseHowFarToExpandOn"));
       const region = freeRegion(rect);
       try {
         const rgba = await renderBareLayer(d, el, rect, region.pxPerMm, n);
-        if (!rgba) throw new Error("This browser can't read the image's pixels (a remote image may block it).");
+        if (!rgba) throw new Error(tr("ai.useGenerative.thisBrowserCantReadTheImages"));
         // Fill where the picture isn't, plus a couple of pixels of overlap for a clean seam.
         const hole = new Uint8ClampedArray(region.width * region.height);
         for (let i = 0; i < hole.length; i += 1) hole[i] = rgba.data[i * 4 + 3] < 250 ? 255 : 0;
@@ -290,8 +291,8 @@ export const useGenerative = ({
           ? { image, mask, prompt: text, negative_prompt: negative(), count: count() }
           : { image, mask };
         const result = capability === "inpaint"
-          ? await ai.run("inpaint", params as CapabilityParams["inpaint"], "Generative expand")
-          : await ai.run("remove", params, "Generative expand");
+          ? await ai.run("inpaint", params as CapabilityParams["inpaint"], tr("ai.useGenerative.generativeExpand"))
+          : await ai.run("remove", params, tr("ai.useGenerative.generativeExpand"));
         const images = await Promise.all(result.images.map(compactImage));
         const after = { ...el, ...rect, crop: undefined, flipX: undefined, flipY: undefined, fit: "fill" as const };
         const mask2 = await remapMask(el, after);
@@ -304,10 +305,10 @@ export const useGenerative = ({
           fit: "fill",
           mask: mask2,
           generative: { kind: "expand", prompt: text, model: ai.modelFor(capability) ?? undefined, seed: result.seeds[0] },
-        } as Partial<LabelElement>, "Generative Expand");
+        } as Partial<LabelElement>, tr("ai.useGenerative.generativeExpand2"));
         setVariations((v) => ({ ...v, [el.id]: { images, seeds: result.seeds, index: 0, request: { capability, params } } }));
       } catch (e) {
-        fail(e, "Generative expand");
+        fail(e, tr("ai.useGenerative.generativeExpand"));
       }
     },
     [ai, fail, notify, patchElement]
@@ -321,11 +322,11 @@ export const useGenerative = ({
       const region = freeRegion(rect, 768, 1024);
       try {
         const rgba = await renderBareLayer(d, { ...el, rotation: 0 }, rect, region.pxPerMm, n);
-        if (!rgba) throw new Error("This browser can't read the image's pixels.");
+        if (!rgba) throw new Error(tr("ai.useGenerative.thisBrowserCantReadTheImages2"));
         const image = encodeRgbaPng(flatten(rgba));
         const prompt = el.type === "image" && el.generative?.prompt ? el.generative.prompt : "";
         const params = { image, prompt: prompt || undefined, strength: 0.55, count: count() };
-        const result = await ai.run("variations", params, "Generate similar");
+        const result = await ai.run("variations", params, tr("common.generateSimilar"));
         // Keep the original's rotation and mask so the copy sits exactly on it.
         await placeLayer(
           rect,
@@ -337,7 +338,7 @@ export const useGenerative = ({
           { rotation: el.rotation, ...(el.mask ? { mask: el.mask } : {}) }
         );
       } catch (e) {
-        fail(e, "Generate similar");
+        fail(e, tr("common.generateSimilar"));
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -356,23 +357,23 @@ export const useGenerative = ({
           if (!region) return;
           const image = await renderRegion(region);
           const params = { image, instruction: text, count: count() };
-          const result = await ai.run("edit", params, "Edit");
+          const result = await ai.run("edit", params, tr("common.edit"));
           await placeLayer(region.rect, result, { kind: "edit", prompt: text, model: ai.modelFor("edit") ?? undefined }, sel, { capability: "edit", params }, d.id);
           return;
         }
-        if (!el) return notify("info", "Select a layer or an area to edit.");
+        if (!el) return notify("info", tr("ai.useGenerative.selectALayerOrAnArea"));
         const rect: Rect = { x: el.x, y: el.y, width: el.width, height: el.height };
         const region = freeRegion(rect, 768, 1024);
         const rgba = await renderBareLayer(d, { ...el, rotation: 0 }, rect, region.pxPerMm, n);
-        if (!rgba) throw new Error("This browser can't read the layer's pixels.");
+        if (!rgba) throw new Error(tr("ai.useGenerative.thisBrowserCantReadTheLayers"));
         const params = { image: encodeRgbaPng(flatten(rgba)), instruction: text, count: count() };
-        const result = await ai.run("edit", params, "Edit");
+        const result = await ai.run("edit", params, tr("common.edit"));
         await placeLayer(rect, result, { kind: "edit", prompt: text, model: ai.modelFor("edit") ?? undefined }, null, { capability: "edit", params }, d.id, {
           rotation: el.rotation,
           ...(el.mask ? { mask: el.mask } : {}),
         });
       } catch (e) {
-        fail(e, "Edit");
+        fail(e, tr("common.edit"));
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -390,10 +391,10 @@ export const useGenerative = ({
       const flat = { ...el, ...frame, rotation: 0, mask: undefined, ...(el.type === "image" ? { crop: undefined } : {}) } as LabelElement;
       try {
         const rgba = await renderBareLayer(d, flat, frame, region.pxPerMm, n);
-        if (!rgba) throw new Error("This browser can't read the layer's pixels.");
-        const out = await ai.run("subject", { image: encodeRgbaPng(flatten(rgba)) }, "Remove background");
+        if (!rgba) throw new Error(tr("ai.useGenerative.thisBrowserCantReadTheLayers"));
+        const out = await ai.run("subject", { image: encodeRgbaPng(flatten(rgba)) }, tr("common.removeBackground"));
         const gray = await decodeToGray(out.mask, region.width, region.height);
-        if (!gray) throw new Error("The AI server returned a mask this browser could not read.");
+        if (!gray) throw new Error(tr("ai.useGenerative.theAiServerReturnedAMask"));
         const { pxWidth, pxHeight } = maskPixelSize(frame);
         let data = resizeGray(gray, region.width, region.height, pxWidth, pxHeight);
         // The render shows a flipped picture flipped; its mask is stored unflipped.
@@ -401,10 +402,10 @@ export const useGenerative = ({
         // Keep anything an existing mask already hides.
         const old = el.mask ? await decodeToGray(el.mask.src, pxWidth, pxHeight) : null;
         if (old) data = Uint8ClampedArray.from(data, (v, i) => Math.min(v, old[i]));
-        patchElement(el.id, { mask: maskFromPixels(data, pxWidth, pxHeight) }, "Remove Background");
-        notify("info", `Removed the background of "${el.name}" with a layer mask — paint on the mask to adjust it.`);
+        patchElement(el.id, { mask: maskFromPixels(data, pxWidth, pxHeight) }, tr("ai.useGenerative.removeBackground"));
+        notify("info", tr("ai.useGenerative.removedTheBackgroundOfNameWith", { name: el.name }));
       } catch (e) {
-        fail(e, "Remove background");
+        fail(e, tr("common.removeBackground"));
       }
     },
     [ai, fail, notify, patchElement]
@@ -425,7 +426,7 @@ export const useGenerative = ({
         const result = await ai.run(
           "generate",
           { prompt: text, negative_prompt: negative(), width: size.width, height: size.height, count: count() },
-          "Generate image"
+          tr("common.generateImage")
         );
         setPending({
           prompt: text,
@@ -437,7 +438,7 @@ export const useGenerative = ({
           designId: latest.current.design.id,
         });
       } catch (e) {
-        fail(e, "Generate image");
+        fail(e, tr("common.generateImage"));
       }
     },
     [ai, fail]
@@ -477,7 +478,7 @@ export const useGenerative = ({
         );
         setPending(null);
       } catch (e) {
-        fail(e, "Place image");
+        fail(e, tr("ai.useGenerative.placeImage"));
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -493,7 +494,7 @@ export const useGenerative = ({
       setVariations((all) => ({ ...all, [id]: { ...v, index } }));
       const el = latest.current.design.elements.find((e) => e.id === id);
       const info = el?.type === "image" ? el.generative : undefined;
-      patchElement(id, { src: v.images[index], ...(info ? { generative: { ...info, seed: v.seeds[index] } } : {}) } as Partial<LabelElement>, "Variation");
+      patchElement(id, { src: v.images[index], ...(info ? { generative: { ...info, seed: v.seeds[index] } } : {}) } as Partial<LabelElement>, tr("common.variation"));
     },
     [variations, patchElement]
   );
@@ -532,7 +533,7 @@ export const useGenerative = ({
             ? { image, mask, prompt: info.prompt, negative_prompt: negative(), count: count(), seed }
             : { image, mask };
         } else {
-          return notify("info", "Make a new request for more results — the original input is no longer available.");
+          return notify("info", tr("ai.useGenerative.makeANewRequestForMore"));
         }
         const label = KIND_NAMES[info.kind];
         const result = (await ai.run(capability, params as never, label)) as ImagesResult;
@@ -540,9 +541,9 @@ export const useGenerative = ({
         const prev = v ?? { images: [el.src], seeds: [info.seed ?? 0], index: 0 };
         const next: Variations = { images: [...prev.images, ...images], seeds: [...prev.seeds, ...result.seeds], index: prev.images.length, request: { capability, params } };
         setVariations((all) => ({ ...all, [el.id]: next }));
-        patchElement(el.id, { src: images[0], generative: { ...info, seed: result.seeds[0] } } as Partial<LabelElement>, "Generate More");
+        patchElement(el.id, { src: images[0], generative: { ...info, seed: result.seeds[0] } } as Partial<LabelElement>, tr("ai.useGenerative.generateMore"));
       } catch (e) {
-        fail(e, "Generate more");
+        fail(e, tr("ai.useGenerative.generateMore2"));
       }
     },
     [ai, fail, notify, patchElement, variations]

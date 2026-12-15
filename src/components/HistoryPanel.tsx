@@ -8,6 +8,8 @@ import { useEffect, useRef } from "react";
 import type { HistoryItem } from "../lib/history";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
+import { tr } from "../i18n";
+import { formatTime } from "../i18n/format";
 
 export interface HistoryPanelProps {
   items: HistoryItem[];
@@ -37,7 +39,7 @@ const FooterButton = ({ label, icon, onClick, disabled }: { label: string; icon:
   </button>
 );
 
-const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const time = (at: number) => formatTime(at, { seconds: true });
 
 const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, onJump, onUndo, onRedo, onClear }: HistoryPanelProps) => {
   const listRef = useRef<HTMLOListElement>(null);
@@ -55,7 +57,7 @@ const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, 
     <div className="flex flex-col">
       <ol
         ref={listRef}
-        aria-label="History"
+        aria-label={tr("historyPanel.history")}
         className="flex max-h-72 min-h-[3.5rem] flex-col gap-px overflow-y-auto p-1.5"
         onKeyDown={(e) => {
           // Up and Down step through history, as in Photoshop's panel.
@@ -78,7 +80,7 @@ const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, 
               <button
                 type="button"
                 aria-current={isCurrent ? "step" : undefined}
-                title={`${label}${elsewhere ? ` — in "${elsewhere}"` : ""} · ${time(item.at)}${isUndone ? " · undone: click to redo up to here" : ""}`}
+                title={tr("historyPanel.labelInElsewhereAtUndoneClick", { label, elsewhere: elsewhere ? elsewhere : "", elsewhere2: !!(elsewhere), at: time(item.at), isUndone })}
                 onClick={() => !isCurrent && onJump(item.id)}
                 className={`flex w-full cursor-default items-center gap-2 rounded-[5px] px-1.5 py-1 text-left text-[11.5px] ${
                   isCurrent
@@ -100,11 +102,11 @@ const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, 
       </ol>
       <div className="flex items-center gap-0.5 border-t border-[var(--border)] px-1.5 py-1">
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-faint)]" aria-live="polite">
-          {steps === 0 ? "No steps yet" : `${steps} step${steps === 1 ? "" : "s"}${undone ? ` · ${undone} undone` : ""}`}
+          {steps === 0 ? tr("historyPanel.noStepsYet") : tr("historyPanel.stepsStepUndone", { steps, undone: undone ? undone : "", undone2: !!(undone) })}
         </span>
-        <FooterButton label="Undo" icon="undo" disabled={!canUndo} onClick={onUndo} />
-        <FooterButton label="Redo" icon="redo" disabled={!canRedo} onClick={onRedo} />
-        <FooterButton label="Clear history" icon="trash" disabled={steps === 0} onClick={onClear} />
+        <FooterButton label={tr("common.undo")} icon="undo" disabled={!canUndo} onClick={onUndo} />
+        <FooterButton label={tr("common.redo")} icon="redo" disabled={!canRedo} onClick={onRedo} />
+        <FooterButton label={tr("historyPanel.clearHistory")} icon="trash" disabled={steps === 0} onClick={onClear} />
       </div>
     </div>
   );

@@ -64,6 +64,7 @@ import { getLinkPrefs, syncLinkedLayers } from "./linkedLayers";
 import { Recorder } from "./actions/recorder";
 import type { RecItem } from "./actions/recorder";
 import type { ActionCommand } from "./actions/model";
+import { tr } from "../i18n";
 
 const initialState = (): AppState => {
   const restored = loadState();
@@ -95,12 +96,12 @@ const PAGE_DELAY_MS = 800;
 
 /** What adding each kind of layer is called in the History panel. */
 const ADD_LABELS: Partial<Record<ElementType, string>> = {
-  text: "Type Tool",
-  number: "New Number Layer",
-  shape: "Shape Tool",
-  image: "Place",
-  raster: "New Layer",
-  adjustment: "New Adjustment Layer",
+  get text() { return tr("useDesigns.typeTool"); },
+  get number() { return tr("useDesigns.newNumberLayer"); },
+  get shape() { return tr("useDesigns.shapeTool"); },
+  get image() { return tr("useDesigns.place"); },
+  get raster() { return tr("useDesigns.newLayer"); },
+  get adjustment() { return tr("useDesigns.newAdjustmentLayer"); },
 };
 
 export type SelectMode = "replace" | "toggle" | "add";
@@ -397,8 +398,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
         (error: unknown) => {
           restoring.current = false;
           store.reportError(
-            `Couldn't read that undo step back from the scratch disk${error instanceof Error ? ` (${error.message})` : ""}. ` +
-              "Steps before it can't be reached; Edit ▸ Clear undo history lets you carry on."
+            tr("useDesigns.couldntReadThatUndoStepBack", { message: error instanceof Error ? error.message : "", error: error instanceof Error })
           );
         }
       );
@@ -822,7 +822,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
         if (!anchor) return appended;
         const into = isGroupId(anchor, layers.groups);
         return moveItems(appended, [element.id], anchor, into ? "inside" : "above");
-      }, `add:${element.id}`, ADD_LABELS[type] ?? "New Layer");
+      }, `add:${element.id}`, ADD_LABELS[type] ?? tr("useDesigns.newLayer"));
       setSelectedIds([element.id]);
       return element.id;
     },
@@ -870,7 +870,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
     (ids: string[]): string | null => {
       if (ids.length === 0) return null;
       const n = liveLayers().groups.length + 1;
-      const group: LayerGroup = { id: newId(), name: `Group ${n}`, visible: true, collapsed: false };
+      const group: LayerGroup = { id: newId(), name: tr("useDesigns.groupN", { n }), visible: true, collapsed: false };
       updateLayers((layers) => groupItems(layers, ids, group), `group:${group.id}`);
       setSelectedIds([group.id]);
       return group.id;
@@ -921,7 +921,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
 
   /** Edit one layer's effect stack. */
   const updateEffects = useCallback(
-    (id: string, fn: (effects: LayerEffect[]) => LayerEffect[], label = "Effects") =>
+    (id: string, fn: (effects: LayerEffect[]) => LayerEffect[], label = tr("common.effects")) =>
       updateActive(
         (design) => ({
           ...design,
@@ -993,7 +993,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
       const copyId = makeId();
       updateActive((d) => {
         const at = d.elements.findIndex((e) => e.id === id);
-        const copy = { ...el, id: copyId, name: `${el.name} copy`, sourceId: clone.id };
+        const copy = { ...el, id: copyId, name: tr("useDesigns.nameCopy", { name: el.name }), sourceId: clone.id };
         return {
           ...d,
           elements: [...d.elements.slice(0, at + 1), copy, ...d.elements.slice(at + 1)],
@@ -1268,7 +1268,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
           prev.designs.length >= MAX_DESIGNS
             ? prev
             : { ...prev, designs: [...prev.designs, { ...design, updatedAt: design.updatedAt ?? Date.now() }], activeId: design.id },
-        { key: `add-design:${design.id}`, label: "New Document" }
+        { key: `add-design:${design.id}`, label: tr("useDesigns.newDocument") }
       );
       setSelectedIds([]);
     },
@@ -1282,7 +1282,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
     const copy: LabelDesign = {
       ...d,
       id: newId(),
-      name: `${d.name} copy`,
+      name: tr("useDesigns.nameCopy", { name: d.name }),
       // Element ids change; group ids can stay, they are scoped to the design.
       elements: d.elements.map((e) => ({ ...e, id: ids.get(e.id) as string })),
       // The frames of an animation name layers by id: they follow.
@@ -1303,7 +1303,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
           designs,
           activeId: prev.activeId === id ? designs[0].id : prev.activeId,
         };
-      }, { key: `delete-design:${id}:${Date.now()}`, label: "Close Document" });
+      }, { key: `delete-design:${id}:${Date.now()}`, label: tr("useDesigns.closeDocument") });
       setSelectedIds([]);
     },
     [setApp, setSelectedIds]
@@ -1361,7 +1361,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
           activeId: fresh[0].id,
           print: print ?? prev.print,
         }),
-        { key: `import:${Date.now()}`, label: "Import" }
+        { key: `import:${Date.now()}`, label: tr("common.import") }
       );
       setSelectedIds([]);
       return fresh.length;

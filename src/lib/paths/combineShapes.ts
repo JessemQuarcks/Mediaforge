@@ -19,15 +19,16 @@ import { isOpenShape, SHAPE_TOOLS, shapeDef } from "../shapes";
 import { hasWarp } from "../transform";
 import { combinePaths, mergeComponents, sameArea, stackComponents } from "./boolean";
 import { nextShapeName, readTarget, shapePatch } from "./targets";
+import { tr } from "../../i18n";
 
 export const COMBINE_OPS: { op: PathOp; label: string; verb: string; hint: string }[] = [
-  { op: "combine", label: "Unite", verb: "Unite Shapes", hint: "One shape covering everything the selected shapes cover" },
-  { op: "subtract", label: "Subtract front", verb: "Subtract Front Shapes", hint: "The shape at the back, with the ones in front of it cut out" },
-  { op: "intersect", label: "Intersect", verb: "Intersect Shapes", hint: "Only where every selected shape overlaps" },
-  { op: "exclude", label: "Exclude overlap", verb: "Exclude Overlapping Shapes", hint: "Everything the shapes cover, except where they overlap" },
+  { op: "combine", get label() { return tr("paths.combineShapes.unite"); }, get verb() { return tr("paths.combineShapes.uniteShapes"); }, get hint() { return tr("paths.combineShapes.oneShapeCoveringEverythingTheSelected"); } },
+  { op: "subtract", get label() { return tr("paths.combineShapes.subtractFront"); }, get verb() { return tr("paths.combineShapes.subtractFrontShapes"); }, get hint() { return tr("paths.combineShapes.theShapeAtTheBackWith"); } },
+  { op: "intersect", get label() { return tr("common.intersect"); }, get verb() { return tr("paths.combineShapes.intersectShapes"); }, get hint() { return tr("paths.combineShapes.onlyWhereEverySelectedShapeOverlaps"); } },
+  { op: "exclude", get label() { return tr("paths.combineShapes.excludeOverlap"); }, get verb() { return tr("paths.combineShapes.excludeOverlappingShapes"); }, get hint() { return tr("paths.combineShapes.everythingTheShapesCoverExceptWhere"); } },
 ];
 
-export const combineLabel = (op: PathOp) => COMBINE_OPS.find((o) => o.op === op)?.verb ?? "Combine Shapes";
+export const combineLabel = (op: PathOp) => COMBINE_OPS.find((o) => o.op === op)?.verb ?? tr("paths.combineShapes.combineShapes");
 
 const drawnComponents = (path: VectorPath | undefined) => (path?.subpaths ?? []).filter((sp) => sp.points.length >= 2).length;
 
@@ -73,10 +74,10 @@ export type CombineOutcome =
   | { ok: false; reason: string };
 
 const NOTHING_LEFT: Record<PathOp, string> = {
-  combine: "These shapes enclose no area, so there is nothing to unite.",
-  subtract: "The shapes in front cover the back one completely: nothing would be left.",
-  intersect: "These shapes don't all overlap anywhere: nothing would be left.",
-  exclude: "These shapes cover exactly the same area: nothing would be left.",
+  get combine() { return tr("paths.combineShapes.theseShapesEncloseNoAreaSo"); },
+  get subtract() { return tr("paths.combineShapes.theShapesInFrontCoverThe"); },
+  get intersect() { return tr("paths.combineShapes.theseShapesDontAllOverlapAnywhere"); },
+  get exclude() { return tr("paths.combineShapes.theseShapesCoverExactlyTheSame"); },
 };
 
 /** The base layer redrawn as `outline` (label mm): a path shape, with what only a built-in shape has taken off. */
@@ -97,13 +98,13 @@ const withOutline = (design: LabelDesign, base: ShapeElement, outline: VectorPat
  */
 export const combineShapeLayers = (design: LabelDesign, ids: string[], op: PathOp): CombineOutcome => {
   const shapes = combinableShapes(design, ids);
-  if (shapes.length < 2) return { ok: false, reason: "Select two or more shape layers to combine. (Lines have no area, so they don't count.)" };
+  if (shapes.length < 2) return { ok: false, reason: tr("paths.combineShapes.selectTwoOrMoreShapeLayers") };
   const warped = shapes.find((s) => hasWarp(s));
-  if (warped) return { ok: false, reason: `“${warped.name}” is warped, and a warp bends the outline after it is drawn. Remove the warp (or rasterize the layer) to combine it.` };
+  if (warped) return { ok: false, reason: tr("paths.combineShapes.nameIsWarpedAndAWarp", { name: warped.name }) };
   const paths: VectorPath[] = [];
   for (const s of shapes) {
     const path = readTarget(design, { kind: "shape", id: s.id });
-    if (!path || drawnComponents(path) === 0) return { ok: false, reason: `“${s.name}” has no outline to combine yet.` };
+    if (!path || drawnComponents(path) === 0) return { ok: false, reason: tr("paths.combineShapes.nameHasNoOutlineToCombine", { name: s.name }) };
     paths.push(path);
   }
   let outline = combinePaths(paths, op);
@@ -111,7 +112,7 @@ export const combineShapeLayers = (design: LabelDesign, ids: string[], op: PathO
   if (!exact) {
     outline = stackComponents(paths, op);
     exact = false;
-    if (!outline) return { ok: false, reason: "These outlines meet in a way that couldn't be worked out exactly. Nudge one of them slightly and try again." };
+    if (!outline) return { ok: false, reason: tr("paths.combineShapes.theseOutlinesMeetInAWay") };
   }
   if (!outline || drawnComponents(outline) === 0) return { ok: false, reason: NOTHING_LEFT[op] };
 
@@ -136,15 +137,15 @@ export const combineShapeLayers = (design: LabelDesign, ids: string[], op: PathO
  */
 export const mergeShapeComponents = (design: LabelDesign, id: string): CombineOutcome => {
   const el = design.elements.find((e) => e.id === id);
-  if (!el || el.type !== "shape" || !hasComponentsToMerge(el)) return { ok: false, reason: "Select a shape layer made of several components to merge them." };
-  if (hasWarp(el)) return { ok: false, reason: `“${el.name}” is warped. Remove the warp to merge its components.` };
+  if (!el || el.type !== "shape" || !hasComponentsToMerge(el)) return { ok: false, reason: tr("paths.combineShapes.selectAShapeLayerMadeOf") };
+  if (hasWarp(el)) return { ok: false, reason: tr("paths.combineShapes.nameIsWarpedRemoveTheWarp", { name: el.name }) };
   const path = readTarget(design, { kind: "shape", id });
-  if (!path) return { ok: false, reason: "That shape has no outline." };
+  if (!path) return { ok: false, reason: tr("paths.combineShapes.thatShapeHasNoOutline") };
   const outline = mergeComponents(path);
   if (!outline || !sameArea([path], "combine", outline)) {
-    return { ok: false, reason: "These components meet in a way that couldn't be worked out exactly. Nudge one of them slightly and try again." };
+    return { ok: false, reason: tr("paths.combineShapes.theseComponentsMeetInAWay") };
   }
-  if (drawnComponents(outline) === 0) return { ok: false, reason: "The components cancel each other out: nothing would be left." };
+  if (drawnComponents(outline) === 0) return { ok: false, reason: tr("paths.combineShapes.theComponentsCancelEachOtherOut") };
   const next = withOutline(design, el, outline);
   return { ok: true, design: { ...design, elements: design.elements.map((e) => (e.id === id ? next : e)) }, id, merged: 0, exact: true };
 };

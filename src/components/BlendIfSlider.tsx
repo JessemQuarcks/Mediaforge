@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { BlendIfRange } from "../types";
 import type { BlendIfHandle } from "../lib/layerStyle";
 import { DEFAULT_BLEND_IF_RANGE, moveBlendIfStop } from "../lib/layerStyle";
+import { tr } from "../i18n";
 
 type Stop = "black" | "white";
 
@@ -89,19 +90,18 @@ const BlendIfSlider = ({ label, value, onChange, color = "#ffffff", disabled = f
     const v = value[stop][half];
     const [lo, hi] =
       stop === "black" ? (half === 0 ? [0, value.black[1]] : [value.black[0], value.white[0]]) : half === 0 ? [value.black[1], value.white[1]] : [value.white[0], 255];
-    const tone = stop === "black" ? "shadows" : "highlights";
     return (
       <button
         key={`${stop}${half}`}
         type="button"
         role="slider"
         disabled={disabled}
-        aria-label={`${label} ${tone}, ${half === 0 ? "left" : "right"} half`}
+        aria-label={tr("blendIfSlider.labelToneLeftHalfRight", { label, shadows: stop === "black", left: half === 0 })}
         aria-orientation="horizontal"
         aria-valuemin={lo}
         aria-valuemax={hi}
         aria-valuenow={v}
-        title="Drag to move · Alt-drag to split"
+        title={tr("blendIfSlider.dragToMoveAltDragSplit")}
         onPointerDown={(e) => startDrag(e, stop, half)}
         onKeyDown={(e) => onKey(e, stop, half)}
         className="absolute top-0 touch-none bg-[var(--text)] outline-none hover:bg-[var(--accent)] focus-visible:bg-[var(--accent)] disabled:bg-[var(--text-faint)]"
@@ -125,13 +125,13 @@ const BlendIfSlider = ({ label, value, onChange, color = "#ffffff", disabled = f
       <div className="flex items-center justify-between text-[11px]">
         <span className={`font-medium ${changed ? "text-[var(--text)]" : "text-[var(--text-dim)]"}`}>{label}:</span>
         <span className="flex items-center gap-3 tabular-nums text-[var(--text-dim)]">
-          <span aria-label={`${label} shadows`}>{readout(value.black)}</span>
-          <span aria-label={`${label} highlights`}>{readout(value.white)}</span>
+          <span aria-label={tr("blendIfSlider.labelShadows", { label })}>{readout(value.black)}</span>
+          <span aria-label={tr("blendIfSlider.labelHighlights", { label })}>{readout(value.white)}</span>
           {changed && !disabled && (
             <button
               type="button"
-              title={`Reset ${label.toLowerCase()}`}
-              aria-label={`Reset ${label.toLowerCase()}`}
+              title={tr("blendIfSlider.resetLabel", { label: label.toLowerCase() })}
+              aria-label={tr("blendIfSlider.resetLabel", { label: label.toLowerCase() })}
               onClick={() => onChange(DEFAULT_BLEND_IF_RANGE)}
               className="rounded px-1 text-[10px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             >

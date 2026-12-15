@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 export type MenuEntry =
   | {
@@ -216,7 +217,7 @@ export const MenuBar = ({ menus }: { menus: MenuDef[] }) => {
   const close = () => setOpen(null);
 
   return (
-    <div ref={barRef} role="menubar" aria-label="Main menu" className="flex items-center">
+    <div ref={barRef} role="menubar" aria-label={tr("menu.mainMenu")} className="flex items-center">
       {menus.map((menu, index) => (
         <div key={menu.label} className="relative">
           <button

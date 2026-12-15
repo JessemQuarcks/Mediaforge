@@ -12,6 +12,7 @@
  */
 import type { DiskBackend } from "../scratch/store";
 import { ScratchFullError } from "../scratch/store";
+import { tr } from "../../i18n";
 
 export interface AutosaveDisk extends DiskBackend {
   /** Every record's key. */
@@ -29,7 +30,7 @@ export interface AutosaveDisk extends DiskBackend {
 /** Keys are short and safe as file names on every system. */
 export const isKey = (key: string) => /^[A-Za-z0-9_-]{1,120}$/.test(key);
 const checkKey = (key: string) => {
-  if (!isKey(key)) throw new Error(`Bad autosave key: ${key}`);
+  if (!isKey(key)) throw new Error(tr("autosave.disks.badAutosaveKey", { key }));
 };
 
 /* ------------------------------------------------------------------ browser */
@@ -81,7 +82,7 @@ export class IndexedDbDisk implements AutosaveDisk {
           resolve(req.result);
         };
         req.onerror = () => reject(req.error);
-        req.onblocked = () => reject(new Error("Browser storage is busy in another tab."));
+        req.onblocked = () => reject(new Error(tr("autosave.disks.browserStorageIsBusyInAnother")));
       });
       this.db.catch(() => {
         this.db = null;
@@ -98,7 +99,7 @@ export class IndexedDbDisk implements AutosaveDisk {
       tx.objectStore(RECORDS).put(text, key);
       await done(tx);
     } catch (e) {
-      throw isQuotaError(e) ? new ScratchFullError("This browser's storage is full.") : e;
+      throw isQuotaError(e) ? new ScratchFullError(tr("autosave.disks.thisBrowsersStorageIsFull")) : e;
     }
   }
 
@@ -118,7 +119,7 @@ export class IndexedDbDisk implements AutosaveDisk {
   async get(key: string) {
     const db = await this.open();
     const text: unknown = await request(db.transaction(RECORDS).objectStore(RECORDS).get(key));
-    if (typeof text !== "string") throw new Error(`Autosave record ${key} is missing.`);
+    if (typeof text !== "string") throw new Error(tr("autosave.disks.autosaveRecordKeyIsMissing", { key }));
     return text;
   }
 
@@ -213,7 +214,7 @@ export class TauriFileDisk implements AutosaveDisk {
     } catch (e) {
       await fs.remove(`${file}${TMP}`, { baseDir }).catch(() => undefined);
       // "No space left on device" (Unix, os error 28) / "not enough space on the disk" (Windows, 112).
-      throw /no space|not enough space|os error (28|112)\b/i.test(String(e)) ? new ScratchFullError("The disk is full.") : e;
+      throw /no space|not enough space|os error (28|112)\b/i.test(String(e)) ? new ScratchFullError(tr("autosave.disks.theDiskIsFull")) : e;
     }
   }
 
@@ -261,14 +262,14 @@ export class MemoryDisk implements AutosaveDisk {
   async put(key: string, text: string) {
     checkKey(key);
     if (this.failing === "full") throw new ScratchFullError();
-    if (this.failing === "error") throw new Error("The disk is not there.");
+    if (this.failing === "error") throw new Error(tr("autosave.disks.theDiskIsNotThere"));
     this.writes.push(key);
     this.records.set(key, text);
   }
 
   async get(key: string) {
     const text = this.records.get(key);
-    if (text === undefined) throw new Error(`Autosave record ${key} is missing.`);
+    if (text === undefined) throw new Error(tr("autosave.disks.autosaveRecordKeyIsMissing", { key }));
     return text;
   }
 

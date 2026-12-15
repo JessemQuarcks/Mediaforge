@@ -11,6 +11,8 @@ import { createBlankDesign } from "./defaults";
 import { asBoolean, asCssValue, asEnum, asNumber, asString, isRecord } from "./sanitize";
 import { MAX_SIZE_MM, MIN_SIZE_MM } from "./storage";
 import { newId, round } from "./units";
+import { tr } from "../i18n";
+import { formatDate } from "../i18n/format";
 
 export const HOME_KEY = "label-number-generator:home:v1";
 export const PRESETS_KEY = "label-number-generator:presets:v1";
@@ -71,23 +73,26 @@ const size = (width: number, height: number, extra: Partial<PresetSettings> = {}
 });
 
 /** Sizes people reach for most when printing labels. */
+/** A group of sizes, named in the language on screen. */
+export const presetGroupLabel = (group: "Labels" | "Paper & cards"): string => (group === "Labels" ? tr("home.labels") : tr("home.paperCards"));
+
 export const COMMON_PRESETS: CommonPreset[] = [
-  { key: "product-120x90", label: "Product label", group: "Labels", settings: size(120, 90) },
-  { key: "jar-100x50", label: "Jar label", group: "Labels", settings: size(100, 50, { cornerRadius: 3 }) },
-  { key: "bottle-90x120", label: "Bottle label", group: "Labels", settings: size(90, 120) },
-  { key: "shipping-4x6", label: "Shipping label 4 × 6 in", group: "Labels", settings: size(101.6, 152.4, { borderStyle: "none", borderWidth: 0 }) },
-  { key: "address-89x36", label: "Address label", group: "Labels", settings: size(89, 36, { borderStyle: "none", borderWidth: 0, cornerRadius: 2 }) },
-  { key: "avery-l7163", label: "Avery L7163 (14 per sheet)", group: "Labels", settings: size(99.1, 38.1, { borderStyle: "none", borderWidth: 0, cornerRadius: 2.5 }) },
-  { key: "avery-l7160", label: "Avery L7160 (21 per sheet)", group: "Labels", settings: size(63.5, 38.1, { borderStyle: "none", borderWidth: 0, cornerRadius: 2.5 }) },
-  { key: "square-50", label: "Square sticker", group: "Labels", settings: size(50, 50, { cornerRadius: 4 }) },
-  { key: "round-50", label: "Round sticker", group: "Labels", settings: size(50, 50, { cornerRadius: 25 }) },
-  { key: "card-85x55", label: "Business card", group: "Paper & cards", settings: size(85, 55, { borderStyle: "none", borderWidth: 0 }) },
+  { key: "product-120x90", get label() { return tr("home.productLabel"); }, group: "Labels", settings: size(120, 90) },
+  { key: "jar-100x50", get label() { return tr("home.jarLabel"); }, group: "Labels", settings: size(100, 50, { cornerRadius: 3 }) },
+  { key: "bottle-90x120", get label() { return tr("home.bottleLabel"); }, group: "Labels", settings: size(90, 120) },
+  { key: "shipping-4x6", get label() { return tr("home.shippingLabel46In"); }, group: "Labels", settings: size(101.6, 152.4, { borderStyle: "none", borderWidth: 0 }) },
+  { key: "address-89x36", get label() { return tr("home.addressLabel"); }, group: "Labels", settings: size(89, 36, { borderStyle: "none", borderWidth: 0, cornerRadius: 2 }) },
+  { key: "avery-l7163", get label() { return tr("home.averyL716314PerSheet"); }, group: "Labels", settings: size(99.1, 38.1, { borderStyle: "none", borderWidth: 0, cornerRadius: 2.5 }) },
+  { key: "avery-l7160", get label() { return tr("home.averyL716021PerSheet"); }, group: "Labels", settings: size(63.5, 38.1, { borderStyle: "none", borderWidth: 0, cornerRadius: 2.5 }) },
+  { key: "square-50", get label() { return tr("home.squareSticker"); }, group: "Labels", settings: size(50, 50, { cornerRadius: 4 }) },
+  { key: "round-50", get label() { return tr("home.roundSticker"); }, group: "Labels", settings: size(50, 50, { cornerRadius: 25 }) },
+  { key: "card-85x55", get label() { return tr("home.businessCard"); }, group: "Paper & cards", settings: size(85, 55, { borderStyle: "none", borderWidth: 0 }) },
   { key: "a6", label: "A6", group: "Paper & cards", settings: size(105, 148, { borderStyle: "none", borderWidth: 0 }) },
   { key: "a5", label: "A5", group: "Paper & cards", settings: size(148, 210, { borderStyle: "none", borderWidth: 0 }) },
   { key: "a4", label: "A4", group: "Paper & cards", settings: size(210, 297, { borderStyle: "none", borderWidth: 0 }) },
 ];
 
-export const DEFAULT_PROJECT: ProjectSettings = { name: "Untitled label", ...COMMON_PRESETS[0].settings };
+export const DEFAULT_PROJECT: ProjectSettings = { get name() { return tr("home.untitledLabel"); }, ...COMMON_PRESETS[0].settings };
 
 /** "120 × 90 mm", in the settings' own unit. */
 export const sizeLabel = (s: Pick<PresetSettings, "width" | "height" | "unit">) => {
@@ -99,7 +104,7 @@ const clampSize = (v: number) => Math.min(Math.max(v, MIN_SIZE_MM), MAX_SIZE_MM)
 
 /** A new design built from the chosen settings. */
 export const designFromSettings = (s: ProjectSettings): LabelDesign => {
-  const blank = createBlankDesign(s.name.trim() || "Untitled label");
+  const blank = createBlankDesign(s.name.trim() || tr("home.untitledLabel"));
   const width = clampSize(s.width);
   const height = clampSize(s.height);
   const serial = blank.elements[0] as NumberElement;
@@ -268,11 +273,11 @@ export const showProject = (prefs: HomePrefs, id: string): HomePrefs => ({
 export const editedAgo = (at: number | undefined, now = Date.now()): string => {
   if (!at) return "";
   const s = Math.max(0, (now - at) / 1000);
-  if (s < 60) return "edited just now";
-  if (s < 3600) return `edited ${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `edited ${Math.floor(s / 3600)} h ago`;
-  if (s < 172800) return "edited yesterday";
-  return `edited ${new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+  if (s < 60) return tr("home.editedJustNow");
+  if (s < 3600) return tr("home.editedSMinAgo", { s: Math.floor(s / 60) });
+  if (s < 86400) return tr("home.editedSHAgo", { s: Math.floor(s / 3600) });
+  if (s < 172800) return tr("home.editedYesterday");
+  return tr("home.editedDate", { date: formatDate(at, { year: true }) });
 };
 
 /* ---------------------------------------------------------------------

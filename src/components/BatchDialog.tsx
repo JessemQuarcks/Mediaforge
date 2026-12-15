@@ -24,6 +24,7 @@ import type { Processor } from "../lib/batch/process";
 import { plannedNames, startBatch } from "../lib/batch/run";
 import type { BatchItem, BatchRun, ItemStatus } from "../lib/batch/store";
 import { batchLog, cancelBatch, clearBatchRun, countsOf, useBatchRun } from "../lib/batch/store";
+import { tr, useLocale } from "../i18n";
 
 export const BATCH_SETTINGS_KEY = "label-number-generator:batch:v1";
 
@@ -35,7 +36,6 @@ const loadSettings = (): BatchSettings => {
   }
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const fileKey = (f: File) => `${f.webkitRelativePath || f.name}|${f.size}|${f.lastModified}`;
 
@@ -43,25 +43,25 @@ const fileKey = (f: File) => `${f.webkitRelativePath || f.name}|${f.size}|${f.la
 const LIST_LIMIT = 150;
 
 const RESIZE_MODES: { label: string; value: ResizeMode }[] = [
-  { label: "Original size", value: "original" },
-  { label: "Scale by a percentage", value: "scale" },
-  { label: "Fit inside a box", value: "fit" },
-  { label: "Set the width", value: "width" },
-  { label: "Set the height", value: "height" },
-  { label: "Set the long edge", value: "longEdge" },
+  { get label() { return tr("batchDialog.originalSize"); }, value: "original" },
+  { get label() { return tr("batchDialog.scaleByAPercentage"); }, value: "scale" },
+  { get label() { return tr("batchDialog.fitInsideABox"); }, value: "fit" },
+  { get label() { return tr("batchDialog.setTheWidth"); }, value: "width" },
+  { get label() { return tr("batchDialog.setTheHeight"); }, value: "height" },
+  { get label() { return tr("batchDialog.setTheLongEdge"); }, value: "longEdge" },
 ];
 
 const SEPARATOR_OPTIONS: { label: string; value: string }[] = [
-  { label: "Hyphen ( - )", value: "-" },
-  { label: "Underscore ( _ )", value: "_" },
-  { label: "Space", value: " " },
-  { label: "Nothing", value: "" },
+  { get label() { return tr("batchDialog.hyphen"); }, value: "-" },
+  { get label() { return tr("batchDialog.underscore"); }, value: "_" },
+  { get label() { return tr("batchDialog.space"); }, value: " " },
+  { get label() { return tr("batchDialog.nothing"); }, value: "" },
 ];
 
 const EXISTS_OPTIONS: { label: string; value: ExistsPolicy }[] = [
-  { label: "Keep both (add a number)", value: "rename" },
-  { label: "Skip the picture", value: "skip" },
-  { label: "Replace the file", value: "overwrite" },
+  { get label() { return tr("batchDialog.keepBothAddANumber"); }, value: "rename" },
+  { get label() { return tr("batchDialog.skipThePicture"); }, value: "skip" },
+  { get label() { return tr("batchDialog.replaceTheFile"); }, value: "overwrite" },
 ];
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -76,12 +76,12 @@ const Note = ({ children, tone = "plain" }: { children: React.ReactNode; tone?: 
 );
 
 const STATUS_TEXT: Record<ItemStatus, string> = {
-  queued: "Waiting",
-  working: "Working",
-  done: "Done",
-  failed: "Failed",
-  skipped: "Skipped",
-  cancelled: "Not done",
+  get queued() { return tr("batchDialog.waiting"); },
+  get working() { return tr("batchDialog.working"); },
+  get done() { return tr("common.done"); },
+  get failed() { return tr("batchDialog.failed"); },
+  get skipped() { return tr("batchDialog.skipped"); },
+  get cancelled() { return tr("batchDialog.notDone"); },
 };
 
 const STATUS_COLOR: Record<ItemStatus, string> = {
@@ -95,6 +95,8 @@ const STATUS_COLOR: Record<ItemStatus, string> = {
 
 /** One picture of the batch. Memoised: only the rows that changed draw again as the batch moves on. */
 const ItemRow = memo(function ItemRow({ item }: { item: BatchItem }) {
+  // Memoised, and it shows messages: it follows the language itself.
+  useLocale();
   return (
     <li data-status={item.status} className="flex items-start gap-2 border-b border-[var(--border)] px-2 py-1 text-[11px] last:border-b-0">
       <span className="mt-[1px] w-14 shrink-0 font-medium" style={{ color: STATUS_COLOR[item.status] }}>
@@ -141,12 +143,12 @@ const Progress = ({ run, onNew, onClose }: { run: BatchRun; onNew: () => void; o
   const bytes = run.items.reduce((n, i) => n + (i.bytes ?? 0), 0);
 
   const headline = running
-    ? `Processing ${Math.min(counts.total, counts.settled + 1)} of ${counts.total}…`
+    ? tr("batchDialog.processingTotalOfTotal2", { total: Math.min(counts.total, counts.settled + 1), total2: counts.total })
     : run.status === "cancelled"
-      ? `Stopped: ${counts.done} of ${counts.total} saved`
+      ? tr("batchDialog.stoppedDoneOfTotalSaved", { done: counts.done, total: counts.total })
       : counts.failed + counts.skipped === 0
-        ? `Done: all ${plural(counts.total, "picture")} saved`
-        : `Done: ${counts.done} of ${counts.total} saved`;
+        ? tr("batchDialog.doneAllTotalPictureSavedPictures", { total: counts.total })
+        : tr("batchDialog.doneDoneOfTotalSaved", { done: counts.done, total: counts.total });
 
   return (
     <div className="flex flex-col gap-3">
@@ -157,12 +159,12 @@ const Progress = ({ run, onNew, onClose }: { run: BatchRun; onNew: () => void; o
           </strong>
           <span className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-faint)]">
             {formatDuration(elapsed)}
-            {left !== null && ` · about ${formatDuration(left)} left`}
+            {left !== null && tr("batchDialog.aboutLeft", { left: formatDuration(left) })}
           </span>
         </div>
         <div
           role="progressbar"
-          aria-label="Batch progress"
+          aria-label={tr("batchDialog.batchProgress")}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
@@ -170,17 +172,17 @@ const Progress = ({ run, onNew, onClose }: { run: BatchRun; onNew: () => void; o
         >
           <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-150" style={{ width: `${percent}%` }} />
         </div>
-        <p aria-label="Batch tally" className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] tabular-nums text-[var(--text-dim)]">
-          <span style={{ color: STATUS_COLOR.done }}>{counts.done} saved</span>
-          <span style={{ color: counts.failed ? STATUS_COLOR.failed : undefined }}>{counts.failed} failed</span>
-          {counts.skipped > 0 && <span>{counts.skipped} skipped</span>}
-          {running ? <span>{counts.total - counts.settled} to go</span> : counts.cancelled > 0 && <span>{counts.cancelled} not done</span>}
-          {bytes > 0 && <span>{formatBytes(bytes)} written</span>}
+        <p aria-label={tr("batchDialog.batchTally")} className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] tabular-nums text-[var(--text-dim)]">
+          <span style={{ color: STATUS_COLOR.done }}>{tr("batchDialog.doneSaved", { done: counts.done })}</span>
+          <span style={{ color: counts.failed ? STATUS_COLOR.failed : undefined }}>{tr("batchDialog.failedFailed", { failed: counts.failed })}</span>
+          {counts.skipped > 0 && <span>{tr("batchDialog.skippedSkipped", { skipped: counts.skipped })}</span>}
+          {running ? <span>{tr("batchDialog.totalToGo", { total: counts.total - counts.settled })}</span> : counts.cancelled > 0 && <span>{tr("batchDialog.cancelledNotDone", { cancelled: counts.cancelled })}</span>}
+          {bytes > 0 && <span>{tr("batchDialog.bytesWritten", { bytes: formatBytes(bytes) })}</span>}
         </p>
         <Note>
-          {run.actionName ? `Playing “${run.actionName}” on each picture, saving to ${run.destination}.` : `Saving to ${run.destination}.`}
-          {running && run.destinationKind === "zip" && " The zip downloads when the last picture is done."}
-          {running && " You can close this window and keep working: the batch carries on, and File ▸ Batch process… brings this back."}
+          {run.actionName ? tr("batchDialog.playingActionnameOnEachPictureSaving", { actionName: run.actionName, destination: run.destination }) : tr("batchDialog.savingToDestination", { destination: run.destination })}
+          {running && run.destinationKind === "zip" && tr("batchDialog.theZipDownloadsWhenTheLast")}
+          {running && tr("batchDialog.youCanCloseThisWindowAnd")}
         </Note>
       </div>
 
@@ -195,14 +197,14 @@ const Progress = ({ run, onNew, onClose }: { run: BatchRun; onNew: () => void; o
               shown === key ? "bg-[var(--surface-3)] text-[var(--text)]" : "text-[var(--text-dim)] hover:text-[var(--text)]"
             }`}
           >
-            {key === "all" ? `All (${counts.total})` : `Failed or skipped (${troubled.length})`}
+            {key === "all" ? tr("batchDialog.allTotal", { total: counts.total }) : tr("batchDialog.failedOrSkippedCount", { count: troubled.length })}
           </button>
         ))}
       </div>
 
-      <ul aria-label="Pictures" className="h-72 overflow-y-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]">
+      <ul aria-label={tr("batchDialog.pictures")} className="h-72 overflow-y-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]">
         {list.length === 0 ? (
-          <li className="px-2 py-3 text-center text-[11px] text-[var(--text-faint)]">Nothing has failed.</li>
+          <li className="px-2 py-3 text-center text-[11px] text-[var(--text-faint)]">{tr("batchDialog.nothingHasFailed")}</li>
         ) : (
           list.map((item) => <ItemRow key={item.index} item={item} />)
         )}
@@ -212,34 +214,34 @@ const Progress = ({ run, onNew, onClose }: { run: BatchRun; onNew: () => void; o
         <div className="flex flex-wrap gap-2">
           {!running &&
             run.downloads.map((d) => (
-              <Button key={d.name} variant="primary" onClick={() => saveDownload(d.blob, d.name)} title={`${plural(d.files, "picture")}, ${formatBytes(d.blob.size)}`}>
-                Save {d.name}
+              <Button key={d.name} variant="primary" onClick={() => saveDownload(d.blob, d.name)} title={tr("batchDialog.filesPictureSizePictures", { files: d.files, size: formatBytes(d.blob.size) })}>
+                {tr("batchDialog.saveName", { name: d.name })}
               </Button>
             ))}
           {!running && (
             <Button
               onClick={() => saveDownload(new Blob([batchLog(run)], { type: "text/csv" }), "batch-log.csv")}
-              title="What happened to every picture, with the error where there was one, as a spreadsheet"
+              title={tr("batchDialog.whatHappenedToEveryPictureWith")}
             >
-              Save log
+              {tr("batchDialog.saveLog")}
             </Button>
           )}
         </div>
         <div className="flex gap-2">
           {running ? (
             <>
-              <Button variant="danger" onClick={cancelBatch} title="Stop after the picture in hand. What is already saved stays.">
-                Stop batch
+              <Button variant="danger" onClick={cancelBatch} title={tr("batchDialog.stopAfterThePictureInHand")}>
+                {tr("batchDialog.stopBatch")}
               </Button>
               <Button variant="primary" onClick={onClose}>
-                Run in background
+                {tr("batchDialog.runInBackground")}
               </Button>
             </>
           ) : (
             <>
-              <Button onClick={onNew}>New batch</Button>
+              <Button onClick={onNew}>{tr("batchDialog.newBatch")}</Button>
               <Button variant="primary" onClick={onClose}>
-                Close
+                {tr("batchDialog.close")}
               </Button>
             </>
           )}
@@ -317,13 +319,13 @@ const BatchDialog = ({
 
   const problem =
     files.length === 0
-      ? "Add some pictures first."
+      ? tr("batchDialog.addSomePicturesFirst")
       : support && support.steps === 0
-        ? `“${action?.name}” has no steps switched on.`
+        ? tr("batchDialog.nameHasNoStepsSwitchedOn", { name: action?.name ?? "" })
         : support && support.blocked.length > 0
-          ? `“${action?.name}” has ${plural(support.blocked.length, "step")} a batch can’t run.`
+          ? tr("batchDialog.nameHasCountStepsABatch", { name: action?.name ?? "", count: support.blocked.length })
           : format === "webp" && !canWebp
-            ? "This browser cannot write WebP files."
+            ? tr("batchDialog.thisBrowserCannotWriteWebpFiles")
             : null;
 
   const start = async () => {
@@ -351,9 +353,9 @@ const BatchDialog = ({
         canWebp,
         // One zip is handed over as soon as it is ready; several wait for their buttons.
         onDownloads: (d) => d.length === 1 && saveDownload(d[0].blob, d[0].name),
-      }).catch((error: unknown) => notify("error", error instanceof Error ? error.message : "The batch couldn’t start."));
+      }).catch((error: unknown) => notify("error", error instanceof Error ? error.message : tr("batchDialog.theBatchCouldntStart")));
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : "The batch couldn’t start.");
+      notify("error", error instanceof Error ? error.message : tr("batchDialog.theBatchCouldntStart"));
     } finally {
       setStarting(false);
     }
@@ -362,7 +364,7 @@ const BatchDialog = ({
   if (run) {
     return (
       // Closing never stops it: the batch lives in its store, not in this window.
-      <Modal title="Batch process" onClose={onClose} width="46rem">
+      <Modal title={tr("batchDialog.batchProcess")} onClose={onClose} width="46rem">
         <Progress
           run={run}
           onClose={onClose}
@@ -380,12 +382,12 @@ const BatchDialog = ({
   const lastExample = files.length > 1 ? `${files[files.length - 1].name} → ${names[names.length - 1]}` : null;
 
   return (
-    <Modal title="Batch process" onClose={onClose} width="58rem">
+    <Modal title={tr("batchDialog.batchProcess")} onClose={onClose} width="58rem">
       {/* The settings scroll on a short window; the Process button below them never leaves it. */}
       <div className="flex max-h-[calc(100vh-14rem)] gap-5 overflow-y-auto pr-1">
         {/* ---------- Pictures ---------- */}
         <div className="flex w-[19rem] shrink-0 flex-col gap-2">
-          <Section title="1 · Pictures">
+          <Section title={tr("batchDialog.n1Pictures")}>
             <div
               data-dropzone=""
               onDragOver={(e) => {
@@ -404,9 +406,9 @@ const BatchDialog = ({
               }`}
             >
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => filesRef.current?.click()}>Add pictures…</Button>
-                <Button onClick={() => dirRef.current?.click()} title="Every picture in a folder, and in the folders inside it">
-                  Add a folder…
+                <Button onClick={() => filesRef.current?.click()}>{tr("batchDialog.addPictures")}</Button>
+                <Button onClick={() => dirRef.current?.click()} title={tr("batchDialog.everyPictureInAFolderAnd")}>
+                  {tr("batchDialog.addAFolder")}
                 </Button>
                 {files.length > 0 && (
                   <Button
@@ -416,7 +418,7 @@ const BatchDialog = ({
                       setLeft(0);
                     }}
                   >
-                    Clear
+                    {tr("common.clear")}
                   </Button>
                 )}
               </div>
@@ -425,7 +427,7 @@ const BatchDialog = ({
                 type="file"
                 multiple
                 accept="image/*"
-                aria-label="Pictures to process"
+                aria-label={tr("batchDialog.picturesToProcess")}
                 className="sr-only"
                 tabIndex={-1}
                 onChange={(e) => {
@@ -442,7 +444,7 @@ const BatchDialog = ({
                 }}
                 type="file"
                 multiple
-                aria-label="Folder of pictures to process"
+                aria-label={tr("batchDialog.folderOfPicturesToProcess")}
                 className="sr-only"
                 tabIndex={-1}
                 onChange={(e) => {
@@ -451,12 +453,12 @@ const BatchDialog = ({
                 }}
               />
               <p role="status" className="text-[11px] text-[var(--text-dim)]">
-                {files.length === 0 ? "Or drop pictures here." : `${plural(files.length, "picture")} · ${formatBytes(totalBytes)}`}
+                {files.length === 0 ? tr("batchDialog.orDropPicturesHere") : tr("batchDialog.countPictureTotalbytesPictures", { count: files.length, totalBytes: formatBytes(totalBytes) })}
               </p>
-              {left > 0 && <Note>{plural(left, "file")} that {left === 1 ? "isn’t a picture was" : "aren’t pictures were"} left out.</Note>}
+              {left > 0 && <Note>{tr("batchDialog.leftFileThatIsntAPicture", { left })}</Note>}
             </div>
             {files.length > 0 && (
-              <ul aria-label="Chosen pictures" className="h-64 overflow-y-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]">
+              <ul aria-label={tr("batchDialog.chosenPictures")} className="h-64 overflow-y-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)]">
                 {files.slice(0, LIST_LIMIT).map((f, i) => (
                   <li key={fileKey(f)} className="flex items-center gap-2 border-b border-[var(--border)] px-2 py-0.5 text-[11px] last:border-b-0">
                     <span className="min-w-0 flex-1 truncate text-[var(--text)]" title={`${f.webkitRelativePath || f.name} → ${names[i]}`}>
@@ -465,7 +467,7 @@ const BatchDialog = ({
                     <span className="shrink-0 tabular-nums text-[var(--text-faint)]">{formatBytes(f.size)}</span>
                     <button
                       type="button"
-                      aria-label={`Remove ${f.name}`}
+                      aria-label={tr("batchDialog.removeName", { name: f.name })}
                       className="shrink-0 rounded px-1 text-[var(--text-faint)] hover:text-[var(--danger)]"
                       onClick={() => setFiles((prev) => prev.filter((x) => x !== f))}
                     >
@@ -474,7 +476,7 @@ const BatchDialog = ({
                   </li>
                 ))}
                 {files.length > LIST_LIMIT && (
-                  <li className="px-2 py-1 text-[11px] text-[var(--text-faint)]">…and {files.length - LIST_LIMIT} more</li>
+                  <li className="px-2 py-1 text-[11px] text-[var(--text-faint)]">{tr("batchDialog.andCountMore", { count: files.length - LIST_LIMIT })}</li>
                 )}
               </ul>
             )}
@@ -483,19 +485,18 @@ const BatchDialog = ({
 
         {/* ---------- Settings ---------- */}
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <Section title="2 · What to do">
+          <Section title={tr("batchDialog.n2WhatToDo")}>
             <Select<string>
-              label="Action"
+              label={tr("batchDialog.action")}
               value={action?.id ?? ""}
-              options={[{ label: "None — convert, resize and rename only", value: "" }, ...actions.map((a) => ({ label: a.builtIn ? `${a.name} (built in)` : a.name, value: a.id }))]}
+              options={[{ label: tr("batchDialog.noneConvertResizeAndRenameOnly"), value: "" }, ...actions.map((a) => ({ label: a.builtIn ? tr("batchDialog.nameBuiltIn", { name: a.name }) : a.name, value: a.id }))]}
               onChange={(id) => patch({ actionId: id || null })}
             />
             {action && support ? (
               support.blocked.length > 0 ? (
                 <div role="alert" className="flex flex-col gap-0.5">
                   <Note tone="danger">
-                    {plural(support.blocked.length, "step")} of “{action.name}” can’t run in a batch. Switch {support.blocked.length === 1 ? "it" : "them"} off in the
-                    Actions panel, or pick another action:
+                    {tr("batchDialog.countStepOfNameCantRun", { count: support.blocked.length, name: action.name })}
                   </Note>
                   {support.blocked.slice(0, 4).map((b, i) => (
                     <Note key={i}>
@@ -505,74 +506,73 @@ const BatchDialog = ({
                 </div>
               ) : (
                 <Note>
-                  Plays {plural(support.steps, "step")} on each picture, which starts as one selected layer the size of its pixels. A picture a step can’t apply
-                  to is logged and skipped; the rest carry on.
+                  {tr("batchDialog.playsStepsStepOnEachPicture", { steps: support.steps })}
                 </Note>
               )
             ) : (
-              <Note>Record what you want done once in the Actions panel, then pick it here to do it to every picture.</Note>
+              <Note>{tr("batchDialog.recordWhatYouWantDoneOnce")}</Note>
             )}
           </Section>
 
-          <Section title="3 · Output">
+          <Section title={tr("batchDialog.n3Output")}>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2">
               <Select<BatchFormat>
-                label="Format"
+                label={tr("batchDialog.format")}
                 value={format}
                 options={[
-                  { label: "Same as the original", value: "original" },
+                  { label: tr("batchDialog.sameAsTheOriginal"), value: "original" },
                   ...OUT_FORMATS.filter((f) => f.value !== "webp" || canWebp).map((f) => ({ label: f.label, value: f.value as OutFormat })),
                 ]}
                 onChange={(next) => patch({ format: next })}
               />
-              <Select<ResizeMode> label="Size" value={resize.mode} options={RESIZE_MODES} onChange={(mode) => patchResize({ mode })} />
+              <Select<ResizeMode> label={tr("common.size")} value={resize.mode} options={RESIZE_MODES} onChange={(mode) => patchResize({ mode })} />
               {lossy ? (
-                <Slider label="Quality" value={settings.quality} min={1} max={100} step={1} resetTo={90} onChange={(quality) => patch({ quality })} />
+                <Slider label={tr("common.quality")} value={settings.quality} min={1} max={100} step={1} resetTo={90} onChange={(quality) => patch({ quality })} />
               ) : (
                 <span />
               )}
               <div className="flex items-end gap-2">
                 {resize.mode === "scale" && (
-                  <NumberInput label="Percent" value={resize.percent} min={0} max={1000} step={5} suffix="%" noScrub onChange={(percent) => patchResize({ percent })} />
+                  <NumberInput label={tr("batchDialog.percent")} value={resize.percent} min={0} max={1000} step={5} suffix="%" noScrub onChange={(percent) => patchResize({ percent })} />
                 )}
                 {(resize.mode === "fit" || resize.mode === "width") && (
-                  <NumberInput label="Width" value={resize.width} min={0} max={MAX_OUTPUT_PX} step={1} integer suffix="px" noScrub onChange={(width) => patchResize({ width })} />
+                  <NumberInput label={tr("common.width")} value={resize.width} min={0} max={MAX_OUTPUT_PX} step={1} integer suffix="px" noScrub onChange={(width) => patchResize({ width })} />
                 )}
                 {(resize.mode === "fit" || resize.mode === "height") && (
-                  <NumberInput label="Height" value={resize.height} min={0} max={MAX_OUTPUT_PX} step={1} integer suffix="px" noScrub onChange={(height) => patchResize({ height })} />
+                  <NumberInput label={tr("common.height")} value={resize.height} min={0} max={MAX_OUTPUT_PX} step={1} integer suffix="px" noScrub onChange={(height) => patchResize({ height })} />
                 )}
                 {resize.mode === "longEdge" && (
-                  <NumberInput label="Long edge" value={resize.edge} min={0} max={MAX_OUTPUT_PX} step={1} integer suffix="px" noScrub onChange={(edge) => patchResize({ edge })} />
+                  <NumberInput label={tr("batchDialog.longEdge")} value={resize.edge} min={0} max={MAX_OUTPUT_PX} step={1} integer suffix="px" noScrub onChange={(edge) => patchResize({ edge })} />
                 )}
               </div>
             </div>
             {resize.mode !== "original" && resize.mode !== "scale" && (
-              <Toggle label="Enlarge pictures smaller than this" checked={resize.enlarge} onChange={(enlarge) => patchResize({ enlarge })} />
+              <Toggle label={tr("batchDialog.enlargePicturesSmallerThanThis")} checked={resize.enlarge} onChange={(enlarge) => patchResize({ enlarge })} />
             )}
             <Note>
-              Each picture comes out {describeResize(resize)}, proportions kept.
-              {format === "original" && " GIF, BMP, AVIF and SVG pictures are written as PNG: a browser can read those formats but not write them."}
-              {flattened && " JPEG has no transparency: transparent areas come out white."}
+              {tr("batchDialog.eachPictureComesOutResizeProportions", { resize: describeResize(resize) })}
+              {format === "original" && tr("batchDialog.gifBmpAvifAndSvgPictures")}
+              {flattened && tr("batchDialog.jpegHasNoTransparencyTransparentAreas")}
             </Note>
           </Section>
 
-          <Section title="4 · File names">
+          <Section title={tr("batchDialog.n4FileNames")}>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2">
               <Select<"original" | "custom">
-                label="Name"
+                label={tr("common.name")}
                 value={naming.base}
                 options={[
-                  { label: "The original file name", value: "original" },
-                  { label: "The same name for all", value: "custom" },
+                  { label: tr("batchDialog.theOriginalFileName"), value: "original" },
+                  { label: tr("batchDialog.theSameNameForAll"), value: "custom" },
                 ]}
                 onChange={(base) => patchNaming({ base })}
               />
-              {naming.base === "custom" ? <TextInput label="Name for all" value={naming.custom} onChange={(custom) => patchNaming({ custom })} /> : <span />}
-              <TextInput label="Text before" value={naming.prefix} placeholder="none" onChange={(prefix) => patchNaming({ prefix })} />
-              <TextInput label="Text after" value={naming.suffix} placeholder="none" onChange={(suffix) => patchNaming({ suffix })} />
+              {naming.base === "custom" ? <TextInput label={tr("batchDialog.nameForAll")} value={naming.custom} onChange={(custom) => patchNaming({ custom })} /> : <span />}
+              <TextInput label={tr("batchDialog.textBefore")} value={naming.prefix} placeholder={tr("batchDialog.none")} onChange={(prefix) => patchNaming({ prefix })} />
+              <TextInput label={tr("batchDialog.textAfter")} value={naming.suffix} placeholder={tr("batchDialog.none")} onChange={(suffix) => patchNaming({ suffix })} />
             </div>
             <Toggle
-              label="Add a sequence number"
+              label={tr("batchDialog.addASequenceNumber")}
               checked={sequence}
               onChange={(on) => {
                 // One name for every file needs the number to tell them apart.
@@ -581,40 +581,40 @@ const BatchDialog = ({
             />
             {sequence && (
               <div className="grid grid-cols-3 gap-x-3">
-                <NumberInput label="Start at" value={naming.start} min={0} allowMin max={99_999_999} step={1} integer noScrub onChange={(start) => patchNaming({ start })} />
+                <NumberInput label={tr("batchDialog.startAt")} value={naming.start} min={0} allowMin max={99_999_999} step={1} integer noScrub onChange={(start) => patchNaming({ start })} />
                 <NumberInput
-                  label="Digits"
+                  label={tr("batchDialog.digits")}
                   value={naming.digits}
                   min={0}
                   max={8}
                   step={1}
                   integer
                   noScrub
-                  hint={files.length > 0 && sequenceDigits(naming, files.length) > naming.digits ? `${sequenceDigits(naming, files.length)} are needed` : undefined}
+                  hint={files.length > 0 && sequenceDigits(naming, files.length) > naming.digits ? tr("batchDialog.namingAreNeeded", { naming: sequenceDigits(naming, files.length) }) : undefined}
                   onChange={(digits) => patchNaming({ digits })}
                 />
-                <Select<string> label="Joined by" value={naming.separator} options={SEPARATOR_OPTIONS} onChange={(separator) => patchNaming({ separator: separator as Separator })} />
+                <Select<string> label={tr("batchDialog.joinedBy")} value={naming.separator} options={SEPARATOR_OPTIONS} onChange={(separator) => patchNaming({ separator: separator as Separator })} />
               </div>
             )}
             <Note>
-              {naming.base === "custom" && "Every file gets the same name, so the number is always added. "}
+              {naming.base === "custom" && tr("batchDialog.everyFileGetsTheSameName")}
               {example ? (
                 <span data-name-example="">
                   {example}
                   {lastExample && ` … ${lastExample}`}
                 </span>
               ) : (
-                "Add pictures to see what they will be called."
+                tr("batchDialog.addPicturesToSeeWhatThey")
               )}
             </Note>
           </Section>
 
-          <Section title="5 · Save to">
+          <Section title={tr("batchDialog.n5SaveTo")}>
             {folderOk ? (
-              <div role="radiogroup" aria-label="Save to" className="flex flex-col gap-1.5">
+              <div role="radiogroup" aria-label={tr("batchDialog.saveTo")} className="flex flex-col gap-1.5">
                 <label className="flex items-center gap-2 text-[11px] text-[var(--text)]">
                   <input type="radio" name="batch-target" checked={target === "folder"} onChange={() => setTarget("folder")} />
-                  <span>A folder on this computer</span>
+                  <span>{tr("batchDialog.aFolderOnThisComputer")}</span>
                   <Button
                     onClick={async () => {
                       const dir = await pickFolder().catch(() => null);
@@ -624,28 +624,28 @@ const BatchDialog = ({
                       }
                     }}
                   >
-                    {folder ? "Change…" : "Choose…"}
+                    {folder ? tr("batchDialog.change") : tr("batchDialog.choose")}
                   </Button>
-                  <span className="min-w-0 truncate text-[var(--text-dim)]">{folder ? folder.name : "asked for when the batch starts"}</span>
+                  <span className="min-w-0 truncate text-[var(--text-dim)]">{folder ? folder.name : tr("batchDialog.askedForWhenTheBatchStarts")}</span>
                 </label>
                 <label className="flex items-center gap-2 text-[11px] text-[var(--text)]">
                   <input type="radio" name="batch-target" checked={target === "zip"} onChange={() => setTarget("zip")} />
-                  <span>One zip, downloaded when the batch is done</span>
+                  <span>{tr("batchDialog.oneZipDownloadedWhenTheBatch")}</span>
                 </label>
                 {target === "folder" && (
                   <div className="w-64">
-                    <Select<ExistsPolicy> label="If a file of that name is already there" value={settings.onExists} options={EXISTS_OPTIONS} onChange={(onExists) => patch({ onExists })} />
+                    <Select<ExistsPolicy> label={tr("batchDialog.ifAFileOfThatName")} value={settings.onExists} options={EXISTS_OPTIONS} onChange={(onExists) => patch({ onExists })} />
                   </div>
                 )}
                 <Note>
                   {target === "folder"
-                    ? "Each picture is on disk the moment it is done, so nothing finished is lost if the batch is stopped."
-                    : "Everything is kept until the last picture is done, then downloaded together. Stopping early still gives a zip of what was finished."}
+                    ? tr("batchDialog.eachPictureIsOnDiskThe")
+                    : tr("batchDialog.everythingIsKeptUntilTheLast")}
                 </Note>
               </div>
             ) : (
               <Note>
-                The pictures are downloaded together as one zip when the batch is done. (Chrome and Edge can write straight into a folder instead; this browser can’t.)
+                {tr("batchDialog.thePicturesAreDownloadedTogetherAs")}
               </Note>
             )}
           </Section>
@@ -654,12 +654,12 @@ const BatchDialog = ({
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
         <span role={problem && files.length > 0 ? "alert" : undefined} className={`text-[11px] ${problem && files.length > 0 ? "font-medium text-[var(--danger)]" : "text-[var(--text-faint)]"}`}>
-          {problem ?? "It runs in the background: you can close this window and keep working."}
+          {problem ?? tr("batchDialog.itRunsInTheBackgroundYou")}
         </span>
         <div className="flex gap-2">
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>{tr("batchDialog.close")}</Button>
           <Button variant="primary" disabled={!!problem || starting} onClick={() => void start()}>
-            {files.length > 0 ? `Process ${plural(files.length, "picture")}` : "Process"}
+            {files.length > 0 ? tr("batchDialog.processCountPicturePictures", { count: files.length }) : tr("batchDialog.process")}
           </Button>
         </div>
       </div>

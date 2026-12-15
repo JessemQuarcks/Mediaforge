@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import type { Activity } from "../lib/jobs/activity";
 import { useActivities } from "../lib/jobs/activity";
+import { tr } from "../i18n";
 
 /** Work shorter than this (ms) is not worth announcing. */
 const SHOW_AFTER = 400;
@@ -53,9 +54,9 @@ const ActivityIndicator = () => {
             type="button"
             onClick={first.cancel}
             className="shrink-0 rounded-[4px] px-1.5 py-0.5 text-[10.5px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
-            title={`Stop ${first.label}`}
+            title={tr("activityIndicator.stopLabel", { label: first.label })}
           >
-            Cancel
+            {tr("common.cancel")}
           </button>
         )}
       </div>
@@ -74,11 +75,10 @@ const ActivityIndicator = () => {
       </div>
       {more > 0 && (
         <span className="text-[10px] text-[var(--text-faint)]">
-          and {more} more: {shown
+          {tr("activityIndicator.andMoreShown", { more, shown: shown
             .slice(1, 4)
             .map((a) => a.label)
-            .join(", ")}
-          {more > 3 ? "…" : ""}
+            .join(", "), hasMore: more > 3 })}
         </span>
       )}
     </div>

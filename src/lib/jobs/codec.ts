@@ -9,6 +9,7 @@
  * Safari, tests): the caller then does the same work with a <canvas>.
  */
 import type { Pixels } from "../filters/noise";
+import { tr } from "../../i18n";
 
 interface Bitmap {
   width: number;
@@ -175,7 +176,7 @@ export const writePicture = async (picture: OpenPicture, width: number, height: 
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(picture.bitmap as Bitmap, 0, 0, width, height);
   const blob = await canvas.convertToBlob(mime === "image/png" ? { type: mime } : { type: mime, quality });
-  if (blob.type !== mime) throw new Error(`This browser cannot write ${mime.replace("image/", "").toUpperCase()} files.`);
+  if (blob.type !== mime) throw new Error(tr("jobs.codec.thisBrowserCannotWriteFormatFiles", { format: mime.replace("image/", "").toUpperCase() }));
   return blob;
 };
 

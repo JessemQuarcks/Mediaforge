@@ -3,6 +3,8 @@ import { Modal } from "./Dialogs";
 import { Button, NumberInput, Select, Slider, Toggle } from "./controls";
 import { hasAnnotations } from "../lib/annotations/model";
 import { PAGE_MARGIN, PAPERS } from "../lib/printData";
+import { INTENT_LABELS } from "../lib/color/condition";
+import { WORKING_SPACE_NAME } from "../lib/color/srgbProfile";
 import type { ExportJob, ExportSettings, ExportSource } from "../lib/export/plan";
 import {
   DPI_PRESETS,
@@ -13,6 +15,7 @@ import {
   dpiToScale,
   exportNames,
   exportSize,
+  exportsCmyk,
   formatBytes,
   hasAlpha,
   hasSlices,
@@ -27,6 +30,7 @@ import {
 } from "../lib/export/plan";
 import type { Estimate, ExportProgress } from "../lib/export/render";
 import { ExportError, clearSamples, estimateExport, isAbort, runExport, saveBlob, supportsWebp } from "../lib/export/render";
+import { tr, trRich } from "../i18n";
 
 export const EXPORT_SETTINGS_KEY = "label-number-generator:export:v1";
 
@@ -39,7 +43,6 @@ const loadSettings = (): ExportSettings => {
 };
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A grey checkerboard: what shows through is transparent in the file. */
 const CHECKER = {
@@ -124,6 +127,9 @@ const ExportDialog = ({
   }, [settings]);
 
   const { format, source, dpi, quality, transparent } = settings;
+  // The CMYK print condition a PDF can be converted to, if Proof Setup has one chosen; and whether this export is.
+  const press = job.color?.condition.space === "cmyk" ? job.color : null;
+  const process = exportsCmyk(job, settings);
   const paper = paperOf(settings);
   const run = useMemo(() => sheetLabels(job.design, job.print), [job.design, job.print]);
   const plan = sheetPlan(job.design, job.print.gap, paper, run.length);
@@ -156,14 +162,14 @@ const ExportDialog = ({
             if (result?.preview) URL.revokeObjectURL(result.preview);
             return;
           }
-          if (!result) return setEstimate({ status: "failed", message: "Nothing is selected." });
+          if (!result) return setEstimate({ status: "failed", message: tr("exportDialog.nothingIsSelected") });
           showPreview(result.preview);
           setEstimate({ status: "done", estimate: result });
         },
         (e) => {
           if (abort.signal.aborted || isAbort(e)) return;
           showPreview(null);
-          setEstimate({ status: "failed", message: e instanceof ExportError ? e.message : "The size could not be worked out." });
+          setEstimate({ status: "failed", message: e instanceof ExportError ? e.message : tr("exportDialog.theSizeCouldNotBeWorked") });
         }
       );
     }, 250);
@@ -195,7 +201,7 @@ const ExportDialog = ({
       const result = await runExport(job, settings, { signal: abort.signal, onProgress: setExporting });
       if (abort.signal.aborted) return;
       saveBlob(result.blob, result.filename);
-      notify("info", `Exported ${result.filename} (${formatBytes(result.blob.size)}).`);
+      notify("info", tr("exportDialog.exportedFilenameSize", { filename: result.filename, size: formatBytes(result.blob.size) }));
       onClose();
     } catch (e) {
       if (abort.signal.aborted || isAbort(e)) return;
@@ -225,75 +231,75 @@ const ExportDialog = ({
 
   const selectionDetail =
     selected === "pixels"
-      ? "The selected area, cut out along the selection's edge."
+      ? tr("exportDialog.theSelectedAreaCutOutAlong")
       : selected === "layers"
-        ? `The ${plural(job.layerIds.length, "selected layer")} on ${job.layerIds.length === 1 ? "its" : "their"} own, trimmed to what ${job.layerIds.length === 1 ? "it draws" : "they draw"}.`
-        : "Select an area or some layers first.";
+        ? tr("exportDialog.theCountSelectedLayerOnIts", { count: job.layerIds.length })
+        : tr("exportDialog.selectAnAreaOrSomeLayers");
 
   const pieces = size?.pieces;
   const sameSize = !!pieces && pieces.every((p) => p.width === pieces[0].width && p.height === pieces[0].height);
   const sizeText = !size
-    ? "Nothing is selected"
+    ? tr("exportDialog.nothingIsSelected2")
     : pieces
       ? sameSize
-        ? `${pieces[0].width} × ${pieces[0].height} px each`
+        ? tr("exportDialog.widthHeightPxEach", { width: pieces[0].width, height: pieces[0].height })
         : `up to ${size.width} × ${size.height} px`
-      : `${size.upTo && !done ? "up to " : ""}${pixelWidth} × ${pixelHeight} px`;
+      : tr("exportDialog.upToPixelwidthPixelheightPx", { upTo: size.upTo && !done, pixelWidth, pixelHeight });
   const physicalText = size
     ? sheet
-      ? `${round(size.widthMm, 1)} × ${round(size.heightMm, 1)} mm (${paper.label}) at ${round(dpi, 2)} DPI`
+      ? tr("exportDialog.widthmmHeightmmMmLabelAtDpi", { widthMm: round(size.widthMm, 1), heightMm: round(size.heightMm, 1), label: paper.label, dpi: round(dpi, 2) })
       : pieces && !sameSize
-        ? `at ${round(dpi, 2)} DPI`
-        : `${round((pieces ? pieces[0].width : pixelWidth) * mmPerPx, 1)} × ${round((pieces ? pieces[0].height : pixelHeight) * mmPerPx, 1)} mm at ${round(dpi, 2)} DPI`
+        ? tr("exportDialog.atDpiDpi", { dpi: round(dpi, 2) })
+        : tr("exportDialog.valueValue2MmAtDpiDpi", { value: round((pieces ? pieces[0].width : pixelWidth) * mmPerPx, 1), value2: round((pieces ? pieces[0].height : pixelHeight) * mmPerPx, 1), dpi: round(dpi, 2) })
     : "";
   const fileText =
     size && size.pages > 1
       ? format === "pdf"
-        ? `One PDF of ${size.pages} pages`
-        : `${size.pages} ${formats.find((f) => f.value === format)?.label ?? ""} files in one zip`
+        ? tr("exportDialog.onePdfOfPages", { pages: size.pages })
+        : tr("exportDialog.pagesLabelFilesInOneZip", { pages: size.pages, label: formats.find((f) => f.value === format)?.label ?? "" })
       : null;
   const estimateText = blocked
     ? "—"
     : estimate.status === "working"
-      ? "Working it out…"
+      ? tr("exportDialog.workingItOut")
       : estimate.status === "failed"
         ? "—"
         : `${estimate.estimate.measured ? "≈" : "roughly"} ${formatBytes(estimate.estimate.bytes)}`;
 
   return (
-    <Modal title="Export" onClose={cancel} width="52rem">
+    <Modal title={tr("common.export")} onClose={cancel} width="52rem">
       <div className="flex gap-5">
         {/* ---------- Settings ---------- */}
         <fieldset disabled={!!exporting} className="flex w-[21rem] shrink-0 flex-col gap-4 border-0 p-0">
-          <div role="radiogroup" aria-label="What to export" className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-medium text-[var(--text-dim)]">What to export</span>
+          <div role="radiogroup" aria-label={tr("exportDialog.whatToExport")} className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("exportDialog.whatToExport")}</span>
             <SourceOption
-              title="Flattened composite"
-              detail="The whole label as it looks, every visible layer merged."
+              title={tr("exportDialog.flattenedComposite")}
+              detail={tr("exportDialog.theWholeLabelAsItLooks")}
               checked={source === "composite"}
               onSelect={() => patch({ source: "composite" })}
             />
             <SourceOption
-              title="Selection"
+              title={tr("common.selection")}
               detail={selectionDetail}
               checked={source === "selection"}
               disabled={!selected}
               onSelect={() => patch({ source: "selection" })}
             />
             <SourceOption
-              title="Slices"
+              title={tr("common.slices")}
               detail={
                 sliceCount
-                  ? `The ${plural(sliceCount, "slice")}, each a picture of its own — or, as a PDF, a page each (a carousel).`
-                  : "Cut the label into pieces with the Slice tool (C) first."
+                  ? tr("exportDialog.theSlicecountSliceEachAPicture", { sliceCount })
+                  : tr("exportDialog.cutTheLabelIntoPiecesWith")
               }
               checked={source === "slices"}
               disabled={!sliceCount}
               onSelect={() => patch({ source: "slices" })}
             />
             <SourceOption
-              title="Print sheet"
-              detail={`The run of ${plural(run.length, "label")} laid out on paper, as it prints.`}
+              title={tr("exportDialog.printSheet")}
+              detail={tr("exportDialog.theRunOfCountLabelLaid", { count: run.length })}
               checked={source === "sheet"}
               onSelect={() => patch({ source: "sheet" })}
             />
@@ -301,14 +307,14 @@ const ExportDialog = ({
 
           <div className="grid grid-cols-2 gap-3">
             <Select
-              label="Format"
+              label={tr("exportDialog.format")}
               value={format}
               options={formats.map((f) => ({ label: f.label, value: f.value }))}
               onChange={(next) => patch({ format: next })}
             />
             {sheet && (
               <Select
-                label="Paper"
+                label={tr("exportDialog.paper")}
                 value={paper.id}
                 options={PAPERS.map((p) => ({ label: p.label, value: p.id }))}
                 onChange={(paperId) => patch({ paperId })}
@@ -319,7 +325,7 @@ const ExportDialog = ({
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-3">
               <NumberInput
-                label="Resolution"
+                label={tr("exportDialog.resolution")}
                 suffix="DPI"
                 value={round(dpi, 3)}
                 min={MIN_DPI}
@@ -329,7 +335,7 @@ const ExportDialog = ({
                 onChange={(next) => patch({ dpi: next })}
               />
               <NumberInput
-                label="Scale"
+                label={tr("common.scale")}
                 suffix="%"
                 value={round(dpiToScale(dpi), 3)}
                 min={round(dpiToScale(MIN_DPI), 3)}
@@ -339,12 +345,12 @@ const ExportDialog = ({
                 onChange={(next) => patch({ dpi: round(scaleToDpi(next), 4) })}
               />
             </div>
-            <div className="flex items-center gap-1.5" role="group" aria-label="Common resolutions">
+            <div className="flex items-center gap-1.5" role="group" aria-label={tr("exportDialog.commonResolutions")}>
               {DPI_PRESETS.map((preset) => (
                 <Button
                   key={preset}
                   variant={dpi === preset ? "primary" : "default"}
-                  title={preset === 96 ? "Screen size: 100 %" : preset === PRINT_DPI ? "Print resolution" : undefined}
+                  title={preset === 96 ? tr("exportDialog.screenSize100") : preset === PRINT_DPI ? tr("exportDialog.printResolution") : undefined}
                   onClick={() => patch({ dpi: preset })}
                 >
                   {preset} DPI
@@ -352,40 +358,70 @@ const ExportDialog = ({
               ))}
             </div>
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-              Resolution and scale are the same setting: 100 % is the label at screen size, 96 DPI.
+              {tr("exportDialog.resolutionAndScaleAreTheSame")}
               {sheet && dpi < 150 && (
-                <strong className="font-medium text-[var(--danger)]"> Under 150 DPI a printed sheet looks soft; 300 is usual.</strong>
+                <strong className="font-medium text-[var(--danger)]"> {tr("exportDialog.under150DpiAPrintedSheet")}</strong>
               )}
             </p>
           </div>
 
-          {isLossy(format) && (
+          {format === "pdf" && press && (
             <div className="flex flex-col gap-1">
-              <Slider label="Quality" value={quality} min={1} max={100} step={1} resetTo={90} onChange={(next) => patch({ quality: next })} />
+              <Select
+                label={tr("common.colour")}
+                value={process ? "cmyk" : "rgb"}
+                options={[
+                  { label: tr("exportDialog.rgbWorkingspacename", { workingSpaceName: WORKING_SPACE_NAME }), value: "rgb" },
+                  { label: tr("exportDialog.cmykName", { name: press.condition.name }), value: "cmyk" },
+                ]}
+                onChange={(next) => patch({ color: next })}
+              />
+              <p className="text-[11px] leading-snug text-[var(--text-faint)]">
+                {process
+                  ? tr("exportDialog.convertedToProcessInksForThis", { intentLabels: INTENT_LABELS[press.settings.intent].toLowerCase(), blackPoint: press.settings.blackPoint })
+                  : tr("exportDialog.cmykConvertsThePagesToProcess")}
+              </p>
+            </div>
+          )}
+          {isLossy(format) && !process && (
+            <div className="flex flex-col gap-1">
+              <Slider label={tr("common.quality")} value={quality} min={1} max={100} step={1} resetTo={90} onChange={(next) => patch({ quality: next })} />
               {format === "pdf" && (
-                <p className="text-[11px] leading-snug text-[var(--text-faint)]">Each page of the PDF is stored as a JPEG of this quality.</p>
+                <p className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("exportDialog.eachPageOfThePdfIs")}</p>
               )}
             </div>
           )}
           {hasAnnotations(job.design) && (
             <div className="flex flex-col gap-1">
               <Toggle
-                label="Include annotations"
+                label={tr("exportDialog.includeAnnotations")}
                 checked={settings.annotations && source !== "selection"}
                 onChange={(next) => patch({ annotations: next })}
               />
               <p className="text-[11px] leading-snug text-[var(--text-faint)]">
                 {source === "selection"
-                  ? "A selection is exported as artwork only: annotations are left out."
-                  : "Measurements, count markers and notes are left out unless this is on. It is off again next time."}
+                  ? tr("exportDialog.aSelectionIsExportedAsArtwork")
+                  : tr("exportDialog.measurementsCountMarkersAndNotesAre")}
               </p>
             </div>
           )}
+          <div className="flex flex-col gap-1">
+            <Toggle label={tr("exportDialog.embedColourProfile")} checked={settings.profile} onChange={(next) => patch({ profile: next })} />
+            <p className="text-[11px] leading-snug text-[var(--text-faint)]">
+              {!settings.profile
+                ? tr("exportDialog.theFileCarriesBareNumbersEach")
+                : process
+                  ? press?.condition.profile
+                    ? tr("exportDialog.theFileCarriesThePressProfile")
+                    : tr("exportDialog.theFileNamesConditionAsThePrinting", { condition: press?.condition.registered ?? tr("exportDialog.thePrintCondition") })
+                  : tr("exportDialog.theFileCarriesWorkingspacenameTheEditors", { workingSpaceName: WORKING_SPACE_NAME })}
+            </p>
+          </div>
           {hasAlpha(format) ? (
-            <Toggle label="Keep transparency" checked={transparent} onChange={(next) => patch({ transparent: next })} />
+            <Toggle label={tr("exportDialog.keepTransparency")} checked={transparent} onChange={(next) => patch({ transparent: next })} />
           ) : (
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-              {format === "pdf" ? "PDF pages have" : "JPEG has"} no transparency: transparent areas come out white.
+              {tr("exportDialog.pdfPagesHaveNoTransparencyTransparent", { isPdf: format === "pdf" })}
             </p>
           )}
         </fieldset>
@@ -399,19 +435,19 @@ const ExportDialog = ({
             {done?.preview ? (
               <img
                 src={done.preview}
-                alt="Preview of the export"
+                alt={tr("exportDialog.previewOfTheExport")}
                 className="max-h-full max-w-full object-contain shadow-md"
                 style={{ opacity: estimate.status === "working" ? 0.6 : 1 }}
               />
             ) : (
               <span className="rounded bg-white/80 px-2 py-1 text-[11px] text-neutral-600">
-                {blocked ? "Nothing to preview" : estimate.status === "working" ? "Drawing the preview…" : "No preview"}
+                {blocked ? tr("exportDialog.nothingToPreview") : estimate.status === "working" ? tr("exportDialog.drawingThePreview") : tr("exportDialog.noPreview")}
               </span>
             )}
           </div>
 
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[11px]">
-            <dt className="text-[var(--text-faint)]">Size</dt>
+            <dt className="text-[var(--text-faint)]">{tr("common.size")}</dt>
             <dd className="text-[var(--text)]">
               <span data-testid="export-pixels" className="font-semibold tabular-nums">
                 {sizeText}
@@ -420,35 +456,34 @@ const ExportDialog = ({
             </dd>
             {pieces && (
               <>
-                <dt className="text-[var(--text-faint)]">Slices</dt>
+                <dt className="text-[var(--text-faint)]">{tr("common.slices")}</dt>
                 <dd className="text-[var(--text-dim)]">
                   <ol data-testid="export-slices" className="flex max-h-24 flex-col gap-0.5 overflow-y-auto">
                     {pieces.map((p, i) => (
                       <li key={i} className="tabular-nums">
-                        <span className="text-[var(--text)]">{p.label}</span> · {p.width} × {p.height} px
+                        {trRich("exportDialog.labelWidthHeightPx", { label: p.label, width: p.width, height: p.height }, { span: (c) => <span className="text-[var(--text)]">{c}</span> })}
                         {names.pages[i] && <span className="text-[var(--text-faint)]"> · {names.pages[i]}</span>}
                       </li>
                     ))}
                   </ol>
-                  <span className="text-[var(--text-faint)]">The preview shows slice {pieces[0].label}.</span>
+                  <span className="text-[var(--text-faint)]">{tr("exportDialog.thePreviewShowsSliceLabel", { label: pieces[0].label })}</span>
                 </dd>
               </>
             )}
             {sheet && (
               <>
-                <dt className="text-[var(--text-faint)]">Sheet</dt>
+                <dt className="text-[var(--text-faint)]">{tr("exportDialog.sheet")}</dt>
                 <dd className="text-[var(--text-dim)]" data-testid="export-sheet">
-                  {plural(run.length, "label")} · {plan.columns} × {plan.rows} per page with the {PAGE_MARGIN} mm print
-                  margin · {plural(plan.pages, "page")}
+                  {tr("exportDialog.countLabelColumnsRowsPerPage", { count: run.length, columns: plan.columns, rows: plan.rows, pageMargin: PAGE_MARGIN, pages: plan.pages })}
                 </dd>
               </>
             )}
-            <dt className="text-[var(--text-faint)]">File</dt>
+            <dt className="text-[var(--text-faint)]">{tr("common.file")}</dt>
             <dd className="text-[var(--text-dim)]" data-testid="export-file">
               {names.file}
               {fileText && ` · ${fileText}`}
             </dd>
-            <dt className="text-[var(--text-faint)]">Estimated size</dt>
+            <dt className="text-[var(--text-faint)]">{tr("exportDialog.estimatedSize")}</dt>
             <dd className="font-semibold tabular-nums text-[var(--text)]" data-testid="export-estimate" aria-live="polite">
               {estimateText}
             </dd>
@@ -466,13 +501,13 @@ const ExportDialog = ({
         {exporting && (
           <span className="mr-auto text-[11px] text-[var(--text-dim)]" role="status">
             {exporting.total > 1
-              ? `Drawing ${source === "slices" ? "slice" : "label"} ${Math.min(exporting.done + 1, exporting.total)} of ${exporting.total}…`
-              : "Drawing…"}
+              ? tr("exportDialog.drawingSliceDoneOfTotalLabel", { isSlices: source === "slices", done: Math.min(exporting.done + 1, exporting.total), total: exporting.total })
+              : tr("exportDialog.drawing")}
           </span>
         )}
-        <Button onClick={cancel}>Cancel</Button>
+        <Button onClick={cancel}>{tr("common.cancel")}</Button>
         <Button variant="primary" disabled={blocked || !!exporting || (estimate.status === "failed" && !problem)} onClick={() => void start()}>
-          {exporting ? "Exporting…" : "Export"}
+          {exporting ? tr("exportDialog.exporting") : tr("common.export")}
         </Button>
       </div>
     </Modal>

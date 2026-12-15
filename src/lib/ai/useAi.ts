@@ -11,6 +11,7 @@ import type {
   Progress,
 } from "./types";
 import { AiError } from "./types";
+import { tr } from "../../i18n";
 
 export type AiStatus = "checking" | "online" | "offline";
 
@@ -118,12 +119,12 @@ export const useAi = (prefs: AiPrefs, providerOverride?: AiProvider): AiApi => {
   const run = useCallback(
     async <C extends Capability>(capability: C, params: CapabilityParams[C], label: string) => {
       if (status !== "online") {
-        throw new AiError(error ?? "The AI server is not running. Start it from ai-server/ (see the AI panel).", "offline");
+        throw new AiError(error ?? tr("ai.useAi.theAiServerIsNotRunning"), "offline");
       }
       const model = modelFor(capability);
       if (!model) {
         throw new AiError(
-          `No model on the AI server can do "${label}". Install the model packages (pip install -r requirements-models.txt).`,
+          tr("ai.useAi.noModelOnTheAiServer", { label }),
           "model_unavailable"
         );
       }

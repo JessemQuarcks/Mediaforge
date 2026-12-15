@@ -20,6 +20,7 @@ import { EMPTY_PATH, mapPath, parsePathD, pathBounds } from "./bezier";
 import { shapePath } from "../shapes";
 import { maskFrame, labelToMaskUv, maskUvToLabel } from "../masks";
 import { apply, boxToLabel, hasDistort, hasWarp, invert } from "../transform";
+import { tr } from "../../i18n";
 
 export type PathTarget =
   | { kind: "design"; id: string }
@@ -31,7 +32,8 @@ export type PathTarget =
 export const sameTarget = (a: PathTarget | null, b: PathTarget | null) =>
   !!a && !!b && a.kind === b.kind && a.id === b.id;
 
-export const WORK_PATH_NAME = "Work Path";
+/** What a work path is called: in the language it is made in, and then it is the design's. */
+export const workPathName = () => tr("paths.targets.workPath");
 
 export const designPaths = (design: LabelDesign): DesignPath[] => design.paths ?? [];
 export const workPath = (design: LabelDesign) => designPaths(design).find((p) => p.work) ?? null;
@@ -148,7 +150,7 @@ export const withDesignPath = (paths: DesignPath[], next: DesignPath): DesignPat
   paths.some((p) => p.id === next.id) ? paths.map((p) => (p.id === next.id ? next : p)) : [...paths, next];
 
 /** A name like "Path 3" that the design does not use yet. */
-export const nextPathName = (design: LabelDesign, base = "Path") => {
+export const nextPathName = (design: LabelDesign, base = tr("common.path")) => {
   const used = new Set(designPaths(design).map((p) => p.name));
   for (let i = 1; ; i += 1) if (!used.has(`${base} ${i}`)) return `${base} ${i}`;
 };
@@ -156,7 +158,7 @@ export const nextPathName = (design: LabelDesign, base = "Path") => {
 /** "Shape 4": the next number not yet used by a layer called "Shape N". */
 export const nextShapeName = (design: LabelDesign) => {
   const used = new Set(design.elements.map((e) => e.name));
-  for (let i = 1; ; i += 1) if (!used.has(`Shape ${i}`)) return `Shape ${i}`;
+  for (let i = 1; ; i += 1) if (!used.has(`Shape ${i}`)) return tr("paths.targets.shapeI", { i });
 };
 
 /** Every path the Paths panel lists for the current layer selection. */
@@ -171,15 +173,15 @@ export const pathEntries = (design: LabelDesign, selected: LabelElement | null):
   const entries: PathEntry[] = [];
   if (selected?.type === "shape") {
     const path = readTarget(design, { kind: "shape", id: selected.id });
-    if (path) entries.push({ target: { kind: "shape", id: selected.id }, name: `${selected.name} Shape Path`, kind: "shape", path });
+    if (path) entries.push({ target: { kind: "shape", id: selected.id }, name: tr("paths.targets.nameShapePath", { name: selected.name }), kind: "shape", path });
   }
   if (selected?.type === "text" && selected.textPath) {
     const path = readTarget(design, { kind: "type", id: selected.id });
-    if (path) entries.push({ target: { kind: "type", id: selected.id }, name: `${selected.name} Type Path`, kind: "type", path });
+    if (path) entries.push({ target: { kind: "type", id: selected.id }, name: tr("paths.targets.nameTypePath", { name: selected.name }), kind: "type", path });
   }
   if (selected?.vectorMask) {
     const path = readTarget(design, { kind: "vmask", id: selected.id });
-    if (path) entries.push({ target: { kind: "vmask", id: selected.id }, name: `${selected.name} Vector Mask`, kind: "vmask", path });
+    if (path) entries.push({ target: { kind: "vmask", id: selected.id }, name: tr("paths.targets.nameVectorMask", { name: selected.name }), kind: "vmask", path });
   }
   for (const p of designPaths(design)) {
     entries.push({ target: { kind: "design", id: p.id }, name: p.name, kind: p.work ? "work" : "saved", path: p.path });

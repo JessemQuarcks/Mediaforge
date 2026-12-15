@@ -7,6 +7,7 @@ import { CONTOURS, contourValue, defaultStyle, EFFECT_BLEND_MODES } from "../lib
 import { preferredStyle, saveStyleDefault } from "../lib/styleDefaults";
 import { PX_PER_MM } from "../lib/units";
 import { Button, inputClass } from "./controls";
+import { perLocale, tr } from "../i18n";
 
 
 export const Fieldset = ({ legend, children }: { legend: string; children: ReactNode }) => (
@@ -59,7 +60,7 @@ export const Amount = ({
       />
       <input
         type="number"
-        aria-label={`${label} value`}
+        aria-label={tr("styleControls.labelValue", { label })}
         min={min}
         max={max}
         step={1}
@@ -89,7 +90,7 @@ export const Check = ({ label, checked, onChange, title }: { label: string; chec
   </label>
 );
 
-const FX_MODES = EFFECT_BLEND_MODES.map((m) => ({ label: m.label, value: m.mode }));
+const FX_MODES = perLocale(() => EFFECT_BLEND_MODES.map((m) => ({ label: m.label, value: m.mode })));
 
 /** A labelled select row. */
 export const Choice = <T extends string>({
@@ -121,7 +122,7 @@ export const Choice = <T extends string>({
 };
 
 /** A blend mode row, with the modes an effect can use. */
-export const ModeChoice = ({ label = "Blend mode", value, onChange }: { label?: string; value: BlendMode; onChange: (mode: BlendMode) => void }) => (
+export const ModeChoice = ({ label = tr("common.blendMode"), value, onChange }: { label?: string; value: BlendMode; onChange: (mode: BlendMode) => void }) => (
   <Choice label={label} value={value} options={FX_MODES} onChange={onChange} />
 );
 
@@ -155,7 +156,7 @@ export const ModeAndColor = ({
   return (
     <div className="flex items-center gap-2">
       <label htmlFor={id} className={rowLabel}>
-        Blend mode
+        {tr("common.blendMode")}
       </label>
       <select id={id} value={mode} onChange={(e) => onMode(e.target.value as BlendMode)} className={`${inputClass} min-w-0 flex-1 cursor-pointer py-1`}>
         {FX_MODES.map((m) => (
@@ -170,7 +171,7 @@ export const ModeAndColor = ({
 };
 
 /** A direction on a dial: drag, or use the arrow keys. */
-export const AngleDial = ({ angle, onChange, label = "Light direction" }: { angle: number; onChange: (angle: number) => void; label?: string }) => {
+export const AngleDial = ({ angle, onChange, label = tr("styleControls.lightDirection") }: { angle: number; onChange: (angle: number) => void; label?: string }) => {
   const ref = useRef<HTMLDivElement>(null);
   const pick = (clientX: number, clientY: number) => {
     const box = ref.current?.getBoundingClientRect();
@@ -206,7 +207,7 @@ export const AngleDial = ({ angle, onChange, label = "Light direction" }: { angl
       aria-valuemax={180}
       aria-valuenow={angle}
       aria-valuetext={`${angle}°`}
-      title="Drag to point the light"
+      title={tr("styleControls.dragToPointTheLight")}
       onPointerDown={start}
       onKeyDown={(e) => {
         const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? 1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? -1 : 0;
@@ -283,7 +284,7 @@ export const ContourPicker = ({
         </div>
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-[11px] text-[var(--text-faint)]">{CONTOURS.find((c) => c.kind === value)?.label}</span>
-          <Check label="Anti-aliased" title="Smooths the hard edges a stepped contour makes" checked={antiAliased} onChange={onAntiAliased} />
+          <Check label={tr("common.antiAliased")} title={tr("styleControls.smoothsTheHardEdgesAStepped")} checked={antiAliased} onChange={onAntiAliased} />
         </div>
       </div>
     </div>
@@ -313,31 +314,31 @@ export const StyleDefaults = <K extends Exclude<StyleKey, "stroke">>({
 }) => (
   <div className="flex flex-wrap items-center gap-2">
     <Button
-      title={`Start every new ${name} from these settings`}
-      onClick={() => onNote(saveStyleDefault(styleKey, value) ? "Saved as the default." : "Could not save the default in this browser.")}
+      title={tr("styleControls.startEveryNewNameFromThese", { name })}
+      onClick={() => onNote(saveStyleDefault(styleKey, value) ? tr("styleControls.savedAsTheDefault") : tr("styleControls.couldNotSaveTheDefaultIn"))}
     >
-      Make Default
+      {tr("styleControls.makeDefault")}
     </Button>
     <Button
-      title="Put these settings back to the default"
+      title={tr("styleControls.putTheseSettingsBackToThe")}
       onClick={() => {
         onChange({ ...preferredStyle(styleKey), enabled: value.enabled });
-        onNote("Reset to the default.");
+        onNote(tr("styleControls.resetToTheDefault"));
       }}
     >
-      Reset to Default
+      {tr("styleControls.resetToDefault")}
     </Button>
     <button
       type="button"
-      title="Forget your saved default and go back to the built-in settings"
+      title={tr("styleControls.forgetYourSavedDefaultAndGo")}
       className="text-[11px] text-[var(--text-faint)] underline-offset-2 hover:text-[var(--text)] hover:underline"
       onClick={() => {
         saveStyleDefault(styleKey, defaultStyle(styleKey));
         onChange({ ...defaultStyle(styleKey), enabled: value.enabled });
-        onNote("Back to the built-in settings.");
+        onNote(tr("styleControls.backToTheBuiltInSettings"));
       }}
     >
-      Factory settings
+      {tr("styleControls.factorySettings")}
     </button>
     <span role="status" className="text-[11px] text-[var(--text-faint)]">
       {note}

@@ -25,6 +25,7 @@ import type { PanelChrome } from "./Dock";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import type { MenuEntry } from "./Menu";
+import { tr } from "../i18n";
 
 const PANEL_ICONS: Record<PanelId, IconName> = {
   layers: "layers",
@@ -274,24 +275,24 @@ export const usePanelLayout = (
     const at = siblings.findIndex((u) => u.key === unit.key);
     // Moves from the menu take the whole tab group along, as a drag of its title bar does.
     const dockOn = (side: DockSide): MenuEntry => ({
-      label: `Dock on the ${side}`,
+      label: tr("usePanelLayout.dockOnTheSide", { side }),
       onSelect: () => dropGroup(id, { kind: "dock", side }),
     });
     return [
-      ...(where === "flyout" ? [] : [{ label: p.collapsed ? "Expand" : "Collapse", onSelect: () => groupPatch(id, { collapsed: !p.collapsed }) }]),
+      ...(where === "flyout" ? [] : [{ label: p.collapsed ? tr("common.expand") : tr("usePanelLayout.collapse"), onSelect: () => groupPatch(id, { collapsed: !p.collapsed }) }]),
       ...(where === "dock"
         ? [
-            { label: "Move up", onSelect: () => movePanel(id, -1), disabled: at <= 0 },
-            { label: "Move down", onSelect: () => movePanel(id, 1), disabled: at === siblings.length - 1 },
+            { label: tr("usePanelLayout.moveUp"), onSelect: () => movePanel(id, -1), disabled: at <= 0 },
+            { label: tr("usePanelLayout.moveDown"), onSelect: () => movePanel(id, 1), disabled: at === siblings.length - 1 },
             dockOn(p.dock === "left" ? "right" : "left"),
           ]
         : [dockOn("left"), dockOn("right")]),
-      ...(where === "float" ? [] : [{ label: "Float", onSelect: () => dropGroup(id, { kind: "float", x: p.float.x, y: p.float.y }) }]),
-      ...(where === "flyout" ? [] : [{ label: "Collapse to icon", onSelect: () => dropGroup(id, { kind: "icon", side: p.dock }) }]),
-      ...(tabbed ? [{ label: `Separate ${PANEL_TITLES[id]} from tabs`, onSelect: () => update((q) => separateTab(q, id)) }] : []),
+      ...(where === "float" ? [] : [{ label: tr("usePanelLayout.float"), onSelect: () => dropGroup(id, { kind: "float", x: p.float.x, y: p.float.y }) }]),
+      ...(where === "flyout" ? [] : [{ label: tr("usePanelLayout.collapseToIcon"), onSelect: () => dropGroup(id, { kind: "icon", side: p.dock }) }]),
+      ...(tabbed ? [{ label: tr("usePanelLayout.separatePaneltitlesFromTabs", { panelTitles: PANEL_TITLES[id] }), onSelect: () => update((q) => separateTab(q, id)) }] : []),
       { kind: "separator" },
-      { label: tabbed ? `Close ${PANEL_TITLES[id]}` : "Close panel", onSelect: () => patchPanel(id, { visible: false }) },
-      ...(tabbed ? [{ label: "Close tab group", onSelect: () => groupPatch(id, { visible: false }) }] : []),
+      { label: tabbed ? tr("usePanelLayout.closePaneltitles", { panelTitles: PANEL_TITLES[id] }) : tr("usePanelLayout.closePanel"), onSelect: () => patchPanel(id, { visible: false }) },
+      ...(tabbed ? [{ label: tr("usePanelLayout.closeTabGroup"), onSelect: () => groupPatch(id, { visible: false }) }] : []),
     ];
   };
 
@@ -303,7 +304,7 @@ export const usePanelLayout = (
         panel={panel}
         expanded={!panel.collapsed}
         rounded={where === "float"}
-        toggleLabel={`${panel.collapsed ? "Expand" : "Collapse"} ${title} panel`}
+        toggleLabel={tr("usePanelLayout.expandTitlePanelCollapse", { collapsed: panel.collapsed, title })}
         onToggle={() => groupPatch(unit.active, { collapsed: !panel.collapsed })}
         menu={menuFor(unit, where, siblings)}
         menuAlign={menuAlign}
@@ -338,7 +339,7 @@ export const usePanelLayout = (
           return (
             <section
               key={unit.key}
-              aria-label={`${title} panel`}
+              aria-label={tr("usePanelLayout.titlePanel", { title })}
               data-panel={unit.active}
               // The group's place in the column is its first member's.
               data-dock-panel={unit.members[0]}
@@ -363,7 +364,7 @@ export const usePanelLayout = (
       <div key="strip" className="relative flex shrink-0">
         <div
           role="toolbar"
-          aria-label={`${side === "left" ? "Left" : "Right"} panel icons`}
+          aria-label={tr("usePanelLayout.leftPanelIconsRight", { isLeft: side === "left" })}
           aria-orientation="vertical"
           data-icon-strip={side}
           className={`flex w-9 flex-col items-center gap-1 bg-[var(--surface)] py-1 ${side === "left" ? "border-r" : "border-l"} border-[var(--border)]`}
@@ -371,17 +372,17 @@ export const usePanelLayout = (
           {compact.includes(side) ? (
             <span
               data-compact-dock={side}
-              title="The window is too narrow for this dock, so its panels open from these icons. Widen the window and the dock is back. (Turn this off in Appearance & workspace.)"
+              title={tr("usePanelLayout.theWindowIsTooNarrowFor")}
               className="flex h-4 w-7 items-center justify-center text-[var(--text-faint)]"
             >
               <Icon name="chevrons" size={10} />
-              <span className="sr-only">Folded to fit the window</span>
+              <span className="sr-only">{tr("usePanelLayout.foldedToFitTheWindow")}</span>
             </span>
           ) : (
             <button
               type="button"
-              aria-label={`Expand ${side} panel icons into a dock`}
-              title="Expand panels"
+              aria-label={tr("usePanelLayout.expandSidePanelIconsIntoA", { side })}
+              title={tr("usePanelLayout.expandPanels")}
               onClick={() => update((p) => expandDock(resolveGroups(p), side))}
               className="flex h-4 w-7 items-center justify-center rounded-[3px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             >
@@ -399,9 +400,9 @@ export const usePanelLayout = (
                 key={id}
                 type="button"
                 data-strip-panel={id}
-                aria-label={`${open ? "Hide" : "Show"} ${PANEL_TITLES[id]} panel`}
+                aria-label={tr("usePanelLayout.hidePaneltitlesPanelShow", { open, panelTitles: PANEL_TITLES[id] })}
                 aria-pressed={open}
-                title={`${PANEL_TITLES[id]} · click to ${open ? "hide" : "show"} · drag out to float or dock`}
+                title={tr("usePanelLayout.paneltitlesClickToHideDragOut", { panelTitles: PANEL_TITLES[id], open })}
                 onClick={() => update(() => ({ flyout: open ? null : id }))}
                 onPointerDown={(e) => begin(id, e, null)}
                 className={`flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors ${newGroup ? "mt-1.5" : ""} ${
@@ -422,7 +423,7 @@ export const usePanelLayout = (
             const unit: Unit = { key: flyout, members: [flyout], active: flyout };
             return (
               <section
-                aria-label={`${title} panel`}
+                aria-label={tr("usePanelLayout.titlePanel", { title })}
                 data-panel={flyout}
                 className={`absolute top-1 z-30 flex max-h-[calc(100%-8px)] flex-col rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] shadow-2xl ${
                   side === "left" ? "left-full ml-1" : "right-full mr-1"
@@ -434,7 +435,7 @@ export const usePanelLayout = (
                   expanded
                   rounded
                   dropTarget={false}
-                  toggleLabel={`Hide ${title} panel`}
+                  toggleLabel={tr("usePanelLayout.hideTitlePanel", { title })}
                   onToggle={() => update(() => ({ flyout: null }))}
                   menu={menuFor(unit, "flyout", [])}
                   menuAlign={side}

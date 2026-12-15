@@ -15,6 +15,7 @@ import type { Encoded, LinearCode } from "./linear";
 import { encodeCode128, encodeEan13 } from "./linear";
 import type { QrCode, QrErrorLevel } from "./qr";
 import { encodeQr } from "./qr";
+import { tr } from "../../i18n";
 
 export interface SymbologyDef {
   id: BarcodeSymbology;
@@ -33,10 +34,10 @@ export interface SymbologyDef {
 }
 
 export const SYMBOLOGIES: SymbologyDef[] = [
-  { id: "qr", label: "QR Code", kind: "matrix", minQuiet: 4, minModule: 0.25, size: { width: 20, height: 20 }, sample: "https://example.com", holds: "Any text, a link, or a number." },
-  { id: "code128", label: "Code 128", kind: "linear", minQuiet: 10, minModule: 0.19, size: { width: 45, height: 14 }, sample: "ABC-12345", holds: "Letters, digits and punctuation (plain ASCII)." },
+  { id: "qr", get label() { return tr("barcode.index.qrCode"); }, kind: "matrix", minQuiet: 4, minModule: 0.25, size: { width: 20, height: 20 }, sample: "https://example.com", get holds() { return tr("barcode.index.anyTextALinkOrNumber"); } },
+  { id: "code128", get label() { return tr("barcode.index.code128"); }, kind: "linear", minQuiet: 10, minModule: 0.19, size: { width: 45, height: 14 }, sample: "ABC-12345", get holds() { return tr("barcode.index.lettersDigitsAndPunctuationPlainAscii"); } },
   // 37.29 mm is EAN-13 at 100%: a 0.33 mm module with the standard quiet zones.
-  { id: "ean13", label: "EAN-13", kind: "linear", minQuiet: 11, minModule: 0.264, size: { width: 38.6, height: 22 }, sample: "590123412345", holds: "12 digits (the check digit is added) or all 13." },
+  { id: "ean13", get label() { return tr("barcode.index.ean13"); }, kind: "linear", minQuiet: 11, minModule: 0.264, size: { width: 38.6, height: 22 }, sample: "590123412345", get holds() { return tr("barcode.index.n12DigitsTheCheckDigitIs"); } },
 ];
 
 export const symbologyDef = (id: BarcodeSymbology): SymbologyDef => SYMBOLOGIES.find((s) => s.id === id) ?? SYMBOLOGIES[0];
@@ -77,7 +78,7 @@ export const barcodeValue = (el: BarcodeElement, elements: readonly LabelElement
   if (!from) return { ok: true, value: el.value };
   if (from.kind === "serial") return { ok: true, value: formatNumber(number, from) };
   const layer = elements.find((e) => e.id === from.id);
-  if (!isSourceLayer(layer)) return { ok: false, error: "The layer this code was tied to is gone. Pick another, or type a value." };
+  if (!isSourceLayer(layer)) return { ok: false, error: tr("barcode.index.theLayerThisCodeWasTied") };
   return { ok: true, value: printedValue(layer, number) };
 };
 
@@ -92,10 +93,10 @@ export const barcodeUsesNumber = (el: BarcodeElement, elements: readonly LabelEl
 /** In words, where the value comes from. */
 export const sourceLabel = (el: BarcodeElement, elements: readonly LabelElement[]): string => {
   const from = el.valueFrom;
-  if (!from) return "Typed value";
-  if (from.kind === "serial") return "Serial number";
+  if (!from) return tr("barcode.index.typedValue");
+  if (from.kind === "serial") return tr("common.serialNumber");
   const layer = elements.find((e) => e.id === from.id);
-  return layer ? `Layer “${layer.name}”` : "Missing layer";
+  return layer ? tr("barcode.index.layerName", { name: layer.name }) : tr("barcode.index.missingLayer");
 };
 
 /* -------------------------------------------------------------------------
@@ -117,10 +118,10 @@ export const encodeBarcode = (symbology: BarcodeSymbology, value: string, errorL
   if (hit) return hit;
   let out: Encoded<BarcodeSymbol>;
   if (symbology === "qr") {
-    if (value === "") out = { ok: false, error: "Nothing to encode: the value is empty." };
+    if (value === "") out = { ok: false, error: tr("barcode.index.nothingToEncodeTheValueIs") };
     else {
       const qr = encodeQr(value, errorLevel);
-      out = qr ? { ok: true, code: { kind: "matrix", qr } } : { ok: false, error: "This is more than a QR Code can hold at this error correction level." };
+      out = qr ? { ok: true, code: { kind: "matrix", qr } } : { ok: false, error: tr("barcode.index.thisIsMoreThanAQr") };
     }
   } else {
     const r = symbology === "code128" ? encodeCode128(value) : encodeEan13(value);
@@ -236,7 +237,7 @@ export const layoutBarcode = (symbol: BarcodeSymbol, width: number, height: numb
 /** The bars as one SVG path, in module units. */
 export const barsPath = (bars: ModuleRect[]): string => {
   const r = (v: number) => String(Math.round(v * 1000) / 1000);
-  return bars.map((b) => `M${r(b.x)} ${r(b.y)}h${r(b.w)}v${r(b.h)}h${r(-b.w)}z`).join("");
+  return bars.map((b) => tr("barcode.index.mXYHWV", { x: r(b.x), y: r(b.y), w: r(b.w), h: r(b.h), value: r(-b.w) })).join("");
 };
 
 /* -------------------------------------------------------------------------
@@ -273,16 +274,16 @@ export const scanWarnings = (el: BarcodeElement, layout: BarcodeLayout): string[
     const need = def.minModule * total;
     out.push(
       def.kind === "matrix"
-        ? `Its modules are ${mmText(layout.moduleMm)} — finer than the ${mmText(def.minModule)} most printers and phone cameras hold. Make the layer at least ${mmText(need)} square, or shorten the value.`
-        : `Its narrowest bar is ${mmText(layout.moduleMm)} — finer than the ${mmText(def.minModule)} ${def.label} needs to scan dependably. Make the layer at least ${mmText(need)} wide${el.symbology === "code128" ? ", or shorten the value" : ""}.`
+        ? tr("barcode.index.itsModulesAreModulemmFinerThan", { moduleMm: mmText(layout.moduleMm), minModule: mmText(def.minModule), need: mmText(need) })
+        : tr("barcode.index.itsNarrowestBarIsModulemmFiner", { moduleMm: mmText(layout.moduleMm), minModule: mmText(def.minModule), label: def.label, need: mmText(need), isCode128: el.symbology === "code128" })
     );
   }
   if (el.quietZone < def.minQuiet) {
-    out.push(`${def.label} needs a quiet zone of ${def.minQuiet} modules; this has ${el.quietZone}. Scanners may miss it if anything is printed close by.`);
+    out.push(tr("barcode.index.labelNeedsAQuietZoneOf", { label: def.label, minQuiet: def.minQuiet, quietZone: el.quietZone }));
   }
   if (def.kind === "linear") {
     const barMm = Math.min(...layout.bars.map((b) => b.h)) * layout.moduleMm;
-    if (barMm < 5) out.push(`Its bars are only ${mmText(barMm)} tall: under about 5 mm a scanner has to be lined up exactly. Make the layer taller.`);
+    if (barMm < 5) out.push(tr("barcode.index.itsBarsAreOnlyBarmmTall", { barMm: mmText(barMm) }));
   }
   return out;
 };

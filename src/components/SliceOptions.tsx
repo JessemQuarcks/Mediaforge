@@ -9,6 +9,8 @@ import { cleanSliceName, readingOrder, sliceNumber } from "../lib/slices";
 import { fromMm, round, toMm } from "../lib/units";
 import { BarDivider, Button, InlineNumber } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
+import { numberText } from "../i18n/format";
 
 export interface SliceOptionsProps {
   slices: Slice[];
@@ -37,10 +39,10 @@ const Name = ({ value, placeholder, onChange }: { value: string; placeholder: st
   };
   return (
     <label className="flex shrink-0 items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-      Name
+      {tr("common.name")}
       <input
-        aria-label="Slice name"
-        title="Names this slice's file on export. Left empty, it goes by its number."
+        aria-label={tr("sliceOptions.sliceName")}
+        title={tr("sliceOptions.namesThisSlicesFileOnExport")}
         placeholder={placeholder}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
@@ -69,55 +71,55 @@ const SliceOptions = ({ slices, selectedId, unit, label, canFromGuides, onPatch,
   const show = (mm: number) => round(fromMm(mm, unit), unit === "cm" ? 3 : 2);
   const step = unit === "cm" ? 0.1 : 1;
   const set = (key: "x" | "y" | "width" | "height") => (v: number) => picked && onPatch(picked.id, { [key]: toMm(v, unit) });
-  const each = `${show(target.width / across)} × ${show(target.height / down)} ${unit}`;
+  const each = `${numberText(show(target.width / across))} × ${numberText(show(target.height / down))} ${unit}`;
 
   return (
     <>
-      <span role="status" aria-label="Slices" className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
-        {slices.length === 0 ? "No slices" : `${slices.length} slice${slices.length === 1 ? "" : "s"}`}
+      <span role="status" aria-label={tr("common.slices")} className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
+        {slices.length === 0 ? tr("sliceOptions.noSlices") : tr("sliceOptions.countSliceSlices", { count: slices.length })}
       </span>
       {picked && (
         <>
           <BarDivider />
-          <span className="whitespace-nowrap text-[11px] font-medium text-[var(--text)]">Slice {sliceNumber(index, ordered.length)}</span>
+          <span className="whitespace-nowrap text-[11px] font-medium text-[var(--text)]">{tr("sliceOptions.sliceIndex", { index: sliceNumber(index, ordered.length) })}</span>
           <Name value={picked.name ?? ""} placeholder={sliceNumber(index, ordered.length)} onChange={(name) => onPatch(picked.id, { name })} />
           <InlineNumber label="X" suffix={unit} value={show(picked.x)} min={0} max={fromMm(label.width, unit)} step={step} onChange={set("x")} />
           <InlineNumber label="Y" suffix={unit} value={show(picked.y)} min={0} max={fromMm(label.height, unit)} step={step} onChange={set("y")} />
           <InlineNumber label="W" suffix={unit} value={show(picked.width)} min={0.1} max={fromMm(label.width, unit)} step={step} onChange={set("width")} />
           <InlineNumber label="H" suffix={unit} value={show(picked.height)} min={0.1} max={fromMm(label.height, unit)} step={step} onChange={set("height")} />
-          <Button onClick={() => onRemove(picked.id)} title="Delete this slice (Delete)">
-            <Icon name="trash" size={12} /> Delete
+          <Button onClick={() => onRemove(picked.id)} title={tr("sliceOptions.deleteThisSlice")}>
+            <Icon name="trash" size={12} /> {tr("common.delete")}
           </Button>
         </>
       )}
       <BarDivider />
-      <span role="group" aria-label="Divide" className="flex shrink-0 items-center gap-1.5">
-        <span className="whitespace-nowrap text-[11px] text-[var(--text-faint)]">{picked ? "Divide slice:" : "Divide label:"}</span>
-        <InlineNumber label="Across" value={across} min={1} max={50} integer onChange={setAcross} />
-        <InlineNumber label="Down" value={down} min={1} max={50} integer onChange={setDown} />
+      <span role="group" aria-label={tr("sliceOptions.divide")} className="flex shrink-0 items-center gap-1.5">
+        <span className="whitespace-nowrap text-[11px] text-[var(--text-faint)]">{picked ? tr("sliceOptions.divideSlice") : tr("sliceOptions.divideLabel")}</span>
+        <InlineNumber label={tr("sliceOptions.across")} value={across} min={1} max={50} integer onChange={setAcross} />
+        <InlineNumber label={tr("common.down")} value={down} min={1} max={50} integer onChange={setDown} />
         <Button
           onClick={() => onDivide(across, down)}
           disabled={across * down < 2}
           title={
             picked
-              ? `Replace this slice with ${across * down} equal pieces, ${each} each`
-              : `Cut the whole label into ${across * down} equal slices, ${each} each${slices.length ? " — in place of the slices there are now" : ""}`
+              ? tr("sliceOptions.replaceThisSliceWithAcrossEqual", { across: across * down, each })
+              : tr("sliceOptions.cutTheWholeLabelIntoAcross", { across: across * down, each, count: !!(slices.length) })
           }
         >
-          Divide
+          {tr("sliceOptions.divide")}
         </Button>
-        <span className="whitespace-nowrap text-[10.5px] tabular-nums text-[var(--text-faint)]">each {each}</span>
+        <span className="whitespace-nowrap text-[10.5px] tabular-nums text-[var(--text-faint)]">{tr("sliceOptions.eachEach", { each })}</span>
       </span>
       <BarDivider />
-      <Button onClick={onFromGuides} disabled={!canFromGuides} title="Cut the label along every guide: one slice to each cell, in place of the slices there are now">
-        From guides
+      <Button onClick={onFromGuides} disabled={!canFromGuides} title={tr("sliceOptions.cutTheLabelAlongEveryGuide")}>
+        {tr("sliceOptions.fromGuides")}
       </Button>
-      <Button onClick={onClear} disabled={slices.length === 0} title="Delete every slice">
-        Clear
+      <Button onClick={onClear} disabled={slices.length === 0} title={tr("sliceOptions.deleteEverySlice")}>
+        {tr("common.clear")}
       </Button>
       <BarDivider />
-      <Button variant="primary" onClick={onExport} disabled={slices.length === 0} title="Export every slice as a picture of its own, or a PDF with a page each">
-        Export slices…
+      <Button variant="primary" onClick={onExport} disabled={slices.length === 0} title={tr("sliceOptions.exportEverySliceAsAPicture")}>
+        {tr("sliceOptions.exportSlices")}
       </Button>
     </>
   );

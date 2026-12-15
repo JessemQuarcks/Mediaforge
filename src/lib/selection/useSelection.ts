@@ -37,6 +37,7 @@ import type { ColorRangeSettings, PreparedImage, SampleSize } from "./colorRange
 import { colorRangeMask, DEFAULT_COLOR_RANGE, MAX_SAMPLES, prepareColorRange, rgbToLab, sampleColor } from "./colorRange";
 import type { RefineSettings } from "./refine";
 import { DEFAULT_REFINE, refineSelection } from "./refine";
+import { tr } from "../../i18n";
 
 /** A finished gesture from one of the selection tools, in label mm. */
 export type SelectionGesture =
@@ -160,7 +161,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
    * Replace the selection (null deselects), as an undo step called `label`.
    * Empty selections count as none.
    */
-  const setSelection = useCallback((next: Selection | null, label = "Selection") => {
+  const setSelection = useCallback((next: Selection | null, label = tr("common.selection")) => {
     const id = latest.current.design.id;
     const value = next && !isEmptySelection(next, 2) ? next : null;
     const current = latest.current.selection;
@@ -171,20 +172,20 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
   }, []);
 
   const apply = useCallback(
-    (shape: Selection, mode: SelectionMode, label = "Selection") =>
+    (shape: Selection, mode: SelectionMode, label = tr("common.selection")) =>
       setSelection(combine(latest.current.selection, shape, mode), label),
     [setSelection]
   );
 
-  const deselect = useCallback(() => rec({ type: "deselect" }, () => setSelection(null, "Deselect")), [setSelection]);
+  const deselect = useCallback(() => rec({ type: "deselect" }, () => setSelection(null, tr("common.deselect"))), [setSelection]);
   const reselect = useCallback(() => {
     const prev = previous.current[latest.current.design.id];
-    if (prev) rec({ type: "reselect" }, () => setSelection(prev, "Reselect"));
+    if (prev) rec({ type: "reselect" }, () => setSelection(prev, tr("common.reselect")));
   }, [setSelection]);
-  const selectAll = useCallback(() => rec({ type: "selectAll" }, () => setSelection(fullSelection(latest.current.size), "Select All")), [setSelection]);
+  const selectAll = useCallback(() => rec({ type: "selectAll" }, () => setSelection(fullSelection(latest.current.size), tr("selection.useSelection.selectAll"))), [setSelection]);
   const invert = useCallback(() => {
     const { selection: sel, size: sz } = latest.current;
-    rec({ type: "invertSelection" }, () => setSelection(sel ? invertSelection(sel) : fullSelection(sz), "Select Inverse"));
+    rec({ type: "invertSelection" }, () => setSelection(sel ? invertSelection(sel) : fullSelection(sz), tr("selection.useSelection.selectInverse")));
   }, [setSelection]);
 
   /** Select ▸ Modify, with `amountMm` in label millimetres. */
@@ -201,11 +202,11 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
         border: borderSelection,
       };
       const labels: Record<ModifyKind, string> = {
-        expand: "Expand Selection",
-        contract: "Contract Selection",
-        feather: "Feather Selection",
-        smooth: "Smooth Selection",
-        border: "Border Selection",
+        expand: tr("selection.useSelection.expandSelection"),
+        contract: tr("selection.useSelection.contractSelection"),
+        feather: tr("selection.useSelection.featherSelection"),
+        smooth: tr("selection.useSelection.smoothSelection"),
+        border: tr("selection.useSelection.borderSelection"),
       };
       rec({ type: "modifySelection", modify: kind, amount: amountMm }, () => setSelection(ops[kind](sel, px), labels[kind]));
     },
@@ -280,24 +281,24 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       setBusy(label);
       try {
         const image = await regionPng(region);
-        if (!image) throw new Error("This browser can't read the label's pixels (a remote image may block it).");
+        if (!image) throw new Error(tr("selection.useSelection.thisBrowserCantReadTheLabels"));
         const out = await call(image);
         if (out.found === false) {
-          notify("info", `${label}: nothing found.`);
+          notify("info", tr("selection.useSelection.labelNothingFound", { label }));
           return;
         }
         const gray = await decodeToGray(out.mask, region.width, region.height);
-        if (!gray) throw new Error("The AI server returned a mask this browser could not read.");
+        if (!gray) throw new Error(tr("selection.useSelection.theAiServerReturnedAMask"));
         let shape = regionToSelection(gray, region.width, region.height, region, latest.current.size);
         if (transform) shape = transform(shape);
         if (isEmptySelection(shape, 8) && mode !== "intersect") {
           // Keep the current selection rather than silently dropping it.
-          notify("info", `${label}: nothing found there. Try another spot, a box around the object, or another model.`);
+          notify("info", tr("selection.useSelection.labelNothingFoundThereTryAnother", { label }));
           return;
         }
         apply(shape, mode, label);
       } catch (e) {
-        if (!isCancel(e)) notify("error", e instanceof Error ? e.message : `${label} failed.`);
+        if (!isCancel(e)) notify("error", e instanceof Error ? e.message : tr("selection.useSelection.labelFailed", { label }));
       } finally {
         setBusy(null);
       }
@@ -310,9 +311,9 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       const region = labelRegion();
       if (!region) return;
       void aiMask(
-        background ? "Select background" : "Select subject",
+        background ? tr("selection.useSelection.selectBackground") : tr("common.selectSubject"),
         region,
-        (image) => ai.run("subject", { image }, "Select subject"),
+        (image) => ai.run("subject", { image }, tr("common.selectSubject")),
         mode,
         background ? invertSelection : undefined
       );
@@ -326,9 +327,9 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       const text = prompt.trim();
       if (!region || !text) return;
       void aiMask(
-        text === SKY_PROMPT ? "Select sky" : `Select "${text}"`,
+        text === SKY_PROMPT ? tr("selection.useSelection.selectSky") : tr("selection.useSelection.selectText", { text }),
         region,
-        (image) => ai.run("segment_text", { image, prompt: text }, "Select by description"),
+        (image) => ai.run("segment_text", { image, prompt: text }, tr("common.selectByDescription")),
         mode
       );
     },
@@ -359,7 +360,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
           const shape = g.kind === "rect" ? fillRect(sz, r, p.antiAlias) : fillEllipse(sz, r, p.antiAlias);
           const rect = g.rect;
           rec({ type: "selectShape", shape: g.kind, rect: { ...rect }, mode: g.mode }, () =>
-            apply(featherNew(shape), g.mode, g.kind === "rect" ? "Rectangular Marquee" : "Elliptical Marquee")
+            apply(featherNew(shape), g.mode, g.kind === "rect" ? tr("selection.useSelection.rectangularMarquee") : tr("selection.useSelection.ellipticalMarquee"))
           );
           return;
         }
@@ -369,19 +370,19 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
             if (g.mode === "new") deselect();
             return;
           }
-          rec({ type: "selectLasso", points: g.points.map((q) => ({ x: q.x, y: q.y })), mode: g.mode }, () => apply(featherNew(fillPolygon(sz, pts, p.antiAlias)), g.mode, "Lasso"));
+          rec({ type: "selectLasso", points: g.points.map((q) => ({ x: q.x, y: q.y })), mode: g.mode }, () => apply(featherNew(fillPolygon(sz, pts, p.antiAlias)), g.mode, tr("selection.useSelection.lasso")));
           return;
         }
         case "wand": {
           setBusy("Magic wand");
           try {
             const rgba = await fullRgba();
-            if (!rgba) throw new Error("This browser can't read the label's pixels (a remote image may block it).");
+            if (!rgba) throw new Error(tr("selection.useSelection.thisBrowserCantReadTheLabels"));
             const at = toPx(g.point);
             const mask = magicWand(rgba, at.x, at.y, { tolerance: p.tolerance, contiguous: p.contiguous, antiAlias: p.antiAlias });
-            apply(withData(sz, mask), g.mode, "Magic Wand");
+            apply(withData(sz, mask), g.mode, tr("selection.useSelection.magicWand"));
           } catch (e) {
-            notify("error", e instanceof Error ? e.message : "Magic wand failed.");
+            notify("error", e instanceof Error ? e.message : tr("selection.useSelection.magicWandFailed"));
           } finally {
             setBusy(null);
           }
@@ -399,21 +400,21 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
               const q = mmToRegionPx(region, g.points[Math.floor((i * (g.points.length - 1)) / Math.max(1, n - 1))]);
               return { x: Math.round(q.x), y: Math.round(q.y), label: 1 as const };
             });
-            await aiMask("Quick selection", region, (image) => ai.run("segment", { image, points }, "Quick selection"), mode);
+            await aiMask(tr("selection.useSelection.quickSelection"), region, (image) => ai.run("segment", { image, points }, tr("selection.useSelection.quickSelection")), mode);
             return;
           }
           setBusy("Quick selection");
           try {
             const rgba = await fullRgba();
-            if (!rgba) throw new Error("This browser can't read the label's pixels (a remote image may block it).");
+            if (!rgba) throw new Error(tr("selection.useSelection.thisBrowserCantReadTheLabels"));
             const mask = quickSelect(rgba, g.points.map(toPx), {
               radius: (p.size / 2) * sz.pxPerMm,
               tolerance: p.tolerance,
               reach: 6,
             });
-            apply(withData(sz, mask), mode, "Quick Selection");
+            apply(withData(sz, mask), mode, tr("selection.useSelection.quickSelection2"));
           } catch (e) {
-            notify("error", e instanceof Error ? e.message : "Quick selection failed.");
+            notify("error", e instanceof Error ? e.message : tr("selection.useSelection.quickSelectionFailed"));
           } finally {
             setBusy(null);
           }
@@ -423,7 +424,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
           const region = labelRegion();
           if (!region) return;
           if (!ai.can("segment")) {
-            notify("error", "Object selection needs the local AI server with a segmentation model — see the Generative AI panel.");
+            notify("error", tr("selection.useSelection.objectSelectionNeedsTheLocalAi"));
             return;
           }
           const params = g.box
@@ -436,7 +437,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
                 const q = mmToRegionPx(region, g.point ?? { x: 0, y: 0 });
                 return { points: [{ x: Math.round(q.x), y: Math.round(q.y), label: 1 as const }] };
               })();
-          await aiMask("Object selection", region, (image) => ai.run("segment", { image, ...params }, "Object selection"), g.mode);
+          await aiMask(tr("common.objectSelection"), region, (image) => ai.run("segment", { image, ...params }, tr("common.objectSelection")), g.mode);
           return;
         }
       }
@@ -452,12 +453,12 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       const { design: d, size: sz, previewNumber: n } = latest.current;
       const rgba = await composeRgba(d, { pxPerMm: sz.pxPerMm, include: (e) => e.id === el.id, background: false, number: n });
       if (!rgba || rgba.width !== sz.width || rgba.height !== sz.height) {
-        notify("error", "Couldn't read that layer's pixels in this browser.");
+        notify("error", tr("selection.useSelection.couldntReadThatLayersPixelsIn"));
         return;
       }
       const alpha = new Uint8ClampedArray(sz.width * sz.height);
       for (let i = 0; i < alpha.length; i += 1) alpha[i] = rgba.data[i * 4 + 3];
-      apply(withData(sz, alpha), mode, "Load Selection");
+      apply(withData(sz, alpha), mode, tr("common.loadSelection"));
     },
     [apply, notify]
   );
@@ -468,10 +469,10 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       if (!el.mask) return;
       const gray = await decodeToGray(el.mask.src, el.mask.pxWidth, el.mask.pxHeight);
       if (!gray) {
-        notify("error", "Couldn't read that mask in this browser.");
+        notify("error", tr("selection.useSelection.couldntReadThatMaskInThis"));
         return;
       }
-      apply(maskPixelsToSelection(gray, el.mask.pxWidth, el.mask.pxHeight, el, latest.current.size), mode, "Load Selection");
+      apply(maskPixelsToSelection(gray, el.mask.pxWidth, el.mask.pxHeight, el, latest.current.size), mode, tr("common.loadSelection"));
     },
     [apply, notify]
   );
@@ -484,7 +485,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
     if (colorRange) return;
     const sel = latest.current.selection;
     if (!sel) {
-      notify("info", "Make a selection first, then refine it with Select and Mask.");
+      notify("info", tr("selection.useSelection.makeASelectionFirstThenRefine"));
       return;
     }
     refineImage.current = await fullRgba();
@@ -514,7 +515,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
     const d = latest.current.design;
     if (!ai.can("matte")) {
       patchRefine({ settings: { hair: true, radiusMm: Math.max(r.settings.radiusMm, 1.5) } });
-      notify("info", "Refined with the built-in hair filter (no AI matting model available).");
+      notify("info", tr("selection.useSelection.refinedWithTheBuiltInHair"));
       return;
     }
     const region = regionForSelection(r.base, d, { margin: 0.1, minPx: 768, maxPx: 1536 });
@@ -522,13 +523,13 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
     setBusy("Refine hair");
     try {
       const image = await regionPng(region);
-      if (!image) throw new Error("This browser can't read the label's pixels.");
+      if (!image) throw new Error(tr("selection.useSelection.thisBrowserCantReadTheLabels2"));
       const patch = selectionToRegion(r.base, region);
       const mask = encodeGrayPng(patch, region.width, region.height);
       const radius = Math.max(4, Math.round(Math.max(r.settings.radiusMm, 1) * region.pxPerMm));
-      const out = await ai.run("matte", { image, mask, radius }, "Refine hair");
+      const out = await ai.run("matte", { image, mask, radius }, tr("common.refineHair"));
       const gray = await decodeToGray(out.mask, region.width, region.height);
-      if (!gray) throw new Error("The AI server returned a mask this browser could not read.");
+      if (!gray) throw new Error(tr("selection.useSelection.theAiServerReturnedAMask"));
       const inRegion = regionToSelection(gray, region.width, region.height, region, latest.current.size);
       // Keep the old selection outside the analysed region.
       const regionSel = regionToSelection(new Uint8ClampedArray(region.width * region.height).fill(255), region.width, region.height, region, latest.current.size);
@@ -538,7 +539,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       );
       patchRefine({ base: merged });
     } catch (e) {
-      if (!isCancel(e)) notify("error", e instanceof Error ? e.message : "Refine hair failed.");
+      if (!isCancel(e)) notify("error", e instanceof Error ? e.message : tr("selection.useSelection.refineHairFailed"));
     } finally {
       setBusy(null);
     }
@@ -562,7 +563,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       const rgba = await fullRgba();
       const sz = latest.current.size;
       if (!rgba || rgba.width !== sz.width || rgba.height !== sz.height) {
-        notify("error", "This browser can't read the label's pixels (a remote image may block it).");
+        notify("error", tr("selection.useSelection.thisBrowserCantReadTheLabels"));
         return false;
       }
       rangeImage.current = prepareColorRange(rgba);
@@ -663,12 +664,12 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       lastSample.current = null;
       if (!keep || !c || !img) return;
       if (c.settings.kind === "sampled" && !c.settings.samples.some((s) => !s.subtract)) {
-        notify("info", "No colour was sampled, so the selection wasn't changed.");
+        notify("info", tr("selection.useSelection.noColourWasSampledSoThe"));
         return;
       }
       const result = c.preview;
-      if (isEmptySelection(result, 127)) notify("info", "No pixels are more than 50% selected. The selection edges won't be visible.");
-      rec({ type: "colorRange", settings: c.settings, mode: c.combine }, () => setSelection(result, "Color Range"));
+      if (isEmptySelection(result, 127)) notify("info", tr("selection.useSelection.noPixelsAreMoreThan50"));
+      rec({ type: "colorRange", settings: c.settings, mode: c.combine }, () => setSelection(result, tr("common.colorRange")));
     },
     [colorRange, notify, setSelection]
   );
@@ -686,7 +687,7 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
       const rgba = await fullRgba();
       const sz = latest.current.size;
       if (!rgba || rgba.width !== sz.width || rgba.height !== sz.height) return "the label's pixels couldn't be read";
-      apply(withData(sz, colorRangeMask(prepareColorRange(rgba), settings)), mode, "Color Range");
+      apply(withData(sz, colorRangeMask(prepareColorRange(rgba), settings)), mode, tr("common.colorRange"));
       return null;
     },
     [apply, fullRgba]

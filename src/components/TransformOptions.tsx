@@ -4,6 +4,7 @@ import { canWarp, frameFromValues, transformValues } from "../lib/freeTransform"
 import { WARP_STYLES } from "../lib/transform";
 import { BarDivider, Button, InlineNumber, InlineSelect, ToolButton } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 export interface TransformOptionsProps {
   session: TransformSession;
@@ -18,11 +19,11 @@ export interface TransformOptionsProps {
 }
 
 const MODES: { value: TransformMode; label: string; title: string }[] = [
-  { value: "free", label: "Free", title: "Free transform: drag handles to scale, outside to rotate" },
-  { value: "skew", label: "Skew", title: "Skew: slide a side along itself" },
-  { value: "distort", label: "Distort", title: "Distort: drag each corner anywhere" },
-  { value: "perspective", label: "Perspective", title: "Perspective: corners move in mirrored pairs" },
-  { value: "warp", label: "Warp", title: "Warp: bend the layer with a mesh or a preset" },
+  { value: "free", get label() { return tr("common.free"); }, get title() { return tr("transformOptions.freeTransformDragHandlesToScale"); } },
+  { value: "skew", get label() { return tr("transformOptions.skew"); }, get title() { return tr("transformOptions.skewSlideASideAlongItself"); } },
+  { value: "distort", get label() { return tr("common.distort"); }, get title() { return tr("transformOptions.distortDragEachCornerAnywhere"); } },
+  { value: "perspective", get label() { return tr("transformOptions.perspective"); }, get title() { return tr("transformOptions.perspectiveCornersMoveInMirroredPairs"); } },
+  { value: "warp", get label() { return tr("common.warp"); }, get title() { return tr("transformOptions.warpBendTheLayerWithA"); } },
 ];
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -51,11 +52,11 @@ const TransformOptions = ({
   return (
     <>
       <span className="text-[11px] font-medium text-[var(--text)]">
-        Transform{count > 1 ? ` · ${count} layers` : ""}
+        {tr("transformOptions.transformTransformCountLayers", { count })}
       </span>
       <span
         role="group"
-        aria-label="Transform mode"
+        aria-label={tr("transformOptions.transformMode")}
         className="flex h-6 gap-0.5 rounded-[5px] border border-[var(--border)] bg-[var(--surface-2)] p-0.5"
       >
         {MODES.map((m) => {
@@ -67,7 +68,7 @@ const TransformOptions = ({
               type="button"
               aria-pressed={pressed}
               disabled={disabled}
-              title={disabled ? "Warp works on one layer at a time" : m.title}
+              title={disabled ? tr("transformOptions.warpWorksOnOneLayerAt") : m.title}
               onClick={() => onMode(m.value)}
               className={`rounded-[4px] px-1.5 text-[10.5px] font-medium disabled:cursor-not-allowed disabled:opacity-40 ${
                 pressed ? "bg-[var(--accent)] text-[var(--accent-text)]" : "text-[var(--text-dim)] hover:text-[var(--text)]"
@@ -83,7 +84,7 @@ const TransformOptions = ({
       {warping ? (
         <>
           <InlineSelect<WarpStyle>
-            label="Warp"
+            label={tr("common.warp")}
             value={warp?.style ?? "custom"}
             options={WARP_STYLES}
             onChange={(style) => onWarpStyle(style)}
@@ -91,7 +92,7 @@ const TransformOptions = ({
           />
           {warp && warp.style !== "custom" && (
             <InlineNumber
-              label="Bend"
+              label={tr("transformOptions.bend")}
               suffix="%"
               value={warp.bend}
               min={-100}
@@ -107,36 +108,36 @@ const TransformOptions = ({
           <InlineNumber label="Y" suffix="mm" value={r2(values.y)} min={-10000} max={10000} step={0.5} width="4.5rem" onChange={(v) => setValue("y", v)} />
           <InlineNumber label="W" suffix="%" value={r2(values.width)} min={-10000} max={10000} step={1} width="4.25rem" onChange={(v) => v !== 0 && setValue("width", v)} />
           <InlineNumber label="H" suffix="%" value={r2(values.height)} min={-10000} max={10000} step={1} width="4.25rem" onChange={(v) => v !== 0 && setValue("height", v)} />
-          <InlineNumber label="Angle" suffix="°" value={r2(values.angle)} min={-360} max={360} step={1} width="4rem" onChange={(v) => setValue("angle", v)} />
-          <InlineNumber label="Skew" suffix="°" value={r2(values.skew)} min={-89} max={89} step={1} width="4rem" onChange={(v) => setValue("skew", v)} />
+          <InlineNumber label={tr("common.angle")} suffix="°" value={r2(values.angle)} min={-360} max={360} step={1} width="4rem" onChange={(v) => setValue("angle", v)} />
+          <InlineNumber label={tr("transformOptions.skew")} suffix="°" value={r2(values.skew)} min={-89} max={89} step={1} width="4rem" onChange={(v) => setValue("skew", v)} />
         </>
       ) : (
-        <span className="text-[11px] text-[var(--text-faint)]">Distorted — drag the corners</span>
+        <span className="text-[11px] text-[var(--text-faint)]">{tr("transformOptions.distortedDragTheCorners")}</span>
       )}
       <BarDivider />
 
-      <ToolButton size="sm" title="Rotate 90° counter-clockwise" onClick={() => onRotate(-90)}>
+      <ToolButton size="sm" title={tr("transformOptions.rotate90CounterClockwise")} onClick={() => onRotate(-90)}>
         <span aria-hidden="true" className="text-[12px] leading-none">⟲</span>
       </ToolButton>
-      <ToolButton size="sm" title="Rotate 90° clockwise" onClick={() => onRotate(90)}>
+      <ToolButton size="sm" title={tr("transformOptions.rotate90Clockwise")} onClick={() => onRotate(90)}>
         <span aria-hidden="true" className="text-[12px] leading-none">⟳</span>
       </ToolButton>
-      <ToolButton size="sm" title="Flip horizontal" onClick={() => onFlip("x")}>
+      <ToolButton size="sm" title={tr("common.flipHorizontal")} onClick={() => onFlip("x")}>
         <Icon name="flipH" />
       </ToolButton>
-      <ToolButton size="sm" title="Flip vertical" onClick={() => onFlip("y")}>
+      <ToolButton size="sm" title={tr("common.flipVertical")} onClick={() => onFlip("y")}>
         <Icon name="flipV" />
       </ToolButton>
       <BarDivider />
 
-      <Button variant="ghost" onClick={onReset} title="Undo every change made in this transform">
-        Reset
+      <Button variant="ghost" onClick={onReset} title={tr("transformOptions.undoEveryChangeMadeInThis")}>
+        {tr("common.reset")}
       </Button>
-      <Button variant="ghost" onClick={onCancel} title="Cancel the transform (Esc)">
-        <Icon name="close" size={12} /> Cancel
+      <Button variant="ghost" onClick={onCancel} title={tr("transformOptions.cancelTheTransformEsc")}>
+        <Icon name="close" size={12} /> {tr("common.cancel")}
       </Button>
-      <Button variant="primary" onClick={onApply} title="Apply the transform (Enter)">
-        <Icon name="check" size={12} /> Apply
+      <Button variant="primary" onClick={onApply} title={tr("transformOptions.applyTheTransformEnter")}>
+        <Icon name="check" size={12} /> {tr("common.apply")}
       </Button>
     </>
   );

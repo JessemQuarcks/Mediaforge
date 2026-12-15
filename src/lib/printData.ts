@@ -4,6 +4,7 @@
  * the plain numbered series (see `numbering`).
  */
 import type { LabelDesign, LabelElement, PrintData, PrintSettings, TextElement } from "../types";
+import { tr } from "../i18n";
 
 /** Columns a run can keep — each needs a layer to show it, so more is never useful. */
 export const MAX_DATA_COLUMNS = 40;
@@ -58,7 +59,7 @@ export interface DataTable {
 /** Splits parsed CSV rows into column names and data rows. */
 export const toTable = (raw: string[][], hasHeader: boolean): DataTable => {
   const width = raw[0]?.length ?? 0;
-  const numbered = Array.from({ length: width }, (_, i) => `Column ${i + 1}`);
+  const numbered = Array.from({ length: width }, (_, i) => tr("printData.columnI", { i: i + 1 }));
   if (!hasHeader) return { columns: numbered, rows: raw };
   return {
     columns: numbered.map((fallback, i) => raw[0][i] || fallback),
@@ -128,9 +129,9 @@ export interface Paper {
 
 export const PAPERS: Paper[] = [
   { id: "a4", label: "A4", width: 210, height: 297 },
-  { id: "letter", label: "US Letter", width: 215.9, height: 279.4 },
-  { id: "a4-landscape", label: "A4 landscape", width: 297, height: 210 },
-  { id: "letter-landscape", label: "US Letter landscape", width: 279.4, height: 215.9 },
+  { id: "letter", get label() { return tr("printData.usLetter"); }, width: 215.9, height: 279.4 },
+  { id: "a4-landscape", get label() { return tr("printData.a4Landscape"); }, width: 297, height: 210 },
+  { id: "letter-landscape", get label() { return tr("printData.usLetterLandscape"); }, width: 279.4, height: 215.9 },
 ];
 
 /** The page margin the print stylesheet sets (`@page` in index.css), in mm. */

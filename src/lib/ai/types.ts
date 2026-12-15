@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 /**
  * The AI capabilities the editor uses, and their request/response shapes.
  *
@@ -19,15 +20,15 @@ export type Capability =
   | "edit";
 
 export const CAPABILITIES: { id: Capability; label: string; hint: string }[] = [
-  { id: "segment", label: "Object selection", hint: "Click to select, object selection, AI quick selection" },
-  { id: "subject", label: "Select subject", hint: "Select subject / background, remove background" },
-  { id: "segment_text", label: "Select by description", hint: "Select sky, select objects by name" },
-  { id: "matte", label: "Refine hair", hint: "Select and Mask ▸ Refine hair" },
-  { id: "remove", label: "Remove (prompt-free)", hint: "Remove tool, Generative remove" },
-  { id: "inpaint", label: "Generative fill", hint: "Generative fill / replace, expand (outpainting)" },
-  { id: "generate", label: "Text to image", hint: "Generate image" },
-  { id: "variations", label: "Generate similar", hint: "Variations of a picture" },
-  { id: "edit", label: "Edit with instructions", hint: "Instruction-based editing" },
+  { id: "segment", get label() { return tr("common.objectSelection"); }, get hint() { return tr("ai.types.clickToSelectObjectSelectionAi"); } },
+  { id: "subject", get label() { return tr("common.selectSubject"); }, get hint() { return tr("ai.types.selectSubjectBackgroundRemove"); } },
+  { id: "segment_text", get label() { return tr("common.selectByDescription"); }, get hint() { return tr("ai.types.selectSkySelectObjectsByName"); } },
+  { id: "matte", get label() { return tr("common.refineHair"); }, get hint() { return tr("ai.types.selectAndMaskRefineHair"); } },
+  { id: "remove", get label() { return tr("ai.types.removePromptFree"); }, get hint() { return tr("ai.types.removeToolGenerativeRemove"); } },
+  { id: "inpaint", get label() { return tr("common.generativeFill"); }, get hint() { return tr("ai.types.generativeFillReplaceExpandOutpainting"); } },
+  { id: "generate", get label() { return tr("ai.types.textToImage"); }, get hint() { return tr("common.generateImage"); } },
+  { id: "variations", get label() { return tr("common.generateSimilar"); }, get hint() { return tr("ai.types.variationsOfAPicture"); } },
+  { id: "edit", get label() { return tr("ai.types.editWithInstructions"); }, get hint() { return tr("ai.types.instructionBasedEditing"); } },
 ];
 
 export interface Point {
@@ -286,7 +287,7 @@ export class AiError extends Error {
     readonly status = 0
   ) {
     super(message);
-    this.name = "AiError";
+    this.name = tr("ai.types.aierror");
   }
 }
 

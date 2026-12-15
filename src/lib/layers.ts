@@ -1,6 +1,7 @@
 import type { LabelElement, LayerGroup } from "../types";
 import { boundsOf } from "./align";
 import type { Bounds } from "./align";
+import { tr } from "../i18n";
 
 /**
  * Layer groups over a flat element array.
@@ -407,7 +408,7 @@ export const duplicateItems = (
     const list = after.get(block[1]) ?? [];
     const el = state.elements.find((e) => e.id === id);
     if (el) {
-      const copy = shift(el, el.groupId, `${el.name} copy`);
+      const copy = shift(el, el.groupId, tr("layers.nameCopy", { name: el.name }));
       list.push(copy);
       copies.push(copy.id);
     } else {
@@ -419,7 +420,7 @@ export const duplicateItems = (
         newGroups.push({
           ...g,
           id: map.get(g.id) as string,
-          name: g.id === id ? `${g.name} copy` : g.name,
+          name: g.id === id ? tr("layers.nameCopy", { name: g.name }) : g.name,
           parentId: g.id === id ? g.parentId : map.get(g.parentId as string),
         });
       }

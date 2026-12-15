@@ -26,6 +26,7 @@ import { clamp, FilterGraph, filterMarkup, hex, hexToRgb, LUMA } from "./filterG
 import { DEFAULT_PATTERN, gradientFillCss, gradientPreset, patternSvg, reverseGradient, sampleGradient } from "./gradients";
 import { PX_PER_MM } from "./units";
 import type { CSSProperties } from "react";
+import { tr } from "../i18n";
 
 /* -------------------------------------------------------------------------
  * Catalogue
@@ -39,41 +40,41 @@ export interface AdjustmentDef {
 }
 
 export const FILL_DEFS: AdjustmentDef[] = [
-  { kind: "solidColor", label: "Solid Color", fill: true },
-  { kind: "gradientFill", label: "Gradient", fill: true },
-  { kind: "patternFill", label: "Pattern", fill: true },
+  { kind: "solidColor", get label() { return tr("adjustments.solidColor"); }, fill: true },
+  { kind: "gradientFill", get label() { return tr("common.gradient"); }, fill: true },
+  { kind: "patternFill", get label() { return tr("common.pattern"); }, fill: true },
 ];
 
 /** In Photoshop's menu order, grouped the same way. */
 export const ADJUSTMENT_GROUPS: AdjustmentDef[][] = [
   [
-    { kind: "brightnessContrast", label: "Brightness/Contrast", fill: false },
-    { kind: "levels", label: "Levels", fill: false },
-    { kind: "curves", label: "Curves", fill: false },
-    { kind: "exposure", label: "Exposure", fill: false },
+    { kind: "brightnessContrast", get label() { return tr("adjustments.brightnessContrast"); }, fill: false },
+    { kind: "levels", get label() { return tr("adjustments.levels"); }, fill: false },
+    { kind: "curves", get label() { return tr("adjustments.curves"); }, fill: false },
+    { kind: "exposure", get label() { return tr("common.exposure"); }, fill: false },
   ],
   [
-    { kind: "vibrance", label: "Vibrance", fill: false },
-    { kind: "hueSaturation", label: "Hue/Saturation", fill: false },
-    { kind: "colorBalance", label: "Color Balance", fill: false },
-    { kind: "blackWhite", label: "Black & White", fill: false },
-    { kind: "photoFilter", label: "Photo Filter", fill: false },
-    { kind: "channelMixer", label: "Channel Mixer", fill: false },
-    { kind: "colorLookup", label: "Color Lookup", fill: false },
+    { kind: "vibrance", get label() { return tr("common.vibrance"); }, fill: false },
+    { kind: "hueSaturation", get label() { return tr("adjustments.hueSaturation"); }, fill: false },
+    { kind: "colorBalance", get label() { return tr("adjustments.colorBalance"); }, fill: false },
+    { kind: "blackWhite", get label() { return tr("common.blackWhite"); }, fill: false },
+    { kind: "photoFilter", get label() { return tr("adjustments.photoFilter"); }, fill: false },
+    { kind: "channelMixer", get label() { return tr("adjustments.channelMixer"); }, fill: false },
+    { kind: "colorLookup", get label() { return tr("adjustments.colorLookup"); }, fill: false },
   ],
   [
-    { kind: "invert", label: "Invert", fill: false },
-    { kind: "posterize", label: "Posterize", fill: false },
-    { kind: "threshold", label: "Threshold", fill: false },
-    { kind: "gradientMap", label: "Gradient Map", fill: false },
-    { kind: "selectiveColor", label: "Selective Color", fill: false },
+    { kind: "invert", get label() { return tr("common.invert"); }, fill: false },
+    { kind: "posterize", get label() { return tr("adjustments.posterize"); }, fill: false },
+    { kind: "threshold", get label() { return tr("adjustments.threshold"); }, fill: false },
+    { kind: "gradientMap", get label() { return tr("adjustments.gradientMap"); }, fill: false },
+    { kind: "selectiveColor", get label() { return tr("adjustments.selectiveColor"); }, fill: false },
   ],
   [
-    { kind: "shadowsHighlights", label: "Shadows/Highlights", fill: false },
-    { kind: "hdrToning", label: "HDR Toning", fill: false },
-    { kind: "desaturate", label: "Desaturate", fill: false },
-    { kind: "replaceColor", label: "Replace Color", fill: false },
-    { kind: "equalize", label: "Equalize", fill: false },
+    { kind: "shadowsHighlights", get label() { return tr("adjustments.shadowsHighlights"); }, fill: false },
+    { kind: "hdrToning", get label() { return tr("adjustments.hdrToning"); }, fill: false },
+    { kind: "desaturate", get label() { return tr("adjustments.desaturate"); }, fill: false },
+    { kind: "replaceColor", get label() { return tr("adjustments.replaceColor"); }, fill: false },
+    { kind: "equalize", get label() { return tr("adjustments.equalize"); }, fill: false },
   ],
 ];
 
@@ -103,15 +104,15 @@ export const CURVE_IDENTITY: CurvePoint[] = [
 const ZERO_TONE: ColorBalanceTone = [0, 0, 0];
 
 export const SELECTIVE_RANGES: { key: SelectiveRange; label: string }[] = [
-  { key: "reds", label: "Reds" },
-  { key: "yellows", label: "Yellows" },
-  { key: "greens", label: "Greens" },
-  { key: "cyans", label: "Cyans" },
-  { key: "blues", label: "Blues" },
-  { key: "magentas", label: "Magentas" },
-  { key: "whites", label: "Whites" },
-  { key: "neutrals", label: "Neutrals" },
-  { key: "blacks", label: "Blacks" },
+  { key: "reds", get label() { return tr("common.reds"); } },
+  { key: "yellows", get label() { return tr("common.yellows"); } },
+  { key: "greens", get label() { return tr("common.greens"); } },
+  { key: "cyans", get label() { return tr("common.cyans"); } },
+  { key: "blues", get label() { return tr("common.blues"); } },
+  { key: "magentas", get label() { return tr("common.magentas"); } },
+  { key: "whites", get label() { return tr("common.whites"); } },
+  { key: "neutrals", get label() { return tr("adjustments.neutrals"); } },
+  { key: "blacks", get label() { return tr("common.blacks"); } },
 ];
 
 const zeroRanges = (): Record<SelectiveRange, [number, number, number, number]> =>
@@ -126,48 +127,48 @@ export interface LookDef {
 }
 
 export const LOOKS: LookDef[] = [
-  { key: "warm", label: "Warm afternoon" },
-  { key: "cool", label: "Cool morning" },
-  { key: "tealOrange", label: "Teal & orange" },
-  { key: "faded", label: "Faded film" },
-  { key: "bleach", label: "Bleach bypass" },
-  { key: "crossProcess", label: "Cross process" },
-  { key: "noir", label: "Film noir" },
-  { key: "vintage", label: "Vintage print" },
+  { key: "warm", get label() { return tr("adjustments.warmAfternoon"); } },
+  { key: "cool", get label() { return tr("adjustments.coolMorning"); } },
+  { key: "tealOrange", get label() { return tr("adjustments.tealOrange"); } },
+  { key: "faded", get label() { return tr("adjustments.fadedFilm"); } },
+  { key: "bleach", get label() { return tr("adjustments.bleachBypass"); } },
+  { key: "crossProcess", get label() { return tr("adjustments.crossProcess"); } },
+  { key: "noir", get label() { return tr("adjustments.filmNoir"); } },
+  { key: "vintage", get label() { return tr("adjustments.vintagePrint"); } },
 ];
 
 export const PHOTO_FILTERS: { label: string; color: string }[] = [
-  { label: "Warming (85)", color: "#ec8a00" },
-  { label: "Warming (LBA)", color: "#fa9600" },
-  { label: "Warming (81)", color: "#ebb113" },
-  { label: "Cooling (80)", color: "#006dff" },
-  { label: "Cooling (LBB)", color: "#005dff" },
-  { label: "Cooling (82)", color: "#00b5ff" },
-  { label: "Red", color: "#ea1a1a" },
-  { label: "Orange", color: "#f28426" },
-  { label: "Yellow", color: "#f9e31c" },
-  { label: "Green", color: "#19c919" },
-  { label: "Cyan", color: "#1dcbea" },
-  { label: "Blue", color: "#1d35ea" },
-  { label: "Violet", color: "#9b1dea" },
-  { label: "Magenta", color: "#e31de3" },
-  { label: "Sepia", color: "#ac7a33" },
-  { label: "Underwater", color: "#00c1b1" },
+  { get label() { return tr("adjustments.warming85"); }, color: "#ec8a00" },
+  { get label() { return tr("adjustments.warmingLba"); }, color: "#fa9600" },
+  { get label() { return tr("adjustments.warming81"); }, color: "#ebb113" },
+  { get label() { return tr("adjustments.cooling80"); }, color: "#006dff" },
+  { get label() { return tr("adjustments.coolingLbb"); }, color: "#005dff" },
+  { get label() { return tr("adjustments.cooling82"); }, color: "#00b5ff" },
+  { get label() { return tr("common.red"); }, color: "#ea1a1a" },
+  { get label() { return tr("common.orange"); }, color: "#f28426" },
+  { get label() { return tr("common.yellow"); }, color: "#f9e31c" },
+  { get label() { return tr("common.green"); }, color: "#19c919" },
+  { get label() { return tr("common.cyan"); }, color: "#1dcbea" },
+  { get label() { return tr("common.blue"); }, color: "#1d35ea" },
+  { get label() { return tr("common.violet"); }, color: "#9b1dea" },
+  { get label() { return tr("common.magenta"); }, color: "#e31de3" },
+  { get label() { return tr("common.sepia"); }, color: "#ac7a33" },
+  { get label() { return tr("adjustments.underwater"); }, color: "#00c1b1" },
 ];
 
 /** Black & White presets: reds, yellows, greens, cyans, blues, magentas. */
 export const BW_PRESETS: { label: string; values: [number, number, number, number, number, number] }[] = [
-  { label: "Default", values: [40, 60, 40, 60, 20, 80] },
-  { label: "Blue filter", values: [0, 0, 0, 100, 100, 100] },
-  { label: "Green filter", values: [40, 100, 100, 70, 0, 40] },
-  { label: "High contrast blue", values: [-20, -40, 0, 150, 150, 120] },
-  { label: "High contrast red", values: [120, 120, -10, -50, -50, 120] },
-  { label: "Infrared", values: [-40, 235, 144, -68, -3, -107] },
-  { label: "Maximum black", values: [0, 0, 0, 0, 0, 0] },
-  { label: "Maximum white", values: [100, 100, 100, 100, 100, 100] },
-  { label: "Neutral density", values: [128, 128, 100, 100, 128, 100] },
-  { label: "Red filter", values: [120, 110, -10, -50, -50, 120] },
-  { label: "Yellow filter", values: [120, 110, 40, -30, 0, 70] },
+  { get label() { return tr("common.default"); }, values: [40, 60, 40, 60, 20, 80] },
+  { get label() { return tr("adjustments.blueFilter"); }, values: [0, 0, 0, 100, 100, 100] },
+  { get label() { return tr("adjustments.greenFilter"); }, values: [40, 100, 100, 70, 0, 40] },
+  { get label() { return tr("adjustments.highContrastBlue"); }, values: [-20, -40, 0, 150, 150, 120] },
+  { get label() { return tr("adjustments.highContrastRed"); }, values: [120, 120, -10, -50, -50, 120] },
+  { get label() { return tr("adjustments.infrared"); }, values: [-40, 235, 144, -68, -3, -107] },
+  { get label() { return tr("adjustments.maximumBlack"); }, values: [0, 0, 0, 0, 0, 0] },
+  { get label() { return tr("adjustments.maximumWhite"); }, values: [100, 100, 100, 100, 100, 100] },
+  { get label() { return tr("adjustments.neutralDensity"); }, values: [128, 128, 100, 100, 128, 100] },
+  { get label() { return tr("adjustments.redFilter"); }, values: [120, 110, -10, -50, -50, 120] },
+  { get label() { return tr("adjustments.yellowFilter"); }, values: [120, 110, 40, -30, 0, 70] },
 ];
 
 export const createAdjustment = (kind: AdjustmentKind): Adjustment => {
@@ -241,25 +242,25 @@ export const createAdjustment = (kind: AdjustmentKind): Adjustment => {
 };
 
 export const HUE_RANGES: { key: HueRange; label: string }[] = [
-  { key: "reds", label: "Reds" },
-  { key: "yellows", label: "Yellows" },
-  { key: "greens", label: "Greens" },
-  { key: "cyans", label: "Cyans" },
-  { key: "blues", label: "Blues" },
-  { key: "magentas", label: "Magentas" },
+  { key: "reds", get label() { return tr("common.reds"); } },
+  { key: "yellows", get label() { return tr("common.yellows"); } },
+  { key: "greens", get label() { return tr("common.greens"); } },
+  { key: "cyans", get label() { return tr("common.cyans"); } },
+  { key: "blues", get label() { return tr("common.blues"); } },
+  { key: "magentas", get label() { return tr("common.magentas"); } },
 ];
 
 /** Photoshop's Hue/Saturation presets. */
 export const HUE_SAT_PRESETS: { label: string; value: Partial<Extract<Adjustment, { kind: "hueSaturation" }>> }[] = [
-  { label: "Default", value: { hue: 0, saturation: 0, lightness: 0, colorize: false, ranges: undefined } },
-  { label: "Cyanotype", value: { hue: 200, saturation: 25, lightness: 0, colorize: true, ranges: undefined } },
-  { label: "Increase saturation more", value: { hue: 0, saturation: 30, lightness: 0, colorize: false, ranges: undefined } },
-  { label: "Increase saturation", value: { hue: 0, saturation: 15, lightness: 0, colorize: false, ranges: undefined } },
-  { label: "Old style", value: { hue: 0, saturation: -40, lightness: 0, colorize: false, ranges: { yellows: { hue: 0, saturation: 20, lightness: 0 }, reds: { hue: 0, saturation: 15, lightness: 0 } } } },
-  { label: "Red boost", value: { hue: 0, saturation: 0, lightness: 0, colorize: false, ranges: { reds: { hue: 0, saturation: 40, lightness: 0 } } } },
-  { label: "Sepia", value: { hue: 35, saturation: 25, lightness: 0, colorize: true, ranges: undefined } },
-  { label: "Strong saturation", value: { hue: 0, saturation: 50, lightness: 0, colorize: false, ranges: undefined } },
-  { label: "Yellow boost", value: { hue: 0, saturation: 0, lightness: 0, colorize: false, ranges: { yellows: { hue: 0, saturation: 50, lightness: 0 } } } },
+  { get label() { return tr("common.default"); }, value: { hue: 0, saturation: 0, lightness: 0, colorize: false, ranges: undefined } },
+  { get label() { return tr("adjustments.cyanotype"); }, value: { hue: 200, saturation: 25, lightness: 0, colorize: true, ranges: undefined } },
+  { get label() { return tr("adjustments.increaseSaturationMore"); }, value: { hue: 0, saturation: 30, lightness: 0, colorize: false, ranges: undefined } },
+  { get label() { return tr("adjustments.increaseSaturation"); }, value: { hue: 0, saturation: 15, lightness: 0, colorize: false, ranges: undefined } },
+  { get label() { return tr("adjustments.oldStyle"); }, value: { hue: 0, saturation: -40, lightness: 0, colorize: false, ranges: { yellows: { hue: 0, saturation: 20, lightness: 0 }, reds: { hue: 0, saturation: 15, lightness: 0 } } } },
+  { get label() { return tr("adjustments.redBoost"); }, value: { hue: 0, saturation: 0, lightness: 0, colorize: false, ranges: { reds: { hue: 0, saturation: 40, lightness: 0 } } } },
+  { get label() { return tr("common.sepia"); }, value: { hue: 35, saturation: 25, lightness: 0, colorize: true, ranges: undefined } },
+  { get label() { return tr("adjustments.strongSaturation"); }, value: { hue: 0, saturation: 50, lightness: 0, colorize: false, ranges: undefined } },
+  { get label() { return tr("adjustments.yellowBoost"); }, value: { hue: 0, saturation: 0, lightness: 0, colorize: false, ranges: { yellows: { hue: 0, saturation: 50, lightness: 0 } } } },
 ];
 
 /* -------------------------------------------------------------------------

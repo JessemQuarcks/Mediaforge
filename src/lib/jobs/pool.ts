@@ -24,6 +24,7 @@
  * says `{ ready: true }` once its code has loaded.
  */
 import { JobCancelled } from "./cancel";
+import { tr } from "../../i18n";
 
 /** What the user is waiting on, in the order it is served. */
 export type Priority = "interactive" | "user" | "background";
@@ -174,7 +175,7 @@ export const createPool = (config: PoolConfig) => {
     if (entry && entry.state === "running") {
       settle(entry);
       if (outcome.cancelled) entry.reject(new JobCancelled());
-      else if (outcome.error !== undefined) entry.reject(new Error(outcome.error || "The job failed."));
+      else if (outcome.error !== undefined) entry.reject(new Error(outcome.error || tr("jobs.pool.theJobFailed")));
       else entry.resolve(outcome.result);
     }
     rest(slot);
@@ -214,7 +215,7 @@ export const createPool = (config: PoolConfig) => {
     if (entry && entry.state === "running") {
       settle(entry);
       const detail = (error as { message?: string } | null)?.message;
-      entry.reject(new Error(detail ? `The render stopped: ${detail}` : "The render stopped unexpectedly — the picture may be too large for the memory available."));
+      entry.reject(new Error(detail ? tr("jobs.pool.theRenderStoppedDetail", { detail }) : tr("jobs.pool.theRenderStoppedUnexpectedlyThePicture")));
     }
     pump();
   };

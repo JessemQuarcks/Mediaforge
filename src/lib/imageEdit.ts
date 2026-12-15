@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { ImageCrop, ImageElement } from "../types";
+import { tr } from "../i18n";
 
 export const NO_CROP: ImageCrop = { left: 0, top: 0, right: 0, bottom: 0 };
 
@@ -117,8 +118,8 @@ export const centredCropForRatio = (frame: Rect, ratio: number): ImageCrop => {
 
 /** Aspect presets for the crop tool. "original" means the image's own frame. */
 export const CROP_RATIOS: { label: string; value: string }[] = [
-  { label: "Free", value: "free" },
-  { label: "Original", value: "original" },
+  { get label() { return tr("common.free"); }, value: "free" },
+  { get label() { return tr("imageEdit.original"); }, value: "original" },
   { label: "1 : 1", value: "1" },
   { label: "4 : 3", value: String(4 / 3) },
   { label: "3 : 4", value: String(3 / 4) },

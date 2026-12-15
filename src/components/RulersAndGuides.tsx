@@ -6,6 +6,8 @@ import { makeGuide, rulerSteps, SNAP_PX, snapValue, ticksBetween } from "../lib/
 import { fromMm, PX_PER_MM, round } from "../lib/units";
 import { usePointerMm } from "../lib/pointerStore";
 import { track } from "../lib/track";
+import { tr } from "../i18n";
+import { numberText } from "../i18n/format";
 
 /** Ruler thickness, screen px. */
 export const RULER_PX = 18;
@@ -55,7 +57,7 @@ interface Drag {
   inside: boolean;
 }
 
-const formatMm = (mm: number, unit: Unit) => `${round(fromMm(mm, unit), unit === "cm" ? 3 : 2)} ${unit}`;
+const formatMm = (mm: number, unit: Unit) => `${numberText(round(fromMm(mm, unit), unit === "cm" ? 3 : 2))} ${unit}`;
 
 /**
  * Photoshop-style rulers along the top and left of the canvas, and the
@@ -205,7 +207,7 @@ const RulersAndGuides = ({
         data-guide-preview={opts.dashed ? "" : undefined}
         role={guide ? "separator" : undefined}
         aria-orientation={guide ? g.orientation : undefined}
-        aria-label={guide ? `${vertical ? "Vertical" : "Horizontal"} guide at ${formatMm(g.position, unit)}` : undefined}
+        aria-label={guide ? tr("rulersAndGuides.verticalGuideAtPositionHorizontal", { vertical, position: formatMm(g.position, unit) }) : undefined}
         className="absolute"
         style={{
           ...(vertical
@@ -355,8 +357,8 @@ const Ruler = ({
     <div
       role="presentation"
       data-ruler={orientation}
-      aria-label={horizontal ? "Horizontal ruler" : "Vertical ruler"}
-      title="Drag to make a guide"
+      aria-label={horizontal ? tr("rulersAndGuides.horizontalRuler") : tr("rulersAndGuides.verticalRuler")}
+      title={tr("rulersAndGuides.dragToMakeAGuide")}
       className="ruler absolute select-none overflow-hidden border-[var(--border)] bg-[var(--surface)] text-[var(--text-faint)]"
       style={
         horizontal

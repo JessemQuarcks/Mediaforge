@@ -26,10 +26,11 @@ import SavePreset from "./SavePreset";
 import Label from "./Label";
 import { Button, Select, Slider } from "./controls";
 import { Icon } from "./icons";
+import { perLocale, tr, trRich } from "../i18n";
 
-const LAYER_MODES = BLEND_MODE_GROUPS.flat().map((m) => ({ label: m.label, value: m.mode }));
-const KNOCKOUT_OPTIONS = KNOCKOUTS.map((k) => ({ label: k.label, value: k.value }));
-const BLEND_IF_OPTIONS = BLEND_IF_CHANNELS.map((c) => ({ label: c.label, value: c.channel }));
+const LAYER_MODES = perLocale(() => BLEND_MODE_GROUPS.flat().map((m) => ({ label: m.label, value: m.mode })));
+const KNOCKOUT_OPTIONS = perLocale(() => KNOCKOUTS.map((k) => ({ label: k.label, value: k.value })));
+const BLEND_IF_OPTIONS = perLocale(() => BLEND_IF_CHANNELS.map((c) => ({ label: c.label, value: c.channel })));
 const CHANNEL_COLOR: Record<BlendIfChannel, string> = { gray: "#ffffff", red: "#ff0000", green: "#00ff00", blue: "#0000ff" };
 
 /** What the dialog edits: the layer's opacity and its blending options. */
@@ -70,31 +71,31 @@ const BlendingOptionsPage = ({ draft, onChange, advanced, inGroup }: PageProps) 
 
   return (
     <div className="flex flex-col gap-3">
-      <Fieldset legend="General blending">
-        <Select label="Blend mode" value={s.blendMode ?? "normal"} options={LAYER_MODES} onChange={(m) => set({ blendMode: m as BlendMode })} />
-        <Slider label="Opacity" value={draft.opacity} min={0} max={100} suffix="%" resetTo={100} onChange={(opacity) => onChange({ ...draft, opacity })} />
+      <Fieldset legend={tr("layerStyleDialog.generalBlending")}>
+        <Select label={tr("common.blendMode")} value={s.blendMode ?? "normal"} options={LAYER_MODES} onChange={(m) => set({ blendMode: m as BlendMode })} />
+        <Slider label={tr("common.opacity")} value={draft.opacity} min={0} max={100} suffix="%" resetTo={100} onChange={(opacity) => onChange({ ...draft, opacity })} />
       </Fieldset>
 
       {advanced ? (
         <>
-          <Fieldset legend="Advanced blending">
-            <Slider label="Fill opacity" value={s.fillOpacity ?? 100} min={0} max={100} suffix="%" resetTo={100} onChange={(fillOpacity) => set({ fillOpacity })} />
+          <Fieldset legend={tr("layerStyleDialog.advancedBlending")}>
+            <Slider label={tr("layerStyleDialog.fillOpacity")} value={s.fillOpacity ?? 100} min={0} max={100} suffix="%" resetTo={100} onChange={(fillOpacity) => set({ fillOpacity })} />
             <div className="flex items-center gap-4">
               <span id="ls-channels" className="text-[11px] font-medium text-[var(--text-dim)]">
-                Channels
+                {tr("common.channels")}
               </span>
               <div role="group" aria-labelledby="ls-channels" className="flex items-center gap-3">
                 {(
                   [
-                    ["r", "R", "Red"],
-                    ["g", "G", "Green"],
-                    ["b", "B", "Blue"],
+                    ["r", "R", tr("layerStyleDialog.red")],
+                    ["g", "G", tr("layerStyleDialog.green")],
+                    ["b", "B", tr("layerStyleDialog.blue")],
                   ] as const
                 ).map(([key, short, name]) => (
-                  <label key={key} className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text)]" title={`${name} channel`}>
+                  <label key={key} className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text)]" title={tr("layerStyleDialog.nameChannel", { name })}>
                     <input
                       type="checkbox"
-                      aria-label={`${name} channel`}
+                      aria-label={tr("layerStyleDialog.nameChannel", { name })}
                       checked={channels[key]}
                       onChange={(e) => set({ channels: { ...channels, [key]: e.target.checked } })}
                     />
@@ -104,7 +105,7 @@ const BlendingOptionsPage = ({ draft, onChange, advanced, inGroup }: PageProps) 
               </div>
             </div>
             <Select
-              label="Knockout"
+              label={tr("layerStyleDialog.knockout")}
               value={knockout}
               options={KNOCKOUT_OPTIONS}
               onChange={(k) => set({ knockout: k as Knockout })}
@@ -112,37 +113,36 @@ const BlendingOptionsPage = ({ draft, onChange, advanced, inGroup }: PageProps) 
                 knockout === "none"
                   ? undefined
                   : knockout === "shallow" && inGroup
-                    ? "Punches through to the layers below this layer's group. Lower Fill opacity to see through."
+                    ? tr("layerStyleDialog.punchesThroughToTheLayersBelow")
                     : knockout === "shallow"
-                      ? "Not in a group, so this punches through to the paper, like Deep. Lower Fill opacity to see through."
-                      : "Punches through every layer beneath, down to the paper. Lower Fill opacity to see through."
+                      ? tr("layerStyleDialog.notInAGroupSoThis")
+                      : tr("layerStyleDialog.punchesThroughEveryLayerBeneathDown")
               }
             />
           </Fieldset>
 
-          <Fieldset legend="Blend If">
-            <Select label="Channel" value={channel} options={BLEND_IF_OPTIONS} onChange={(c) => setChannel(c as BlendIfChannel)} />
+          <Fieldset legend={tr("layerStyleDialog.blendIf")}>
+            <Select label={tr("common.channel")} value={channel} options={BLEND_IF_OPTIONS} onChange={(c) => setChannel(c as BlendIfChannel)} />
             <BlendIfSlider
-              label="This Layer"
+              label={tr("layerStyleDialog.thisLayer")}
               color={CHANNEL_COLOR[channel]}
               value={blendIfRange(s.blendIf, channel, "layer")}
               onChange={(range) => set({ blendIf: withBlendIfRange(s.blendIf, channel, "layer", range) })}
             />
             <BlendIfSlider
-              label="Underlying Layer"
+              label={tr("layerStyleDialog.underlyingLayer")}
               color={CHANNEL_COLOR[channel]}
               value={blendIfRange(s.blendIf, channel, "underlying")}
               onChange={(range) => set({ blendIf: withBlendIfRange(s.blendIf, channel, "underlying", range) })}
             />
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-              The layer shows only where its own values, and the values beneath it, lie between the stops. Alt-drag (Option-drag) half
-              of a stop to split it for a soft transition.
+              {tr("layerStyleDialog.theLayerShowsOnlyWhereIts")}
             </p>
           </Fieldset>
         </>
       ) : (
         <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-          Adjustment layers have no pixels of their own, so Fill opacity, Channels, Knockout and Blend If do not apply to them.
+          {tr("layerStyleDialog.adjustmentLayersHaveNoPixelsOf")}
         </p>
       )}
     </div>
@@ -247,8 +247,14 @@ const STYLE_PAGES: Record<StyleKey, (props: PageProps) => ReactNode> = {
 
 /** The dialog's pages, in the sidebar's order. */
 const PAGES: { id: string; label: string; render?: (props: PageProps) => ReactNode }[] = [
-  { id: "blending", label: "Blending Options", render: (props) => <BlendingOptionsPage {...props} /> },
-  ...STYLE_DEFS.map(({ key, label }) => ({ id: key as string, label, render: STYLE_PAGES[key] })),
+  { id: "blending", get label() { return tr("layerStyleDialog.blendingOptions"); }, render: (props) => <BlendingOptionsPage {...props} /> },
+  ...STYLE_DEFS.map((def) => ({
+    id: def.key as string,
+    get label() {
+      return def.label;
+    },
+    render: STYLE_PAGES[def.key],
+  })),
 ];
 
 const NO_BORDER = { style: "none" as const, width: 0, color: "#000000", radius: 0 };
@@ -265,7 +271,7 @@ const StyleSwatch = ({ draft }: { draft: LayerStyleDraft }) => {
   const sample: LabelElement = {
     id: "sample",
     type: "shape",
-    name: "Sample",
+    name: tr("layerStyleDialog.sample"),
     x: 6.5,
     y: 6.5,
     width: 14,
@@ -278,7 +284,7 @@ const StyleSwatch = ({ draft }: { draft: LayerStyleDraft }) => {
   };
   const design: LabelDesign = {
     id: "layer-style-swatch",
-    name: "Preview",
+    name: tr("common.preview"),
     width: 27,
     height: 27,
     unit: "mm",
@@ -288,7 +294,7 @@ const StyleSwatch = ({ draft }: { draft: LayerStyleDraft }) => {
     globalLight: draft.globalLight,
   };
   return (
-    <div role="img" aria-label="Style preview" className="mt-1 self-center overflow-hidden rounded-[var(--radius)] border border-[var(--border-strong)]">
+    <div role="img" aria-label={tr("layerStyleDialog.stylePreview")} className="mt-1 self-center overflow-hidden rounded-[var(--radius)] border border-[var(--border-strong)]">
       <Label design={design} number={1} />
     </div>
   );
@@ -401,7 +407,7 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
         ref={ref}
         role="dialog"
         aria-modal="true"
-        aria-label="Layer Style"
+        aria-label={tr("common.layerStyle")}
         tabIndex={-1}
         className="flex max-h-full flex-col overflow-hidden rounded-[calc(var(--radius)+4px)] border border-[var(--border-strong)] bg-[var(--surface)] shadow-2xl outline-none"
         style={{ width: "46rem", maxWidth: "100%", transform: `translate(${offset.x}px, ${offset.y}px)` }}
@@ -411,11 +417,11 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
           onPointerDown={startMove}
         >
           <h2 className="min-w-0 truncate text-[13px] font-semibold">
-            Layer Style <span className="font-normal text-[var(--text-faint)]">— {layerName}</span>
+            {trRich("layerStyleDialog.layerStyleLayername", { layerName }, { span: (c) => <span className="font-normal text-[var(--text-faint)]">{c}</span> })}
           </h2>
           <button
             type="button"
-            aria-label="Close dialog"
+            aria-label={tr("layerStyleDialog.closeDialog")}
             onClick={onClose}
             className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
           >
@@ -424,8 +430,8 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
         </header>
 
         <div className="flex min-h-0 flex-1">
-          <nav aria-label="Styles" className="w-44 shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface-2)] py-2">
-            <h3 className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">Styles</h3>
+          <nav aria-label={tr("layerStyleDialog.styles")} className="w-44 shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface-2)] py-2">
+            <h3 className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("layerStyleDialog.styles")}</h3>
             <ul className="flex flex-col">
               {PAGES.map((p) => {
                 const current = p.id === page.id;
@@ -441,7 +447,7 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
                       (usable ? (
                         <input
                           type="checkbox"
-                          aria-label={`${p.label} on`}
+                          aria-label={tr("layerStyleDialog.labelOn", { label: p.label })}
                           className="ml-3 shrink-0"
                           checked={stylesOn.includes(p.id)}
                           onChange={(e) => toggleStyle(p.id, e.target.checked)}
@@ -458,7 +464,7 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
                       type="button"
                       disabled={!usable}
                       aria-current={current ? "page" : undefined}
-                      title={!usable ? "Adjustment layers have no pixels to style" : undefined}
+                      title={!usable ? tr("layerStyleDialog.adjustmentLayersHaveNoPixelsTo") : undefined}
                       onClick={() => {
                         setPageId(p.id);
                         // Opening a style's page switches the style on, as in Photoshop.
@@ -476,8 +482,8 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
                     {p.id === "stroke" && usable && (
                       <button
                         type="button"
-                        aria-label="Add stroke"
-                        title="Add another stroke"
+                        aria-label={tr("layerStyleDialog.addStroke")}
+                        title={tr("layerStyleDialog.addAnotherStroke")}
                         disabled={(draft.layerStyle?.strokes?.length ?? 0) >= MAX_STROKES}
                         onClick={() => {
                           setDraft(withStrokes(draft, [preferredStyle("stroke"), ...(draft.layerStyle?.strokes ?? [])]));
@@ -505,24 +511,24 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
               OK
             </Button>
             <Button full onClick={onClose}>
-              Cancel
+              {tr("common.cancel")}
             </Button>
             <Button full variant="ghost" onClick={() => {
                 setDraft(initial);
                 setStrokeSel([0]);
-              }} title="Put every setting back to how it was when the dialog opened">
-              Reset
+              }} title={tr("layerStyleDialog.putEverySettingBackToHow")}>
+              {tr("common.reset")}
             </Button>
             <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] text-[var(--text)]">
               <input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} />
-              Preview
+              {tr("common.preview")}
             </label>
             <StyleSwatch draft={draft} />
             {advanced && (
               <div className="mt-1 flex flex-col gap-1.5 border-t border-[var(--border)] pt-2">
                 <select
-                  aria-label="Saved styles"
-                  title="Give the layer a style saved in the preset library"
+                  aria-label={tr("layerStyleDialog.savedStyles")}
+                  title={tr("layerStyleDialog.giveTheLayerAStyleSaved")}
                   className="w-full cursor-pointer rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-[11px] text-[var(--text)] disabled:opacity-50"
                   value=""
                   disabled={savedStyles.length === 0}
@@ -532,7 +538,7 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
                     if (p) setDraft({ ...draft, layerStyle: structuredClone(p.data) });
                   }}
                 >
-                  <option value="">{savedStyles.length ? "Apply a saved style…" : "No saved styles"}</option>
+                  <option value="">{savedStyles.length ? tr("layerStyleDialog.applyASavedStyle") : tr("layerStyleDialog.noSavedStyles")}</option>
                   {savedStyles.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -542,9 +548,9 @@ const LayerStyleDialog = ({ layerName, initial, advanced, inGroup, initialPage =
                 <SavePreset
                   kind="layerStyle"
                   data={draft.layerStyle}
-                  label="Save style…"
+                  label={tr("layerStyleDialog.saveStyle")}
                   disabled={!draft.layerStyle}
-                  disabledTitle="Switch on a style or change a blending option first"
+                  disabledTitle={tr("layerStyleDialog.switchOnAStyleOrChange")}
                 />
               </div>
             )}

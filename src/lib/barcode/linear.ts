@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 /**
  * The linear symbologies: Code 128 and EAN-13. Each turns a value into a
  * row of modules (1 = bar, 0 = space), all one module wide. Pure.
@@ -115,13 +116,12 @@ const modulesOf = (patterns: string[]): Uint8Array => {
 };
 
 export const encodeCode128 = (text: string): Encoded<LinearCode> => {
-  if (text === "") return { ok: false, error: "Nothing to encode: the value is empty." };
-  if (text.length > CODE128_MAX_LENGTH) return { ok: false, error: `Code 128 here holds up to ${CODE128_MAX_LENGTH} characters; this value has ${text.length}.` };
+  if (text === "") return { ok: false, error: tr("barcode.linear.nothingToEncodeTheValueIs") };
+  if (text.length > CODE128_MAX_LENGTH) return { ok: false, error: tr("barcode.linear.code128HereHoldsUpTo", { code128MaxLength: CODE128_MAX_LENGTH, count: text.length }) };
   const values = code128Values(text);
   if (!values) {
     const bad = [...text].find((ch) => ch.length !== 1 || ch.charCodeAt(0) < 32 || ch.charCodeAt(0) > 126) as string;
-    const name = bad === "\n" || bad === "\r" ? "a line break" : bad === "\t" ? "a tab" : `“${bad}”`;
-    return { ok: false, error: `Code 128 here holds plain ASCII letters, digits and punctuation: it can't encode ${name}.` };
+    return { ok: false, error: tr("barcode.linear.code128HereHoldsPlainAscii", { kind: bad === "\n" || bad === "\r" ? "lineBreak" : bad === "\t" ? "tab" : "character", character: bad }) };
   }
   const check = values.reduce((sum, v, i) => sum + v * Math.max(i, 1), 0) % 103;
   return { ok: true, code: { modules: modulesOf([...values, check, STOP].map((v) => CODE128_PATTERNS[v])), text } };
@@ -152,14 +152,14 @@ export const ean13CheckDigit = (twelve: string): number => {
  */
 export const encodeEan13 = (text: string): Encoded<LinearCode> => {
   const value = text.trim();
-  if (value === "") return { ok: false, error: "Nothing to encode: the value is empty." };
-  if (!/^\d+$/.test(value)) return { ok: false, error: "EAN-13 holds digits only." };
+  if (value === "") return { ok: false, error: tr("barcode.linear.nothingToEncodeTheValueIs") };
+  if (!/^\d+$/.test(value)) return { ok: false, error: tr("barcode.linear.ean13HoldsDigitsOnly") };
   if (value.length !== 12 && value.length !== 13) {
-    return { ok: false, error: `EAN-13 needs 12 digits (the 13th, the check digit, is worked out) or all 13; this value has ${value.length}.` };
+    return { ok: false, error: tr("barcode.linear.ean13Needs12DigitsThe", { count: value.length }) };
   }
   const check = ean13CheckDigit(value);
   if (value.length === 13 && Number(value[12]) !== check) {
-    return { ok: false, error: `The last digit of an EAN-13 is a check digit: for ${value.slice(0, 12)} it must be ${check}, not ${value[12]}.` };
+    return { ok: false, error: tr("barcode.linear.theLastDigitOfAnEan", { value: value.slice(0, 12), check, value2: value[12] }) };
   }
   const digits = value.slice(0, 12) + check;
   const parity = EAN_PARITY[Number(digits[0])];

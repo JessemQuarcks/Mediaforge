@@ -10,6 +10,7 @@
  * masks and hit testing — goes through this module, so they always agree.
  */
 import type { LabelElement, Warp, WarpStyle } from "../types";
+import { tr } from "../i18n";
 
 export interface Pt {
   x: number;
@@ -248,19 +249,19 @@ const WARP_FIELDS: Record<Exclude<WarpStyle, "custom">, (u: number, v: number, b
 };
 
 export const WARP_STYLES: { value: WarpStyle; label: string }[] = [
-  { value: "custom", label: "Custom" },
-  { value: "arc", label: "Arc" },
-  { value: "arcLower", label: "Arc lower" },
-  { value: "arcUpper", label: "Arc upper" },
-  { value: "arch", label: "Arch" },
-  { value: "bulge", label: "Bulge" },
-  { value: "flag", label: "Flag" },
-  { value: "wave", label: "Wave" },
-  { value: "fish", label: "Fish" },
-  { value: "rise", label: "Rise" },
-  { value: "inflate", label: "Inflate" },
-  { value: "squeeze", label: "Squeeze" },
-  { value: "twist", label: "Twist" },
+  { value: "custom", get label() { return tr("common.custom"); } },
+  { value: "arc", get label() { return tr("transform.arc"); } },
+  { value: "arcLower", get label() { return tr("transform.arcLower"); } },
+  { value: "arcUpper", get label() { return tr("transform.arcUpper"); } },
+  { value: "arch", get label() { return tr("transform.arch"); } },
+  { value: "bulge", get label() { return tr("transform.bulge"); } },
+  { value: "flag", get label() { return tr("transform.flag"); } },
+  { value: "wave", get label() { return tr("transform.wave"); } },
+  { value: "fish", get label() { return tr("transform.fish"); } },
+  { value: "rise", get label() { return tr("transform.rise"); } },
+  { value: "inflate", get label() { return tr("transform.inflate"); } },
+  { value: "squeeze", get label() { return tr("transform.squeeze"); } },
+  { value: "twist", get label() { return tr("transform.twist"); } },
 ];
 
 /** Inverse of the 4×4 Bernstein matrix at t = 0, ⅓, ⅔, 1 (solved once). */

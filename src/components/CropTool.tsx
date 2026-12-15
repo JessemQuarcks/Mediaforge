@@ -13,6 +13,8 @@ import { MIN_CROP_MM, boxFromDrag, boxInStage, limitBox, resizeCropBox, roundRec
 import { snapShift, snapValue } from "../lib/guides";
 import { fromMm, round } from "../lib/units";
 import { track } from "../lib/track";
+import { tr } from "../i18n";
+import { numberText } from "../i18n/format";
 
 /** What the canvas needs to run a canvas crop. */
 export interface CanvasCrop {
@@ -225,13 +227,13 @@ export const useCanvasCrop = ({ crop, unit, pointToMm, snapLines }: Deps) => {
     const c = crop;
     if (!c) return null;
     const { box, angle } = c.draft;
-    const size = `${round(fromMm(box.width, unit), 2)} × ${round(fromMm(box.height, unit), 2)} ${unit}`;
+    const size = `${numberText(round(fromMm(box.width, unit), 2))} × ${numberText(round(fromMm(box.height, unit), 2))} ${unit}`;
     const lineAngle = line ? straightenAngle(line.a, line.b) : 0;
     return (
       <>
         <div
           role="group"
-          aria-label="Crop canvas"
+          aria-label={tr("cropTool.cropCanvas")}
           data-crop-box={`${box.x},${box.y},${box.width},${box.height}`}
           className="canvas-crop-box pointer-events-none absolute"
           style={{ left: px(box.x), top: px(box.y), width: px(box.width), height: px(box.height) }}
@@ -242,7 +244,7 @@ export const useCanvasCrop = ({ crop, unit, pointToMm, snapLines }: Deps) => {
               key={handle.key}
               role="button"
               tabIndex={-1}
-              aria-label={`Crop handle ${handle.key}`}
+              aria-label={tr("cropTool.cropHandleKey", { key: handle.key })}
               onPointerDown={(e) => startResize(e, handle)}
               className="crop-handle pointer-events-auto absolute"
               style={{
@@ -254,7 +256,7 @@ export const useCanvasCrop = ({ crop, unit, pointToMm, snapLines }: Deps) => {
           ))}
           <span data-testid="crop-size" className="canvas-crop-size pointer-events-none absolute left-0 top-full mt-1.5 whitespace-nowrap">
             {size}
-            {Math.abs(angle) > 1e-4 ? ` · ${round(angle, 2)}°` : ""}
+            {Math.abs(angle) > 1e-4 ? ` · ${numberText(round(angle, 2))}°` : ""}
           </span>
         </div>
         {line && (
@@ -262,7 +264,7 @@ export const useCanvasCrop = ({ crop, unit, pointToMm, snapLines }: Deps) => {
             <line x1={px(line.a.x)} y1={px(line.a.y)} x2={px(line.b.x)} y2={px(line.b.y)} stroke="#000" strokeOpacity={0.6} strokeWidth={3} />
             <line x1={px(line.a.x)} y1={px(line.a.y)} x2={px(line.b.x)} y2={px(line.b.y)} stroke="#fff" strokeWidth={1.25} />
             <text x={px(line.b.x) + 10} y={px(line.b.y) - 8} className="canvas-crop-angle">
-              {round(lineAngle, 1)}°
+              {numberText(round(lineAngle, 1))}°
             </text>
           </svg>
         )}

@@ -165,8 +165,66 @@ Each file is written under a temporary name and renamed into place.
   larger ones are extrapolated (multi-page sheets have come out 10–15 % above the
   estimate).
 
+- **Colour**: every file carries its colour profile (*Embed colour profile*, on unless
+  switched off): PNG, JPEG and WebP carry sRGB IEC61966-2.1, and a PDF's pages are tagged
+  with it rather than left as untagged "device" colour. A PDF can instead be **CMYK** —
+  see Colour management below.
+
 Pixel layers and filtered smart objects are stored at 300 DPI, so they gain no detail
 above that; text, shapes and borders stay sharp at any resolution.
+
+## Colour management
+
+A screen makes colour with light and a press with ink, and a good many screen colours —
+the pure reds, greens and blues especially — have no ink that matches. The editor shows
+which, what they turn into, and lets you pull them back before anything is printed.
+
+- **Working space**: everything in a design is **sRGB IEC61966-2.1** — every colour value,
+  every stored pixel, every canvas the editor draws on. Pictures with another profile are
+  converted to it by the browser when they are placed. Files the editor writes say so
+  (see Export, above; Batch processing tags its pictures the same way).
+- **View ▸ Proof Colors** (Ctrl/⌘ + Alt + Y) shows the design on the canvas as it prints
+  under the chosen print condition. The label is drawn as a picture and every pixel put
+  through the condition, so it is exact for text, shapes, pictures, blend modes and
+  effects alike. While you edit, the change shows at once in working colours and is
+  proofed again as soon as the design holds still.
+- **View ▸ Gamut Warning** (Ctrl/⌘ + Shift + Y) paints over everything that won't print
+  (grey, or the colour chosen in Proof Setup). While either is on, the status bar says
+  how many of the design's colours won't print, and **every colour field** with such a
+  colour shows ⚠ and a swatch of the nearest colour that does: click it to use that.
+- **View ▸ Proof Setup…**
+  - *Device to simulate*: **Coated paper, offset (ISO 12647-2, FOGRA39)** or **Uncoated
+    paper, offset (FOGRA47)**, which are built in, or an **ICC profile** you load — the
+    print shop's, the one your printer's driver installed for the paper, or a standard one
+    from eci.org or color.org. CMYK press profiles and RGB printer profiles both work;
+    loaded profiles are kept in this browser.
+  - *Rendering intent* (relative colorimetric; perceptual and saturation where the profile
+    has them), *Black point compensation*, and *Simulate paper colour and black ink*,
+    which shows the paper's own white and the ink's own black instead of the screen's.
+  - *Colours in this design that won't print*: each with the nearest colour that does, how
+    far off it is (ΔE) and its ink percentages. **Pull back** swaps it for that colour
+    wherever the design uses it; **Pull all back** does the lot, as one undo step.
+    (Pictures aren't in the list: the gamut warning on the canvas shows those.)
+- **CMYK PDF**: in Export, a PDF's *Colour* can be **CMYK**. The pages (a label, or the
+  whole print sheet) are converted to process inks for the print condition, with its
+  rendering intent, and stored without loss; the file names the printing it is made for
+  (a PDF/X output intent) and, for a loaded ICC profile, carries the profile. This is the
+  file to send to a print shop.
+- **Image ▸ Mode ▸ CMYK Color** switches Proof Colors on.
+
+The built-in conditions are models, not measurements: the standard's colours for the
+paper, the solid inks and their overprints, mixed as halftones, with grey component
+replacement and the standard's ink limit (330 % coated, 300 % uncoated). Set against a
+measured FOGRA39 profile, the coated model prints any ink mix within about ΔE 2.5 on
+average and brings unprintable colours to within about ΔE 5 of where the profile puts
+them — good for seeing what won't print, not a contract proof. A loaded ICC profile is
+read exactly (its results match Little CMS to rounding) and is the one to trust for a
+particular press or printer. And a proof is only as true as the screen it is seen on.
+
+**File ▸ Print** hands the labels to the browser as text and shapes, which is what keeps
+them sharp; a browser gives a page no way to carry a profile or CMYK, so its colours are
+sRGB and the printer driver converts them. Where colour matters, export the print sheet
+as a PDF and print that.
 
 ## Batch processing
 
@@ -508,8 +566,121 @@ the saved workspace in use; **Manage workspaces…** renames and deletes them. T
 built-in ones can't be overwritten — save under a new name instead.
 
 The editor always reopens exactly as it was left — the workspace in use, and any changes
-made to it since. *Window ▸ Appearance & workspace ▸ Reset workspace* puts the layout
-and appearance back to the start; saved workspaces are kept.
+made to it since. *Window ▸ Appearance & workspace ▸ Workspace ▸ Reset workspace* puts
+the layout back to the start; saved workspaces, the appearance and saved themes are kept.
+
+## Appearance & themes
+
+**Appearance** in the top bar (or *Window ▸ Appearance & workspace…*) sets how the editor
+looks. Every setting applies as it is changed, with no reload — the dialog leaves the
+editor behind it undimmed so the change is seen on the real thing — and the look is
+kept in this browser across sessions. Only the editor is themed: the label keeps its own
+colours, as it prints.
+
+**Theme tab**
+
+- **Mode**: Dark, Light or **High contrast** — white on black with every edge drawn, no
+  faint greys, and a heavy focus ring. The ☀ / ☾ button in the bar flips light and dark.
+- **Accent colour**: six presets or a colour of your own. A colour too faint to see
+  against the panels is flagged; in High contrast it is lightened until it is clear
+  (4.5 : 1 against black) rather than left unreadable.
+- **Density**: *Comfortable*, or *Compact* — the same text in less room, so more of the
+  panels and the canvas fit on screen.
+- **Corner radius**: 0–16 px, for controls, panels and dialogs.
+- **Canvas — background behind the label**: the theme's own colour, a **shade** of grey
+  from black to white (a slider, with Black / Dark grey / Mid grey / Light grey / White
+  one click away), or a checkerboard.
+- **Themes**: *Dark*, *Light* and *High contrast* are built in. **Save as new theme…**
+  keeps the whole look — everything on this tab and the Components tab — under a name;
+  click a theme to switch to it. A theme that has been changed since it was picked says
+  *(changed)*: **Save changes** keeps the change in a saved theme, **Revert changes** puts
+  it back, and saved themes can be renamed and deleted. Deleting one leaves the editor
+  looking as it does. Themes are also in *Window ▸ Theme*.
+
+**Components tab** — how the standard controls are drawn everywhere, each with a live
+sample beside its settings:
+
+| Component | Settings |
+| --- | --- |
+| **Buttons** | Main button *Solid / Soft / Outline*; shape *Corner radius / Pill* |
+| **Text fields & dropdowns** | *Filled / Outline / Underline* |
+| **Checkboxes & radio buttons** | Size *Small / Medium / Large*; checkbox shape *Square / Rounded / Circle*; chosen radio button *Filled / Dot* |
+| **Switches** | *Pill / Square* |
+| **Sliders** | Handle *Round / Square / Bar*; track *Thin / Thick* |
+| **Menus & chosen options** | Highlight *Solid / Soft* (the row under the pointer; the chosen option of a segmented control) |
+| **Keyboard focus** | Ring *Thin / Medium / Thick* |
+
+Checkboxes and radio buttons are now drawn by the editor in the accent colour, rather
+than by the browser in its own blue. The **Workspace tab** holds the layout settings,
+panels and bars, keyboard shortcuts and *Reset workspace*.
+
+The corner and canvas-backdrop settings from earlier versions are carried over the first
+time this version opens.
+
+## Languages
+
+The editor is in **English** and **German (Deutsch)**. Every piece of text it shows — menus,
+panels, dialogs, tooltips, notices, errors, the names of tools, filters and blend modes —
+comes from a message catalogue, so another language is a translation file, not a change to
+the code.
+
+- **Choosing**: *Appearance ▸ Language* (a tab of Appearance & workspace), or
+  *Window ▸ Language*, where each language is listed under its own name. The change is
+  immediate: nothing reloads, open dialogs stay open, the undo history and the selection
+  are untouched. *Automatic* follows the browser's language (German where the browser is
+  set to German, English otherwise) and is the default; a choice is kept in this browser.
+- **Numbers** are written as the language writes them: `12.5 mm` in English, `12,5 mm` in
+  German. Number fields show the same and take **either** decimal mark — in German `12,5`
+  and `12.5` are both twelve and a half (and `1.234` is one thousand two hundred and
+  thirty-four, as a German spreadsheet reads it). Counts use the language's plural forms
+  ("1 label", "3 labels"; "1 Etikett", "3 Etiketten").
+- **Dates and times** follow the language too ("8 Dec, 14:32" / "8. Dez., 14:32"), in the
+  regional form the browser asks for where it has one (`de-AT`, `de-CH`, `en-US`).
+- **Keyboard shortcuts** are shown as the keys are labelled ("Strg+Umschalt+Z", "Entf").
+- **Your designs are not translated.** Layer names and the text on a label stay as written.
+  A new layer, a preset or a template is named in the language in use when it is made, and
+  from then on the name is the design's. The same goes for the steps already in the
+  History panel and for recorded actions' names.
+
+What stays in English: messages that come from the local AI server (`ai-server/`), which
+has no catalogue of its own; the rare error raised inside a background worker; and "OK".
+
+### For developers: adding text, adding a language
+
+```
+src/i18n/locales/en.json   the catalogue: every message, by key (the original)
+src/i18n/locales/de.json   a translation: the same keys
+```
+
+- Text is never written into a component. `tr("exportDialog.quality")` looks a message up in
+  the language on screen; `tr("exportDialog.onePdfOfPages", { pages })` fills in values.
+  Keys are typed from `en.json`, so a wrong key is a compile error.
+- Messages are ICU MessageFormat: `{name}` for a value, `{count, plural, one {…} other {…}}`
+  for a plural, `{kind, select, layer {…} other {…}}` for a choice. Each variant is a whole
+  phrase — a sentence is never glued together from words chosen in code, because another
+  language may order or inflect them differently. `trRich` is for a message with markup in it
+  (`<strong>…</strong>`), which a translation may move.
+- Numbers and dates go through `src/i18n/format.ts` (`numberText`, `fixed`, `parseNumber`,
+  `formatDate`, `formatTime`); a number passed to `tr` as a value is written with the
+  locale's decimal mark by itself.
+- A table of labels a module keeps as a constant must read its messages when shown, not when
+  the module loads: a getter (`get label() { return tr("…"); }`) or `perLocale(() => […])`.
+- `npm run i18n:extract` moves any hardcoded text it finds into the catalogue (it reads the
+  source as TypeScript does: JSX text, the attributes and properties that carry text,
+  notices, sentences; interleaved values become placeholders and hand-made plurals become
+  plural messages). `npm run i18n:check` — part of `npm run ci` — fails if any is left, or if a
+  catalogue has a key the code doesn't use or lacks one it does.
+- The tests hold the rest: every translation must have every key and fill in exactly the
+  values its original does (`src/i18n/catalog.test.ts`); and under a **pseudo-locale**, in
+  which every message is marked ⟦like this⟧, the editor, every menu, every dialog the menus
+  open, every panel and every tool's options are swept for text that isn't marked
+  (`src/App.i18n.sweep.test.tsx`) — text that never went through the catalogue, or was read
+  from it once and kept.
+- **A new language**: copy `en.json` to `<code>.json` and translate the values; add it to
+  `LOCALES` in `src/i18n/locales.ts` and to the loaders in `src/i18n/index.ts`, and to
+  `translations` in `catalog.test.ts`. A language with more plural forms than English (Polish,
+  Arabic) simply spells out more variants (`few`, `many`); the editor asks the language's own
+  rules which one applies.
 
 ## Getting around: Navigator, zoom and Fit on screen
 
@@ -551,7 +722,7 @@ and appearance back to the start; saved workspaces are kept.
   (or *Exit*, at the top edge of the window) brings everything back exactly where it was.
   It is also in *View* and *Window ▸ Layout*. A reload always opens with the menus showing.
 
-The same layout settings are in *Appearance & workspace*.
+The same layout settings are in *Appearance & workspace ▸ Workspace*.
 
 ## Move tool & Free Transform
 
@@ -1260,7 +1431,8 @@ and 8 or 16 bits/channel; the tab shows it when it isn't RGB/8 (e.g. "Gray/8").
   too, and they can't be switched back on until the mode allows them. Edit Contents opens in the
   document's mode.
 - CMYK, Lab and 16-bit record the mode the design is meant for and restrict filters as Photoshop
-  does. There is no colour-managed conversion or soft-proofing: colours on screen stay as they are.
+  does. The design's colours stay sRGB (the working space); choosing CMYK Color switches on
+  View ▸ Proof Colors, which shows them as they print — see Colour management.
 
 ### Filter ▸ Noise
 
@@ -1455,6 +1627,18 @@ src/lib/smartObjects.ts  smart objects: convert, linked sources, Convert to Laye
 src/lib/smartRender.ts   filtered smart objects: rasterise contents, run filters, cache by identity
 src/lib/filterOps.ts     filters on layers (smart or destructive), filter masks, Rasterize
 src/lib/colorMode.ts     Image ▸ Mode: colour modes, what the Filter Gallery needs, converting
+src/lib/color/       colour management
+  spaces.ts            the working space (sRGB) and the connection space: XYZ and L*a*b* under D50, Oklab, ΔE (pure)
+  condition.ts         a print condition: device values for a colour, the colour device values print as
+  press.ts             the built-in conditions: ISO 12647-2 coated and uncoated as Neugebauer models, separations (pure)
+  icc.ts               ICC profiles read as print conditions: the lookup tables each way, the paper white (pure)
+  proof.ts             a colour proofed exactly; the 33³ table pictures go through; the gamut check; separating to inks (pure)
+  srgbProfile.ts       the working space as an ICC profile, for the files the editor writes (pure)
+  designColors.ts      the flat colours a design uses, and swapping them (pure)
+  profileStore.ts      loaded ICC profiles, kept in IndexedDB
+  useColorManagement.ts  the conditions on offer, the one in use and its table; prefs.ts what the workspace remembers
+src/components/ProofOverlay.tsx      the label as it prints, drawn over the live label on the canvas
+src/components/ProofSetupDialog.tsx  View ▸ Proof Setup…
 src/lib/filters/
   noise.ts             Add Noise, Despeckle, Dust & Scratches, Median, Reduce Noise (pure)
   blur.ts              Average, Blur, Blur More, Box, Gaussian, Lens, Motion, Radial, Shape, Smart, Surface (pure)
@@ -1495,6 +1679,17 @@ src/components/warp/stageWorker.ts, stageSurface.ts
 src/lib/lazyComponent.tsx  components whose code loads on demand (components/lazy.ts lists them)
 src/lib/layerOps.ts  selection × layer operations (mask from selection, Ctrl+J, …)
 src/lib/layers.ts    the layer tree over a flat array: groups, moves, and where a drag in the panel lands (pure)
+src/i18n/            the editor's language
+  index.ts             the locale in use; tr / trRich (messages by key); perLocale; switching, remembering, starting
+  message.ts           ICU messages: values, plurals, selects — compiled once, filled in on demand (pure)
+  format.ts            numbers and dates as the locale writes them; reading a number a person typed
+  locales.ts           the languages there are; matching a browser's; the pseudo-locale
+  locales/*.json       the catalogues: en.json is the original
+  sweep.ts             for tests: what is on screen that did not come from the catalogue
+scripts/i18n/        extract.mjs (hardcoded text → catalogue), catalog.mjs (unused / missing / untranslated keys)
+src/lib/theme.ts     the appearance (mode, accent, density, corners, canvas, component styles) as CSS variables and
+                     data- attributes on the root element; saved themes; contrast checks (pure, plus the hook)
+src/components/AppearanceDialog.tsx  Appearance & workspace: the Theme, Components and Workspace tabs
 src/lib/workspace.ts panel layout (docked / floating / icon / tab groups), where a dragged panel drops, snapping; Layers panel options
 src/lib/workspaces.ts named workspaces: the presets, saving, switching, "changed since" (pure)
 src/components/LayerList.tsx, LayerThumb.tsx   the Layers panel's rows and their live thumbnails

@@ -14,6 +14,7 @@
  * and every slider move only re-runs `colorRangeMask`.
  */
 import type { Rgba } from "./wand";
+import { tr } from "../../i18n";
 
 /** What a colour range selects. */
 export type ColorRangeKind =
@@ -30,17 +31,17 @@ export type ColorRangeKind =
   | "skin";
 
 export const COLOR_RANGE_KINDS: { value: ColorRangeKind; label: string }[] = [
-  { value: "sampled", label: "Sampled colors" },
-  { value: "reds", label: "Reds" },
-  { value: "yellows", label: "Yellows" },
-  { value: "greens", label: "Greens" },
-  { value: "cyans", label: "Cyans" },
-  { value: "blues", label: "Blues" },
-  { value: "magentas", label: "Magentas" },
-  { value: "highlights", label: "Highlights" },
-  { value: "midtones", label: "Midtones" },
-  { value: "shadows", label: "Shadows" },
-  { value: "skin", label: "Skin tones" },
+  { value: "sampled", get label() { return tr("selection.colorRange.sampledColors"); } },
+  { value: "reds", get label() { return tr("common.reds"); } },
+  { value: "yellows", get label() { return tr("common.yellows"); } },
+  { value: "greens", get label() { return tr("common.greens"); } },
+  { value: "cyans", get label() { return tr("common.cyans"); } },
+  { value: "blues", get label() { return tr("common.blues"); } },
+  { value: "magentas", get label() { return tr("common.magentas"); } },
+  { value: "highlights", get label() { return tr("common.highlights"); } },
+  { value: "midtones", get label() { return tr("common.midtones"); } },
+  { value: "shadows", get label() { return tr("common.shadows"); } },
+  { value: "skin", get label() { return tr("selection.colorRange.skinTones"); } },
 ];
 
 export const isToneKind = (k: ColorRangeKind) => k === "highlights" || k === "midtones" || k === "shadows";
@@ -141,11 +142,11 @@ const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.07
 export type SampleSize = 1 | 3 | 5 | 11 | 31;
 
 export const SAMPLE_SIZES: { value: SampleSize; label: string }[] = [
-  { value: 1, label: "Point sample" },
-  { value: 3, label: "3 by 3 average" },
-  { value: 5, label: "5 by 5 average" },
-  { value: 11, label: "11 by 11 average" },
-  { value: 31, label: "31 by 31 average" },
+  { value: 1, get label() { return tr("selection.colorRange.pointSample"); } },
+  { value: 3, get label() { return tr("selection.colorRange.n3ByAverage"); } },
+  { value: 5, get label() { return tr("selection.colorRange.n5ByAverage"); } },
+  { value: 11, get label() { return tr("selection.colorRange.n11ByAverage"); } },
+  { value: 31, get label() { return tr("selection.colorRange.n31ByAverage"); } },
 ];
 
 /**
@@ -454,11 +455,11 @@ export const describeColorRange = (s: ColorRangeSettings): string => {
   if (s.kind === "sampled") {
     const add = s.samples.filter((x) => !x.subtract).length;
     const sub = s.samples.length - add;
-    parts.push(`${add} ${add === 1 ? "colour" : "colours"}${sub ? `, ${sub} taken out` : ""}`, `tolerance ${Math.round(s.tolerance)}`, `fuzziness ${Math.round(s.fuzziness)}`);
+    parts.push(tr("selection.colorRange.addColourSubTakenOutColours", { add, sub: sub ? sub : "", sub2: !!(sub) }), `tolerance ${Math.round(s.tolerance)}`, `fuzziness ${Math.round(s.fuzziness)}`);
     if (s.localized) parts.push(`localized ${Math.round(s.range)} %`);
   } else if (isToneKind(s.kind)) {
-    parts.push(s.kind === "midtones" ? `${Math.round(s.shadows)}–${Math.round(s.highlights)}` : s.kind === "shadows" ? `up to ${Math.round(s.shadows)}` : `from ${Math.round(s.highlights)}`, `fuzziness ${Math.round(s.fuzziness)}`);
-  } else if (s.kind === "skin") parts.push(`fuzziness ${Math.round(s.fuzziness)}`);
+    parts.push(s.kind === "midtones" ? `${Math.round(s.shadows)}–${Math.round(s.highlights)}` : s.kind === "shadows" ? tr("selection.colorRange.upToShadows", { shadows: Math.round(s.shadows) }) : tr("selection.colorRange.fromHighlights", { highlights: Math.round(s.highlights) }), tr("selection.colorRange.fuzzinessFuzziness", { fuzziness: Math.round(s.fuzziness) }));
+  } else if (s.kind === "skin") parts.push(tr("selection.colorRange.fuzzinessFuzziness", { fuzziness: Math.round(s.fuzziness) }));
   if (s.invert) parts.push("inverted");
-  return `${s.kind === "sampled" ? "Color Range" : `Color Range: ${kind}`}${parts.length ? ` (${parts.join(", ")})` : ""}`;
+  return tr("selection.colorRange.colorRangePartsKind", { kind: s.kind === "sampled" ? "" : kind, isSampled: s.kind === "sampled", parts: parts.length ? parts.join(", ") : "", count: !!(parts.length) });
 };

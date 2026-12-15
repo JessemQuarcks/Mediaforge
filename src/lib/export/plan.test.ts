@@ -242,7 +242,12 @@ describe("remembered settings", () => {
       transparent: false,
       paperId: "letter",
       annotations: false,
+      profile: true,
+      color: "rgb",
     });
+    // The profile stays out only when that was chosen; CMYK only when asked for.
+    expect(sanitizeSettings({ profile: false, color: "cmyk" })).toMatchObject({ profile: false, color: "cmyk" });
+    expect(sanitizeSettings({ profile: "no", color: "lab" })).toMatchObject({ profile: true, color: "rgb" });
     // Annotations are asked for each time, never remembered.
     expect(sanitizeSettings({ annotations: true }).annotations).toBe(false);
     expect(sanitizeSettings({ format: "tiff", source: "x", dpi: 1e9, quality: -4, transparent: "yes", paperId: "a0" })).toEqual(DEFAULT_EXPORT);

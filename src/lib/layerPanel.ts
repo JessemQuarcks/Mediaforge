@@ -1,16 +1,17 @@
 import type { CSSProperties } from "react";
 import type { LayerColorTag } from "../types";
 import type { ThumbBackground } from "./workspace";
+import { tr } from "../i18n";
 
 /** Colour labels, as swatches. Shared by the rows and the menus that set them. */
 export const COLOR_TAGS: { tag: LayerColorTag; label: string; color: string }[] = [
-  { tag: "red", label: "Red", color: "#e5484d" },
-  { tag: "orange", label: "Orange", color: "#f08c2e" },
-  { tag: "yellow", label: "Yellow", color: "#e2c22f" },
-  { tag: "green", label: "Green", color: "#46a758" },
-  { tag: "blue", label: "Blue", color: "#3e8ef0" },
-  { tag: "violet", label: "Violet", color: "#8e62d9" },
-  { tag: "gray", label: "Gray", color: "#8b939e" },
+  { tag: "red", get label() { return tr("common.red"); }, color: "#e5484d" },
+  { tag: "orange", get label() { return tr("common.orange"); }, color: "#f08c2e" },
+  { tag: "yellow", get label() { return tr("common.yellow"); }, color: "#e2c22f" },
+  { tag: "green", get label() { return tr("common.green"); }, color: "#46a758" },
+  { tag: "blue", get label() { return tr("common.blue"); }, color: "#3e8ef0" },
+  { tag: "violet", get label() { return tr("common.violet"); }, color: "#8e62d9" },
+  { tag: "gray", get label() { return tr("common.gray"); }, color: "#8b939e" },
 ];
 
 export const colorTagHex = (tag: LayerColorTag | undefined): string | undefined =>

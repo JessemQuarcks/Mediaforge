@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from "react";
 import type { ActionDef, ActionStep } from "./model";
 import { BUILT_IN_ACTIONS, cleanActionName, MAX_ACTIONS, MAX_STEPS, newActionId, normalizeAction, isUnsupported } from "./model";
+import { tr } from "../../i18n";
 
 export const ACTIONS_KEY = "label-number-generator:actions:v1";
 export const ACTIONS_FORMAT = "label-number-generator/actions";
@@ -98,7 +99,7 @@ const nameKey = (n: string) => n.trim().toLowerCase();
 /** `base`, or "base (2)", "base (3)"… — the first no action has. */
 export const freeActionName = (base: string, list: ActionDef[] = getActions()): string => {
   const taken = new Set(allActions(list).map((a) => nameKey(a.name)));
-  const start = cleanActionName(base) || "Action";
+  const start = cleanActionName(base) || tr("actions.store.action");
   if (!taken.has(nameKey(start))) return start;
   const stem = start.replace(/\s*\(\d+\)$/, "") || start;
   for (let n = 2; ; n++) {
@@ -108,27 +109,27 @@ export const freeActionName = (base: string, list: ActionDef[] = getActions()): 
 };
 
 export type ActionResult = { ok: true; id: string } | { ok: false; message: string };
-const STORAGE_MESSAGE = "The browser refused to save it (storage is full or blocked) — it lasts until the editor is reloaded.";
+const STORAGE_MESSAGE = () => tr("actions.store.theBrowserRefusedToSaveIt");
 
 /** A new action with these steps. Its name is made unique. */
 export const createAction = (name: string, steps: ActionStep[] = []): ActionResult => {
   const list = getActions();
-  if (list.length >= MAX_ACTIONS) return { ok: false, message: `There can be at most ${MAX_ACTIONS} actions. Delete some first.` };
+  if (list.length >= MAX_ACTIONS) return { ok: false, message: tr("actions.store.thereCanBeAtMostMaxactions", { maxActions: MAX_ACTIONS }) };
   const action: ActionDef = { id: newActionId(), name: freeActionName(name, list), steps: steps.slice(0, MAX_STEPS), created: Date.now() };
-  return saveActions([...list, action]) ? { ok: true, id: action.id } : { ok: false, message: STORAGE_MESSAGE };
+  return saveActions([...list, action]) ? { ok: true, id: action.id } : { ok: false, message: STORAGE_MESSAGE() };
 };
 
 const update = (id: string, fn: (a: ActionDef) => ActionDef): ActionResult => {
   const list = getActions();
-  if (!list.some((a) => a.id === id)) return { ok: false, message: "That action is no longer there." };
-  return saveActions(list.map((a) => (a.id === id ? fn(a) : a))) ? { ok: true, id } : { ok: false, message: STORAGE_MESSAGE };
+  if (!list.some((a) => a.id === id)) return { ok: false, message: tr("actions.store.thatActionIsNoLongerThere") };
+  return saveActions(list.map((a) => (a.id === id ? fn(a) : a))) ? { ok: true, id } : { ok: false, message: STORAGE_MESSAGE() };
 };
 
 export const renameAction = (id: string, name: string): ActionResult => {
   const clean = cleanActionName(name);
-  if (!clean) return { ok: false, message: "An action needs a name." };
+  if (!clean) return { ok: false, message: tr("actions.store.anActionNeedsAName") };
   const clash = allActions(getActions()).find((a) => a.id !== id && nameKey(a.name) === nameKey(clean));
-  if (clash) return { ok: false, message: `There is already an action called “${clash.name}”.` };
+  if (clash) return { ok: false, message: tr("actions.store.thereIsAlreadyAnActionCalled", { name: clash.name }) };
   return update(id, (a) => ({ ...a, name: clean }));
 };
 
@@ -140,7 +141,7 @@ export const setSteps = (id: string, steps: ActionStep[]): ActionResult => updat
 
 export const deleteAction = (id: string): ActionResult => {
   const list = getActions();
-  return saveActions(list.filter((a) => a.id !== id)) ? { ok: true, id } : { ok: false, message: STORAGE_MESSAGE };
+  return saveActions(list.filter((a) => a.id !== id)) ? { ok: true, id } : { ok: false, message: STORAGE_MESSAGE() };
 };
 
 /** Move an action up (-1) or down (1) the list. */
@@ -150,7 +151,7 @@ export const moveAction = (id: string, direction: 1 | -1): ActionResult => {
   const to = at + direction;
   if (at < 0 || to < 0 || to >= list.length) return { ok: true, id };
   [list[at], list[to]] = [list[to], list[at]];
-  return saveActions(list) ? { ok: true, id } : { ok: false, message: STORAGE_MESSAGE };
+  return saveActions(list) ? { ok: true, id } : { ok: false, message: STORAGE_MESSAGE() };
 };
 
 /* ---------- steps ---------- */
@@ -189,7 +190,7 @@ export const serializeActions = (actions: ActionDef[]): string =>
 
 export const actionsFileName = (name: string) => {
   const safe = (cleanActionName(name) || "Actions").replace(/[\\/:*?"<>|]/g, "-").replace(/^\.+/, "").trim();
-  return `${safe || "Actions"}.actions.json`;
+  return `${safe || tr("common.actions")}.actions.json`;
 };
 
 export interface ParsedActions {
@@ -204,36 +205,36 @@ export interface ParsedActions {
 export const parseActionsFile = (text: string, file: string): ParsedActions => {
   const out: ParsedActions = { actions: [], problems: [], unplayable: [] };
   const body = text.replace(/^\uFEFF/, "").trim();
-  if (!body) return { ...out, problems: [`${file}: the file is empty.`] };
+  if (!body) return { ...out, problems: [tr("actions.store.fileTheIsEmpty", { file })] };
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
   } catch {
-    return { ...out, problems: [`${file}: this isn’t an actions file — it can’t be read as JSON (it may be damaged or cut short).`] };
+    return { ...out, problems: [tr("actions.store.fileThisIsntAnActionsIt", { file })] };
   }
   const rec = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   const list = Array.isArray(parsed) ? parsed : rec && Array.isArray(rec.actions) ? rec.actions : null;
   if (!list) {
-    if (rec && Array.isArray(rec.presets)) return { ...out, problems: [`${file}: this is a preset set — import it in Edit ▸ Preset library.`] };
-    if (rec && Array.isArray(rec.designs)) return { ...out, problems: [`${file}: this is a project or design file, not actions.`] };
-    return { ...out, problems: [`${file}: this isn’t an actions file — it has no list of actions.`] };
+    if (rec && Array.isArray(rec.presets)) return { ...out, problems: [tr("actions.store.fileThisIsAPresetSet", { file })] };
+    if (rec && Array.isArray(rec.designs)) return { ...out, problems: [tr("actions.store.fileThisIsAProjectOr", { file })] };
+    return { ...out, problems: [tr("actions.store.fileThisIsntAnActionsIt2", { file })] };
   }
-  if (list.length === 0) return { ...out, problems: [`${file}: there are no actions in it.`] };
+  if (list.length === 0) return { ...out, problems: [tr("actions.store.fileThereAreNoActionsIn", { file })] };
   list.slice(0, MAX_ACTIONS).forEach((v, i) => {
     const a = normalizeAction(v);
     if (!a) {
-      out.problems.push(`${file}: action ${i + 1} couldn’t be read${typeof v === "object" && v && !("name" in v) ? " (it has no name)" : ""}.`);
+      out.problems.push(tr("actions.store.fileActionICouldntBeRead", { file, i: i + 1, isObject: !!(typeof v === "object" && v && !("name" in v)) }));
       return;
     }
     if (a.steps.length === 0) {
-      out.problems.push(`${file}: “${a.name}” has no steps that could be read.`);
+      out.problems.push(tr("actions.store.fileNameHasNoStepsThat", { file, name: a.name }));
       return;
     }
     const bad = a.steps.filter(isUnsupported).length;
     if (bad) out.unplayable.push({ name: a.name, steps: bad });
     out.actions.push(a);
   });
-  if (list.length > MAX_ACTIONS) out.problems.push(`${file}: only the first ${MAX_ACTIONS} actions were read.`);
+  if (list.length > MAX_ACTIONS) out.problems.push(tr("actions.store.fileOnlyTheFirstMaxactionsActions", { file, maxActions: MAX_ACTIONS }));
   return out;
 };
 
@@ -251,13 +252,13 @@ export const importActions = (parsed: ParsedActions): ImportOutcome => {
   let list = [...getActions()];
   for (const a of parsed.actions) {
     if (list.length >= MAX_ACTIONS) {
-      result.problems.push(`“${a.name}” wasn’t added: there can be at most ${MAX_ACTIONS} actions.`);
+      result.problems.push(tr("actions.store.nameWasntAddedThereCanBe", { name: a.name, maxActions: MAX_ACTIONS }));
       continue;
     }
     const name = freeActionName(a.name, list);
     list = [...list, { ...a, id: newActionId(), name, created: Date.now() }];
     result.added.push(name === a.name ? { name } : { name: a.name, renamed: name });
   }
-  if (result.added.length && !saveActions(list)) return { ...result, added: [], error: "The browser refused to save the imported actions (storage is full or blocked)." };
+  if (result.added.length && !saveActions(list)) return { ...result, added: [], error: tr("actions.store.theBrowserRefusedToSaveThe") };
   return result;
 };

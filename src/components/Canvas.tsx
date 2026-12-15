@@ -6,7 +6,6 @@ import { isPathText, isPointText, MM_PER_PT } from "../lib/textLayout";
 import type { ToolId } from "../lib/tools";
 import { lineBox } from "../lib/shapes";
 import type { SelectMode } from "../lib/useDesigns";
-import type { CanvasBackdrop } from "../lib/workspace";
 import type { Rect } from "../lib/imageEdit";
 import { cropFromRect, cropRect, fullFrame, imageContentStyle } from "../lib/imageEdit";
 import { setPointerMm } from "../lib/pointerStore";
@@ -25,6 +24,8 @@ import { BrushStroke } from "../lib/brush";
 import { decodeRaster, pxPerMm, rasterHit, RASTER_DPI } from "../lib/raster";
 import { effectsToCss } from "../lib/effects";
 import { OVERLAY_FILTER_ID } from "../lib/channels/channels";
+import ProofOverlay from "./ProofOverlay";
+import type { CanvasProof } from "./ProofOverlay";
 import type { CanvasCrop, CropSnap } from "./CropTool";
 import { useCanvasCrop } from "./CropTool";
 import SelectionOverlay from "./SelectionOverlay";
@@ -60,6 +61,7 @@ import { useAnnotationTools } from "./AnnotationTools";
 import type { CanvasSlices } from "./SliceTool";
 import { useSliceTool } from "./SliceTool";
 import type { PointSnap } from "../lib/annotations/model";
+import { tr } from "../i18n";
 
 export interface CropSession {
   id: string;
@@ -133,7 +135,6 @@ interface CanvasProps {
   fontsReady: boolean;
   /** The effective tool — Hand while Space is held. */
   tool: ToolId;
-  backdrop: CanvasBackdrop;
   viewportRef: React.RefObject<HTMLDivElement>;
   crop: CropSession | null;
   onCropChange: (crop: ImageCrop) => void;
@@ -175,6 +176,8 @@ interface CanvasProps {
   viewFilter?: string;
   /** Channels panel: the alpha channels shown over the label. */
   channelOverlays?: ChannelOverlay[];
+  /** View ▸ Proof Colors / Gamut Warning: the label shown as it prints. Unset: working colours. */
+  proof?: CanvasProof | null;
   /** The Crop tool cropping the canvas (not an image layer). Unset: it isn't. */
   canvasCrop?: CanvasCrop | null;
   selection: CanvasSelection;
@@ -318,7 +321,6 @@ const Canvas = ({
   snap,
   fontsReady,
   tool,
-  backdrop,
   viewportRef,
   crop,
   onCropChange,
@@ -343,6 +345,7 @@ const Canvas = ({
   onCommitPaint,
   viewFilter,
   channelOverlays,
+  proof,
   canvasCrop,
   selection,
   selectOptions,
@@ -383,6 +386,8 @@ const Canvas = ({
   const [paint, setPaint] = useState<PaintSession | null>(null);
   const paintCanvasRef = useRef<HTMLCanvasElement>(null);
   const plainChannelRef = useRef<string | null>(null);
+  // The proof on show is of the design as it stands: the live label under it is hidden.
+  const [proofCurrent, setProofCurrent] = useState(false);
   const brushCursorRef = useRef<HTMLDivElement>(null);
   /** Where the last stroke ended, per layer, for Shift-click straight lines. */
   const lastPaintPoint = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -914,7 +919,7 @@ const Canvas = ({
         }
         lastPaintPoint.current = { id: strokeKey, x: latestPoint.x, y: latestPoint.y };
         if (out.startsWith("data:image/png")) {
-          const written = onCommitPaint(target, out, erase ? "Eraser" : "Brush Tool");
+          const written = onCommitPaint(target, out, erase ? tr("common.eraser") : tr("common.brushTool"));
           // Keep the live canvas up until the new pixels have decoded, so
           // the layer never flickers back to its old state.
           void Promise.resolve(written)
@@ -1466,6 +1471,8 @@ const Canvas = ({
   }, [design, hiddenId, draft]);
 
   const px = (mm: number) => mm * PX_PER_MM * scale;
+  // Proofing happens on the finished label: not while the canvas is being cropped or fonts are still loading.
+  const proofing = !!proof && (proof.proof || proof.gamut) && !canvasCrop && fontsReady;
   // The label alone, except while the canvas is being cropped.
   const stage = canvasCrop?.stage ?? { x: 0, y: 0, width: design.width, height: design.height };
   const gridPx = PX_PER_MM * 5 * scale; // a 5mm grid
@@ -1519,7 +1526,6 @@ const Canvas = ({
     <div
       ref={viewportRef}
       className="canvas-viewport h-full w-full overflow-auto"
-      data-backdrop={backdrop}
       style={{
         cursor: viewportCursor,
         // Rulers take a strip along the top and left.
@@ -1575,6 +1581,8 @@ const Canvas = ({
               touchAction: "none",
               // Channels panel: only the colour channels switched on are shown.
               filter: viewFilter,
+              // Proofing: the proof drawn over the label is what is seen (a see-through label would show through it).
+              opacity: proofing && proofCurrent ? 0 : undefined,
             }}
           >
             {/* Hold the label back until uploaded fonts are usable, so the first
@@ -1617,10 +1625,23 @@ const Canvas = ({
                 className="flex h-full w-full items-center justify-center"
                 style={{ background: design.background }}
               >
-                <span className="text-xs text-[var(--text-faint)]">Loading fonts…</span>
+                <span className="text-xs text-[var(--text-faint)]">{tr("canvas.loadingFonts")}</span>
               </div>
             )}
           </div>
+
+          {/* The label as it prints (View ▸ Proof Colors, Gamut Warning), over the live one. */}
+          {proofing && proof && (
+            <ProofOverlay
+              design={renderDesign}
+              number={previewNumber}
+              scale={scale}
+              view={proof}
+              paused={!!paint || !!crop}
+              filter={viewFilter}
+              onCurrent={setProofCurrent}
+            />
+          )}
 
           {/* Alpha channels switched on in the Channels panel: one seen alone is a grey picture,
               one seen with the colour channels a red film over what it leaves unselected. */}
@@ -1702,7 +1723,7 @@ const Canvas = ({
                     role="button"
                     tabIndex={0}
                     data-element-id={element.id}
-                    aria-label={`Select ${element.name}`}
+                    aria-label={tr("canvas.selectName", { name: element.name })}
                     aria-pressed={isSelected}
                     onPointerDown={(e) => handleElementPointerDown(e, element)}
                     onDoubleClick={() => tool === "move" && onEditElement(element.id)}
@@ -1746,7 +1767,7 @@ const Canvas = ({
                         key={handle.key}
                         role="button"
                         tabIndex={-1}
-                        aria-label={`Resize ${element.name} (${handle.key})`}
+                        aria-label={tr("canvas.resizeNameKey", { name: element.name, key: handle.key })}
                         data-handle={handle.key}
                         onPointerDown={(e) => startResize(e, element, handle)}
                         className="transform-handle pointer-events-auto absolute"
@@ -1806,7 +1827,7 @@ const Canvas = ({
             {selectionBox && tool === "move" && !crop && showChrome && (
               <div
                 role="group"
-                aria-label="Selection bounds"
+                aria-label={tr("canvas.selectionBounds")}
                 className="pointer-events-none absolute outline outline-1 outline-[var(--accent)]"
                 style={{
                   left: px(selectionBox.x),
@@ -1820,7 +1841,7 @@ const Canvas = ({
                     key={handle.key}
                     role="button"
                     tabIndex={-1}
-                    aria-label={`Scale selection (${handle.key})`}
+                    aria-label={tr("canvas.scaleSelectionKey", { key: handle.key })}
                     onPointerDown={(e) => startSelectionResize(e, handle)}
                     className="transform-handle pointer-events-auto absolute"
                     style={{ ...handlePosition(handle), cursor: handle.cursor }}
@@ -1936,8 +1957,8 @@ const Canvas = ({
               >
                 <span className="absolute -bottom-5 left-0 whitespace-nowrap rounded bg-[var(--accent)] px-1 text-[10px] text-[var(--accent-text)]">
                   {"rotation" in drawing.rect
-                    ? `${round(drawing.rect.width, 1)} mm · ${round(Number(drawing.rect.rotation), 1)}°`
-                    : `${round(drawing.rect.width, 1)} × ${round(drawing.rect.height, 1)} mm`}
+                    ? tr("canvas.widthMmRotation", { width: round(drawing.rect.width, 1), rotation: round(Number(drawing.rect.rotation), 1) })
+                    : tr("canvas.widthHeightMm", { width: round(drawing.rect.width, 1), height: round(drawing.rect.height, 1) })}
                 </span>
               </div>
             )}
@@ -1975,7 +1996,7 @@ const Canvas = ({
           className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-[var(--radius)] border-2 border-dashed border-[var(--accent)] bg-[var(--accent-soft)]"
         >
           <span className="rounded-[var(--radius)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--text)] shadow-xl">
-            Drop to place image on the label
+            {tr("canvas.dropToPlaceImageOnThe")}
           </span>
         </div>
       )}
@@ -2015,7 +2036,7 @@ const CropOverlay = ({
       {/* The kept region, at full brightness. */}
       <div
         role="group"
-        aria-label={`Crop ${element.name}`}
+        aria-label={tr("canvas.cropName", { name: element.name })}
         className="crop-box absolute overflow-visible"
         style={{
           left: px(rect.x),
@@ -2046,7 +2067,7 @@ const CropOverlay = ({
             key={handle.key}
             role="button"
             tabIndex={-1}
-            aria-label={`Crop handle ${handle.key}`}
+            aria-label={tr("canvas.cropHandleKey", { key: handle.key })}
             onPointerDown={(e) => onDrag(e, handle)}
             className="crop-handle absolute"
             style={{ ...handlePosition(handle), cursor: handle.cursor }}

@@ -33,6 +33,8 @@ import type { ColorRangeSettings } from "../selection/colorRange";
 import { describeColorRange, normalizeColorRange } from "../selection/colorRange";
 import { createAdjustment } from "../adjustments";
 import { defaultStyle, styleLabel, enabledStyles } from "../layerStyle";
+import { perLocale, tr } from "../../i18n";
+import { numberText } from "../../i18n/format";
 
 /* ---------------------------------------------------------------------
  * Shapes
@@ -158,30 +160,29 @@ export const newActionId = (prefix = "a") =>
  * In words
  * ------------------------------------------------------------------ */
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const num = (n: number) => String(Math.round(n * 100) / 100);
+const num = (n: number) => numberText(Math.round(n * 100) / 100);
 const quoteList = (names: string[], max = 3) =>
-  names.length <= max ? names.map((n) => `“${n}”`).join(", ") : `${names.slice(0, max).map((n) => `“${n}”`).join(", ")} and ${names.length - max} more`;
+  names.length <= max ? names.map((n) => `“${n}”`).join(", ") : tr("actions.model.namesAndCountMore", { names: names.slice(0, max).map((n) => `“${n}”`).join(", "), count: names.length - max });
 
 export const targetText = (t: LayerTarget) =>
-  t.kind === "selected" ? "the selected layer" : t.names.length === 1 ? `the layer “${t.names[0]}”` : `the layers ${quoteList(t.names)}`;
+  t.kind === "selected" ? tr("actions.model.theSelectedLayer") : t.names.length === 1 ? tr("actions.model.theLayerNames", { names: t.names[0] }) : tr("actions.model.theLayersNames", { names: quoteList(t.names) });
 
 const MASK_TEXT: Record<AddMaskKind, string> = {
-  "reveal-all": "reveal all",
-  "hide-all": "hide all",
-  "reveal-selection": "reveal the selection",
-  "hide-selection": "hide the selection",
+  get "reveal-all"() { return tr("actions.model.revealAll"); },
+  get "hide-all"() { return tr("actions.model.hideAll"); },
+  get "reveal-selection"() { return tr("actions.model.revealTheSelection"); },
+  get "hide-selection"() { return tr("actions.model.hideTheSelection"); },
 };
 const ALIGN_TEXT: Record<Alignment, string> = {
-  left: "left edges",
-  hcenter: "horizontal centres",
-  right: "right edges",
-  top: "top edges",
-  vcenter: "vertical centres",
-  bottom: "bottom edges",
-  center: "centres, both ways",
+  get left() { return tr("actions.model.leftEdges"); },
+  get hcenter() { return tr("actions.model.horizontalCentres"); },
+  get right() { return tr("actions.model.rightEdges"); },
+  get top() { return tr("actions.model.topEdges"); },
+  get vcenter() { return tr("actions.model.verticalCentres"); },
+  get bottom() { return tr("actions.model.bottomEdges"); },
+  get center() { return tr("actions.model.centresBothWays"); },
 };
-const MODE_TEXT: Record<SelectionMode, string> = { new: "", add: ", added to the selection", subtract: ", taken from the selection", intersect: ", intersected" };
+const MODE_TEXT: Record<SelectionMode, string> = { new: "", get add() { return tr("actions.model.addedToTheSelection"); }, get subtract() { return tr("actions.model.takenFromTheSelection"); }, get intersect() { return tr("actions.model.intersected"); } };
 
 /** A command in a sentence: "Gaussian Blur (radius 2) on the selected layer". */
 export const describeCommand = (c: ActionCommand): string => {
@@ -192,59 +193,58 @@ export const describeCommand = (c: ActionCommand): string => {
         .filter(([k, v]) => k !== "seed" && typeof v === "number")
         .slice(0, 3)
         .map(([k, v]) => `${k.replace(/([A-Z])/g, " $1").toLowerCase()} ${num(v as number)}`);
-      return `${filterLabel(c.settings)}${nums.length ? ` (${nums.join(", ")})` : ""} on the selected layer`;
+      return tr("actions.model.settingsNumsOnTheSelectedLayer", { settings: filterLabel(c.settings), nums: nums.length ? nums.join(", ") : "", count: !!(nums.length) });
     }
     case "fill": {
       const s = c.settings;
-      const what = s.contents === "color" ? s.color : s.contents === "pattern" ? "a pattern" : s.contents === "content-aware" ? "Content-Aware" : s.contents;
-      return `Fill with ${what}${s.opacity !== 100 ? ` at ${num(s.opacity)}%` : ""}${s.newLayer ? " on a new layer" : ""}`;
+      return tr("actions.model.fillWithWhatAtOpacityOn", { contents: s.contents === "content-aware" ? "contentAware" : s.contents, color: s.color, opacity: s.opacity !== 100 ? num(s.opacity) : "", opacity2: s.opacity !== 100, newLayer: s.newLayer });
     }
     case "selectAll":
-      return "Select all pixels";
+      return tr("actions.model.selectAllPixels");
     case "deselect":
-      return "Deselect pixels";
+      return tr("actions.model.deselectPixels");
     case "invertSelection":
-      return "Invert the pixel selection";
+      return tr("actions.model.invertThePixelSelection");
     case "reselect":
-      return "Reselect the last pixel selection";
+      return tr("actions.model.reselectTheLastPixelSelection");
     case "modifySelection":
-      return `${c.modify[0].toUpperCase()}${c.modify.slice(1)} the selection by ${num(c.amount)} mm`;
+      return tr("actions.model.modifyTheSelectionByAmount", { modify: c.modify, amount: num(c.amount) });
     case "selectShape":
-      return `${c.shape === "rect" ? "Rectangular" : "Elliptical"} selection ${num(c.rect.width)} × ${num(c.rect.height)} mm at ${num(c.rect.x)}, ${num(c.rect.y)}${MODE_TEXT[c.mode]}`;
+      return tr("actions.model.rectangularSelectionWidthHeightMmAt", { isRect: c.shape === "rect", width: num(c.rect.width), height: num(c.rect.height), x: num(c.rect.x), y: num(c.rect.y), modeText: MODE_TEXT[c.mode] });
     case "selectLasso":
-      return `Lasso selection (${plural(c.points.length, "point")})${MODE_TEXT[c.mode]}`;
+      return tr("actions.model.lassoSelectionCountPointModetextPoints", { count: c.points.length, modeText: MODE_TEXT[c.mode] });
     case "addMask":
-      return `Add a layer mask (${MASK_TEXT[c.mask]})`;
+      return tr("actions.model.addALayerMaskMasktext", { maskText: MASK_TEXT[c.mask] });
     case "invertMask":
-      return "Invert the layer mask";
+      return tr("actions.model.invertTheLayerMask");
     case "applyMask":
-      return "Apply the layer mask";
+      return tr("actions.model.applyTheLayerMask");
     case "deleteMask":
-      return "Delete the layer mask";
+      return tr("actions.model.deleteTheLayerMask");
     case "clearPixels":
-      return "Clear the selected pixels";
+      return tr("actions.model.clearTheSelectedPixels");
     case "layerViaCopy":
-      return "Layer via Copy";
+      return tr("actions.model.layerViaCopy");
     case "rasterize":
-      return "Rasterize the selected layer";
+      return tr("actions.model.rasterizeTheSelectedLayer");
     case "convertToSmartObject":
-      return "Convert to a smart object";
+      return tr("actions.model.convertToASmartObject");
     case "duplicateLayers":
-      return "Duplicate the selected layers";
+      return tr("actions.model.duplicateTheSelectedLayers");
     case "groupLayers":
-      return "Group the selected layers";
+      return tr("actions.model.groupTheSelectedLayers");
     case "ungroupLayers":
-      return "Ungroup";
+      return tr("common.ungroup");
     case "arrange":
-      return c.to === "front" ? "Bring to front" : "Send to back";
+      return c.to === "front" ? tr("common.bringToFront") : tr("common.sendToBack");
     case "reorder":
-      return c.direction === 1 ? "Bring forward" : "Send backward";
+      return c.direction === 1 ? tr("common.bringForward") : tr("common.sendBackward");
     case "align":
-      return `Align ${ALIGN_TEXT[c.alignment]} to the ${c.target === "canvas" ? "label" : "selection"}`;
+      return tr("actions.model.alignAligntextToTheLabelSelection", { alignText: ALIGN_TEXT[c.alignment], isCanvas: c.target === "canvas" });
     case "distribute":
-      return `Distribute ${c.direction === "horizontal" ? "horizontally" : "vertically"}`;
+      return tr("actions.model.distributeHorizontallyVertically", { isHorizontal: c.direction === "horizontal" });
     case "colorMode":
-      return `Change the mode to ${colorModeLabel(c.mode)}`;
+      return tr("actions.model.changeTheModeTo", { mode: colorModeLabel(c.mode) });
     case "colorRange":
       return `${describeColorRange(c.settings)}${MODE_TEXT[c.mode]}`;
   }
@@ -252,31 +252,31 @@ export const describeCommand = (c: ActionCommand): string => {
 
 /** Settings people know by another name. */
 const FIELD_NAMES: Record<string, string> = {
-  opacity: "opacity",
-  visible: "visibility",
-  name: "name",
-  text: "text",
-  typography: "type",
-  layerStyle: "layer style",
-  adjustment: "adjustment settings",
-  fill: "fill colour",
-  border: "border",
-  effects: "effects",
-  flipX: "flip horizontal",
-  flipY: "flip vertical",
-  mask: "layer mask",
-  filters: "smart filters",
-  distort: "distortion",
-  warp: "warp",
-  crop: "crop",
-  fit: "fit",
-  prefix: "number prefix",
-  suffix: "number suffix",
-  padTo: "number digits",
-  clip: "clipping",
-  colorTag: "colour label",
-  textMode: "text mode",
-  textPath: "type on a path",
+  get opacity() { return tr("actions.model.opacity"); },
+  get visible() { return tr("actions.model.visibility"); },
+  get name() { return tr("actions.model.name"); },
+  get text() { return tr("actions.model.text"); },
+  get typography() { return tr("actions.model.type"); },
+  get layerStyle() { return tr("common.layerStyle2"); },
+  get adjustment() { return tr("actions.model.adjustmentSettings"); },
+  get fill() { return tr("actions.model.fillColour"); },
+  get border() { return tr("actions.model.border"); },
+  get effects() { return tr("actions.model.effects"); },
+  get flipX() { return tr("actions.model.flipHorizontal"); },
+  get flipY() { return tr("actions.model.flipVertical"); },
+  get mask() { return tr("actions.model.layerMask"); },
+  get filters() { return tr("actions.model.smartFilters"); },
+  get distort() { return tr("actions.model.distortion"); },
+  get warp() { return tr("actions.model.warp"); },
+  get crop() { return tr("actions.model.crop"); },
+  get fit() { return tr("actions.model.fit"); },
+  get prefix() { return tr("actions.model.numberPrefix"); },
+  get suffix() { return tr("actions.model.numberSuffix"); },
+  get padTo() { return tr("actions.model.numberDigits"); },
+  get clip() { return tr("actions.model.clipping"); },
+  get colorTag() { return tr("actions.model.colourLabel"); },
+  get textMode() { return tr("actions.model.textMode"); },
+  get textPath() { return tr("actions.model.typeOnAPath"); },
 };
 const fieldName = (key: string) => FIELD_NAMES[key] ?? key.replace(/([A-Z])/g, " $1").toLowerCase();
 
@@ -287,13 +287,13 @@ const patchText = (p: LayerPatch): string[] => {
     else if (k === "visible") out.push(v ? "show" : "hide");
     else if (k === "text" && typeof v === "string") out.push(`text “${v.length > 30 ? `${v.slice(0, 30)}…` : v}”`);
     else if (k === "name" && typeof v === "string") out.push(`rename to “${v}”`);
-    else if (typeof v === "boolean") out.push(`${fieldName(k)} ${v ? "on" : "off"}`);
+    else if (typeof v === "boolean") out.push(tr("actions.model.kOnOff", { k: fieldName(k), v }));
     else out.push(fieldName(k));
   }
   for (const [k, m] of Object.entries(p.merge)) {
     if (k === "layerStyle") {
       const styles = enabledStyles(m.set as never);
-      out.push(styles.length ? `layer style: ${styles.map(styleLabel).join(", ")}` : "layer style");
+      out.push(styles.length ? tr("actions.model.layerStyleStyles", { styles: styles.map(styleLabel).join(", ") }) : tr("common.layerStyle2"));
     } else if (k === "typography") {
       const parts = Object.entries(m.set).map(([t, v]) => (t === "fontSize" ? `${num(v as number)} pt` : t === "color" ? String(v) : t === "fontFamily" ? String(v).split(",")[0].replace(/["']/g, "") : fieldName(t)));
       out.push(`type: ${parts.join(", ") || "changed"}`);
@@ -311,19 +311,19 @@ const transformText = (t: LayerTransform): string[] => {
   if (Math.abs(t.sx - 1) > 1e-3 || Math.abs(t.sy - 1) > 1e-3) {
     out.push(Math.abs(t.sx - t.sy) < 1e-3 ? `scale ${num(t.sx * 100)}%` : `scale ${num(t.sx * 100)} × ${num(t.sy * 100)}%`);
   }
-  if (Math.abs(t.dx) > 1e-3 || Math.abs(t.dy) > 1e-3) out.push(`move ${num(t.dx)}, ${num(t.dy)} mm`);
-  if (Math.abs(t.rotate) > 1e-3) out.push(`rotate ${num(t.rotate)}°`);
+  if (Math.abs(t.dx) > 1e-3 || Math.abs(t.dy) > 1e-3) out.push(tr("actions.model.moveDxDyMm", { dx: num(t.dx), dy: num(t.dy) }));
+  if (Math.abs(t.rotate) > 1e-3) out.push(tr("actions.model.rotateRotate", { rotate: num(t.rotate) }));
   return out;
 };
 
 const TYPE_NAMES: Record<string, string> = {
   text: "text",
-  number: "serial number",
-  image: "image",
+  get number() { return tr("actions.model.serialNumber"); },
+  get image() { return tr("actions.model.image"); },
   shape: "shape",
   raster: "pixel",
   adjustment: "adjustment",
-  smart: "smart object",
+  get smart() { return tr("actions.model.smartObject"); },
 };
 export const layerTypeName = (t: string) => TYPE_NAMES[t] ?? t;
 
@@ -334,22 +334,22 @@ export const describeOp = (o: StepOp): string => {
       return describeCommand(o.command);
     case "editLayers": {
       const parts = [...(o.patch ? patchText(o.patch) : []), ...(o.transform ? transformText(o.transform) : [])];
-      return `${targetText(o.target)}: ${parts.join(", ") || "no change"}`.replace(/^./, (c) => c.toUpperCase());
+      return `${targetText(o.target)}: ${parts.join(", ") || tr("actions.model.noChange")}`.replace(/^./, (c) => c.toUpperCase());
     }
     case "addLayer": {
       const el = o.element as Record<string, unknown>;
       const what =
         o.element.type === "adjustment" && typeof el.adjustment === "object" && el.adjustment
-          ? `${String(el.name ?? "adjustment")} adjustment layer`
-          : `${layerTypeName(o.element.type)} layer “${String(el.name ?? "Layer")}”`;
-      return `Add a ${what}`;
+          ? tr("actions.model.nameAdjustmentLayer", { name: String(el.name ?? tr("actions.model.adjustment")) })
+          : tr("actions.model.typeLayerName", { type: layerTypeName(o.element.type), name: String(el.name ?? tr("common.layer")) });
+      return tr("actions.model.addAWhat", { what });
     }
     case "deleteLayers":
-      return `Delete ${targetText(o.target)}`;
+      return tr("actions.model.deleteTarget", { target: targetText(o.target) });
     case "selectLayers":
-      if (o.all) return "Select all layers";
-      if (o.layers.length === 0 && o.groups.length === 0) return "Deselect layers";
-      return `Select ${[...o.layers.map((n) => `“${n}”`), ...o.groups.map((n) => `group “${n}”`)].join(", ")}`;
+      if (o.all) return tr("common.selectAllLayers");
+      if (o.layers.length === 0 && o.groups.length === 0) return tr("actions.model.deselectLayers");
+      return tr("actions.model.selectTargets", { targets: [...o.layers.map((n) => `“${n}”`), ...o.groups.map((n) => tr("actions.model.groupName", { name: n }))].join(", ") });
     case "setDocument": {
       const p = o.patch;
       const parts: string[] = [];
@@ -357,13 +357,13 @@ export const describeOp = (o: StepOp): string => {
       if (p.background !== undefined) parts.push(`background ${p.background}`);
       if (p.border !== undefined) parts.push("border");
       if (p.unit !== undefined) parts.push(`units ${p.unit}`);
-      if (p.globalLight !== undefined) parts.push("global light");
-      return `Document: ${parts.join(", ")}`;
+      if (p.globalLight !== undefined) parts.push(tr("actions.model.globalLight"));
+      return tr("actions.model.documentParts", { parts: parts.join(", ") });
     }
     case "addGuides":
-      return `Add ${plural(o.guides.length, "guide")}`;
+      return tr("actions.model.addCountGuideGuides", { count: o.guides.length });
     case "clearGuides":
-      return "Clear guides";
+      return tr("actions.model.clearGuides");
     case "unsupported":
       return o.reason;
   }
@@ -582,33 +582,33 @@ const sanitizeDocPatch = (v: unknown): DocPatch | null => {
 /** One op read back, made safe; an op that can't be read becomes an unsupported one saying so. */
 export const normalizeOp = (v: unknown): StepOp => {
   const bad = (why: string): StepOp => ({ op: "unsupported", reason: why });
-  if (!isRec(v) || typeof v.op !== "string") return bad("This step couldn’t be read.");
+  if (!isRec(v) || typeof v.op !== "string") return bad(tr("actions.model.thisStepCouldntBeRead"));
   switch (v.op) {
     case "command": {
       const command = normalizeCommand(v.command);
-      return command ? { op: "command", command } : bad("This step uses a command this version of the editor doesn’t have, or its settings couldn’t be read.");
+      return command ? { op: "command", command } : bad(tr("actions.model.thisStepUsesACommandThis"));
     }
     case "editLayers": {
       const target = sanitizeTarget(v.target);
       const layerType = pick(v.layerType, ELEMENT_TYPES);
-      if (!target || !layerType) return bad("This layer edit couldn’t be read.");
+      if (!target || !layerType) return bad(tr("actions.model.thisLayerEditCouldntBeRead"));
       const patch = v.patch === undefined ? undefined : sanitizeLayerPatch(layerType, v.patch) ?? undefined;
       const transform = sanitizeTransform(v.transform);
-      return patch || transform ? { op: "editLayers", target, layerType, ...(patch ? { patch } : {}), ...(transform ? { transform } : {}) } : bad("This layer edit had nothing in it that could be read.");
+      return patch || transform ? { op: "editLayers", target, layerType, ...(patch ? { patch } : {}), ...(transform ? { transform } : {}) } : bad(tr("actions.model.thisLayerEditHadNothingIn"));
     }
     case "addLayer": {
       const element = sanitizeNewLayer(v.element);
-      return element ? { op: "addLayer", element } : bad("The layer this step adds couldn’t be read.");
+      return element ? { op: "addLayer", element } : bad(tr("actions.model.theLayerThisStepAddsCouldnt"));
     }
     case "deleteLayers": {
       const target = sanitizeTarget(v.target);
-      return target ? { op: "deleteLayers", target } : bad("This step couldn’t be read.");
+      return target ? { op: "deleteLayers", target } : bad(tr("actions.model.thisStepCouldntBeRead"));
     }
     case "selectLayers":
       return { op: "selectLayers", ...(v.all === true ? { all: true } : {}), layers: names(v.layers), groups: names(v.groups) };
     case "setDocument": {
       const patch = sanitizeDocPatch(v.patch);
-      return patch ? { op: "setDocument", patch } : bad("This document change couldn’t be read.");
+      return patch ? { op: "setDocument", patch } : bad(tr("actions.model.thisDocumentChangeCouldntBeRead"));
     }
     case "addGuides": {
       const guides = Array.isArray(v.guides)
@@ -622,14 +622,14 @@ export const normalizeOp = (v: unknown): StepOp => {
             })
             .filter((g): g is GuideSpec => !!g)
         : [];
-      return guides.length ? { op: "addGuides", guides } : bad("The guides this step adds couldn’t be read.");
+      return guides.length ? { op: "addGuides", guides } : bad(tr("actions.model.theGuidesThisStepAddsCouldnt"));
     }
     case "clearGuides":
       return { op: "clearGuides" };
     case "unsupported":
-      return bad(cleanText(v.reason, 300) || "This step can’t be played back.");
+      return bad(cleanText(v.reason, 300) || tr("actions.model.thisStepCantBePlayedBack"));
   }
-  return bad("This step uses something this version of the editor doesn’t have.");
+  return bad(tr("actions.model.thisStepUsesSomethingThisVersion"));
 };
 
 export const normalizeStep = (v: unknown): ActionStep | null => {
@@ -638,7 +638,7 @@ export const normalizeStep = (v: unknown): ActionStep | null => {
   if (ops.length === 0) return null;
   const step: ActionStep = {
     id: typeof v.id === "string" && v.id ? v.id.slice(0, 64) : newActionId("s"),
-    label: cleanText(v.label, 120) || "Step",
+    label: cleanText(v.label, 120) || tr("actions.model.step"),
     enabled: v.enabled !== false,
     ops,
   };
@@ -679,21 +679,21 @@ export const normalizeAction = (v: unknown): ActionDef | null => {
 const step = (label: string, ...ops: StepOp[]): ActionStep => ({ id: label.toLowerCase().replace(/\W+/g, "-"), label, enabled: true, ops });
 
 /** A few ready to play. Their steps aren't shown: only the user's own actions are opened up. */
-export const BUILT_IN_ACTIONS: ActionDef[] = [
+export const BUILT_IN_ACTIONS: ActionDef[] = perLocale(() => ([
   {
     id: "builtin:black-white",
-    name: "Black & white look",
+    name: tr("actions.model.blackWhiteLook"),
     builtIn: true,
     created: 0,
-    steps: [step("New Adjustment Layer", { op: "addLayer", element: { type: "adjustment", name: "Black & White", adjustment: createAdjustment("blackWhite") } as Partial<LabelElement> & { type: ElementType } })],
+    steps: [step(tr("actions.model.newAdjustmentLayer"), { op: "addLayer", element: { type: "adjustment", name: tr("common.blackWhite"), adjustment: createAdjustment("blackWhite") } as Partial<LabelElement> & { type: ElementType } })],
   },
   {
     id: "builtin:soft-shadow",
-    name: "Soft drop shadow",
+    name: tr("actions.model.softDropShadow"),
     builtIn: true,
     created: 0,
     steps: [
-      step("Layer Style", {
+      step(tr("common.layerStyle"), {
         op: "editLayers",
         target: { kind: "selected" },
         layerType: "shape",
@@ -703,16 +703,16 @@ export const BUILT_IN_ACTIONS: ActionDef[] = [
   },
   {
     id: "builtin:blur",
-    name: "Gaussian blur (2 px)",
+    name: tr("actions.model.gaussianBlur2Px"),
     builtIn: true,
     created: 0,
-    steps: [step("Gaussian Blur", { op: "command", command: { type: "filter", settings: { kind: "gaussianBlur", radius: 2 } as FilterSettings } })],
+    steps: [step(tr("actions.model.gaussianBlur"), { op: "command", command: { type: "filter", settings: { kind: "gaussianBlur", radius: 2 } as FilterSettings } })],
   },
   {
     id: "builtin:centre",
-    name: "Centre on the label",
+    name: tr("actions.model.centreOnTheLabel"),
     builtIn: true,
     created: 0,
-    steps: [step("Align", { op: "command", command: { type: "align", alignment: "center", target: "canvas" } })],
+    steps: [step(tr("common.align"), { op: "command", command: { type: "align", alignment: "center", target: "canvas" } })],
   },
-];
+]));

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { OptionsBarOverflow } from "../lib/workspace";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 /** How far one press of ‹ or › moves the strip, as a share of its width. */
 const PAGE = 0.8;
@@ -89,8 +90,8 @@ export const OverflowStrip = ({
     <button
       type="button"
       tabIndex={-1}
-      aria-label={`Scroll ${label} ${direction < 0 ? "left" : "right"}`}
-      title={direction < 0 ? "More options to the left" : "More options to the right"}
+      aria-label={tr("overflowStrip.scrollLabelLeftRight", { label, direction: direction < 0 })}
+      title={direction < 0 ? tr("overflowStrip.moreOptionsToTheLeft") : tr("overflowStrip.moreOptionsToTheRight")}
       onClick={() => page(direction)}
       className={`absolute inset-y-0 z-10 flex w-6 items-center justify-center text-[var(--text-dim)] hover:text-[var(--text)] ${
         direction < 0

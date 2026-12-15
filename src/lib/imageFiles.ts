@@ -1,4 +1,5 @@
 import { PX_PER_MM, round } from "./units";
+import { tr } from "../i18n";
 
 const IMAGE_MIME_TYPES = new Set([
   "image/png",
@@ -22,8 +23,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   webp: "image/webp",
 };
 
-export const UNSUPPORTED_IMAGE =
-  "Unsupported image format. Use JPG, PNG, GIF, WebP, AVIF, SVG, or BMP.";
+export const unsupportedImage = () => tr("imageFiles.unsupportedImageFormatUseJpgPng");
 
 const mimeOf = (file: File): string => {
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
@@ -40,26 +40,26 @@ export const isJsonFile = (file: File): boolean =>
 export const readImageFile = (file: File): Promise<string> => {
   const mimeType = mimeOf(file);
   if (!IMAGE_MIME_TYPES.has(mimeType)) {
-    return Promise.reject(new Error(UNSUPPORTED_IMAGE));
+    return Promise.reject(new Error(unsupportedImage()));
   }
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result !== "string") {
-        reject(new Error("Could not read that image file."));
+        reject(new Error(tr("imageFiles.couldNotReadThatImageFile")));
         return;
       }
       resolve(reader.result);
     };
-    reader.onerror = () => reject(reader.error ?? new Error("Could not read that image file."));
+    reader.onerror = () => reject(reader.error ?? new Error(tr("imageFiles.couldNotReadThatImageFile")));
     reader.readAsDataURL(new Blob([file], { type: mimeType }));
   });
 };
 
 /** "citrus-label.png" → "citrus-label". */
 export const imageNameOf = (file: File): string =>
-  file.name.replace(/\.[^.]+$/, "") || "Image";
+  file.name.replace(/\.[^.]+$/, "") || tr("common.image");
 
 /**
  * The image's pixel size, or null when it cannot be decoded in time (jsdom,

@@ -17,6 +17,7 @@
 import type { PerspectiveLock, PerspectivePoint, PerspectiveWarpSettings } from "../../types";
 import type { Mat3, Pt, Quad } from "../transform";
 import { invert, isConvex, pointInPolygon, quadToQuad, signedArea, squareToQuad } from "../transform";
+import { tr } from "../../i18n";
 
 export const PERSPECTIVE_LIMITS = {
   quads: 12,
@@ -34,8 +35,8 @@ export const perspectiveActive = (s: PerspectiveWarpSettings) => s.quads.length 
 
 /** "2 planes" */
 export const perspectiveLabel = (s: PerspectiveWarpSettings): string => {
-  if (!s.quads.length) return "No planes";
-  return `${s.quads.length} plane${s.quads.length === 1 ? "" : "s"}${perspectiveActive(s) ? "" : " · not warped"}`;
+  if (!s.quads.length) return tr("filters.perspectiveWarp.noPlanes");
+  return tr("filters.perspectiveWarp.countPlaneNotWarpedPlanes", { count: s.quads.length, s: perspectiveActive(s) });
 };
 
 /** A plane's corners: as laid out, or as warped. */

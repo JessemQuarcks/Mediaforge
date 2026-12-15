@@ -27,3 +27,4 @@ export const FindReplaceDialog = lazyComponent(() => import("./FindReplaceDialog
 export const GifExportDialog = lazyComponent(() => import("./GifExportDialog").then((m) => m.default));
 export const BatchDialog = lazyComponent(() => import("./BatchDialog").then((m) => m.default));
 export const AutosaveDialog = lazyComponent(() => import("./AutosaveDialog").then((m) => m.default));
+export const AppearanceDialog = lazyComponent(() => import("./AppearanceDialog").then((m) => m.default));

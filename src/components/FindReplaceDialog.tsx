@@ -7,6 +7,7 @@ import { FONT_OPTIONS } from "../lib/fonts";
 import { useLinkPrefs } from "../lib/linkedLayers";
 import { Button, inputClass } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 export interface FindReplaceDialogProps {
   /** Every design of the project. */
@@ -32,7 +33,6 @@ const OTHER_FONT = "__other";
 const HEX = /^#[0-9a-f]{6}$/i;
 const FONT_NAME = /^[\w\- ]{1,80}$/;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const small = `${inputClass} !py-1`;
 const chip = "shrink-0 rounded-full bg-[var(--surface-3)] px-1.5 py-px text-[9.5px] text-[var(--text-dim)]";
 const TRANSFORM_LABEL: Record<string, string> = { uppercase: "shown in CAPITALS", lowercase: "shown in lowercase", capitalize: "shown Capitalised" };
@@ -46,17 +46,17 @@ const toggleClass = (on: boolean) =>
 
 /** What a replace did, in a sentence or two. */
 const summarise = (o: ReplaceOutcome): string => {
-  if (o.layers === 0 && o.skipped === 0) return "Nothing to change — the matches already read that way.";
+  if (o.layers === 0 && o.skipped === 0) return tr("findReplaceDialog.nothingToChangeTheMatchesAlready");
   const parts: string[] = [];
-  if (o.replaced) parts.push(`Replaced ${plural(o.replaced, "match", "matches")} on ${plural(o.layers, "layer")}${o.designCount > 1 ? ` across ${o.designCount} designs` : ""}.`);
-  else if (o.layers) parts.push(`Changed ${plural(o.layers, "layer")}${o.designCount > 1 ? ` across ${o.designCount} designs` : ""}.`);
-  if (o.fontChanged) parts.push(`Font changed on ${o.fontChanged}.`);
-  if (o.colorChanged) parts.push(`Colour changed on ${o.colorChanged}.`);
-  if (o.deleted) parts.push(`${plural(o.deleted, "empty layer")} deleted.`);
-  if (o.fontsCopied) parts.push(`Font copied into ${plural(o.fontsCopied, "design")}.`);
-  if (o.linkedFollow) parts.push(`${plural(o.linkedFollow, "linked layer")} followed.`);
-  if (o.skipped) parts.push(`${plural(o.skipped, "layer")} skipped.`);
-  return `${parts.join(" ")} Undo brings it all back.`;
+  if (o.replaced) parts.push(tr("findReplaceDialog.replacedReplacedMatchOnLayersLayer", { replaced: o.replaced, layers: o.layers, designCount: o.designCount }));
+  else if (o.layers) parts.push(tr("findReplaceDialog.changedLayersLayerAcrossDesigncountDesigns", { layers: o.layers, designCount: o.designCount }));
+  if (o.fontChanged) parts.push(tr("findReplaceDialog.fontChangedOnFontchanged", { fontChanged: o.fontChanged }));
+  if (o.colorChanged) parts.push(tr("findReplaceDialog.colourChangedOnColorchanged", { colorChanged: o.colorChanged }));
+  if (o.deleted) parts.push(tr("findReplaceDialog.deletedEmptyLayerLayers", { deleted: o.deleted }));
+  if (o.fontsCopied) parts.push(tr("findReplaceDialog.fontCopiedIntoFontscopiedDesignDesigns", { fontsCopied: o.fontsCopied }));
+  if (o.linkedFollow) parts.push(tr("findReplaceDialog.linkedfollowLinkedLayerFollowedLayers", { linkedFollow: o.linkedFollow }));
+  if (o.skipped) parts.push(tr("findReplaceDialog.skippedLayerLayers", { skipped: o.skipped }));
+  return tr("findReplaceDialog.partsUndoBringsItAllBack", { parts: parts.join(" ") });
 };
 
 /**
@@ -197,11 +197,11 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
     if (targets.length === 0 || !hasSpec) return;
     const outcome = applyReplace(targets, spec, ctx, resolutions);
     if (outcome.pending.length) {
-      setStatus({ tone: "error", text: "Choose how to handle the points under “Before replacing” first." });
+      setStatus({ tone: "error", text: tr("findReplaceDialog.chooseHowToHandleThePoints") });
       return;
     }
-    if (outcome.layers > 0 && !onApply(outcome, which === "one" ? "Replace" : "Replace All")) {
-      setStatus({ tone: "error", text: "The replace couldn’t be made." });
+    if (outcome.layers > 0 && !onApply(outcome, which === "one" ? tr("common.replace") : tr("findReplaceDialog.replaceAll"))) {
+      setStatus({ tone: "error", text: tr("findReplaceDialog.theReplaceCouldntBeMade") });
       return;
     }
     setStatus({ tone: "info", text: summarise(outcome) });
@@ -265,26 +265,26 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
   const rows = matches.slice(0, MAX_ROWS);
 
   const countLine = !searching
-    ? "Type what to find."
+    ? tr("findReplaceDialog.typeWhatToFind")
     : matches.length === 0
-      ? "No matches."
-      : `${plural(matches.length, "match", "matches")} on ${plural(layerCount, "layer")}${scope === "all" ? ` in ${plural(designCount, "design")}` : ""}`;
+      ? tr("findReplaceDialog.noMatches")
+      : `${tr("findReplaceDialog.matchesOnLayers", { matches: matches.length, layers: layerCount })}${scope === "all" ? ` ${tr("findReplaceDialog.inCountDesigns", { count: designCount })}` : ""}`;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]">
       <div
         ref={windowRef}
         role="dialog"
-        aria-label="Find and replace"
+        aria-label={tr("findReplaceDialog.findAndReplace")}
         onKeyDown={onKeyDown}
         className="pointer-events-auto absolute right-2 top-24 flex max-h-[calc(100vh-8rem)] w-[26rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[calc(var(--radius)+4px)] border border-[var(--border-strong)] bg-[var(--surface)] shadow-2xl"
         style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
       >
         <header className="flex cursor-move select-none items-center justify-between border-b border-[var(--border)] px-3 py-2" onPointerDown={startMove}>
-          <h2 className="text-[12.5px] font-semibold">Find and replace</h2>
+          <h2 className="text-[12.5px] font-semibold">{tr("findReplaceDialog.findAndReplace")}</h2>
           <button
             type="button"
-            aria-label="Close find and replace"
+            aria-label={tr("findReplaceDialog.closeFindAndReplace")}
             onClick={onClose}
             className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
           >
@@ -298,8 +298,8 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
             <input
               ref={findRef}
               type="search"
-              aria-label="Find"
-              placeholder="Find text on type layers"
+              aria-label={tr("findReplaceDialog.find")}
+              placeholder={tr("findReplaceDialog.findTextOnTypeLayers")}
               className={small}
               value={query.text}
               onChange={(e) => {
@@ -308,25 +308,25 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                 setStatus(null);
               }}
             />
-            <button type="button" aria-pressed={query.caseSensitive} title="Match case" aria-label="Match case" className={toggleClass(query.caseSensitive)} onClick={() => setQuery({ ...query, caseSensitive: !query.caseSensitive })}>
-              Aa
+            <button type="button" aria-pressed={query.caseSensitive} title={tr("findReplaceDialog.matchCase")} aria-label={tr("findReplaceDialog.matchCase")} className={toggleClass(query.caseSensitive)} onClick={() => setQuery({ ...query, caseSensitive: !query.caseSensitive })}>
+              {tr("findReplaceDialog.aa")}
             </button>
-            <button type="button" aria-pressed={query.wholeWord} title="Whole words only" aria-label="Whole words only" className={toggleClass(query.wholeWord)} onClick={() => setQuery({ ...query, wholeWord: !query.wholeWord })}>
-              Word
+            <button type="button" aria-pressed={query.wholeWord} title={tr("findReplaceDialog.wholeWordsOnly")} aria-label={tr("findReplaceDialog.wholeWordsOnly")} className={toggleClass(query.wholeWord)} onClick={() => setQuery({ ...query, wholeWord: !query.wholeWord })}>
+              {tr("findReplaceDialog.word")}
             </button>
           </div>
 
           {/* ---- replace ---- */}
           <div className="flex items-center gap-1.5">
-            <label className="flex shrink-0 items-center gap-1.5 text-[11px] text-[var(--text-dim)]" title="Change the matched words">
-              <input type="checkbox" aria-label="Replace the text" checked={textOn} onChange={(e) => setTextOn(e.target.checked)} />
-              Replace with
+            <label className="flex shrink-0 items-center gap-1.5 text-[11px] text-[var(--text-dim)]" title={tr("findReplaceDialog.changeTheMatchedWords")}>
+              <input type="checkbox" aria-label={tr("findReplaceDialog.replaceTheText")} checked={textOn} onChange={(e) => setTextOn(e.target.checked)} />
+              {tr("findReplaceDialog.replaceWith")}
             </label>
             <input
               type="text"
               data-role="replace"
-              aria-label="Replace with"
-              placeholder={textOn ? "Nothing — removes the match" : "Words are left as they are"}
+              aria-label={tr("findReplaceDialog.replaceWith")}
+              placeholder={textOn ? tr("findReplaceDialog.nothingRemovesTheMatch") : tr("findReplaceDialog.wordsAreLeftAsThey")}
               disabled={!textOn}
               className={`${small} disabled:opacity-50`}
               value={replaceText}
@@ -337,20 +337,20 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
             />
           </div>
 
-          <div role="group" aria-label="Search in" className="flex items-center gap-1.5">
-            <span className="text-[11px] text-[var(--text-dim)]">Search in</span>
+          <div role="group" aria-label={tr("findReplaceDialog.searchIn")} className="flex items-center gap-1.5">
+            <span className="text-[11px] text-[var(--text-dim)]">{tr("findReplaceDialog.searchIn")}</span>
             <button type="button" aria-pressed={scope === "design"} className={toggleClass(scope === "design")} onClick={() => (setScope("design"), setCursor(null))}>
-              This design
+              {tr("findReplaceDialog.thisDesign")}
             </button>
             <button
               type="button"
               aria-pressed={scope === "all"}
               disabled={documents.length < 2}
-              title={documents.length < 2 ? "There is only one design in this project" : "Every design in the project, open in a tab or not"}
+              title={documents.length < 2 ? tr("findReplaceDialog.thereIsOnlyOneDesignIn") : tr("findReplaceDialog.everyDesignInTheProjectOpen")}
               className={`${toggleClass(scope === "all")} disabled:opacity-40`}
               onClick={() => (setScope("all"), setCursor(null))}
             >
-              All designs ({documents.length})
+              {tr("findReplaceDialog.allDesignsCount", { count: documents.length })}
             </button>
           </div>
 
@@ -365,20 +365,20 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
               <span className={`transition-transform ${styleOpen ? "rotate-90" : ""}`}>
                 <Icon name="chevron" size={10} />
               </span>
-              Font and colour
-              {(query.font || query.color || fontOn || colorOn) && <span className={chip}>in use</span>}
+              {tr("findReplaceDialog.fontAndColour")}
+              {(query.font || query.color || fontOn || colorOn) && <span className={chip}>{tr("findReplaceDialog.inUse")}</span>}
             </button>
             {styleOpen && (
               <div className="flex flex-col gap-2 border-t border-[var(--border)] p-2">
                 <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-1.5">
-                  <span className="text-[11px] text-[var(--text-dim)]">Only layers in</span>
+                  <span className="text-[11px] text-[var(--text-dim)]">{tr("findReplaceDialog.onlyLayersIn")}</span>
                   <select
-                    aria-label="Only layers in this font"
+                    aria-label={tr("findReplaceDialog.onlyLayersInThisFont")}
                     className={`${small} cursor-pointer`}
                     value={query.font ?? ""}
                     onChange={(e) => (setQuery({ ...query, font: e.target.value || null }), setCursor(null))}
                   >
-                    <option value="">Any font</option>
+                    <option value="">{tr("findReplaceDialog.anyFont")}</option>
                     {inUse.fonts.map((f) => (
                       <option key={f.family} value={f.family}>
                         {f.family} ({f.layers})
@@ -387,12 +387,12 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                     {query.font && !inUse.fonts.some((f) => f.family.toLowerCase() === query.font?.toLowerCase()) && <option value={query.font}>{query.font} (0)</option>}
                   </select>
                   <select
-                    aria-label="Only layers of this colour"
+                    aria-label={tr("findReplaceDialog.onlyLayersOfThisColour")}
                     className={`${small} cursor-pointer`}
                     value={query.color ?? ""}
                     onChange={(e) => (setQuery({ ...query, color: e.target.value || null }), setCursor(null))}
                   >
-                    <option value="">Any colour</option>
+                    <option value="">{tr("findReplaceDialog.anyColour")}</option>
                     {inUse.colors.map((c) => (
                       <option key={c.color} value={c.color}>
                         {c.color} ({c.layers})
@@ -403,11 +403,11 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                 </div>
                 <div className="flex items-center gap-1.5">
                   <label className="flex w-[7.5rem] shrink-0 items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-                    <input type="checkbox" aria-label="Change the font" checked={fontOn} onChange={(e) => setFontOn(e.target.checked)} />
-                    Change font to
+                    <input type="checkbox" aria-label={tr("findReplaceDialog.changeTheFont")} checked={fontOn} onChange={(e) => setFontOn(e.target.checked)} />
+                    {tr("findReplaceDialog.changeFontTo")}
                   </label>
                   <select
-                    aria-label="New font"
+                    aria-label={tr("findReplaceDialog.newFont")}
                     disabled={!fontOn}
                     className={`${small} cursor-pointer disabled:opacity-50`}
                     value={fontChoice}
@@ -415,7 +415,7 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                   >
                     {uploaded.map((family) => (
                       <option key={`u:${family}`} value={`"${family}", sans-serif`}>
-                        {family} (uploaded)
+                        {tr("findReplaceDialog.familyUploaded", { family })}
                       </option>
                     ))}
                     {FONT_OPTIONS.map((o) => (
@@ -423,36 +423,36 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                         {o.label}
                       </option>
                     ))}
-                    <option value={OTHER_FONT}>Another font…</option>
+                    <option value={OTHER_FONT}>{tr("findReplaceDialog.anotherFont")}</option>
                   </select>
                 </div>
                 {fontOn && fontChoice === OTHER_FONT && (
                   <div className="flex flex-col gap-1 pl-[7.875rem]">
                     <input
                       type="text"
-                      aria-label="Font name"
+                      aria-label={tr("findReplaceDialog.fontName")}
                       aria-invalid={!!otherFont && !otherValid}
-                      placeholder="Font name, as installed (Futura)"
+                      placeholder={tr("findReplaceDialog.fontNameAsInstalledFutura")}
                       className={small}
                       value={otherFont}
                       onChange={(e) => setOtherFont(e.target.value)}
                     />
                     {otherFont && !otherValid && (
                       <p role="alert" className="text-[10.5px] text-[var(--danger)]">
-                        A font name can have letters, digits, spaces and hyphens.
+                        {tr("findReplaceDialog.aFontNameCanHaveLetters")}
                       </p>
                     )}
                   </div>
                 )}
                 <div className="flex items-center gap-1.5">
                   <label className="flex w-[7.5rem] shrink-0 items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-                    <input type="checkbox" aria-label="Change the colour" checked={colorOn} onChange={(e) => setColorOn(e.target.checked)} />
-                    Change colour to
+                    <input type="checkbox" aria-label={tr("findReplaceDialog.changeTheColour")} checked={colorOn} onChange={(e) => setColorOn(e.target.checked)} />
+                    {tr("findReplaceDialog.changeColourTo")}
                   </label>
-                  <input type="color" aria-label="New colour swatch" disabled={!colorOn} className="h-6 w-8 shrink-0 disabled:opacity-50" value={colorValid ? color : "#000000"} onChange={(e) => setColor(e.target.value)} />
+                  <input type="color" aria-label={tr("findReplaceDialog.newColourSwatch")} disabled={!colorOn} className="h-6 w-8 shrink-0 disabled:opacity-50" value={colorValid ? color : "#000000"} onChange={(e) => setColor(e.target.value)} />
                   <input
                     type="text"
-                    aria-label="New colour"
+                    aria-label={tr("findReplaceDialog.newColour")}
                     aria-invalid={colorOn && !colorValid}
                     spellCheck={false}
                     disabled={!colorOn}
@@ -462,8 +462,7 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                   />
                 </div>
                 <p className="text-[10.5px] leading-snug text-[var(--text-faint)]">
-                  A type layer has one font and one colour, so these change the whole layer a match is on. With nothing to find, “Only layers in” finds
-                  layers by their font or colour — to swap one font for another everywhere.
+                  {tr("findReplaceDialog.aTypeLayerHasOneFont")}
                 </p>
               </div>
             )}
@@ -471,54 +470,52 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
 
           {/* ---- matches ---- */}
           <div className="flex items-center justify-between gap-2">
-            <p role="status" aria-label="Matches found" className="text-[11.5px] font-medium text-[var(--text)]">
+            <p role="status" aria-label={tr("findReplaceDialog.matchesFound")} className="text-[11.5px] font-medium text-[var(--text)]">
               {countLine}
-              {matches.length > 0 && <span className="font-normal text-[var(--text-faint)]"> · {at + 1} of {matches.length}</span>}
+              {matches.length > 0 && <span className="font-normal text-[var(--text-faint)]"> {tr("findReplaceDialog.atOfCount", { at: at + 1, count: matches.length })}</span>}
             </p>
             <span className="flex shrink-0 gap-1">
-              <Button onClick={() => step(-1)} disabled={matches.length === 0} title="Go to the previous match (Shift+Enter)">
-                Previous
+              <Button onClick={() => step(-1)} disabled={matches.length === 0} title={tr("findReplaceDialog.goToThePreviousMatchShift")}>
+                {tr("findReplaceDialog.previous")}
               </Button>
-              <Button onClick={() => step(1)} disabled={matches.length === 0} title="Go to the next match (Enter)">
-                Next
+              <Button onClick={() => step(1)} disabled={matches.length === 0} title={tr("findReplaceDialog.goToTheNextMatchEnter")}>
+                {tr("findReplaceDialog.next")}
               </Button>
             </span>
           </div>
           {matches.length === 0 && elsewhere > 0 && (
             <p className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-dim)]">
-              {plural(elsewhere, "match", "matches")} on other designs.
-              <Button onClick={() => setScope("all")}>Search all designs</Button>
+              {tr("findReplaceDialog.elsewhereMatchOnOtherDesignsMatches", { elsewhere })}
+              <Button onClick={() => setScope("all")}>{tr("findReplaceDialog.searchAllDesigns")}</Button>
             </p>
           )}
           {matches.length === 0 && capitals > 0 && (
             <p className="text-[10.5px] leading-snug text-[var(--text-faint)]">
-              Match case compares the text as it was typed. {plural(capitals, "layer is", "layers are")} set to show in capitals or another case, so what you see
-              on the label may not be how it is stored.
+              {tr("findReplaceDialog.matchCaseComparesTheTextAs", { capitals })}
             </p>
           )}
           {matches.length > 0 && (
-            <div ref={listRef} role="list" aria-label="Matches" className="flex max-h-56 min-h-[4.5rem] shrink-0 flex-col overflow-y-auto rounded-[var(--radius)] border border-[var(--border)]">
+            <div ref={listRef} role="list" aria-label={tr("findReplaceDialog.matches")} className="flex max-h-56 min-h-[4.5rem] shrink-0 flex-col overflow-y-auto rounded-[var(--radius)] border border-[var(--border)]">
               {rows.map((m, i) => {
                 const heading = scope === "all" && (i === 0 || rows[i - 1].designId !== m.designId);
                 return (
                   <div key={m.key} role="listitem" aria-label={`${m.elementName}: ${m.before}${m.text}${m.after}`} className="border-b border-[var(--border)] last:border-b-0">
                     {heading && (
                       <div className="bg-[var(--surface-2)] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">
-                        {m.designName}
-                        {m.designId === activeId ? " · open now" : ""}
+                        {tr("findReplaceDialog.designnameOpenNow", { designName: m.designName, designId: m.designId === activeId })}
                       </div>
                     )}
                     <button
                       type="button"
                       aria-current={i === at ? "true" : undefined}
                       onClick={() => goTo(m)}
-                      title="Go to this match"
+                      title={tr("findReplaceDialog.goToThisMatch")}
                       className={`flex w-full flex-col gap-0.5 px-2 py-1.5 text-left ${i === at ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-3)]"}`}
                     >
                       <span className="flex items-center gap-1.5">
                         <span className="min-w-0 truncate text-[10.5px] text-[var(--text-faint)]">{m.elementName}</span>
-                        {m.field !== "text" && !m.whole && <span className={chip}>number {m.field}</span>}
-                        {m.hidden && <span className={chip}>hidden</span>}
+                        {m.field !== "text" && !m.whole && <span className={chip}>{tr("findReplaceDialog.numberField", { field: m.field })}</span>}
+                        {m.hidden && <span className={chip}>{tr("findReplaceDialog.hidden")}</span>}
                         {m.transform !== "none" && <span className={chip}>{TRANSFORM_LABEL[m.transform]}</span>}
                         {m.whole && <span className={chip}>{m.font}</span>}
                       </span>
@@ -537,7 +534,7 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
               })}
               {matches.length > rows.length && (
                 <p className="px-2 py-1.5 text-[10.5px] text-[var(--text-faint)]">
-                  And {matches.length - rows.length} more — Next and Replace all still reach them. Narrow the search to list them.
+                  {tr("findReplaceDialog.andCountMoreNextAndReplace", { count: matches.length - rows.length })}
                 </p>
               )}
             </div>
@@ -545,13 +542,13 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
 
           {/* ---- decisions ---- */}
           {shownIssues.length > 0 && (
-            <section aria-label="Before replacing" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--danger)] p-2">
-              <h3 className="text-[11px] font-semibold text-[var(--danger)]">Before replacing — {plural(shownIssues.length, "thing needs", "things need")} your decision</h3>
+            <section aria-label={tr("findReplaceDialog.beforeReplacing")} className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--danger)] p-2">
+              <h3 className="text-[11px] font-semibold text-[var(--danger)]">{tr("findReplaceDialog.beforeReplacingCountThingNeedsYour", { count: shownIssues.length })}</h3>
               {shownIssues.map((issue) => (
                 <fieldset key={issue.kind} aria-label={issue.title} className="flex flex-col gap-1">
                   <legend className="text-[11.5px] font-medium text-[var(--text)]">
                     {issue.title}
-                    {issue.onlyThis && <span className="font-normal text-[var(--text-faint)]"> — when replacing this match alone</span>}
+                    {issue.onlyThis && <span className="font-normal text-[var(--text-faint)]"> {tr("findReplaceDialog.whenReplacingThisMatchAlone")}</span>}
                   </legend>
                   <p className="text-[10.5px] leading-snug text-[var(--text-dim)]">{issue.detail}</p>
                   <p className="truncate text-[10.5px] text-[var(--text-faint)]" title={issue.layers.map((l) => `${l.elementName} (${l.designName})`).join(", ")}>
@@ -559,7 +556,7 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                       .slice(0, 4)
                       .map((l) => (scope === "all" || l.designId !== activeId ? `${l.elementName} (${l.designName})` : l.elementName))
                       .join(", ")}
-                    {issue.layers.length > 4 ? ` and ${issue.layers.length - 4} more` : ""}
+                    {issue.layers.length > 4 ? tr("findReplaceDialog.andCountMore", { count: issue.layers.length - 4 }) : ""}
                   </p>
                   {issue.options.map((o) => (
                     <label key={o.value} className="flex cursor-pointer items-start gap-1.5 text-[11px] text-[var(--text)]">
@@ -581,7 +578,7 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
           {status && (
             <p
               role={status.tone === "error" ? "alert" : "status"}
-              aria-label="Result"
+              aria-label={tr("findReplaceDialog.result")}
               className={`rounded-[var(--radius)] border px-2 py-1.5 text-[11px] leading-snug ${
                 status.tone === "error" ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]" : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)]"
               }`}
@@ -595,25 +592,25 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
           <span className="min-w-0 truncate text-[10.5px] text-[var(--text-faint)]">
             {!hasSpec
               ? fontOn && !fontStack
-                ? "Name the font to change to."
+                ? tr("findReplaceDialog.nameTheFontToChange")
                 : colorOn && !colorValid
-                  ? "The colour needs to be like #1A2B3C."
-                  : "Tick what to change: the text, the font or the colour."
+                  ? tr("findReplaceDialog.theColourNeedsToBeLike")
+                  : tr("findReplaceDialog.tickWhatToChangeTheText")
               : allBlocked > 0
-                ? `Decide ${plural(allBlocked, "point")} above to replace.`
+                ? tr("findReplaceDialog.decideAllblockedPointAboveToReplace", { allBlocked })
                 : ""}
           </span>
           <span className="flex shrink-0 gap-1.5">
-            <Button onClick={() => run("one")} disabled={!current || !hasSpec || oneBlocked > 0} title={oneBlocked > 0 ? "Decide the points under “Before replacing” first" : "Replace the current match and go to the next"}>
-              Replace
+            <Button onClick={() => run("one")} disabled={!current || !hasSpec || oneBlocked > 0} title={oneBlocked > 0 ? tr("findReplaceDialog.decideThePointsUnderBeforeReplacing") : tr("findReplaceDialog.replaceTheCurrentMatchAndGo")}>
+              {tr("common.replace")}
             </Button>
             <Button
               variant="primary"
               onClick={() => run("all")}
               disabled={matches.length === 0 || !hasSpec || allBlocked > 0}
-              title={allBlocked > 0 ? "Decide the points under “Before replacing” first" : `Replace every match${scope === "all" ? " on every design" : " on this design"}`}
+              title={allBlocked > 0 ? tr("findReplaceDialog.decideThePointsUnderBeforeReplacing") : tr("findReplaceDialog.replaceEveryMatchOnDesignThis", { isAll: scope === "all" })}
             >
-              Replace all{matches.length ? ` (${matches.length})` : ""}
+              {tr("findReplaceDialog.replaceAllCount", { count: matches.length ? matches.length : "", count2: !!(matches.length) })}
             </Button>
           </span>
         </footer>

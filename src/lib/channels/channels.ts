@@ -13,12 +13,13 @@ import { isMaskSrc } from "../masks";
 import { asString, isRecord } from "../sanitize";
 import { newId } from "../units";
 import type { Rgba } from "../selection/wand";
+import { tr } from "../../i18n";
 
 export type ColorChannel = "r" | "g" | "b";
 
 export const COLOR_CHANNELS: ColorChannel[] = ["r", "g", "b"];
 
-export const COLOR_CHANNEL_NAMES: Record<ColorChannel, string> = { r: "Red", g: "Green", b: "Blue" };
+export const COLOR_CHANNEL_NAMES: Record<ColorChannel, string> = { get r() { return tr("common.red"); }, get g() { return tr("common.green"); }, get b() { return tr("common.blue"); } };
 
 const OFFSET: Record<ColorChannel, number> = { r: 0, g: 1, b: 2 };
 
@@ -222,13 +223,13 @@ export const nextChannelName = (channels: Pick<AlphaChannel, "name">[]): string 
   const used = new Set(channels.map((c) => c.name));
   let n = 1;
   while (used.has(`Alpha ${n}`)) n += 1;
-  return `Alpha ${n}`;
+  return tr("channels.channels.alphaN", { n });
 };
 
 /** "Red copy", then "Red copy 2", … */
 export const copyChannelName = (name: string, channels: Pick<AlphaChannel, "name">[]): string => {
   const used = new Set(channels.map((c) => c.name));
-  const base = `${name} copy`;
+  const base = tr("channels.channels.nameCopy", { name });
   if (!used.has(base)) return base;
   let n = 2;
   while (used.has(`${base} ${n}`)) n += 1;
@@ -249,7 +250,7 @@ export const normalizeChannels = (v: unknown): AlphaChannel[] => {
     let id = asString(item.id, "", 100) || newId();
     if (seen.has(id)) id = newId();
     seen.add(id);
-    out.push({ id, name: asString(item.name, "Alpha", 120) || "Alpha", src: item.src, pxWidth: w, pxHeight: h });
+    out.push({ id, name: asString(item.name, tr("channels.channels.alpha"), 120) || tr("channels.channels.alpha"), src: item.src, pxWidth: w, pxHeight: h });
   }
   return out;
 };

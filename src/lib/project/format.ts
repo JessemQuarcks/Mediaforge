@@ -26,6 +26,7 @@ import { packSelection, unpackSelection } from "../selection/pack";
 import { fingerprint, heavyStrings, mapStrings } from "../scratch/pager";
 import { asNumber, asString, isRecord } from "../sanitize";
 import { normalizeState, PROJECT_FORMAT } from "../storage";
+import { tr } from "../../i18n";
 
 export { PROJECT_FORMAT };
 export const PROJECT_VERSION = 1;
@@ -81,7 +82,7 @@ export class ProjectError extends Error {
     readonly reason: "not-a-project" | "newer" | "empty" | "damaged"
   ) {
     super(message);
-    this.name = "ProjectError";
+    this.name = tr("project.format.projecterror");
   }
 }
 
@@ -92,7 +93,7 @@ export const projectName = (state: AppState): string => {
   const designs = state.designs.filter((d) => !d.smartContentOf);
   if (designs.length === 1) return designs[0].name;
   const active = designs.find((d) => d.id === state.activeId) ?? designs[0];
-  return active ? `${active.name} + ${designs.length - 1} more` : "Label project";
+  return active ? tr("project.format.nameCountMore", { name: active.name, count: designs.length - 1 }) : tr("project.format.labelProject");
 };
 
 /** The parts of the editor's state a project keeps: no contents tabs (their edits already live on the parent). */
@@ -181,15 +182,15 @@ export const isProjectFile = (value: unknown): value is Record<string, unknown> 
  * anything in the editor that the editor could not have made.
  */
 export const openProject = (file: unknown): OpenedProject => {
-  if (!isProjectFile(file)) throw new ProjectError("That is not a label project file.", "not-a-project");
+  if (!isProjectFile(file)) throw new ProjectError(tr("project.format.thatIsNotALabelProject"), "not-a-project");
   const version = asNumber(file.formatVersion, 0);
   if (version > PROJECT_VERSION) {
-    throw new ProjectError("That project was saved by a newer version of the editor. Update the editor to open it.", "newer");
+    throw new ProjectError(tr("project.format.thatProjectWasSavedByA"), "newer");
   }
-  if (file.external) throw new ProjectError("That file is part of an autosave and cannot be opened on its own.", "not-a-project");
+  if (file.external) throw new ProjectError(tr("project.format.thatFileIsPartOfAn"), "not-a-project");
   const body = isRecord(file.body) ? file.body : null;
   const state = body ? normalizeState(body.project) : null;
-  if (!body || !state) throw new ProjectError("That project file has no designs in it that can be opened.", "empty");
+  if (!body || !state) throw new ProjectError(tr("project.format.thatProjectFileHasNoDesigns"), "empty");
   const selections: Record<string, Selection | null> = {};
   if (isRecord(body.selections)) {
     for (const design of state.designs) {
@@ -212,7 +213,7 @@ export const parseProject = (text: string): OpenedProject => {
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new ProjectError("That file is damaged: it ends early or is not a project file.", "damaged");
+    throw new ProjectError(tr("project.format.thatFileIsDamagedItEnds"), "damaged");
   }
   return openProject(parsed);
 };

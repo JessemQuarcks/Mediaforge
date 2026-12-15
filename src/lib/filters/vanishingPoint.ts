@@ -5,6 +5,7 @@
  * replays the edits on them.
  */
 import type { VanishingPointSettings, VpChildPlane, VpHeal, VpOp, VpPlane, VpRootPlane, VpTool } from "../../types";
+import { perLocale, tr } from "../../i18n";
 
 export const VP_LIMITS = {
   planes: 24,
@@ -32,24 +33,24 @@ export interface VpToolDef {
 }
 
 export const VP_TOOLS: VpToolDef[] = [
-  { tool: "editPlane", label: "Edit Plane Tool", key: "V", description: "Select a plane; drag a corner to reshape it, an edge to stretch it. Ctrl-drag an edge to tear off a plane at right angles; Alt-drag a torn-off plane's far edge to swing it." },
-  { tool: "createPlane", label: "Create Plane Tool", key: "C", description: "Click the four corners of a flat, rectangular thing in the picture — a wall, a floor, the side of a box. Backspace takes the last corner back." },
-  { tool: "marquee", label: "Marquee Tool", key: "M", description: "Drag a selection on a plane. Alt-drag it to copy what's in it somewhere else; Ctrl-drag to fill it from somewhere else. It follows the planes around corners." },
-  { tool: "stamp", label: "Stamp Tool", key: "S", description: "Alt-click a plane to set where to copy from, then paint with it — in perspective, on any plane." },
-  { tool: "brush", label: "Brush Tool", key: "B", description: "Paint a colour on a plane, in perspective. Heal takes on the shading underneath." },
-  { tool: "transform", label: "Transform Tool", key: "T", description: "Move, scale and turn a floating selection (a copy, or something pasted) by its handles. Flip and Flop mirror it." },
-  { tool: "eyedropper", label: "Eyedropper Tool", key: "I", description: "Click the picture to take a colour for the Brush." },
-  { tool: "measure", label: "Measure Tool", key: "R", description: "Drag on a plane to measure a distance and an angle on it. Type a length you know to scale every measurement." },
-  { tool: "hand", label: "Hand Tool", key: "H", description: "Drag to move around the picture. Hold Space with any tool." },
-  { tool: "zoom", label: "Zoom Tool", key: "Z", description: "Click to zoom in, Alt-click to zoom out." },
+  { tool: "editPlane", get label() { return tr("filters.vanishingPoint.editPlaneTool"); }, key: "V", get description() { return tr("filters.vanishingPoint.selectAPlaneDragCornerTo"); } },
+  { tool: "createPlane", get label() { return tr("filters.vanishingPoint.createPlaneTool"); }, key: "C", get description() { return tr("filters.vanishingPoint.clickTheFourCornersOfA"); } },
+  { tool: "marquee", get label() { return tr("filters.vanishingPoint.marqueeTool"); }, key: "M", get description() { return tr("filters.vanishingPoint.dragASelectionOnPlaneAlt"); } },
+  { tool: "stamp", get label() { return tr("filters.vanishingPoint.stampTool"); }, key: "S", get description() { return tr("filters.vanishingPoint.altClickAPlaneToSet"); } },
+  { tool: "brush", get label() { return tr("common.brushTool"); }, key: "B", get description() { return tr("filters.vanishingPoint.paintAColourOnPlaneIn"); } },
+  { tool: "transform", get label() { return tr("filters.vanishingPoint.transformTool"); }, key: "T", get description() { return tr("filters.vanishingPoint.moveScaleAndTurnAFloating"); } },
+  { tool: "eyedropper", get label() { return tr("filters.vanishingPoint.eyedropperTool"); }, key: "I", get description() { return tr("filters.vanishingPoint.clickThePictureToTakeA"); } },
+  { tool: "measure", get label() { return tr("filters.vanishingPoint.measureTool"); }, key: "R", get description() { return tr("filters.vanishingPoint.dragOnAPlaneToMeasure"); } },
+  { tool: "hand", get label() { return tr("filters.vanishingPoint.handTool"); }, key: "H", get description() { return tr("filters.vanishingPoint.dragToMoveAroundThePicture"); } },
+  { tool: "zoom", get label() { return tr("filters.vanishingPoint.zoomTool"); }, key: "Z", get description() { return tr("filters.vanishingPoint.clickToZoomInAltClick"); } },
 ];
 
 export const vpToolDef = (tool: VpTool) => VP_TOOLS.find((t) => t.tool === tool) ?? VP_TOOLS[0];
 
 export const VP_HEAL: { value: VpHeal; label: string }[] = [
-  { value: "off", label: "Off" },
-  { value: "luminance", label: "Luminance" },
-  { value: "on", label: "On" },
+  { value: "off", get label() { return tr("common.off"); } },
+  { value: "luminance", get label() { return tr("filters.vanishingPoint.luminance"); } },
+  { value: "on", get label() { return tr("filters.vanishingPoint.on"); } },
 ];
 
 export const isRootPlane = (p: VpPlane): p is VpRootPlane => "quad" in p;
@@ -79,17 +80,17 @@ export const defaultVanishingPoint = (): VanishingPointSettings => ({
 export const vanishingPointActive = (s: VanishingPointSettings) =>
   s.ops.length > 0 || (s.planes.length > 0 && (s.renderGrids || (s.renderMeasurements && s.measures.length > 0)));
 
-const OP_NAMES: Record<VpOp["type"], [string, string]> = {
-  stamp: ["stamp stroke", "stamp strokes"],
-  brush: ["brush stroke", "brush strokes"],
-  float: ["moved selection", "moved selections"],
-  paste: ["pasted picture", "pasted pictures"],
-};
+const OP_NAMES: Record<VpOp["type"], [string, string]> = perLocale(() => ({
+  stamp: [tr("filters.vanishingPoint.stampStroke"), tr("filters.vanishingPoint.stampStrokes")],
+  brush: [tr("filters.vanishingPoint.brushStroke"), tr("filters.vanishingPoint.brushStrokes")],
+  float: [tr("filters.vanishingPoint.movedSelection"), tr("filters.vanishingPoint.movedSelections")],
+  paste: [tr("filters.vanishingPoint.pastedPicture"), tr("filters.vanishingPoint.pastedPictures")],
+}));
 
 /** "2 planes · 3 stamp strokes · 1 pasted picture" */
 export const vanishingPointLabel = (s: VanishingPointSettings): string => {
-  if (!s.planes.length && !s.ops.length) return "No planes";
-  const parts = [`${s.planes.length} plane${s.planes.length === 1 ? "" : "s"}`];
+  if (!s.planes.length && !s.ops.length) return tr("filters.vanishingPoint.noPlanes");
+  const parts = [tr("filters.vanishingPoint.countPlanePlanes", { count: s.planes.length })];
   for (const type of ["stamp", "brush", "float", "paste"] as const) {
     const n = s.ops.filter((o) => o.type === type).length;
     if (n) parts.push(`${n} ${OP_NAMES[type][n === 1 ? 0 : 1]}`);

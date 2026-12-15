@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiApi } from "./useAi";
 import type { DownloadJob, HardwareReport, ModelManager, ProfileName, SetupStatus } from "./types";
 import { isModelManager } from "./types";
+import { tr } from "../../i18n";
 
 export interface ModelManagerApi {
   /** The server can manage models (older servers can't). */
@@ -28,7 +29,7 @@ export interface ModelManagerApi {
 export const POLL_MS = 1000;
 
 const activeJob = (j: DownloadJob) => j.state === "planning" || j.state === "downloading";
-const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
+const message = (e: unknown) => (e instanceof Error ? e.message : tr("ai.useModelManager.somethingWentWrong"));
 
 /**
  * The editor's side of model management: what this computer is, what the

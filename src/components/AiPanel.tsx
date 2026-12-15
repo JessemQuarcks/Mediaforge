@@ -8,14 +8,15 @@ import { CAPABILITIES } from "../lib/ai/types";
 import type { AiPrefs } from "../lib/workspace";
 import { Button, Disclosure, Section } from "./controls";
 import { Icon } from "./icons";
+import { tr, trRich } from "../i18n";
 
 const ASPECTS: { label: string; value: string }[] = [
-  { label: "Square 1:1", value: "1" },
-  { label: "Landscape 4:3", value: String(4 / 3) },
-  { label: "Portrait 3:4", value: String(3 / 4) },
-  { label: "Wide 16:9", value: String(16 / 9) },
-  { label: "Tall 9:16", value: String(9 / 16) },
-  { label: "Like the label", value: "label" },
+  { get label() { return tr("aiPanel.square1"); }, value: "1" },
+  { get label() { return tr("aiPanel.landscape43"); }, value: String(4 / 3) },
+  { get label() { return tr("aiPanel.portrait34"); }, value: String(3 / 4) },
+  { get label() { return tr("aiPanel.wide169"); }, value: String(16 / 9) },
+  { get label() { return tr("aiPanel.tall916"); }, value: String(9 / 16) },
+  { get label() { return tr("aiPanel.likeTheLabel"); }, value: "label" },
 ];
 
 const fieldClass =
@@ -111,29 +112,27 @@ const AiPanel = ({
   return (
     <div className="flex flex-col">
       {/* ---------- Server ---------- */}
-      <Section title="Local AI server">
+      <Section title={tr("aiPanel.localAiServer")}>
         <div className="flex items-center gap-2 text-[11.5px]">
           <StatusDot status={ai.status} />
           <span className="font-medium text-[var(--text)]" role="status">
-            {ai.status === "online" ? "Connected" : ai.status === "checking" ? "Connecting…" : "Not running"}
+            {ai.status === "online" ? tr("aiPanel.connected") : ai.status === "checking" ? tr("aiPanel.connecting") : tr("aiPanel.notRunning")}
           </span>
           {ai.health && (
             <span className="truncate text-[var(--text-faint)]">
-              · {ai.health.device.toUpperCase()} · {ai.health.profile}
-              {ai.health.profileMode === "auto" ? " (auto)" : ""}
+              {tr("aiPanel.deviceProfileAuto", { device: ai.health.device.toUpperCase(), profile: ai.health.profile, isAuto: ai.health.profileMode === "auto" })}
             </span>
           )}
           <span className="ml-auto">
-            <Button variant="ghost" onClick={ai.refresh} title="Check the server again">
-              Retry
+            <Button variant="ghost" onClick={ai.refresh} title={tr("aiPanel.checkTheServerAgain")}>
+              {tr("aiPanel.retry")}
             </Button>
           </span>
         </div>
         {ai.status === "offline" && (
           <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-2.5 text-[11px] leading-relaxed text-[var(--text-dim)]">
             <p>
-              The AI tools run on open-source models on <em>this</em> computer — no account, no fees. Start the server
-              once:
+              {trRich("aiPanel.theAiToolsRunOnOpen", undefined, { em: (c) => <em>{c}</em> })}
             </p>
             <pre className="mt-1.5 overflow-x-auto rounded bg-[var(--surface-3)] p-1.5 text-[10.5px] text-[var(--text)]">
 {`cd ai-server
@@ -142,10 +141,9 @@ pip install -r requirements.txt
 python -m label_ai`}
             </pre>
             <p className="mt-1.5">
-              That's a small download. Once it runs, <strong>Manage models</strong> recommends models for this computer
-              and installs the AI packages and models with one click.
+              {trRich("aiPanel.thatsASmallDownloadOnceIt", undefined, { strong: (c) => <strong>{c}</strong> })}
             </p>
-            <p className="mt-1.5">Marquee, lasso, magic wand, quick selection, masks and Select and Mask work without it.</p>
+            <p className="mt-1.5">{tr("aiPanel.marqueeLassoMagicWandQuickSelection")}</p>
           </div>
         )}
         <form
@@ -156,49 +154,48 @@ python -m label_ai`}
           }}
         >
           <label className="sr-only" htmlFor="ai-endpoint">
-            Server address
+            {tr("aiPanel.serverAddress")}
           </label>
           <input id="ai-endpoint" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} className={fieldClass} />
           <Button type="submit" disabled={endpoint.trim() === prefs.endpoint}>
-            Use
+            {tr("common.use")}
           </Button>
         </form>
         {online && rec && (
-          <p className="text-[11px] leading-relaxed text-[var(--text-dim)]" aria-label="Recommendation">
+          <p className="text-[11px] leading-relaxed text-[var(--text-dim)]" aria-label={tr("aiPanel.recommendation")}>
             {rec.summary}
           </p>
         )}
         {online && needsSetup && (
           <div className="rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--accent-soft)] p-2.5 text-[11px] leading-relaxed text-[var(--text-dim)]">
             {setup?.install.state === "running"
-              ? "Installing the AI packages…"
+              ? tr("aiPanel.installingTheAiPackages")
               : setup?.buildMismatch
-                ? "Your graphics card is not being used by the AI packages."
-                : "Only the basic tools work until the AI packages are installed."}
+                ? tr("aiPanel.yourGraphicsCardIsNotBeing")
+                : tr("aiPanel.onlyTheBasicToolsWorkUntil")}
           </div>
         )}
         {downloading.length > 0 && (
           <p className="text-[11px] text-[var(--text-dim)]" role="status">
-            Downloading {downloading.length} model{downloading.length === 1 ? "" : "s"}
-            {downloading.length === 1 && downloading[0].progress != null ? ` (${Math.round(downloading[0].progress * 100)}%)` : ""}…
+            {tr("aiPanel.downloadingCountModelProgressModels", { count: downloading.length, progress: downloading.length === 1 && downloading[0].progress != null ? Math.round(downloading[0].progress * 100) : "", count2: downloading.length === 1 && downloading[0].progress != null })}
           </p>
         )}
         {online && onManageModels && manager?.supported && (
-          <Button variant={needsSetup ? "primary" : "default"} onClick={onManageModels} title="Recommendations, downloads and setup">
-            <Icon name="server" size={12} /> {needsSetup ? "Set up AI…" : "Manage models…"}
+          <Button variant={needsSetup ? "primary" : "default"} onClick={onManageModels} title={tr("aiPanel.recommendationsDownloadsAndSetup")}>
+            <Icon name="server" size={12} /> {needsSetup ? tr("aiPanel.setUpAi") : tr("aiPanel.manageModels")}
           </Button>
         )}
       </Section>
 
       {/* ---------- Running job ---------- */}
       {ai.job && (
-        <div role="status" aria-label="AI job" className="flex flex-col gap-1.5 border-b border-[var(--border)] px-3.5 py-3">
+        <div role="status" aria-label={tr("aiPanel.aiJob")} className="flex flex-col gap-1.5 border-b border-[var(--border)] px-3.5 py-3">
           <div className="flex items-center gap-2 text-[11.5px]">
             <span aria-hidden="true" className="ai-spinner" />
             <span className="font-medium text-[var(--text)]">{ai.job.label}</span>
             <span className="ml-auto">
               <Button variant="danger" onClick={ai.cancel}>
-                Cancel
+                {tr("common.cancel")}
               </Button>
             </span>
           </div>
@@ -213,15 +210,15 @@ python -m label_ai`}
       )}
 
       {/* ---------- Selection: fill / replace / remove ---------- */}
-      <Section title="Generative fill">
+      <Section title={tr("common.generativeFill")}>
         {hasSelection ? (
           <>
             <textarea
-              aria-label="Generative fill prompt"
+              aria-label={tr("aiPanel.generativeFillPrompt")}
               value={fillPrompt}
               onChange={(e) => setFillPrompt(e.target.value)}
               rows={2}
-              placeholder="Describe what to add — or leave empty to fill from the surroundings"
+              placeholder={tr("aiPanel.describeWhatToAddOrLeave")}
               className={fieldClass}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void gen.fill(fillPrompt, "fill");
@@ -229,35 +226,34 @@ python -m label_ai`}
             />
             <div className="flex flex-wrap gap-1.5">
               <Button variant="primary" disabled={!online || busy || !ai.can("inpaint")} onClick={() => void gen.fill(fillPrompt, "fill")}>
-                <Icon name="sparkle" size={12} /> Generate
+                <Icon name="sparkle" size={12} /> {tr("aiPanel.generate")}
               </Button>
               <Button
                 disabled={!online || busy || !fillPrompt.trim() || !ai.can("inpaint")}
                 onClick={() => void gen.fill(fillPrompt, "replace")}
-                title="Replace the selected object with what the prompt describes"
+                title={tr("aiPanel.replaceTheSelectedObjectWithWhat")}
               >
-                Replace
+                {tr("common.replace")}
               </Button>
               <Button
                 disabled={!online || busy || (!ai.can("remove") && !ai.can("inpaint"))}
                 onClick={() => void gen.remove()}
-                title="Remove the selected object, no prompt needed"
+                title={tr("aiPanel.removeTheSelectedObjectNoPrompt")}
               >
-                <Icon name="remove" size={12} /> Remove
+                <Icon name="remove" size={12} /> {tr("common.remove")}
               </Button>
             </div>
           </>
         ) : (
           <p className="text-[11px] leading-relaxed text-[var(--text-faint)]">
-            Select an area (marquee, lasso, object selection…) to fill, replace or remove it. Or paint over things with the
-            Remove tool (J).
+            {tr("aiPanel.selectAnAreaMarqueeLassoObject")}
           </p>
         )}
       </Section>
 
       {/* ---------- Variations of a generated layer ---------- */}
       {generated && (
-        <Section title="Variations">
+        <Section title={tr("aiPanel.variations")}>
           {generated.generative?.prompt && (
             <p className="text-[11px] italic text-[var(--text-dim)]">“{generated.generative.prompt}”</p>
           )}
@@ -265,29 +261,29 @@ python -m label_ai`}
             <Thumbs
               images={variants.images}
               current={variants.index}
-              label="Variation"
+              label={tr("common.variation")}
               onPick={(i) => gen.showVariation(generated.id, i)}
             />
           )}
           <Button disabled={!online || busy} onClick={() => void gen.generateMore(generated)}>
-            <Icon name="sparkle" size={12} /> Generate more
+            <Icon name="sparkle" size={12} /> {tr("aiPanel.generateMore")}
           </Button>
         </Section>
       )}
 
       {/* ---------- Text to image ---------- */}
-      <Section title="Generate image">
+      <Section title={tr("common.generateImage")}>
         <textarea
-          aria-label="Image prompt"
+          aria-label={tr("aiPanel.imagePrompt")}
           value={genPrompt}
           onChange={(e) => setGenPrompt(e.target.value)}
           rows={2}
-          placeholder="A watercolour lemon on a white background"
+          placeholder={tr("aiPanel.aWatercolourLemonOnAWhite")}
           className={fieldClass}
         />
         <div className="flex items-center gap-1.5">
           <label className="sr-only" htmlFor="ai-aspect">
-            Aspect ratio
+            {tr("aiPanel.aspectRatio")}
           </label>
           <select
             id="ai-aspect"
@@ -295,11 +291,11 @@ python -m label_ai`}
             onChange={(e) => setAspect(e.target.value)}
             className={fieldClass}
             disabled={hasSelection}
-            title={hasSelection ? "Fits the selection" : undefined}
+            title={hasSelection ? tr("aiPanel.fitsTheSelection") : undefined}
           >
             {ASPECTS.map((a) => (
               <option key={a.value} value={a.value}>
-                {hasSelection ? "Fit the selection" : a.label}
+                {hasSelection ? tr("aiPanel.fitTheSelection") : a.label}
               </option>
             ))}
           </select>
@@ -308,37 +304,37 @@ python -m label_ai`}
             disabled={!online || busy || !genPrompt.trim() || !ai.can("generate")}
             onClick={() => void gen.generate(genPrompt, aspect === "label" ? labelAspect : Number(aspect))}
           >
-            Generate
+            {tr("aiPanel.generate")}
           </Button>
         </div>
         {gen.pending && (
           <div className="flex flex-col gap-1.5">
-            <p className="text-[11px] text-[var(--text-dim)]">Click one to place it{gen.pending.rect ? " in the selection" : ""}:</p>
-            <Thumbs images={gen.pending.images} current={null} label="Generated image" onPick={(i) => void gen.placePending(i)} />
+            <p className="text-[11px] text-[var(--text-dim)]">{tr("aiPanel.clickOneToPlaceItIn", { rect: !!(gen.pending.rect) })}</p>
+            <Thumbs images={gen.pending.images} current={null} label={tr("aiPanel.generatedImage")} onPick={(i) => void gen.placePending(i)} />
             <Button variant="ghost" onClick={() => gen.setPending(null)}>
-              Discard
+              {tr("aiPanel.discard")}
             </Button>
           </div>
         )}
       </Section>
 
       {/* ---------- Layer tools ---------- */}
-      <Section title="Selected layer">
+      <Section title={tr("aiPanel.selectedLayer")}>
         {pixelLayer ? (
           <>
             <div className="flex flex-wrap gap-1.5">
               <Button disabled={!online || busy || !ai.can("subject")} onClick={() => void gen.removeBackground(pixelLayer)}>
-                <Icon name="subject" size={12} /> Remove background
+                <Icon name="subject" size={12} /> {tr("common.removeBackground")}
               </Button>
               <Button disabled={!online || busy || !ai.can("subject")} onClick={onSelectSubject}>
-                Select subject
+                {tr("common.selectSubject")}
               </Button>
               <Button disabled={!online || busy || !ai.can("variations")} onClick={() => void gen.similar(pixelLayer)}>
-                Generate similar
+                {tr("common.generateSimilar")}
               </Button>
               {pixelLayer.type === "image" && (
                 <Button disabled={!online || busy || (!ai.can("inpaint") && !ai.can("remove"))} onClick={() => onExpand(pixelLayer.id)}>
-                  <Icon name="expand" size={12} /> Expand…
+                  <Icon name="expand" size={12} /> {tr("aiPanel.expand")}
                 </Button>
               )}
             </div>
@@ -350,26 +346,26 @@ python -m label_ai`}
               }}
             >
               <input
-                aria-label="Edit instruction"
+                aria-label={tr("aiPanel.editInstruction")}
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
-                placeholder={hasSelection ? "Edit the selected area: “make it autumn”" : "Edit with words: “make it autumn”"}
+                placeholder={hasSelection ? tr("aiPanel.editTheSelectedAreaMakeIt") : tr("aiPanel.editWithWordsMakeItAutumn")}
                 className={fieldClass}
               />
               <Button type="submit" disabled={!online || busy || !instruction.trim() || !ai.can("edit")}>
-                Edit
+                {tr("common.edit")}
               </Button>
             </form>
           </>
         ) : (
-          <p className="text-[11px] text-[var(--text-faint)]">Select an image or pixel layer for background removal, variations, expand and edits.</p>
+          <p className="text-[11px] text-[var(--text-faint)]">{tr("aiPanel.selectAnImageOrPixelLayer")}</p>
         )}
       </Section>
 
       {/* ---------- Models ---------- */}
-      <Section title="Models" collapsible defaultOpen={false}>
+      <Section title={tr("aiPanel.models")} collapsible defaultOpen={false}>
         <label className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-dim)]">
-          Results per request
+          {tr("aiPanel.resultsPerRequest")}
           <select
             value={prefs.count}
             onChange={(e) => onPrefs({ count: Number(e.target.value) })}
@@ -397,28 +393,28 @@ python -m label_ai`}
                 className={fieldClass}
               >
                 <option value="">
-                  {entry?.default ? `Server default (${entry.default})` : online ? "No model available" : "—"}
+                  {entry?.default ? tr("aiPanel.serverDefault", { default: entry.default }) : online ? tr("aiPanel.noModelAvailable") : "—"}
                 </option>
                 {models.map((m) => (
                   <option key={m.id} value={m.id} disabled={!m.available} title={m.fitNote ?? m.reason ?? m.description}>
                     {m.recommended ? "★ " : ""}
                     {m.name} · {m.license}
                     {m.size ? ` · ${m.size}` : ""}
-                    {m.fit === "too_heavy" ? " · too heavy" : m.fit === "slow" ? " · slow here" : ""}
-                    {m.available ? "" : " (not installed)"}
+                    {m.fit === "too_heavy" ? ` · ${tr("aiPanel.tooHeavy")}` : m.fit === "slow" ? ` · ${tr("aiPanel.slowHere")}` : ""}
+                    {m.available ? "" : ` ${tr("aiPanel.notInstalled")}`}
                   </option>
                 ))}
               </select>
             </label>
           );
         })}
-        <Disclosure label="Negative prompt">
+        <Disclosure label={tr("aiPanel.negativePrompt")}>
           <textarea
-            aria-label="Negative prompt"
+            aria-label={tr("aiPanel.negativePrompt")}
             value={prefs.negativePrompt}
             onChange={(e) => onPrefs({ negativePrompt: e.target.value.slice(0, 500) })}
             rows={2}
-            placeholder="blurry, watermark, text"
+            placeholder={tr("aiPanel.blurryWatermarkText")}
             className={fieldClass}
           />
         </Disclosure>

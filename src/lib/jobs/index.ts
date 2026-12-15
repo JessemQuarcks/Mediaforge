@@ -9,6 +9,7 @@
 import { createPool } from "./pool";
 import type { InlineContext, JobOptions, Pool, WorkerLike } from "./pool";
 import type { JobKind, Jobs } from "./tasks";
+import { tr } from "../../i18n";
 
 export type { JobOptions, Priority } from "./pool";
 export { JobCancelled, isCancelled } from "./cancel";
@@ -22,7 +23,7 @@ const inline = async (kind: string, payload: unknown, ctx: InlineContext): Promi
   // The engines are the workers' code; here they load only if a job can't run there.
   const { tasks } = await import("./tasks");
   const task = tasks[kind as JobKind] as ((payload: unknown, ctx: InlineContext) => Promise<unknown>) | undefined;
-  if (!task) throw new Error(`Unknown job: ${kind}`);
+  if (!task) throw new Error(tr("jobs.index.unknownJobKind", { kind }));
   return task(payload, ctx);
 };
 

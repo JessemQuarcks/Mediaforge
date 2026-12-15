@@ -24,6 +24,7 @@ import {
   wordKey,
 } from "./text";
 import { addUserWords, useSpellPrefs } from "./userDictionary";
+import { tr } from "../../i18n";
 
 interface Deps {
   design: LabelDesign;
@@ -135,7 +136,7 @@ export const useSpelling = ({ design, selectedId, updateDesign, showLayer, notif
     const first = latest.current.issues[0];
     if (!first) {
       setCursor(null);
-      notify("info", latest.current.settings.enabled ? "No spelling problems in this design." : "Spell check is off for this design.");
+      notify("info", latest.current.settings.enabled ? tr("spelling.useSpelling.noSpellingProblemsInThisDesign") : tr("spelling.useSpelling.spellCheckIsOffForThis"));
       return;
     }
     jump.current = true;
@@ -176,11 +177,11 @@ export const useSpelling = ({ design, selectedId, updateDesign, showLayer, notif
       const cur = latest.current.current;
       if (!cur || !replacement) return;
       if (!replaceIssue(latest.current.design, cur, replacement)) {
-        notify("info", `“${cur.word}” has changed since it was checked.`);
+        notify("info", tr("spelling.useSpelling.wordHasChangedSinceItWas", { word: cur.word }));
         return;
       }
       jump.current = true;
-      updateDesign((d) => replaceIssue(d, cur, replacement) ?? d, `spell-change:${Date.now()}`, "Change Spelling");
+      updateDesign((d) => replaceIssue(d, cur, replacement) ?? d, `spell-change:${Date.now()}`, tr("spelling.useSpelling.changeSpelling"));
     },
     [notify, updateDesign]
   );
@@ -195,8 +196,8 @@ export const useSpelling = ({ design, selectedId, updateDesign, showLayer, notif
       const { count } = replaceEverywhere(latest.current.design, cur.key, base);
       if (!count) return;
       jump.current = true;
-      updateDesign((d) => replaceEverywhere(d, cur.key, base).design, `spell-change-all:${Date.now()}`, "Change All");
-      notify("info", `Changed ${count} ${count === 1 ? "word" : "words"} to “${base}”.`);
+      updateDesign((d) => replaceEverywhere(d, cur.key, base).design, `spell-change-all:${Date.now()}`, tr("spelling.useSpelling.changeAll"));
+      notify("info", tr("spelling.useSpelling.changedCountWordToBaseWords", { count, base }));
     },
     [notify, updateDesign]
   );
@@ -213,7 +214,7 @@ export const useSpelling = ({ design, selectedId, updateDesign, showLayer, notif
           return ignored.includes(target.key) ? d : withSpelling(d, { ignored: [...ignored, target.key] });
         },
         `spell-ignore:${Date.now()}`,
-        "Ignore Word"
+        tr("spelling.useSpelling.ignoreWord")
       );
     },
     [updateDesign]
@@ -221,7 +222,7 @@ export const useSpelling = ({ design, selectedId, updateDesign, showLayer, notif
 
   const unignore = useCallback(
     (key: string) =>
-      updateDesign((d) => withSpelling(d, { ignored: spellSettingsOf(d, FALLBACK_LANGUAGE).ignored.filter((k) => k !== key) }), `spell-unignore:${Date.now()}`, "Stop Ignoring Word"),
+      updateDesign((d) => withSpelling(d, { ignored: spellSettingsOf(d, FALLBACK_LANGUAGE).ignored.filter((k) => k !== key) }), `spell-unignore:${Date.now()}`, tr("spelling.useSpelling.stopIgnoringWord")),
     [updateDesign]
   );
 
@@ -242,7 +243,7 @@ export const useSpelling = ({ design, selectedId, updateDesign, showLayer, notif
   const setEnabled = useCallback(
     (on: boolean) => {
       setCursor(null);
-      updateDesign((d) => withSpelling(d, { enabled: on }), `spell-enabled:${Date.now()}`, on ? "Turn On Spell Check" : "Turn Off Spell Check");
+      updateDesign((d) => withSpelling(d, { enabled: on }), `spell-enabled:${Date.now()}`, on ? tr("spelling.useSpelling.turnOnSpellCheck") : tr("spelling.useSpelling.turnOffSpellCheck"));
     },
     [setCursor, updateDesign]
   );
@@ -250,7 +251,7 @@ export const useSpelling = ({ design, selectedId, updateDesign, showLayer, notif
   const setLanguage = useCallback(
     (next: SpellLanguage) => {
       setCursor(null);
-      updateDesign((d) => withSpelling(d, { language: next }), `spell-language:${Date.now()}`, `Spell Check in ${languageLabel(next)}`);
+      updateDesign((d) => withSpelling(d, { language: next }), `spell-language:${Date.now()}`, tr("spelling.useSpelling.spellCheckInNext", { next: languageLabel(next) }));
     },
     [setCursor, updateDesign]
   );

@@ -49,6 +49,7 @@ import {
 import { runFilters } from "../lib/filters/runner";
 import { context2d } from "../lib/selection/pixels";
 import { Button, SegmentedControl, Select, Slider } from "./controls";
+import { tr } from "../i18n";
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const RAD = Math.PI / 180;
@@ -243,7 +244,7 @@ const ToolSection = ({
   return (
     <section className={`border-b border-[var(--border)] ${active ? "bg-[var(--surface-2)]" : ""}`} aria-label={label}>
       <header className="flex items-center gap-2 px-3 py-2">
-        <input type="checkbox" checked={enabled} aria-label={`Enable ${label}`} onChange={(e) => onToggle(e.target.checked)} />
+        <input type="checkbox" checked={enabled} aria-label={tr("blurGallery.enableLabel", { label })} onChange={(e) => onToggle(e.target.checked)} />
         <button
           type="button"
           aria-expanded={active}
@@ -251,7 +252,7 @@ const ToolSection = ({
           className={`flex flex-1 items-center justify-between text-left text-[11px] font-semibold ${active ? "text-[var(--text)]" : "text-[var(--text-dim)]"}`}
         >
           <span>{label}</span>
-          <span className="text-[10px] font-normal text-[var(--text-faint)]">{count ? `${count} ${tool === "path" ? (count > 1 ? "paths" : "path") : count > 1 ? "pins" : "pin"}` : ""}</span>
+          <span className="text-[10px] font-normal text-[var(--text-faint)]">{count ? tr("blurGallery.countPathPathsPinPins", { count, isPath: tool === "path" }) : ""}</span>
         </button>
       </header>
       {active && <div className={`flex flex-col gap-3 px-3 pb-3 ${enabled ? "" : "opacity-50"}`}>{children}</div>}
@@ -801,7 +802,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
     const c = toScreen(view, pin);
     const ref = { tool: t, id: pin.id };
     const selected = sel?.tool === t && sel.id === pin.id;
-    const label = `${galleryToolLabel(t)} pin ${index + 1}`;
+    const label = tr("blurGallery.tPinIndex", { t: galleryToolLabel(t), index: index + 1 });
     const frac = ringOf(t, pin);
     const circ = 2 * Math.PI * RING;
     const value = t === "spin" ? `${(pin as SpinBlurPin).angle}°` : `${(pin as FieldBlurPin).blur} px`;
@@ -817,7 +818,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
               fill="none"
               stroke="rgba(255,255,255,.35)"
               strokeWidth={4}
-              aria-label={`${label} ${t === "spin" ? "blur angle" : "blur"} ring, ${value}`}
+              aria-label={tr("blurGallery.labelBlurAngleRingValue", { label, isSpin: t === "spin", value })}
               role="slider"
               aria-valuenow={t === "spin" ? (pin as SpinBlurPin).angle : (pin as FieldBlurPin).blur}
               {...handleProps(ref, "ring")}
@@ -876,11 +877,11 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
           {selected && (
             <>
               <path d={ellipsePath(c, a, b, pin.rotation, kk, inner)} fill="none" stroke="#fff" strokeDasharray="3 4" strokeWidth={1} pointerEvents="none" />
-              <Dot {...local(c, pin.rotation, a, 0)} label={`Iris Blur pin ${i + 1} width and rotation`} {...handleProps(ref, "rx")} />
-              <Dot {...local(c, pin.rotation, -a, 0)} label={`Iris Blur pin ${i + 1} width and rotation (left)`} {...handleProps(ref, "rx")} />
-              <Dot {...local(c, pin.rotation, 0, b)} label={`Iris Blur pin ${i + 1} height and rotation`} {...handleProps(ref, "ry")} />
-              <Dot {...local(c, pin.rotation, 0, -b)} label={`Iris Blur pin ${i + 1} height and rotation (top)`} {...handleProps(ref, "ry")} />
-              <Dot {...local(c, pin.rotation, a * sv, -b * sv)} square r={4} label={`Iris Blur pin ${i + 1} roundness`} {...handleProps(ref, "round")} />
+              <Dot {...local(c, pin.rotation, a, 0)} label={tr("blurGallery.irisBlurPinIWidthAnd", { i: i + 1 })} {...handleProps(ref, "rx")} />
+              <Dot {...local(c, pin.rotation, -a, 0)} label={tr("blurGallery.irisBlurPinIWidthAnd2", { i: i + 1 })} {...handleProps(ref, "rx")} />
+              <Dot {...local(c, pin.rotation, 0, b)} label={tr("blurGallery.irisBlurPinIHeightAnd", { i: i + 1 })} {...handleProps(ref, "ry")} />
+              <Dot {...local(c, pin.rotation, 0, -b)} label={tr("blurGallery.irisBlurPinIHeightAnd2", { i: i + 1 })} {...handleProps(ref, "ry")} />
+              <Dot {...local(c, pin.rotation, a * sv, -b * sv)} square r={4} label={tr("blurGallery.irisBlurPinIRoundness", { i: i + 1 })} {...handleProps(ref, "round")} />
               {[
                 [1, 1],
                 [-1, 1],
@@ -891,7 +892,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
                   key={`${su}${sw}`}
                   {...local(c, pin.rotation, su * a * sv * inner, sw * b * sv * inner)}
                   r={3.5}
-                  label={`Iris Blur pin ${i + 1} feather`}
+                  label={tr("blurGallery.irisBlurPinIFeather", { i: i + 1 })}
                   {...handleProps(ref, "feather")}
                 />
               ))}
@@ -914,16 +915,16 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
           {selected && (
             <>
               <path d={ellipsePath(c, a, b, pin.rotation, 2, inner)} fill="none" stroke="#fff" strokeDasharray="3 4" strokeWidth={1} pointerEvents="none" />
-              <Dot {...local(c, pin.rotation, a, 0)} label={`Spin Blur pin ${i + 1} width and rotation`} {...handleProps(ref, "rx")} />
-              <Dot {...local(c, pin.rotation, -a, 0)} label={`Spin Blur pin ${i + 1} width and rotation (left)`} {...handleProps(ref, "rx")} />
-              <Dot {...local(c, pin.rotation, 0, b)} label={`Spin Blur pin ${i + 1} height and rotation`} {...handleProps(ref, "ry")} />
-              <Dot {...local(c, pin.rotation, 0, -b)} label={`Spin Blur pin ${i + 1} height and rotation (top)`} {...handleProps(ref, "ry")} />
+              <Dot {...local(c, pin.rotation, a, 0)} label={tr("blurGallery.spinBlurPinIWidthAnd", { i: i + 1 })} {...handleProps(ref, "rx")} />
+              <Dot {...local(c, pin.rotation, -a, 0)} label={tr("blurGallery.spinBlurPinIWidthAnd2", { i: i + 1 })} {...handleProps(ref, "rx")} />
+              <Dot {...local(c, pin.rotation, 0, b)} label={tr("blurGallery.spinBlurPinIHeightAnd", { i: i + 1 })} {...handleProps(ref, "ry")} />
+              <Dot {...local(c, pin.rotation, 0, -b)} label={tr("blurGallery.spinBlurPinIHeightAnd2", { i: i + 1 })} {...handleProps(ref, "ry")} />
               {[45, 135, 225, 315].map((deg) => (
                 <Dot
                   key={deg}
                   {...local(c, pin.rotation, Math.cos(deg * RAD) * a * inner, Math.sin(deg * RAD) * b * inner)}
                   r={3.5}
-                  label={`Spin Blur pin ${i + 1} feather`}
+                  label={tr("blurGallery.spinBlurPinIFeather", { i: i + 1 })}
                   {...handleProps(ref, "feather")}
                 />
               ))}
@@ -964,12 +965,12 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
           {line(-e, true, "e-")}
           {selected && (
             <>
-              <Dot x={c.x + n.x * f} y={c.y + n.y * f} label={`Tilt-Shift pin ${i + 1} focus band`} {...handleProps(ref, "focus")} />
-              <Dot x={c.x - n.x * f} y={c.y - n.y * f} label={`Tilt-Shift pin ${i + 1} focus band (top)`} {...handleProps(ref, "focus")} />
-              <Dot x={c.x + n.x * e} y={c.y + n.y * e} r={3.5} label={`Tilt-Shift pin ${i + 1} feather`} {...handleProps(ref, "fade")} />
-              <Dot x={c.x - n.x * e} y={c.y - n.y * e} r={3.5} label={`Tilt-Shift pin ${i + 1} feather (top)`} {...handleProps(ref, "fade")} />
-              <Dot x={c.x + t.x * R} y={c.y + t.y * R} square label={`Tilt-Shift pin ${i + 1} rotation`} {...handleProps(ref, "rotate", { sign: 1 })} />
-              <Dot x={c.x - t.x * R} y={c.y - t.y * R} square label={`Tilt-Shift pin ${i + 1} rotation (left)`} {...handleProps(ref, "rotate", { sign: -1 })} />
+              <Dot x={c.x + n.x * f} y={c.y + n.y * f} label={tr("blurGallery.tiltShiftPinIFocusBand", { i: i + 1 })} {...handleProps(ref, "focus")} />
+              <Dot x={c.x - n.x * f} y={c.y - n.y * f} label={tr("blurGallery.tiltShiftPinIFocusBand2", { i: i + 1 })} {...handleProps(ref, "focus")} />
+              <Dot x={c.x + n.x * e} y={c.y + n.y * e} r={3.5} label={tr("blurGallery.tiltShiftPinIFeather", { i: i + 1 })} {...handleProps(ref, "fade")} />
+              <Dot x={c.x - n.x * e} y={c.y - n.y * e} r={3.5} label={tr("blurGallery.tiltShiftPinIFeatherTop", { i: i + 1 })} {...handleProps(ref, "fade")} />
+              <Dot x={c.x + t.x * R} y={c.y + t.y * R} square label={tr("blurGallery.tiltShiftPinIRotation", { i: i + 1 })} {...handleProps(ref, "rotate", { sign: 1 })} />
+              <Dot x={c.x - t.x * R} y={c.y - t.y * R} square label={tr("blurGallery.tiltShiftPinIRotationLeft", { i: i + 1 })} {...handleProps(ref, "rotate", { sign: -1 })} />
             </>
           )}
         </g>
@@ -980,7 +981,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
       const poly = pathPolyline(pts, 12);
       const d = poly.length ? `M${poly.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join("L")}` : "";
       const selected = sel?.tool === "path" && sel.id === path.id;
-      const label = `Path Blur path ${i + 1}`;
+      const label = tr("blurGallery.pathBlurPathI", { i: i + 1 });
       // The arrow at the end shows which way things move.
       const last = poly[poly.length - 1];
       const prev = poly[Math.max(0, poly.length - 2)];
@@ -1007,7 +1008,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
               return (
                 <g key={e.handle}>
                   <line x1={e.at.x} y1={e.at.y} x2={tip.x} y2={tip.y} stroke="#ff3b30" strokeWidth={2} pointerEvents="none" />
-                  <Dot x={tip.x} y={tip.y} r={4} color="#ff3b30" label={`${label} ${e.handle === "startSpeed" ? "start" : "end"} point speed`} {...handleProps(ref, e.handle)} />
+                  <Dot x={tip.x} y={tip.y} r={4} color="#ff3b30" label={tr("blurGallery.labelStartPointSpeedEnd", { label, isStartSpeed: e.handle === "startSpeed" })} {...handleProps(ref, e.handle)} />
                 </g>
               );
             })}
@@ -1019,7 +1020,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
                 y={q.y}
                 r={sel?.point === k ? 5 : 4}
                 color={sel?.point === k ? "var(--accent, #3b82f6)" : "#fff"}
-                label={`${label} point ${k + 1}`}
+                label={tr("blurGallery.labelPointK", { label, k: k + 1 })}
                 {...handleProps({ tool: "path", id: path.id, point: k }, "point")}
               />
             ))}
@@ -1051,8 +1052,8 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
 
   const pinButtons = (t: BlurGalleryTool, pin: AnyPin | null) => (
     <div className="flex gap-1.5">
-      <Button variant="ghost" onClick={() => addPin(t)} title={t === "path" ? "Add a path across the middle" : "Add a pin in the middle (or click the picture)"}>
-        {t === "path" ? "Add path" : "Add pin"}
+      <Button variant="ghost" onClick={() => addPin(t)} title={t === "path" ? tr("blurGallery.addAPathAcrossTheMiddle") : tr("blurGallery.addAPinInTheMiddle")}>
+        {t === "path" ? tr("blurGallery.addPath") : tr("blurGallery.addPin")}
       </Button>
       {pin && (
         <Button
@@ -1063,7 +1064,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
             setSel(null);
           }}
         >
-          {t === "path" ? "Delete path" : "Delete pin"}
+          {t === "path" ? tr("blurGallery.deletePath") : tr("blurGallery.deletePin")}
         </Button>
       )}
     </div>
@@ -1083,89 +1084,89 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
   const sections: Record<BlurGalleryTool, ReactNode> = {
     field: fieldPin ? (
       <>
-        <Range label="Blur" value={fieldPin.blur} {...GALLERY_LIMITS.blur} suffix=" px" resetTo={15} onChange={(blur) => patchPin(ref("field", fieldPin), { blur })} />
-        {hint("Add more pins and give each its own blur: the blur blends between them. Set a pin to 0 px to keep that spot sharp.")}
+        <Range label={tr("common.blur")} value={fieldPin.blur} {...GALLERY_LIMITS.blur} suffix=" px" resetTo={15} onChange={(blur) => patchPin(ref("field", fieldPin), { blur })} />
+        {hint(tr("blurGallery.addMorePinsAndGiveEach"))}
         {pinButtons("field", fieldPin)}
       </>
     ) : (
       <>
-        {hint("Click the picture to add a pin.")}
+        {hint(tr("blurGallery.clickThePictureToAddA"))}
         {pinButtons("field", null)}
       </>
     ),
     iris: irisPin ? (
       <>
-        <Range label="Blur" value={irisPin.blur} {...GALLERY_LIMITS.blur} suffix=" px" resetTo={15} onChange={(blur) => patchPin(ref("iris", irisPin), { blur })} />
-        <Range label="Focus" value={irisPin.focus} min={0} max={100} suffix=" %" resetTo={100} onChange={(focus) => patchPin(ref("iris", irisPin), { focus })} />
-        <Range label="Feather" value={irisPin.feather} min={0} max={100} suffix=" %" resetTo={45} onChange={(feather) => patchPin(ref("iris", irisPin), { feather })} />
-        <Range label="Roundness" value={irisPin.roundness} min={0} max={100} suffix=" %" resetTo={0} onChange={(roundness) => patchPin(ref("iris", irisPin), { roundness })} />
-        <Range label="Width" value={sizePct(irisPin.rx)} min={0.5} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("iris", irisPin), { rx: v / 100 })} />
-        <Range label="Height" value={sizePct(irisPin.ry)} min={0.5} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("iris", irisPin), { ry: v / 100 })} />
-        <Range label="Rotation" value={irisPin.rotation} min={-180} max={180} suffix="°" resetTo={0} onChange={(rotation) => patchPin(ref("iris", irisPin), { rotation })} />
+        <Range label={tr("common.blur")} value={irisPin.blur} {...GALLERY_LIMITS.blur} suffix=" px" resetTo={15} onChange={(blur) => patchPin(ref("iris", irisPin), { blur })} />
+        <Range label={tr("blurGallery.focus")} value={irisPin.focus} min={0} max={100} suffix=" %" resetTo={100} onChange={(focus) => patchPin(ref("iris", irisPin), { focus })} />
+        <Range label={tr("common.feather")} value={irisPin.feather} min={0} max={100} suffix=" %" resetTo={45} onChange={(feather) => patchPin(ref("iris", irisPin), { feather })} />
+        <Range label={tr("common.roundness")} value={irisPin.roundness} min={0} max={100} suffix=" %" resetTo={0} onChange={(roundness) => patchPin(ref("iris", irisPin), { roundness })} />
+        <Range label={tr("common.width")} value={sizePct(irisPin.rx)} min={0.5} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("iris", irisPin), { rx: v / 100 })} />
+        <Range label={tr("common.height")} value={sizePct(irisPin.ry)} min={0.5} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("iris", irisPin), { ry: v / 100 })} />
+        <Range label={tr("common.rotation")} value={irisPin.rotation} min={-180} max={180} suffix="°" resetTo={0} onChange={(rotation) => patchPin(ref("iris", irisPin), { rotation })} />
         {pinButtons("iris", irisPin)}
       </>
     ) : (
       <>
-        {hint("Click the picture to place an iris where the subject is.")}
+        {hint(tr("blurGallery.clickThePictureToPlaceAn"))}
         {pinButtons("iris", null)}
       </>
     ),
     tiltShift: tiltPin ? (
       <>
-        <Range label="Blur" value={tiltPin.blur} {...GALLERY_LIMITS.blur} suffix=" px" resetTo={15} onChange={(blur) => patchPin(ref("tiltShift", tiltPin), { blur })} />
-        <Range label="Distortion" value={tiltPin.distortion} {...GALLERY_LIMITS.distortion} suffix=" %" resetTo={0} onChange={(distortion) => patchPin(ref("tiltShift", tiltPin), { distortion })} />
-        <Check label="Symmetric Distortion" checked={tiltPin.symmetric} onChange={(symmetric) => patchPin(ref("tiltShift", tiltPin), { symmetric }, false)} />
-        <Range label="Angle" value={tiltPin.angle} min={-180} max={180} suffix="°" resetTo={0} onChange={(angle) => patchPin(ref("tiltShift", tiltPin), { angle })} />
-        <Range label="Focus band" value={sizePct(tiltPin.focus)} min={0} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("tiltShift", tiltPin), { focus: v / 100 })} />
-        <Range label="Feather" value={sizePct(tiltPin.feather)} min={0} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("tiltShift", tiltPin), { feather: v / 100 })} />
+        <Range label={tr("common.blur")} value={tiltPin.blur} {...GALLERY_LIMITS.blur} suffix=" px" resetTo={15} onChange={(blur) => patchPin(ref("tiltShift", tiltPin), { blur })} />
+        <Range label={tr("common.distortion")} value={tiltPin.distortion} {...GALLERY_LIMITS.distortion} suffix=" %" resetTo={0} onChange={(distortion) => patchPin(ref("tiltShift", tiltPin), { distortion })} />
+        <Check label={tr("blurGallery.symmetricDistortion")} checked={tiltPin.symmetric} onChange={(symmetric) => patchPin(ref("tiltShift", tiltPin), { symmetric }, false)} />
+        <Range label={tr("common.angle")} value={tiltPin.angle} min={-180} max={180} suffix="°" resetTo={0} onChange={(angle) => patchPin(ref("tiltShift", tiltPin), { angle })} />
+        <Range label={tr("blurGallery.focusBand")} value={sizePct(tiltPin.focus)} min={0} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("tiltShift", tiltPin), { focus: v / 100 })} />
+        <Range label={tr("common.feather")} value={sizePct(tiltPin.feather)} min={0} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("tiltShift", tiltPin), { feather: v / 100 })} />
         {pinButtons("tiltShift", tiltPin)}
       </>
     ) : (
       <>
-        {hint("Click the picture to place the sharp band.")}
+        {hint(tr("blurGallery.clickThePictureToPlaceSharp"))}
         {pinButtons("tiltShift", null)}
       </>
     ),
     path: (
       <>
         <Select
-          label="Mode"
+          label={tr("common.mode")}
           value={s.path.flash}
           onChange={(flash) => update({ ...s, path: { ...s.path, flash } }, false)}
           options={[
-            { label: "Basic Blur", value: "basic" },
-            { label: "Rear Sync Flash", value: "rearSync" },
+            { label: tr("blurGallery.basicBlur"), value: "basic" },
+            { label: tr("blurGallery.rearSyncFlash"), value: "rearSync" },
           ]}
         />
-        <Range label="Speed" value={s.path.speed} {...GALLERY_LIMITS.speed} suffix=" %" resetTo={d.path.speed} onChange={(speed) => update({ ...s, path: { ...s.path, speed } })} />
-        <Range label="Taper" value={s.path.taper} min={0} max={100} suffix=" %" resetTo={0} onChange={(taper) => update({ ...s, path: { ...s.path, taper } })} />
-        <Check label="Centered Blur" checked={s.path.centered} onChange={(centered) => update({ ...s, path: { ...s.path, centered } }, false)} title="Blur both ways from each pixel, rather than only behind it" />
+        <Range label={tr("blurGallery.speed")} value={s.path.speed} {...GALLERY_LIMITS.speed} suffix=" %" resetTo={d.path.speed} onChange={(speed) => update({ ...s, path: { ...s.path, speed } })} />
+        <Range label={tr("blurGallery.taper")} value={s.path.taper} min={0} max={100} suffix=" %" resetTo={0} onChange={(taper) => update({ ...s, path: { ...s.path, taper } })} />
+        <Check label={tr("blurGallery.centeredBlur")} checked={s.path.centered} onChange={(centered) => update({ ...s, path: { ...s.path, centered } }, false)} title={tr("blurGallery.blurBothWaysFromEachPixel")} />
         {pathSel ? (
           <>
-            <Range label="Start Point Speed" value={pathSel.startSpeed} {...GALLERY_LIMITS.endSpeed} suffix=" px" resetTo={60} onChange={(startSpeed) => patchPin(ref("path", pathSel), { startSpeed })} />
-            <Range label="End Point Speed" value={pathSel.endSpeed} {...GALLERY_LIMITS.endSpeed} suffix=" px" resetTo={60} onChange={(endSpeed) => patchPin(ref("path", pathSel), { endSpeed })} />
+            <Range label={tr("blurGallery.startPointSpeed")} value={pathSel.startSpeed} {...GALLERY_LIMITS.endSpeed} suffix=" px" resetTo={60} onChange={(startSpeed) => patchPin(ref("path", pathSel), { startSpeed })} />
+            <Range label={tr("blurGallery.endPointSpeed")} value={pathSel.endSpeed} {...GALLERY_LIMITS.endSpeed} suffix=" px" resetTo={60} onChange={(endSpeed) => patchPin(ref("path", pathSel), { endSpeed })} />
           </>
         ) : null}
         {hint(
           drawing
-            ? "Click to add points. Double-click, or press Enter, to finish the path."
-            : "Click the picture to draw a path. Drag its points to reshape it; click a selected path to add a point; drag the red arrows to set each end's speed."
+            ? tr("blurGallery.clickToAddPointsDoubleClick")
+            : tr("blurGallery.clickThePictureToDrawA")
         )}
         {pinButtons("path", pathSel)}
       </>
     ),
     spin: spinPin ? (
       <>
-        <Range label="Blur Angle" value={spinPin.angle} {...GALLERY_LIMITS.spinAngle} suffix="°" resetTo={15} onChange={(angle) => patchPin(ref("spin", spinPin), { angle })} />
-        <Range label="Feather" value={spinPin.feather} min={0} max={100} suffix=" %" resetTo={12} onChange={(feather) => patchPin(ref("spin", spinPin), { feather })} />
-        <Range label="Width" value={sizePct(spinPin.rx)} min={0.5} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("spin", spinPin), { rx: v / 100 })} />
-        <Range label="Height" value={sizePct(spinPin.ry)} min={0.5} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("spin", spinPin), { ry: v / 100 })} />
-        <Range label="Rotation" value={spinPin.rotation} min={-180} max={180} suffix="°" resetTo={0} onChange={(rotation) => patchPin(ref("spin", spinPin), { rotation })} />
+        <Range label={tr("blurGallery.blurAngle")} value={spinPin.angle} {...GALLERY_LIMITS.spinAngle} suffix="°" resetTo={15} onChange={(angle) => patchPin(ref("spin", spinPin), { angle })} />
+        <Range label={tr("common.feather")} value={spinPin.feather} min={0} max={100} suffix=" %" resetTo={12} onChange={(feather) => patchPin(ref("spin", spinPin), { feather })} />
+        <Range label={tr("common.width")} value={sizePct(spinPin.rx)} min={0.5} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("spin", spinPin), { rx: v / 100 })} />
+        <Range label={tr("common.height")} value={sizePct(spinPin.ry)} min={0.5} max={100} step={0.1} suffix=" %" onChange={(v) => patchPin(ref("spin", spinPin), { ry: v / 100 })} />
+        <Range label={tr("common.rotation")} value={spinPin.rotation} min={-180} max={180} suffix="°" resetTo={0} onChange={(rotation) => patchPin(ref("spin", spinPin), { rotation })} />
         {pinButtons("spin", spinPin)}
       </>
     ) : (
       <>
-        {hint("Click the picture to place a spin over a wheel or fan; squash and turn the ellipse to match its perspective.")}
+        {hint(tr("blurGallery.clickThePictureToPlaceA"))}
         {pinButtons("spin", null)}
       </>
     ),
@@ -1180,11 +1181,11 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
   const tabs: Record<typeof tab, ReactNode> = {
     effects: (
       <>
-        {!lensOn && hint("Effects apply to Field Blur, Iris Blur and Tilt-Shift.")}
-        <Range label="Light Bokeh" value={fx.bokeh} min={0} max={100} suffix=" %" resetTo={0} onChange={(bokeh) => update({ ...s, effects: { ...fx, bokeh } })} />
-        <Range label="Bokeh Color" value={fx.bokehColor} min={0} max={100} suffix=" %" resetTo={0} onChange={(bokehColor) => update({ ...s, effects: { ...fx, bokehColor } })} />
-        <Range label="Light Range (from)" value={fx.lightLow} {...GALLERY_LIMITS.levels} resetTo={191} onChange={(lightLow) => update({ ...s, effects: { ...fx, lightLow: Math.min(lightLow, fx.lightHigh) } })} />
-        <Range label="Light Range (to)" value={fx.lightHigh} {...GALLERY_LIMITS.levels} resetTo={255} onChange={(lightHigh) => update({ ...s, effects: { ...fx, lightHigh: Math.max(lightHigh, fx.lightLow) } })} />
+        {!lensOn && hint(tr("blurGallery.effectsApplyToFieldBlurIris"))}
+        <Range label={tr("blurGallery.lightBokeh")} value={fx.bokeh} min={0} max={100} suffix=" %" resetTo={0} onChange={(bokeh) => update({ ...s, effects: { ...fx, bokeh } })} />
+        <Range label={tr("blurGallery.bokehColor")} value={fx.bokehColor} min={0} max={100} suffix=" %" resetTo={0} onChange={(bokehColor) => update({ ...s, effects: { ...fx, bokehColor } })} />
+        <Range label={tr("blurGallery.lightRangeFrom")} value={fx.lightLow} {...GALLERY_LIMITS.levels} resetTo={191} onChange={(lightLow) => update({ ...s, effects: { ...fx, lightLow: Math.min(lightLow, fx.lightHigh) } })} />
+        <Range label={tr("blurGallery.lightRangeTo")} value={fx.lightHigh} {...GALLERY_LIMITS.levels} resetTo={255} onChange={(lightHigh) => update({ ...s, effects: { ...fx, lightHigh: Math.max(lightHigh, fx.lightLow) } })} />
         <div
           aria-hidden="true"
           className="relative h-2 rounded"
@@ -1196,30 +1197,30 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
     ),
     motion: (
       <>
-        {!motionOn && hint("Motion Effects apply to Path Blur and Spin Blur.")}
-        <Range label="Strobe Strength" value={mo.strobeStrength} min={0} max={100} suffix=" %" resetTo={0} onChange={(strobeStrength) => update({ ...s, motion: { ...mo, strobeStrength } })} />
-        <Range label="Strobe Flashes" value={mo.strobeFlashes} {...GALLERY_LIMITS.flashes} resetTo={2} onChange={(strobeFlashes) => update({ ...s, motion: { ...mo, strobeFlashes } })} />
-        <Range label="Strobe Flash Duration" value={mo.strobeDuration} {...GALLERY_LIMITS.duration} suffix="°" resetTo={10} onChange={(strobeDuration) => update({ ...s, motion: { ...mo, strobeDuration } })} />
+        {!motionOn && hint(tr("blurGallery.motionEffectsApplyToPathBlur"))}
+        <Range label={tr("blurGallery.strobeStrength")} value={mo.strobeStrength} min={0} max={100} suffix=" %" resetTo={0} onChange={(strobeStrength) => update({ ...s, motion: { ...mo, strobeStrength } })} />
+        <Range label={tr("blurGallery.strobeFlashes")} value={mo.strobeFlashes} {...GALLERY_LIMITS.flashes} resetTo={2} onChange={(strobeFlashes) => update({ ...s, motion: { ...mo, strobeFlashes } })} />
+        <Range label={tr("blurGallery.strobeFlashDuration")} value={mo.strobeDuration} {...GALLERY_LIMITS.duration} suffix="°" resetTo={10} onChange={(strobeDuration) => update({ ...s, motion: { ...mo, strobeDuration } })} />
       </>
     ),
     noise: (
       <>
         <SegmentedControl<BlurGalleryNoiseType>
-          label="Type"
+          label={tr("common.type")}
           value={nz.type}
           onChange={(type) => update({ ...s, noise: { ...nz, type } }, false)}
           options={[
-            { label: "Uniform", value: "uniform" },
-            { label: "Gaussian", value: "gaussian" },
-            { label: "Grain", value: "grain" },
+            { label: tr("blurGallery.uniform"), value: "uniform" },
+            { label: tr("common.gaussian"), value: "gaussian" },
+            { label: tr("common.grain"), value: "grain" },
           ]}
         />
-        <Range label="Amount" value={nz.amount} min={0} max={100} suffix=" %" resetTo={0} onChange={(amount) => update({ ...s, noise: { ...nz, amount } })} />
-        <Range label="Size" value={nz.size} min={0} max={100} suffix=" %" resetTo={25} onChange={(size) => update({ ...s, noise: { ...nz, size } })} />
-        <Range label="Roughness" value={nz.roughness} min={0} max={100} suffix=" %" resetTo={50} onChange={(roughness) => update({ ...s, noise: { ...nz, roughness } })} />
-        <Range label="Color" value={nz.color} min={0} max={100} suffix=" %" resetTo={0} onChange={(color) => update({ ...s, noise: { ...nz, color } })} />
-        <Range label="Highlights" value={nz.highlights} min={0} max={100} suffix=" %" resetTo={100} onChange={(highlights) => update({ ...s, noise: { ...nz, highlights } })} />
-        {hint("Grain goes only where the picture is blurred, so blurred areas match the grain of the sharp ones.")}
+        <Range label={tr("common.amount")} value={nz.amount} min={0} max={100} suffix=" %" resetTo={0} onChange={(amount) => update({ ...s, noise: { ...nz, amount } })} />
+        <Range label={tr("common.size")} value={nz.size} min={0} max={100} suffix=" %" resetTo={25} onChange={(size) => update({ ...s, noise: { ...nz, size } })} />
+        <Range label={tr("blurGallery.roughness")} value={nz.roughness} min={0} max={100} suffix=" %" resetTo={50} onChange={(roughness) => update({ ...s, noise: { ...nz, roughness } })} />
+        <Range label={tr("common.color")} value={nz.color} min={0} max={100} suffix=" %" resetTo={0} onChange={(color) => update({ ...s, noise: { ...nz, color } })} />
+        <Range label={tr("common.highlights")} value={nz.highlights} min={0} max={100} suffix=" %" resetTo={100} onChange={(highlights) => update({ ...s, noise: { ...nz, highlights } })} />
+        {hint(tr("blurGallery.grainGoesOnlyWhereThePicture"))}
       </>
     ),
   };
@@ -1231,20 +1232,20 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
       ref={rootRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Blur Gallery"
+      aria-label={tr("common.blurGallery")}
       tabIndex={-1}
       className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">
-        <h2 className="text-[13px] font-semibold">Blur Gallery</h2>
+        <h2 className="text-[13px] font-semibold">{tr("common.blurGallery")}</h2>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-faint)]">{target}</span>
-        <Check label="Preview (P)" checked={preview} onChange={setPreview} />
-        <Check label="Show pins (H)" checked={showPins} onChange={setShowPins} />
-        <Check label="High Quality" checked={s.highQuality} onChange={(highQuality) => update({ ...s, highQuality }, false)} title="More blur levels and motion samples: smoother, slower" />
-        <Button variant="ghost" onClick={removeAll} title="Remove every pin and path">
-          Remove All Pins
+        <Check label={tr("common.previewP")} checked={preview} onChange={setPreview} />
+        <Check label={tr("blurGallery.showPinsH")} checked={showPins} onChange={setShowPins} />
+        <Check label={tr("blurGallery.highQuality")} checked={s.highQuality} onChange={(highQuality) => update({ ...s, highQuality }, false)} title={tr("blurGallery.moreBlurLevelsAndMotionSamples")} />
+        <Button variant="ghost" onClick={removeAll} title={tr("blurGallery.removeEveryPinAndPath")}>
+          {tr("blurGallery.removeAllPins")}
         </Button>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel}>{tr("common.cancel")}</Button>
         <Button variant="primary" onClick={() => okRef.current()}>
           OK
         </Button>
@@ -1269,7 +1270,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
                 width={sample.width}
                 height={sample.height}
                 role="img"
-                aria-label="Blur Gallery preview"
+                aria-label={tr("blurGallery.blurGalleryPreview")}
                 style={{ display: "block", width: view.dw, height: view.dh }}
               />
               <svg
@@ -1279,7 +1280,7 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
                 className="absolute inset-0 touch-none overflow-visible"
                 style={{ cursor }}
                 role="application"
-                aria-label={`Blur Gallery pins — click to add ${tool === "path" ? "a path point" : `a ${galleryToolLabel(tool)} pin`}`}
+                aria-label={tr("blurGallery.blurGalleryPinsClickToAdd", { tool: tool === "path" ? "" : galleryToolLabel(tool), isPath: tool === "path" })}
                 onPointerDown={onStageDown}
                 onPointerMove={onStageMove}
                 onPointerUp={onStageUp}
@@ -1293,15 +1294,15 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
             </div>
           ) : (
             <p className="px-6 text-center text-[11px] text-[var(--text-faint)]">
-              {sample === null ? "Loading the layer… (or its pixels can't be read in this browser — the result still applies on OK)" : ""}
+              {sample === null ? tr("blurGallery.loadingTheLayerOrItsPixels") : ""}
             </p>
           )}
           <div className="pointer-events-none absolute bottom-2 left-3 text-[10.5px] text-[var(--text-faint)]">
-            {sample && !bases ? "Preparing the layer…" : busy ? (dragging ? "Rendering draft…" : progress !== null && progress > 0 ? `Rendering… ${progress} %` : "Rendering…") : preview ? "" : "Preview off"}
+            {sample && !bases ? tr("common.preparingTheLayer") : busy ? (dragging ? tr("blurGallery.renderingDraft") : progress !== null && progress > 0 ? tr("blurGallery.renderingProgress", { progress }) : tr("common.rendering")) : preview ? "" : tr("blurGallery.previewOff")}
           </div>
         </div>
-        <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-[var(--border)] bg-[var(--surface)]" aria-label="Blur Tools">
-          <h3 className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">Blur Tools</h3>
+        <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-[var(--border)] bg-[var(--surface)]" aria-label={tr("blurGallery.blurTools")}>
+          <h3 className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("blurGallery.blurTools")}</h3>
           {BLUR_GALLERY_TOOLS.map(({ tool: t, description }) => (
             <ToolSection
               key={t}
@@ -1316,12 +1317,12 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
               {sections[t]}
             </ToolSection>
           ))}
-          <div role="tablist" aria-label="Blur effects" className="mt-2 flex gap-0.5 border-b border-[var(--border)] px-3">
+          <div role="tablist" aria-label={tr("blurGallery.blurEffects")} className="mt-2 flex gap-0.5 border-b border-[var(--border)] px-3">
             {(
               [
-                ["effects", "Effects"],
-                ["motion", "Motion Effects"],
-                ["noise", "Noise"],
+                ["effects", tr("common.effects")],
+                ["motion", tr("blurGallery.motionEffects")],
+                ["noise", tr("common.noise")],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -1336,11 +1337,11 @@ export const BlurGallery = ({ settings: initial, tool: initialTool, target, samp
               </button>
             ))}
           </div>
-          <div role="tabpanel" aria-label={tab === "effects" ? "Effects" : tab === "motion" ? "Motion Effects" : "Noise"} className="flex flex-col gap-3 p-3">
+          <div role="tabpanel" aria-label={tab === "effects" ? tr("common.effects") : tab === "motion" ? tr("blurGallery.motionEffects") : tr("common.noise")} className="flex flex-col gap-3 p-3">
             {tabs[tab]}
           </div>
           <p className="mt-auto border-t border-[var(--border)] p-3 text-[10px] leading-relaxed text-[var(--text-faint)]">
-            Delete removes the selected pin · P preview · H hide pins · {navigator.platform?.includes("Mac") ? "⌘" : "Ctrl+"}Z undo · Enter OK · Esc cancel
+            {tr("blurGallery.deleteRemovesTheSelectedPinP", { flag: navigator.platform?.includes("Mac") })}
           </p>
         </aside>
       </div>

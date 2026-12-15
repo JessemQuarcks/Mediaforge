@@ -29,17 +29,18 @@ import {
   quadToQuad,
   sub,
 } from "./transform";
+import { tr } from "../i18n";
 
 export type TransformMode = "free" | "scale" | "rotate" | "skew" | "distort" | "perspective" | "warp";
 
 export const TRANSFORM_MODES: { value: TransformMode; label: string }[] = [
-  { value: "free", label: "Free Transform" },
-  { value: "scale", label: "Scale" },
-  { value: "rotate", label: "Rotate" },
-  { value: "skew", label: "Skew" },
-  { value: "distort", label: "Distort" },
-  { value: "perspective", label: "Perspective" },
-  { value: "warp", label: "Warp" },
+  { value: "free", get label() { return tr("common.freeTransform"); } },
+  { value: "scale", get label() { return tr("common.scale"); } },
+  { value: "rotate", get label() { return tr("common.rotate"); } },
+  { value: "skew", get label() { return tr("freeTransform.skew"); } },
+  { value: "distort", get label() { return tr("common.distort"); } },
+  { value: "perspective", get label() { return tr("freeTransform.perspective"); } },
+  { value: "warp", get label() { return tr("common.warp"); } },
 ];
 
 export interface TransformSession {

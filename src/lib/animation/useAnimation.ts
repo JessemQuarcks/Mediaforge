@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AnimationFrame, LabelDesign } from "../../types";
 import { MAX_FRAMES, addFrame, animationOf, applyFrame, deleteFrame, duplicateFrame, moveFrame, selectFrame, setFrameDelay, setLoop } from "./frames";
+import { tr } from "../../i18n";
 
 interface Deps {
   design: LabelDesign;
@@ -78,14 +79,14 @@ export const useAnimation = ({ design, updateDesign }: Deps) => {
     [updateDesign]
   );
 
-  const add = useCallback(() => edit(addFrame, `frame-add:${Date.now()}`, "New Frame"), [edit]);
-  const duplicate = useCallback((id: string) => edit((d) => duplicateFrame(d, id), `frame-duplicate:${Date.now()}`, "Duplicate Frame"), [edit]);
-  const remove = useCallback((id: string) => edit((d) => deleteFrame(d, id), `frame-delete:${Date.now()}`, "Delete Frame"), [edit]);
-  const move = useCallback((id: string, to: number) => edit((d) => moveFrame(d, id, to), `frame-move:${Date.now()}`, "Move Frame"), [edit]);
+  const add = useCallback(() => edit(addFrame, `frame-add:${Date.now()}`, tr("animation.useAnimation.newFrame")), [edit]);
+  const duplicate = useCallback((id: string) => edit((d) => duplicateFrame(d, id), `frame-duplicate:${Date.now()}`, tr("animation.useAnimation.duplicateFrame")), [edit]);
+  const remove = useCallback((id: string) => edit((d) => deleteFrame(d, id), `frame-delete:${Date.now()}`, tr("animation.useAnimation.deleteFrame")), [edit]);
+  const move = useCallback((id: string, to: number) => edit((d) => moveFrame(d, id, to), `frame-move:${Date.now()}`, tr("animation.useAnimation.moveFrame")), [edit]);
   const select = useCallback((id: string) => edit((d) => selectFrame(d, id), null), [edit]);
   /** With a null id, every frame. Typing a delay digit by digit is one undo step. */
-  const setDelay = useCallback((id: string | null, ms: number) => edit((d) => setFrameDelay(d, id, ms), `frame-delay:${id ?? "all"}`, "Frame Delay"), [edit]);
-  const changeLoop = useCallback((n: number) => edit((d) => setLoop(d, n), "animation-loop", "Loop Count"), [edit]);
+  const setDelay = useCallback((id: string | null, ms: number) => edit((d) => setFrameDelay(d, id, ms), `frame-delay:${id ?? "all"}`, tr("animation.useAnimation.frameDelay")), [edit]);
+  const changeLoop = useCallback((n: number) => edit((d) => setLoop(d, n), "animation-loop", tr("animation.useAnimation.loopCount")), [edit]);
 
   /** A design as the preview shows it now: posed as the frame being played, or as it is. */
   const pose = useCallback(<D extends Pick<LabelDesign, "elements" | "groups">>(d: D): D => (playingFrame ? applyFrame(d, playingFrame) : d), [playingFrame]);

@@ -27,6 +27,7 @@ import {
   selectComposite,
   toggleEye,
 } from "./channels";
+import { tr } from "../../i18n";
 
 /** A channel to read: the composite, a colour channel, or an alpha channel. */
 export type ChannelSource = { kind: "composite" } | { kind: "color"; channel: ColorChannel } | { kind: "alpha"; id: string };
@@ -112,7 +113,7 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
   const add = useCallback(
     (name: string | undefined, data: Uint8ClampedArray, width: number, height: number, label: string): string | null => {
       if (latest.current.alpha.length >= MAX_ALPHA_CHANNELS) {
-        notify("error", `A design can hold ${MAX_ALPHA_CHANNELS} alpha channels — delete one first.`);
+        notify("error", tr("channels.useChannels.aDesignCanHoldMaxalphachannelsAlpha", { maxAlphaChannels: MAX_ALPHA_CHANNELS }));
         return null;
       }
       const src = encodeGrayPng(data, width, height);
@@ -137,7 +138,7 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
     (name?: string): string | null => {
       const { selection: s } = latest.current;
       if (!s) {
-        notify("info", "Make a selection first, then save it as a channel.");
+        notify("info", tr("channels.useChannels.makeASelectionFirstThenSave"));
         return null;
       }
       return add(name, s.data, s.width, s.height, "Save Selection");
@@ -171,8 +172,8 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
 
   const nameOf = useCallback((source: ChannelSource): string => {
     const { design: d, alpha: list } = latest.current;
-    if (source.kind === "alpha") return list.find((c) => c.id === source.id)?.name ?? "Alpha";
-    if (source.kind === "composite") return isGrayscale(d) ? "Gray" : "RGB";
+    if (source.kind === "alpha") return list.find((c) => c.id === source.id)?.name ?? tr("channels.useChannels.alpha");
+    if (source.kind === "composite") return isGrayscale(d) ? tr("common.gray") : "RGB";
     return COLOR_CHANNEL_NAMES[source.channel];
   }, []);
 
@@ -181,10 +182,10 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
     async (source: ChannelSource, mode: SelectionMode = "new") => {
       const data = await read(source);
       if (!data) {
-        notify("error", `Couldn't read the ${nameOf(source)} channel in this browser.`);
+        notify("error", tr("channels.useChannels.couldntReadTheSourceChannelIn", { source: nameOf(source) }));
         return;
       }
-      applySelection(withData(latest.current.size, data), mode, "Load Selection");
+      applySelection(withData(latest.current.size, data), mode, tr("common.loadSelection"));
     },
     [applySelection, nameOf, notify, read]
   );
@@ -194,7 +195,7 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
     async (source: ChannelSource): Promise<string | null> => {
       const data = await read(source);
       if (!data) {
-        notify("error", `Couldn't read the ${nameOf(source)} channel in this browser.`);
+        notify("error", tr("channels.useChannels.couldntReadTheSourceChannelIn", { source: nameOf(source) }));
         return null;
       }
       const { size: sz, alpha: list } = latest.current;
@@ -210,7 +211,7 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
       updateDesign(
         (d) => withChannels(d, (d.channels ?? []).map((c) => (c.id === id && c.name !== clean ? { ...c, name: clean } : c))),
         `channel:rename:${id}`,
-        "Rename Channel"
+        tr("channels.useChannels.renameChannel")
       );
     },
     [updateDesign]
@@ -221,7 +222,7 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
       updateDesign(
         (d) => (d.channels?.some((c) => c.id === id) ? withChannels(d, d.channels.filter((c) => c.id !== id)) : d),
         `channel:remove:${id}:${Date.now()}`,
-        "Delete Channel"
+        tr("channels.useChannels.deleteChannel")
       ),
     [updateDesign]
   );

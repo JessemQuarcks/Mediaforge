@@ -29,6 +29,7 @@ import type { Pt, Quad } from "./transform";
 import { apply, boxToLabel, contentCorners, fitElement, hasDistort, hasWarp, outlineOf } from "./transform";
 import { NO_BORDER } from "./defaults";
 import { barcodeUsesNumber } from "./barcode";
+import { tr } from "../i18n";
 
 export interface SmartState extends LayerState {
   smartObjects: SmartObjectSource[];
@@ -199,7 +200,7 @@ export const convertToSmartObject = (
 
   const sourceId = makeId();
   // Named after the topmost item, as Photoshop does: a group's name, or the top layer's.
-  const label = name ?? state.groups.find((g) => g.id === topItem)?.name ?? topmost.name ?? "Smart Object";
+  const label = name ?? state.groups.find((g) => g.id === topItem)?.name ?? topmost.name ?? tr("common.smartObject");
   const source: SmartObjectSource = {
     id: sourceId,
     name: label,
@@ -337,9 +338,9 @@ const placeContent = (c: LabelElement, el: SmartObjectElement, source: SmartObje
 export const convertLosses = (el: SmartObjectElement): string[] => {
   const out: string[] = [];
   if (el.filters?.length) out.push("smart filters");
-  if (el.layerStyle) out.push("layer style");
-  if (el.mask) out.push("layer mask");
-  if (hasWarp(el)) out.push("warp");
+  if (el.layerStyle) out.push(tr("common.layerStyle2"));
+  if (el.mask) out.push(tr("smartObjects.layerMask"));
+  if (hasWarp(el)) out.push(tr("smartObjects.warp"));
   return out;
 };
 
@@ -420,7 +421,7 @@ export const isSmartTransformed = (el: SmartObjectElement, source: SmartObjectSo
 export const openContentsDesign = (parent: LabelDesign, source: SmartObjectSource, id: string): LabelDesign => ({
   ...contentDesign(source, parent),
   id,
-  name: `${source.name} (contents)`,
+  name: tr("smartObjects.nameContents", { name: source.name }),
   smartContentOf: { designId: parent.id, sourceId: source.id },
   // The contents open in the document's mode (Image ▸ Mode), as their smart filters run in it.
   ...(parent.colorMode ? { colorMode: parent.colorMode } : {}),

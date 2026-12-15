@@ -12,6 +12,7 @@ import {
   makeGuide,
 } from "../lib/guides";
 import { fromMm, round, stepFor, toMm } from "../lib/units";
+import { tr } from "../i18n";
 
 const Actions = ({ children }: { children: ReactNode }) => (
   <div className="mt-4 flex justify-end gap-2">{children}</div>
@@ -52,7 +53,7 @@ const LengthInput = ({
 const COLOR_OPTIONS = (fallbackLabel: string) => [
   { label: fallbackLabel, value: "" },
   ...GUIDE_COLORS,
-  { label: "Custom…", value: "custom" },
+  { label: tr("guideDialogs.custom"), value: "custom" },
 ];
 
 /**
@@ -84,7 +85,7 @@ export const NewGuideDialog = ({
   useEffect(() => () => onPreview(null), [onPreview]);
 
   return (
-    <Modal title={guide ? "Edit guide" : "New guide"} onClose={onClose} width="22rem">
+    <Modal title={guide ? tr("guideDialogs.editGuide") : tr("guideDialogs.newGuide")} onClose={onClose} width="22rem">
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -94,25 +95,25 @@ export const NewGuideDialog = ({
         }}
       >
         <SegmentedControl
-          label="Orientation"
+          label={tr("guideDialogs.orientation")}
           value={orientation}
           options={[
-            { label: "Horizontal", value: "horizontal" },
-            { label: "Vertical", value: "vertical" },
+            { label: tr("common.horizontal"), value: "horizontal" },
+            { label: tr("common.vertical"), value: "vertical" },
           ]}
           onChange={setOrientation}
         />
         <LengthInput
-          label={orientation === "vertical" ? "Position (from left)" : "Position (from top)"}
+          label={orientation === "vertical" ? tr("guideDialogs.positionFromLeft") : tr("guideDialogs.positionFromTop")}
           mm={position}
           unit={unit}
           min={-10000}
           onChange={setPosition}
         />
         <Select
-          label="Color"
+          label={tr("common.color")}
           value={custom ? "custom" : color}
-          options={COLOR_OPTIONS("Default (Guide options)")}
+          options={COLOR_OPTIONS(tr("guideDialogs.defaultGuideOptions"))}
           onChange={(v) => {
             if (v === "custom") {
               setCustom(true);
@@ -123,9 +124,9 @@ export const NewGuideDialog = ({
             }
           }}
         />
-        {custom && <ColorInput label="Custom color" value={color} onChange={setColor} />}
+        {custom && <ColorInput label={tr("guideDialogs.customColor")} value={color} onChange={setColor} />}
         <Actions>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{tr("common.cancel")}</Button>
           <Button type="submit" variant="primary">
             OK
           </Button>
@@ -153,7 +154,7 @@ const TrackFields = ({
     {track.enabled && (
       <div className="grid grid-cols-3 gap-2">
         <NumberInput
-          label="Number"
+          label={tr("guideDialogs.number")}
           value={track.count}
           integer
           min={1}
@@ -163,7 +164,7 @@ const TrackFields = ({
           onChange={(count) => onChange({ ...track, count })}
         />
         <LengthInput label={sizeLabel} mm={track.size} unit={unit} onChange={(size) => onChange({ ...track, size })} />
-        <LengthInput label="Gutter" mm={track.gutter} unit={unit} onChange={(gutter) => onChange({ ...track, gutter })} />
+        <LengthInput label={tr("guideDialogs.gutter")} mm={track.gutter} unit={unit} onChange={(gutter) => onChange({ ...track, gutter })} />
       </div>
     )}
   </div>
@@ -190,7 +191,7 @@ export const GuideLayoutDialog = ({
   onClose: () => void;
 }) => {
   const [layout, setLayout] = useState<GuideLayout>(DEFAULT_GUIDE_LAYOUT);
-  const [preset, setPreset] = useState("Default");
+  const [preset, setPreset] = useState(tr("common.default"));
   const [showPreview, setShowPreview] = useState(true);
   const patch = (p: Partial<GuideLayout>) => {
     setPreset("Custom");
@@ -205,7 +206,7 @@ export const GuideLayoutDialog = ({
 
   const m = layout.margin;
   return (
-    <Modal title="New guide layout" onClose={onClose} width="28rem">
+    <Modal title={tr("guideDialogs.newGuideLayout")} onClose={onClose} width="28rem">
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -215,11 +216,11 @@ export const GuideLayoutDialog = ({
         }}
       >
         <Select
-          label="Preset"
+          label={tr("guideDialogs.preset")}
           value={preset}
           options={[
             ...GUIDE_LAYOUT_PRESETS.map((p) => ({ label: p.label, value: p.label })),
-            ...(preset === "Custom" ? [{ label: "Custom", value: "Custom" }] : []),
+            ...(preset === "Custom" ? [{ label: tr("common.custom"), value: "Custom" }] : []),
           ]}
           onChange={(v) => {
             const found = GUIDE_LAYOUT_PRESETS.find((p) => p.label === v);
@@ -229,15 +230,15 @@ export const GuideLayoutDialog = ({
           }}
         />
         <TrackFields
-          title="Columns"
+          title={tr("guideDialogs.columns")}
           track={layout.columns}
           unit={unit}
-          sizeLabel="Width"
+          sizeLabel={tr("common.width")}
           onChange={(columns) => patch({ columns })}
         />
-        <TrackFields title="Rows" track={layout.rows} unit={unit} sizeLabel="Height" onChange={(rows) => patch({ rows })} />
+        <TrackFields title={tr("guideDialogs.rows")} track={layout.rows} unit={unit} sizeLabel={tr("common.height")} onChange={(rows) => patch({ rows })} />
         <div className="flex flex-col gap-2">
-          <Toggle label="Margin" checked={m.enabled} onChange={(enabled) => patch({ margin: { ...m, enabled } })} />
+          <Toggle label={tr("guideDialogs.margin")} checked={m.enabled} onChange={(enabled) => patch({ margin: { ...m, enabled } })} />
           {m.enabled && (
             <div className="grid grid-cols-4 gap-2">
               {(["top", "left", "bottom", "right"] as const).map((side) => (
@@ -253,21 +254,20 @@ export const GuideLayoutDialog = ({
           )}
         </div>
         <div className="flex flex-col gap-2">
-          <Heading>Options</Heading>
-          <Toggle label="Center columns" checked={layout.center} onChange={(center) => patch({ center })} />
+          <Heading>{tr("guideDialogs.options")}</Heading>
+          <Toggle label={tr("guideDialogs.centerColumns")} checked={layout.center} onChange={(center) => patch({ center })} />
           <Toggle
-            label="Clear existing guides"
+            label={tr("guideDialogs.clearExistingGuides")}
             checked={layout.clearExisting}
             onChange={(clearExisting) => setLayout((l) => ({ ...l, clearExisting }))}
           />
-          <Toggle label="Preview" checked={showPreview} onChange={setShowPreview} />
+          <Toggle label={tr("common.preview")} checked={showPreview} onChange={setShowPreview} />
         </div>
         <p className="text-[11px] text-[var(--text-faint)]">
-          {count === 0 ? "This layout makes no guides." : `Makes ${count} guide${count === 1 ? "" : "s"}.`} A width or height
-          of 0 shares the space evenly.
+          {tr("guideDialogs.thisLayoutMakesNoGuidesA", { count })}
         </p>
         <Actions>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{tr("common.cancel")}</Button>
           <Button type="submit" variant="primary" disabled={count === 0}>
             OK
           </Button>
@@ -294,14 +294,14 @@ export const GuideOptionsDialog = ({
   const named = GUIDE_COLORS.some((c) => c.value === prefs.color);
   const [custom, setCustom] = useState(!named);
   return (
-    <Modal title="Guide options" onClose={onClose} width="24rem">
+    <Modal title={tr("guideDialogs.guideOptions")} onClose={onClose} width="24rem">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3">
-          <Heading>Guides</Heading>
+          <Heading>{tr("common.guides")}</Heading>
           <Select
-            label="Color"
+            label={tr("common.color")}
             value={custom ? "custom" : prefs.color}
-            options={[...GUIDE_COLORS, { label: "Custom…", value: "custom" }]}
+            options={[...GUIDE_COLORS, { label: tr("guideDialogs.custom"), value: "custom" }]}
             onChange={(v) => {
               if (v === "custom") return setCustom(true);
               setCustom(false);
@@ -310,41 +310,41 @@ export const GuideOptionsDialog = ({
           />
           {custom && (
             <ColorInput
-              label="Custom color"
+              label={tr("guideDialogs.customColor")}
               value={prefs.color}
               onChange={(color) => /^#[0-9a-f]{6}$/i.test(color) && onChange({ color })}
             />
           )}
           <SegmentedControl
-            label="Style"
+            label={tr("common.style")}
             value={prefs.style}
             options={[
-              { label: "Lines", value: "lines" },
-              { label: "Dashed lines", value: "dashed" },
+              { label: tr("guideDialogs.lines"), value: "lines" },
+              { label: tr("guideDialogs.dashedLines"), value: "dashed" },
             ]}
             onChange={(style) => onChange({ style })}
           />
-          <Toggle label="Show guides" checked={prefs.showGuides} onChange={(showGuides) => onChange({ showGuides })} />
-          <Toggle label="Lock guides" checked={prefs.locked} onChange={(locked) => onChange({ locked })} />
-          <Toggle label="Snap to guides" checked={prefs.snap} onChange={(snap) => onChange({ snap })} />
-          <Toggle label="Smart guides" checked={prefs.smart} onChange={(smart) => onChange({ smart })} />
+          <Toggle label={tr("guideDialogs.showGuides")} checked={prefs.showGuides} onChange={(showGuides) => onChange({ showGuides })} />
+          <Toggle label={tr("common.lockGuides")} checked={prefs.locked} onChange={(locked) => onChange({ locked })} />
+          <Toggle label={tr("common.snapToGuides")} checked={prefs.snap} onChange={(snap) => onChange({ snap })} />
+          <Toggle label={tr("common.smartGuides")} checked={prefs.smart} onChange={(smart) => onChange({ smart })} />
         </div>
         <div className="flex flex-col gap-3">
-          <Heading>Rulers</Heading>
-          <Toggle label="Show rulers" checked={prefs.showRulers} onChange={(showRulers) => onChange({ showRulers })} />
+          <Heading>{tr("common.rulers")}</Heading>
+          <Toggle label={tr("guideDialogs.showRulers")} checked={prefs.showRulers} onChange={(showRulers) => onChange({ showRulers })} />
           <SegmentedControl
-            label="Units (this design)"
+            label={tr("guideDialogs.unitsThisDesign")}
             value={unit}
             options={[
-              { label: "Millimetres", value: "mm" },
-              { label: "Centimetres", value: "cm" },
+              { label: tr("common.millimetres"), value: "mm" },
+              { label: tr("common.centimetres"), value: "cm" },
             ]}
             onChange={onUnit}
           />
         </div>
         <Actions>
           <Button variant="primary" onClick={onClose}>
-            Done
+            {tr("common.done")}
           </Button>
         </Actions>
       </div>

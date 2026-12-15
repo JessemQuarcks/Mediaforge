@@ -18,6 +18,7 @@ import type { StoredSelection } from "../selection/pack";
 import { captureOps } from "./capture";
 import type { ActionCommand, ActionStep, StepOp } from "./model";
 import { describeCommand, isUnsupported, newActionId } from "./model";
+import { tr } from "../../i18n";
 
 export interface RecordedDoc {
   designs: LabelDesign[];
@@ -150,7 +151,7 @@ const sameSelection = (a: StoredSelection | null | undefined, b: StoredSelection
 export const itemToStep = (item: RecItem): ActionStep | null => {
   if (item.kind === "select") {
     const op: StepOp = { op: "selectLayers", ...(item.all ? { all: true } : {}), layers: item.layers, groups: item.groups };
-    return { id: newActionId("s"), label: item.all ? "Select All Layers" : item.layers.length || item.groups.length ? "Select Layers" : "Deselect Layers", enabled: true, ops: [op] };
+    return { id: newActionId("s"), label: item.all ? tr("actions.recorder.selectAllLayers") : item.layers.length || item.groups.length ? tr("actions.recorder.selectLayers") : tr("actions.recorder.deselectLayers"), enabled: true, ops: [op] };
   }
   if (item.commands.length) {
     const ops = item.commands.map((command): StepOp => ({ op: "command", command }));

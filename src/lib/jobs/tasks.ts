@@ -19,6 +19,7 @@ import type { ResizeSettings } from "../batch/size";
 import { targetSize } from "../batch/size";
 import { enterSpan, withProgress, withProgressAsync } from "./progress";
 import { encodeGifFrame } from "../animation/gif";
+import { tr } from "../../i18n";
 
 /** What a running job is given. */
 export interface TaskContext {
@@ -114,7 +115,7 @@ const render = async (req: RenderRequest, ctx: TaskContext): Promise<RenderResul
       img = await decodeRgba(req.src, req.width, req.height);
       if (!img) throw new Error(CODEC_UNAVAILABLE);
     }
-    if (!img) throw new Error("Nothing to filter.");
+    if (!img) throw new Error(tr("jobs.tasks.nothingToFilter"));
     let mask = req.mask ?? null;
     if (!mask && req.maskSrc) {
       mask = await decodeGray(req.maskSrc, img.width, img.height);

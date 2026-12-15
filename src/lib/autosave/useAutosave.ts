@@ -10,6 +10,8 @@ import type { Session } from "./session";
 import { openSession } from "./session";
 import type { RetentionPolicy, VersionInfo } from "./store";
 import { AutosaveError, AutosaveStore } from "./store";
+import { tr } from "../../i18n";
+import { formatDate, formatTime } from "../../i18n/format";
 
 /** Wait this long after the last change before saving: a drag is one save, not sixty. */
 export const SAVE_DELAY_MS = 1000;
@@ -76,10 +78,10 @@ const randomId = () =>
 /** "14:32", or "8 Dec, 14:32" when it was not today. With `seconds`, "14:32:07": versions can be seconds apart. */
 export const formatWhen = (at: number, now = Date.now(), seconds = false): string => {
   const date = new Date(at);
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}) });
+  const time = formatTime(date, { seconds });
   return new Date(now).toDateString() === date.toDateString()
     ? time
-    : `${date.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
+    : `${formatDate(date)}, ${time}`;
 };
 
 /**
@@ -151,7 +153,7 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
         void store.disk.location().then((where) => !cancelled && setLocation(where), () => undefined);
       } catch (e) {
         if (cancelled) return;
-        setStatus({ state: "error", savedAt: null, error: e instanceof Error ? e.message : "The autosave could not be read." });
+        setStatus({ state: "error", savedAt: null, error: e instanceof Error ? e.message : tr("autosave.useAutosave.theAutosaveCouldNotBeRead") });
         setReady(true);
         return;
       }
@@ -165,34 +167,34 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
       let onDisk: ProjectDoc | null = null;
       if (found && ahead) {
         if (now.prefs.recover && now.isUntouched()) {
-          const app = now.loadProject({ state: found.state, selections: found.selections, revision: found.meta.revision }, { label: "Recovered", history: "reset" });
+          const app = now.loadProject({ state: found.state, selections: found.selections, revision: found.meta.revision }, { label: tr("autosave.useAutosave.recovered"), history: "reset" });
           onDisk = { state: app, selections: found.selections };
           result.from = found.version;
           // After a reload this is simply how a project too big for the browser's small copy opens.
           now.notify(
             "info",
             (crashed
-              ? `The editor did not close normally last time. Recovered your work from the autosave of ${formatWhen(found.version.savedAt)}.`
-              : `Opened your project from the autosave of ${formatWhen(found.version.savedAt)}.`) +
-              (result.skipped ? " The newest autosave was damaged, so the one before it was used." : "")
+              ? tr("autosave.useAutosave.theEditorDidNotCloseNormally", { savedAt: formatWhen(found.version.savedAt) })
+              : tr("autosave.useAutosave.openedYourProjectFromTheAutosave", { savedAt: formatWhen(found.version.savedAt) })) +
+              (result.skipped ? tr("autosave.useAutosave.theNewestAutosaveWasDamagedSo") : "")
           );
         } else {
           result.available = found.version;
           now.notify(
             "info",
-            `An autosave from ${formatWhen(found.version.savedAt)} is newer than what opened. It is in File ▸ Autosave & recovery.`
+            tr("autosave.useAutosave.anAutosaveFromSavedatIsNewer", { savedAt: formatWhen(found.version.savedAt) })
           );
         }
       } else if (found && same && now.isUntouched()) {
         // The same project: only the selections are missing from what opened.
         onDisk = { state: now.state, selections: now.selections };
         if (now.prefs.recover && Object.values(found.selections).some(Boolean)) {
-          const app = now.loadProject({ state: now.state, selections: found.selections, revision: found.meta.revision }, { label: "Open", history: "reset" });
+          const app = now.loadProject({ state: now.state, selections: found.selections, revision: found.meta.revision }, { label: tr("common.open"), history: "reset" });
           onDisk = { state: app, selections: found.selections };
         }
-        if (crashed) now.notify("info", `The editor did not close normally last time. Your work is here as of ${formatWhen(found.meta.revision)}.`);
+        if (crashed) now.notify("info", tr("autosave.useAutosave.theEditorDidNotCloseNormally2", { revision: formatWhen(found.meta.revision) }));
       } else if (crashed && local.hadLocal) {
-        now.notify("info", "The editor did not close normally last time. Your work is here as it was last saved.");
+        now.notify("info", tr("autosave.useAutosave.theEditorDidNotCloseNormally3"));
       }
       // What is on the disk already matches what is showing: nothing to save until something changes.
       if (onDisk) saved.current = onDisk;
@@ -242,8 +244,8 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
       } catch (e) {
         const message =
           e instanceof AutosaveError && e.reason === "full"
-            ? "There is no room left for autosaves. Delete earlier versions in File ▸ Autosave & recovery, or save the project to a file."
-            : `Autosave failed${e instanceof Error && e.message ? `: ${e.message}` : "."}`;
+            ? tr("autosave.useAutosave.thereIsNoRoomLeftFor")
+            : tr("autosave.useAutosave.autosaveFailedValue", { value: e instanceof Error && e.message ? `: ${e.message}` : "." });
         setStatus((s) => ({ ...s, state: "error", error: message }));
         // Said once per run of failures, not after every edit.
         if (!failing.current) latest.current.notify("error", message);
@@ -316,7 +318,7 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
 
   const read = useCallback(
     async (id: string): Promise<OpenedProject> => {
-      if (!store) throw new Error("There is no autosave here.");
+      if (!store) throw new Error(tr("autosave.useAutosave.thereIsNoAutosaveHere"));
       return store.read(id);
     },
     [store]
@@ -331,13 +333,13 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
     async (version: VersionInfo): Promise<boolean> => {
       try {
         const project = await read(version.id);
-        await checkpoint(`Before going back to ${formatWhen(version.savedAt)}`);
-        latest.current.loadProject({ state: project.state, selections: project.selections }, { label: "Restore Autosave", history: "step" });
+        await checkpoint(tr("autosave.useAutosave.beforeGoingBackToSavedat", { savedAt: formatWhen(version.savedAt) }));
+        latest.current.loadProject({ state: project.state, selections: project.selections }, { label: tr("autosave.useAutosave.restoreAutosave"), history: "step" });
         setRecovery((r) => (r ? { ...r, available: null } : r));
-        latest.current.notify("info", `Went back to the autosave of ${formatWhen(version.savedAt)}. Undo returns to the designs that were open.`);
+        latest.current.notify("info", tr("autosave.useAutosave.wentBackToTheAutosaveOf", { savedAt: formatWhen(version.savedAt) }));
         return true;
       } catch (e) {
-        latest.current.notify("error", `That version could not be read${e instanceof Error ? `: ${e.message}` : "."}`);
+        latest.current.notify("error", tr("autosave.useAutosave.thatVersionCouldNotBeRead", { value: e instanceof Error ? `: ${e.message}` : "." }));
         return false;
       }
     },

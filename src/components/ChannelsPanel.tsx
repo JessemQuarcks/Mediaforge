@@ -16,6 +16,7 @@ import { PX_PER_MM } from "../lib/units";
 import Label from "./Label";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
+import { tr } from "../i18n";
 
 /**
  * The SVG filters the channel views are made of, referenced by id from CSS
@@ -158,7 +159,7 @@ const Row = ({ name, title, visible, active, thumb, onPick, onEye, onLoad, onCon
     >
       <button
         type="button"
-        aria-label={visible ? `Hide ${name} channel` : `Show ${name} channel`}
+        aria-label={visible ? tr("channelsPanel.hideNameChannel", { name }) : tr("channelsPanel.showNameChannel", { name })}
         aria-pressed={visible}
         onClick={(e) => {
           e.stopPropagation();
@@ -175,7 +176,7 @@ const Row = ({ name, title, visible, active, thumb, onPick, onEye, onLoad, onCon
       {draft !== null ? (
         <input
           autoFocus
-          aria-label="Channel name"
+          aria-label={tr("channelsPanel.channelName")}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onClick={(e) => e.stopPropagation()}
@@ -215,7 +216,7 @@ const ChannelsPanel = ({
   const target = view.target;
   const targeted = (c: ColorChannel) => target.kind === "color" && target.channels.includes(c);
   const allColor = target.kind === "color" && target.channels.length === 3;
-  const compositeName = gray ? "Gray" : "RGB";
+  const compositeName = gray ? tr("common.gray") : "RGB";
 
   // The footer acts on one channel: the one targeted (the composite, when all colour channels are).
   const current: ChannelSource =
@@ -228,10 +229,10 @@ const ChannelsPanel = ({
 
   return (
     <div className="flex flex-col">
-      <ul role="listbox" aria-label="Channels" aria-multiselectable="true" className="flex flex-col gap-px p-1.5">
+      <ul role="listbox" aria-label={tr("common.channels")} aria-multiselectable="true" className="flex flex-col gap-px p-1.5">
         <Row
           name={compositeName}
-          title={gray ? "The picture's one grey channel" : "The composite: all three colour channels together"}
+          title={gray ? tr("channelsPanel.thePicturesOneGreyChannel") : tr("channelsPanel.theCompositeAllThreeColourChannels")}
           visible={view.shown.length === 3}
           active={allColor}
           thumb={<LabelThumb design={design} number={number} />}
@@ -245,7 +246,7 @@ const ChannelsPanel = ({
             <Row
               key={c}
               name={COLOR_CHANNEL_NAMES[c]}
-              title={`The ${COLOR_CHANNEL_NAMES[c].toLowerCase()} channel: click to see and edit it alone, Shift-click to add it`}
+              title={tr("channelsPanel.theColorchannelnamesChannelClickToSee", { colorChannelNames: COLOR_CHANNEL_NAMES[c].toLowerCase() })}
               visible={view.shown.includes(c)}
               active={targeted(c)}
               thumb={<LabelThumb design={design} number={number} filter={viewFilterCss([c])} />}
@@ -259,7 +260,7 @@ const ChannelsPanel = ({
           <Row
             key={ch.id}
             name={ch.name}
-            title="An alpha channel (a saved selection): white is selected. Click to see and paint on it; double-click to rename"
+            title={tr("channelsPanel.anAlphaChannelASavedSelection")}
             visible={view.alphaShown.includes(ch.id)}
             active={currentAlpha === ch.id}
             thumb={<img src={ch.src} alt="" draggable={false} className="h-full w-full object-contain" />}
@@ -272,10 +273,10 @@ const ChannelsPanel = ({
         ))}
       </ul>
       <div className="flex items-center justify-end gap-0.5 border-t border-[var(--border)] px-1.5 py-1">
-        <FooterButton label="Load channel as a selection" icon="pathToSelection" onClick={() => onLoad(current)} />
-        <FooterButton label="Save selection as a channel" icon="mask" disabled={!hasPixelSelection} onClick={onSaveSelection} />
-        <FooterButton label="Create new channel" icon="plus" onClick={onNew} />
-        <FooterButton label="Delete channel" icon="trash" disabled={!currentAlpha} onClick={() => currentAlpha && onDelete(currentAlpha)} />
+        <FooterButton label={tr("channelsPanel.loadChannelAsASelection")} icon="pathToSelection" onClick={() => onLoad(current)} />
+        <FooterButton label={tr("channelsPanel.saveSelectionAsAChannel")} icon="mask" disabled={!hasPixelSelection} onClick={onSaveSelection} />
+        <FooterButton label={tr("channelsPanel.createNewChannel")} icon="plus" onClick={onNew} />
+        <FooterButton label={tr("channelsPanel.deleteChannel")} icon="trash" disabled={!currentAlpha} onClick={() => currentAlpha && onDelete(currentAlpha)} />
       </div>
     </div>
   );

@@ -15,6 +15,8 @@ export type { PxSize, ResizeMode, ResizeSettings } from "./size";
 export { MAX_OUTPUT_PX, targetSize } from "./size";
 import type { ActionDef } from "../actions/model";
 import { playable } from "../actions/model";
+import { tr } from "../../i18n";
+import { fixed } from "../../i18n/format";
 
 /* ---------------------------------------------------------------------
  * Settings
@@ -110,7 +112,7 @@ export const sanitizeBatch = (raw: unknown): BatchSettings => {
 export const OUT_FORMATS: { value: OutFormat; label: string; extension: string; mime: string }[] = [
   { value: "png", label: "PNG", extension: "png", mime: "image/png" },
   { value: "jpeg", label: "JPEG", extension: "jpg", mime: "image/jpeg" },
-  { value: "webp", label: "WebP", extension: "webp", mime: "image/webp" },
+  { value: "webp", get label() { return tr("batch.plan.webp"); }, extension: "webp", mime: "image/webp" },
 ];
 
 export const outFormatInfo = (format: OutFormat) => OUT_FORMATS.find((f) => f.value === format) ?? OUT_FORMATS[0];
@@ -142,20 +144,19 @@ export const formatFor = (file: { name: string; type?: string }, format: BatchFo
 
 /** The resize in words, for the summary line: "fit inside 1920 × 1080 px". */
 export const describeResize = (r: ResizeSettings): string => {
-  const up = r.enlarge ? "" : ", never enlarged";
   switch (r.mode) {
     case "original":
-      return "original size";
+      return tr("batch.plan.originalSize");
     case "scale":
-      return `${Math.round(r.percent * 100) / 100} % of the original`;
+      return tr("batch.plan.percentOfTheOriginal", { percent: Math.round(r.percent * 100) / 100 });
     case "fit":
-      return `fitted inside ${r.width} × ${r.height} px${up}`;
+      return tr("batch.plan.fittedInsideWidthHeightPx", { width: r.width, height: r.height, enlarge: r.enlarge });
     case "width":
-      return `${r.width} px wide${up}`;
+      return tr("batch.plan.widthPxWideUp", { width: r.width, enlarge: r.enlarge });
     case "height":
-      return `${r.height} px tall${up}`;
+      return tr("batch.plan.heightPxTallUp", { height: r.height, enlarge: r.enlarge });
     case "longEdge":
-      return `${r.edge} px on the long edge${up}`;
+      return tr("batch.plan.edgePxOnTheLongUp", { edge: r.edge, enlarge: r.enlarge });
   }
 };
 
@@ -234,7 +235,7 @@ export const sortFiles = <T extends { name: string; webkitRelativePath?: string 
  * (the last selection).
  */
 const NOT_IN_BATCH: Record<string, string> = {
-  fill: "Fill works on the editor’s paint target and colours",
+  get fill() { return tr("batch.plan.fillWorksOnTheEditorsPaint"); },
   reselect: "there is no earlier selection to bring back in a batch",
 };
 
@@ -298,13 +299,13 @@ export const formatBytes = (bytes: number): string => {
     value /= 1000;
     unit += 1;
   }
-  return `${value >= 99.5 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+  return `${value >= 99.5 ? Math.round(value) : fixed(value, 1)} ${units[unit]}`;
 };
 
 export const formatDuration = (ms: number): string => {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s} s`;
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min ${String(s % 60).padStart(2, "0")} s`;
-  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+  if (m < 60) return tr("batch.plan.mMinS", { m, s: String(s % 60).padStart(2, "0") });
+  return tr("batch.plan.mHM2Min", { m: Math.floor(m / 60), m2: String(m % 60).padStart(2, "0") });
 };

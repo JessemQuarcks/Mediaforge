@@ -1,3 +1,4 @@
+import { perLocale, tr } from "../i18n";
 /**
  * The undo history: one linear timeline of document states, like
  * Photoshop's History panel.
@@ -69,7 +70,7 @@ export class Timeline<S> {
   private batchDepth = 0;
   private batchEntry: number | null = null;
 
-  constructor(initial: S, private readonly limit = HISTORY_LIMIT, baseLabel = "Open") {
+  constructor(initial: S, private readonly limit = HISTORY_LIMIT, baseLabel = tr("common.open")) {
     this.list = [this.make(initial, { key: "", label: baseLabel, gesture: -1, held: false, at: Date.now(), designId: null })];
   }
 
@@ -259,7 +260,7 @@ export class Timeline<S> {
   }
 
   /** Forget every step; `state` becomes the base. */
-  reset(state: S, label = "Open") {
+  reset(state: S, label = tr("common.open")) {
     this.list = [this.make(state, { key: "", label, gesture: -1, held: false, at: Date.now(), designId: null })];
     this.index = 0;
     this.sealed = true;
@@ -291,138 +292,138 @@ export class Timeline<S> {
  * Labels: what the History panel calls a step whose caller didn't name it.
  * ------------------------------------------------------------------ */
 
-const PREFIX_LABELS: [RegExp, string][] = [
-  [/^(move|drag|nudge)\b/, "Move"],
-  [/^resize\b/, "Resize"],
-  [/^scale\b/, "Scale"],
-  [/^transform\b/, "Free Transform"],
-  [/^align\b/, "Align"],
-  [/^distribute\b/, "Distribute"],
-  [/^add:/, "New Layer"],
-  [/^delete:/, "Delete Layer"],
-  [/^duplicate:/, "Duplicate Layer"],
-  [/^group:/, "Group Layers"],
-  [/^ungroup:/, "Ungroup Layers"],
-  [/^drop:/, "Reorder Layers"],
-  [/^reorder:/, "Reorder Layers"],
-  [/^arrange:/, "Arrange"],
-  [/^visible:|^solo:/, "Visibility"],
-  [/^effects:/, "Effects"],
-  [/^smart-filter-toggle/, "Show/Hide Smart Filter"],
-  [/^smart-filter-delete/, "Delete Smart Filter"],
-  [/^smart-filter-clear/, "Clear Smart Filters"],
-  [/^smart-filter-move/, "Move Smart Filter"],
-  [/^smart-filter-blend/, "Smart Filter Blending"],
-  [/^smart-filter/, "Smart Filter"],
-  [/^filter-mask-toggle/, "Enable/Disable Filter Mask"],
-  [/^filter-mask-invert/, "Invert Filter Mask"],
-  [/^filter-mask-add/, "Add Filter Mask"],
-  [/^filter-mask-delete/, "Delete Filter Mask"],
-  [/^filter-mask/, "Filter Mask"],
-  [/^smart-convert:/, "Convert to Smart Object"],
-  [/^smart-copy:/, "New Smart Object via Copy"],
-  [/^smart-unpack:/, "Convert to Layers"],
-  [/^smart-replace:/, "Replace Contents"],
-  [/^rasterize-vector-mask/, "Rasterize Vector Mask"],
-  [/^rasterize/, "Rasterize"],
-  [/^replace:/, "Replace Layer"],
-  [/^add-design:/, "New Document"],
-  [/^delete-design:/, "Close Document"],
-  [/^import:/, "Import"],
-  [/^font:/, "Add Font"],
-  [/^remove-font:/, "Remove Font"],
-  [/^guide-new/, "New Guide"],
-  [/^guide-move/, "Move Guide"],
-  [/^guide-delete/, "Delete Guide"],
-  [/^guide-clear/, "Clear Guides"],
-  [/^guide-layout/, "New Guide Layout"],
-  [/^guide-shape/, "New Guides From Shape"],
-  [/^guide/, "Guides"],
-  [/^work-from-selection/, "Make Work Path"],
-  [/^convert-anchors/, "Convert Anchor Point"],
-  [/^ops:/, "Path Operation"],
-  [/^delete-parts/, "Delete Anchor Point"],
-  [/^color-tag/, "Layer Color"],
-  [/^group-patch:[^:]*:name$/, "Rename Group"],
-  [/^group-patch:[^:]*:collapsed$/, "Expand/Collapse Group"],
-  [/^group-patch/, "Group Properties"],
-  [/^patch\+design/, "Layer Style"],
-  [/^selection:/, "Selection"],
-  [/^patch-many/, "Layer Properties"],
-];
+const PREFIX_LABELS: [RegExp, string][] = perLocale(() => ([
+  [/^(move|drag|nudge)\b/, tr("history.move")],
+  [/^resize\b/, tr("history.resize")],
+  [/^scale\b/, tr("common.scale")],
+  [/^transform\b/, tr("common.freeTransform")],
+  [/^align\b/, tr("common.align")],
+  [/^distribute\b/, tr("history.distribute")],
+  [/^add:/, tr("history.newLayer")],
+  [/^delete:/, tr("history.deleteLayer")],
+  [/^duplicate:/, tr("history.duplicateLayer")],
+  [/^group:/, tr("history.groupLayers")],
+  [/^ungroup:/, tr("history.ungroupLayers")],
+  [/^drop:/, tr("history.reorderLayers")],
+  [/^reorder:/, tr("history.reorderLayers")],
+  [/^arrange:/, tr("common.arrange")],
+  [/^visible:|^solo:/, tr("history.visibility")],
+  [/^effects:/, tr("common.effects")],
+  [/^smart-filter-toggle/, tr("history.showHideSmartFilter")],
+  [/^smart-filter-delete/, tr("history.deleteSmartFilter")],
+  [/^smart-filter-clear/, tr("history.clearSmartFilters")],
+  [/^smart-filter-move/, tr("history.moveSmartFilter")],
+  [/^smart-filter-blend/, tr("history.smartFilterBlending")],
+  [/^smart-filter/, tr("history.smartFilter")],
+  [/^filter-mask-toggle/, tr("history.enableDisableFilterMask")],
+  [/^filter-mask-invert/, tr("history.invertFilterMask")],
+  [/^filter-mask-add/, tr("history.addFilterMask")],
+  [/^filter-mask-delete/, tr("history.deleteFilterMask")],
+  [/^filter-mask/, tr("history.filterMask")],
+  [/^smart-convert:/, tr("common.convertToSmartObject")],
+  [/^smart-copy:/, tr("history.newSmartObjectViaCopy")],
+  [/^smart-unpack:/, tr("common.convertToLayers")],
+  [/^smart-replace:/, tr("history.replaceContents")],
+  [/^rasterize-vector-mask/, tr("history.rasterizeVectorMask")],
+  [/^rasterize/, tr("common.rasterize")],
+  [/^replace:/, tr("history.replaceLayer")],
+  [/^add-design:/, tr("history.newDocument")],
+  [/^delete-design:/, tr("history.closeDocument")],
+  [/^import:/, tr("common.import")],
+  [/^font:/, tr("history.addFont")],
+  [/^remove-font:/, tr("history.removeFont")],
+  [/^guide-new/, tr("history.newGuide")],
+  [/^guide-move/, tr("history.moveGuide")],
+  [/^guide-delete/, tr("history.deleteGuide")],
+  [/^guide-clear/, tr("history.clearGuides")],
+  [/^guide-layout/, tr("history.newGuideLayout")],
+  [/^guide-shape/, tr("history.newGuidesFromShape")],
+  [/^guide/, tr("common.guides")],
+  [/^work-from-selection/, tr("common.makeWorkPath")],
+  [/^convert-anchors/, tr("history.convertAnchorPoint")],
+  [/^ops:/, tr("history.pathOperation")],
+  [/^delete-parts/, tr("history.deleteAnchorPoint")],
+  [/^color-tag/, tr("history.layerColor")],
+  [/^group-patch:[^:]*:name$/, tr("history.renameGroup")],
+  [/^group-patch:[^:]*:collapsed$/, tr("history.expandCollapseGroup")],
+  [/^group-patch/, tr("history.groupProperties")],
+  [/^patch\+design/, tr("common.layerStyle")],
+  [/^selection:/, tr("common.selection")],
+  [/^patch-many/, tr("history.layerProperties")],
+]));
 
 /** Patched fields → label, for plain `patch:id:fields` keys. Checked in order. */
-const FIELD_LABELS: [RegExp, string][] = [
-  [/^name$/, "Rename Layer"],
-  [/^visible$/, "Visibility"],
-  [/^opacity$/, "Opacity"],
-  [/^(fillOpacity)$/, "Fill Opacity"],
-  [/^layerStyle$/, "Layer Style"],
-  [/^mask$/, "Layer Mask"],
-  [/^vectorMask$/, "Vector Mask"],
-  [/^(src|generative)(,|$)/, "Edit Pixels"],
-  [/\bcrop\b/, "Crop"],
-  [/\bclip\b/, "Clipping Mask"],
-  [/\badjustment\b/, "Adjustment"],
-  [/\bfilters\b/, "Smart Filters"],
-  [/^(x,y|y,x)$|^(rotation)$/, "Transform"],
-  [/\b(text|content|fontFamily|fontSize|fontWeight|align)\b/, "Edit Text"],
-  [/\b(fill|color|stroke|border)\b/, "Fill"],
-  [/\blocked\b|\block[A-Z]/, "Lock"],
-];
+const FIELD_LABELS: [RegExp, string][] = perLocale(() => ([
+  [/^name$/, tr("history.renameLayer")],
+  [/^visible$/, tr("history.visibility")],
+  [/^opacity$/, tr("common.opacity")],
+  [/^(fillOpacity)$/, tr("history.fillOpacity")],
+  [/^layerStyle$/, tr("common.layerStyle")],
+  [/^mask$/, tr("history.layerMask")],
+  [/^vectorMask$/, tr("history.vectorMask")],
+  [/^(src|generative)(,|$)/, tr("history.editPixels")],
+  [/\bcrop\b/, tr("common.crop")],
+  [/\bclip\b/, tr("history.clippingMask")],
+  [/\badjustment\b/, tr("history.adjustment")],
+  [/\bfilters\b/, tr("history.smartFilters")],
+  [/^(x,y|y,x)$|^(rotation)$/, tr("common.transform")],
+  [/\b(text|content|fontFamily|fontSize|fontWeight|align)\b/, tr("history.editText")],
+  [/\b(fill|color|stroke|border)\b/, tr("common.fill")],
+  [/\blocked\b|\block[A-Z]/, tr("history.lock")],
+]));
 
-const DESIGN_FIELDS: [RegExp, string][] = [
-  [/\b(width|height)\b/, "Canvas Size"],
-  [/\bcolorMode\b/, "Mode"],
-  [/\bbackground\b/, "Background"],
-  [/\bname\b/, "Rename Document"],
-  [/\bunit\b/, "Units"],
-];
+const DESIGN_FIELDS: [RegExp, string][] = perLocale(() => ([
+  [/\b(width|height)\b/, tr("history.canvasSize")],
+  [/\bcolorMode\b/, tr("common.mode")],
+  [/\bbackground\b/, tr("common.background")],
+  [/\bname\b/, tr("history.renameDocument")],
+  [/\bunit\b/, tr("history.units")],
+]));
 
 /** Path edits: `path:<what>:…`, from the pen tools and the Paths panel. */
-const PATH_LABELS: [RegExp, string][] = [
-  [/^new:/, "New Path"],
-  [/^dup:/, "Duplicate Path"],
-  [/^delete:/, "Delete Anchor Point"],
-  [/^rename:/, "Rename Path"],
-  [/^save:/, "Save Path"],
-  [/^vmask-delete:/, "Delete Vector Mask"],
-  [/^vmask-toggle:/, "Enable/Disable Vector Mask"],
-  [/^vmask:/, "Add Vector Mask"],
-  [/^(pen|curve):/, "Pen"],
-  [/^freeform:/, "Freeform Pen"],
-  [/^trace:/, "Content-Aware Tracing"],
-  [/^handle:/, "Drag Direction Point"],
-  [/^convert(-anchors)?:/, "Convert Point"],
-  [/^(move|components|nudge)/, "Move Path"],
-  [/^bend:/, "Bend Segment"],
-  [/^(pop|delete-anchors|delete-parts):/, "Delete Anchor Point"],
-  [/^ops:/, "Path Operation"],
-  [/^arrange:/, "Arrange Path"],
-  [/^work-from-selection:/, "Make Work Path"],
-  [/^to-shape:/, "Make Shape Layer"],
-];
+const PATH_LABELS: [RegExp, string][] = perLocale(() => ([
+  [/^new:/, tr("history.newPath")],
+  [/^dup:/, tr("history.duplicatePath")],
+  [/^delete:/, tr("history.deleteAnchorPoint")],
+  [/^rename:/, tr("history.renamePath")],
+  [/^save:/, tr("history.savePath")],
+  [/^vmask-delete:/, tr("history.deleteVectorMask")],
+  [/^vmask-toggle:/, tr("history.enableDisableVectorMask")],
+  [/^vmask:/, tr("history.addVectorMask")],
+  [/^(pen|curve):/, tr("history.pen")],
+  [/^freeform:/, tr("history.freeformPen")],
+  [/^trace:/, tr("history.contentAwareTracing")],
+  [/^handle:/, tr("history.dragDirectionPoint")],
+  [/^convert(-anchors)?:/, tr("history.convertPoint")],
+  [/^(move|components|nudge)/, tr("history.movePath")],
+  [/^bend:/, tr("history.bendSegment")],
+  [/^(pop|delete-anchors|delete-parts):/, tr("history.deleteAnchorPoint")],
+  [/^ops:/, tr("history.pathOperation")],
+  [/^arrange:/, tr("history.arrangePath")],
+  [/^work-from-selection:/, tr("common.makeWorkPath")],
+  [/^to-shape:/, tr("history.makeShapeLayer")],
+]));
 
 /** A readable label for a history key. */
 export const labelForKey = (key: string): string => {
   if (key.startsWith("path:")) {
     const inner = key.slice(5);
     for (const [re, label] of PATH_LABELS) if (re.test(inner)) return label;
-    return "Edit Path";
+    return tr("history.editPath");
   }
   const patch = /^patch(?:-many)?:[^:]*:(.*)$/.exec(key);
   if (patch) {
     const fields = patch[1];
     for (const [re, label] of FIELD_LABELS) if (re.test(fields)) return label;
-    return "Layer Properties";
+    return tr("history.layerProperties");
   }
   const design = /^design:(.*)$/.exec(key);
   if (design) {
     for (const [re, label] of DESIGN_FIELDS) if (re.test(design[1])) return label;
-    return "Document Properties";
+    return tr("history.documentProperties");
   }
   for (const [re, label] of PREFIX_LABELS) if (re.test(key)) return label;
   // A caller's own key: its first word, capitalised ("liquify:123" → "Liquify").
   const word = /^[a-z][a-z-]*/i.exec(key)?.[0];
-  return word ? word.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()) : "Edit";
+  return word ? word.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()) : tr("common.edit");
 };

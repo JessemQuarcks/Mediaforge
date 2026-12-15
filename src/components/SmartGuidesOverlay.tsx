@@ -1,6 +1,7 @@
 import type { Unit } from "../types";
 import type { GapHint, SmartHints } from "../lib/smartGuides";
 import { fromMm, round } from "../lib/units";
+import { numberText } from "../i18n/format";
 
 /** Smart guides are magenta, as in Photoshop, so they never pass for the (cyan) manual guides. */
 export const SMART_GUIDE_COLOR = "#ff3ad8";
@@ -8,7 +9,7 @@ export const SMART_GUIDE_COLOR = "#ff3ad8";
 /** Length of the end ticks on a gap marker, screen px. */
 const TICK_PX = 4;
 
-const formatGap = (mm: number, unit: Unit) => `${round(fromMm(mm, unit), unit === "cm" ? 2 : 1)}`;
+const formatGap = (mm: number, unit: Unit) => numberText(round(fromMm(mm, unit), unit === "cm" ? 2 : 1));
 
 /**
  * The smart guides of a drag in progress: alignment lines through shared

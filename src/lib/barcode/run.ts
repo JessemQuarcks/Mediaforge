@@ -8,6 +8,7 @@ import { activeData, applyRow, runLength } from "../printData";
 import { barcodeValue, errorLevelOf, symbologyDef } from "./index";
 import { code128Values, encodeEan13 } from "./linear";
 import { qrVersionFor } from "./qr";
+import { tr } from "../../i18n";
 
 /** Labels looked at; a longer run is checked this far. */
 export const RUN_CHECK_LIMIT = 20000;
@@ -17,17 +18,17 @@ export const RUN_CHECK_LIMIT = 20000;
  * Worked out without drawing the symbol, so a whole run can be checked.
  */
 export const symbolWidth = (el: BarcodeElement, value: string): { ok: true; modules: number } | { ok: false; error: string } => {
-  if (value === "") return { ok: false, error: "Nothing to encode: the value is empty." };
+  if (value === "") return { ok: false, error: tr("barcode.run.nothingToEncodeTheValueIs") };
   if (el.symbology === "qr") {
     const version = qrVersionFor(value, errorLevelOf(el));
-    return version === null ? { ok: false, error: "More than a QR Code can hold." } : { ok: true, modules: 17 + 4 * version };
+    return version === null ? { ok: false, error: tr("barcode.run.moreThanAQrCodeCan") } : { ok: true, modules: 17 + 4 * version };
   }
   if (el.symbology === "ean13") {
     const r = encodeEan13(value);
     return r.ok ? { ok: true, modules: 95 } : r;
   }
   const values = code128Values(value);
-  if (!values || value.length > 80) return { ok: false, error: values ? "Too long for Code 128 here." : "Code 128 can't encode one of its characters." };
+  if (!values || value.length > 80) return { ok: false, error: values ? tr("barcode.run.tooLongForCode128Here") : tr("barcode.run.code128CantEncodeOneOf") };
   // Each symbol is 11 modules; then the check symbol and the 13-module stop.
   return { ok: true, modules: (values.length + 1) * 11 + 13 };
 };

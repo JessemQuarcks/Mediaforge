@@ -8,19 +8,21 @@ import { storedChars } from "../lib/autosave/store";
 import { projectFileName } from "../lib/project/format";
 import type { AutosavePrefs } from "../lib/workspace";
 import { AUTOSAVE_KEEP, AUTOSAVE_MINUTES } from "../lib/workspace";
+import { tr, trRich } from "../i18n";
+import { fixed } from "../i18n/format";
 
 const size = (chars: number): string =>
-  chars < 1000 ? `${chars} B` : chars < 1_000_000 ? `${(chars / 1000).toFixed(chars < 10_000 ? 1 : 0)} KB` : `${(chars / 1_000_000).toFixed(1)} MB`;
+  chars < 1000 ? `${chars} B` : chars < 1_000_000 ? `${fixed((chars / 1000), chars < 10_000 ? 1 : 0)} KB` : `${fixed((chars / 1_000_000), 1)} MB`;
 
 /** Why a version is in the list. */
 const kindOf = (version: VersionInfo, newest: boolean): string =>
   newest
-    ? "Latest"
+    ? tr("autosaveDialog.latest")
     : version.checkpoint === "manual"
-      ? version.note ?? "Kept on purpose"
+      ? version.note ?? tr("autosaveDialog.keptOnPurpose")
       : version.checkpoint === "session"
-        ? "End of an earlier session"
-        : "Earlier version";
+        ? tr("autosaveDialog.endOfAnEarlierSession")
+        : tr("autosaveDialog.earlierVersion");
 
 /**
  * File ▸ Autosave & recovery… — the two switches, how often an earlier
@@ -53,51 +55,48 @@ const AutosaveDialog = ({
   };
 
   const where = !autosave.available
-    ? "This browser gives the editor nowhere to keep autosaves (its storage is blocked)."
+    ? tr("autosaveDialog.thisBrowserGivesTheEditorNowhere")
     : autosave.kind === "file"
-      ? `Files in ${autosave.location ?? "the app's data folder"}`
-      : "This browser's storage for this site (IndexedDB). Clearing the site's data deletes it.";
+      ? tr("autosaveDialog.filesInLocation", { location: autosave.location ?? tr("autosaveDialog.theAppsDataFolder") })
+      : tr("autosaveDialog.thisBrowsersStorageForThisSite");
 
   const state =
     status.state === "unavailable"
-      ? "Not available"
+      ? tr("autosaveDialog.notAvailable")
       : status.state === "off"
-        ? "Off — nothing is being saved for you"
+        ? tr("autosaveDialog.offNothingIsBeingSavedFor")
         : status.state === "error"
-          ? status.error ?? "The last autosave failed"
+          ? status.error ?? tr("autosaveDialog.theLastAutosaveFailed")
           : status.state === "starting"
-            ? "Checking…"
+            ? tr("common.checking")
             : status.state === "saving" || status.state === "pending"
-              ? "Saving…"
+              ? tr("autosaveDialog.saving")
               : status.savedAt
-                ? `Saved at ${formatWhen(status.savedAt)}`
-                : "Nothing to save yet";
+                ? tr("autosaveDialog.savedAtSavedat", { savedAt: formatWhen(status.savedAt) })
+                : tr("autosaveDialog.nothingToSaveYet");
 
   return (
-    <Modal title="Autosave & recovery" onClose={onClose} width="44rem">
+    <Modal title={tr("autosaveDialog.autosaveRecovery")} onClose={onClose} width="44rem">
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-3">
-          <Toggle label="Autosave the project after every change" checked={prefs.enabled} onChange={(enabled) => onPrefs({ enabled })} />
+          <Toggle label={tr("autosaveDialog.autosaveTheProjectAfterEveryChange")} checked={prefs.enabled} onChange={(enabled) => onPrefs({ enabled })} />
           <Toggle
-            label="When the editor starts, bring back the newest autosave"
+            label={tr("autosaveDialog.whenTheEditorStartsBringBack")}
             checked={prefs.recover}
             onChange={(recover) => onPrefs({ recover })}
           />
           <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-            After a crash, a closed window or a reload, the editor opens with your work as it was last saved. With
-            autosave off, only the small copy the browser keeps for the editor remains — it stops at a few megabytes,
-            so a project with pictures may not come back. Save the project to a file (File ▸ Save project…) to keep it
-            yourself.
+            {tr("autosaveDialog.afterACrashClosedWindowOr")}
           </p>
           <div className="grid grid-cols-2 gap-3">
             <Select
-              label="Keep an earlier version every"
+              label={tr("autosaveDialog.keepAnEarlierVersionEvery")}
               value={prefs.everyMinutes}
-              options={AUTOSAVE_MINUTES.map((m) => ({ label: m === 1 ? "minute" : `${m} minutes`, value: m as number }))}
+              options={AUTOSAVE_MINUTES.map((m) => ({ label: m === 1 ? tr("autosaveDialog.minute") : tr("autosaveDialog.mMinutes", { m }), value: m as number }))}
               onChange={(everyMinutes) => onPrefs({ everyMinutes })}
             />
             <Select
-              label="Earlier versions kept"
+              label={tr("autosaveDialog.earlierVersionsKept")}
               value={prefs.keep}
               options={AUTOSAVE_KEEP.map((n) => ({ label: String(n), value: n as number }))}
               onChange={(keep) => onPrefs({ keep })}
@@ -106,20 +105,19 @@ const AutosaveDialog = ({
         </div>
 
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[11px]">
-          <dt className="text-[var(--text-faint)]">Status</dt>
+          <dt className="text-[var(--text-faint)]">{tr("autosaveDialog.status")}</dt>
           <dd data-testid="autosave-state" className={status.state === "error" ? "font-medium text-[var(--danger)]" : "text-[var(--text)]"}>
             {state}
           </dd>
-          <dt className="text-[var(--text-faint)]">Kept in</dt>
+          <dt className="text-[var(--text-faint)]">{tr("autosaveDialog.keptIn")}</dt>
           <dd className="break-all text-[var(--text-dim)]" data-testid="autosave-where">
             {where}
           </dd>
           {autosave.available && (
             <>
-              <dt className="text-[var(--text-faint)]">Space used</dt>
+              <dt className="text-[var(--text-faint)]">{tr("autosaveDialog.spaceUsed")}</dt>
               <dd className="text-[var(--text-dim)]" data-testid="autosave-usage">
-                {size(storedChars([...versions]))} for {versions.length} version{versions.length === 1 ? "" : "s"} — a picture
-                is stored once, however many versions hold it
+                {tr("autosaveDialog.valueForCountVersionAPicture", { value: size(storedChars([...versions])), count: versions.length })}
               </dd>
             </>
           )}
@@ -127,18 +125,17 @@ const AutosaveDialog = ({
 
         {recovery?.available && (
           <p role="status" className="rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-2 text-[11px] leading-snug text-[var(--text)]">
-            The autosave of {formatWhen(recovery.available.savedAt)} is newer than what the editor opened with, and was
-            not loaded. It is in the list below.
+            {tr("autosaveDialog.theAutosaveOfSavedatIsNewer", { savedAt: formatWhen(recovery.available.savedAt) })}
           </p>
         )}
 
         {autosave.available && (
           <div className="flex flex-col gap-2">
-            <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">Versions</h3>
+            <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("autosaveDialog.versions")}</h3>
             {versions.length === 0 ? (
-              <p className="text-[11px] text-[var(--text-dim)]">No autosaves yet. The first is made a moment after your next change.</p>
+              <p className="text-[11px] text-[var(--text-dim)]">{tr("autosaveDialog.noAutosavesYetTheFirstIs")}</p>
             ) : (
-              <ul aria-label="Autosaved versions" className="flex max-h-64 flex-col overflow-y-auto rounded-[var(--radius)] border border-[var(--border)]">
+              <ul aria-label={tr("autosaveDialog.autosavedVersions")} className="flex max-h-64 flex-col overflow-y-auto rounded-[var(--radius)] border border-[var(--border)]">
                 {versions.map((version, i) => (
                   <li
                     key={version.id}
@@ -146,20 +143,19 @@ const AutosaveDialog = ({
                   >
                     <span className="w-28 shrink-0 tabular-nums text-[var(--text)]">{formatWhen(version.savedAt, Date.now(), true)}</span>
                     <span className="min-w-0 flex-1 truncate text-[var(--text-dim)]" title={`${version.name} · ${kindOf(version, i === 0)}`}>
-                      <strong className="font-medium text-[var(--text)]">{version.name}</strong> · {kindOf(version, i === 0)} ·{" "}
-                      {version.designs} design{version.designs === 1 ? "" : "s"}
+                      {trRich("autosaveDialog.nameVersionDesignsDesign", { name: version.name, version: kindOf(version, i === 0), designs: version.designs }, { strong: (c) => <strong className="font-medium text-[var(--text)]">{c}</strong> })}
                     </span>
                     <Button
                       disabled={!!busy}
-                      title="Open this version in place of what is open now, which is kept as a version of its own first."
+                      title={tr("autosaveDialog.openThisVersionInPlaceOf")}
                       onClick={() => void run(version.id, async () => (await autosave.restore(version)) && onClose())}
                     >
-                      {busy === version.id ? "Working…" : "Go back to this"}
+                      {busy === version.id ? tr("autosaveDialog.working") : tr("autosaveDialog.goBackToThis")}
                     </Button>
                     <Button
                       variant="ghost"
                       disabled={!!busy}
-                      title="Save this version as a project file"
+                      title={tr("autosaveDialog.saveThisVersionAsAProject")}
                       onClick={() =>
                         void run(version.id, async () => {
                           try {
@@ -170,10 +166,10 @@ const AutosaveDialog = ({
                         })
                       }
                     >
-                      Save as file…
+                      {tr("autosaveDialog.saveAsFile")}
                     </Button>
-                    <Button variant="danger" disabled={!!busy} title="Delete this version" onClick={() => void run(version.id, () => autosave.remove(version.id))}>
-                      Delete
+                    <Button variant="danger" disabled={!!busy} title={tr("autosaveDialog.deleteThisVersion")} onClick={() => void run(version.id, () => autosave.remove(version.id))}>
+                      {tr("common.delete")}
                     </Button>
                   </li>
                 ))}
@@ -188,13 +184,13 @@ const AutosaveDialog = ({
           variant="danger"
           disabled={!autosave.available || versions.length === 0 || !!busy}
           onClick={() => {
-            if (window.confirm("Delete every autosaved version? What is open in the editor stays open.")) void run("all", autosave.clear);
+            if (window.confirm(tr("autosaveDialog.deleteEveryAutosavedVersionWhatIs"))) void run("all", autosave.clear);
           }}
         >
-          Delete all autosaves
+          {tr("autosaveDialog.deleteAllAutosaves")}
         </Button>
         <Button variant="primary" onClick={onClose}>
-          Done
+          {tr("common.done")}
         </Button>
       </div>
     </Modal>

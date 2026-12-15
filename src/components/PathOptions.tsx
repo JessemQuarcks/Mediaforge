@@ -9,12 +9,13 @@ import { PATH_DRAWING_TOOLS } from "../lib/tools";
 import type { PenToolDefaults, ToolDefaults } from "../lib/workspace";
 import { BarDivider, Button, InlineColor, InlineNumber, InlineSelect, Toggle } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 const PATH_OP_OPTIONS: { label: string; value: PathOp }[] = [
-  { label: "Combine shapes", value: "combine" },
-  { label: "Subtract front shape", value: "subtract" },
-  { label: "Intersect shape areas", value: "intersect" },
-  { label: "Exclude overlapping", value: "exclude" },
+  { get label() { return tr("common.combineShapes"); }, value: "combine" },
+  { get label() { return tr("pathOptions.subtractFrontShape"); }, value: "subtract" },
+  { get label() { return tr("pathOptions.intersectShapeAreas"); }, value: "intersect" },
+  { get label() { return tr("pathOptions.excludeOverlapping"); }, value: "exclude" },
 ];
 
 export interface PathOptionsProps {
@@ -56,12 +57,12 @@ const PathOptions = (props: PathOptionsProps) => {
     <>
       {drawingTool && (
         <InlineSelect<PenToolDefaults["mode"]>
-          label="Mode"
+          label={tr("common.mode")}
           width="5rem"
           value={pen.mode}
           options={[
-            { label: "Shape", value: "shape" },
-            { label: "Path", value: "path" },
+            { label: tr("common.shape"), value: "shape" },
+            { label: tr("common.path"), value: "path" },
           ]}
           onChange={(mode) => onPen({ mode })}
         />
@@ -69,24 +70,24 @@ const PathOptions = (props: PathOptionsProps) => {
       {showShapeStyle && (
         <>
           <BarDivider />
-          <Toggle label="No fill" checked={fill === "none"} onChange={(on) => setFill(on ? "none" : "#e5e7eb")} />
-          {fill !== "none" && <InlineColor label="Fill" value={fill} onChange={setFill} />}
+          <Toggle label={tr("pathOptions.noFill")} checked={fill === "none"} onChange={(on) => setFill(on ? "none" : "#e5e7eb")} />
+          {fill !== "none" && <InlineColor label={tr("common.fill")} value={fill} onChange={setFill} />}
           <InlineSelect<BorderStyle>
-            label="Stroke"
+            label={tr("common.stroke")}
             width="5.5rem"
             value={border.style}
             options={[
-              { label: "None", value: "none" },
-              { label: "Solid", value: "solid" },
-              { label: "Dashed", value: "dashed" },
-              { label: "Dotted", value: "dotted" },
+              { label: tr("common.none"), value: "none" },
+              { label: tr("common.solid"), value: "solid" },
+              { label: tr("common.dashed"), value: "dashed" },
+              { label: tr("common.dotted"), value: "dotted" },
             ]}
             onChange={(style) => setBorder({ style, width: style !== "none" && border.width <= 0 ? 0.3 : border.width })}
           />
           {border.style !== "none" && (
             <>
-              <InlineNumber label="Width" suffix="mm" value={border.width} min={0} max={100} step={0.1} onChange={(width) => setBorder({ width })} />
-              <InlineColor label="Stroke colour" value={border.color} onChange={(color) => setBorder({ color })} />
+              <InlineNumber label={tr("common.width")} suffix="mm" value={border.width} min={0} max={100} step={0.1} onChange={(width) => setBorder({ width })} />
+              <InlineColor label={tr("common.strokeColour")} value={border.color} onChange={(color) => setBorder({ color })} />
             </>
           )}
         </>
@@ -96,7 +97,7 @@ const PathOptions = (props: PathOptionsProps) => {
           <BarDivider />
           {tool === "path-select" ? (
             <InlineSelect<PathOp>
-              label="Path operation"
+              label={tr("pathOptions.pathOperation")}
               width="9.5rem"
               value={props.selectedOp ?? "combine"}
               options={PATH_OP_OPTIONS}
@@ -104,11 +105,11 @@ const PathOptions = (props: PathOptionsProps) => {
             />
           ) : (
             <InlineSelect<PathOp | "new">
-              label="Path operation"
+              label={tr("pathOptions.pathOperation")}
               width="9.5rem"
               // In Path mode, New Layer has no meaning: it combines.
               value={pen.mode === "path" && pen.op === "new" ? "combine" : pen.op}
-              options={pen.mode === "shape" ? [{ label: "New layer", value: "new" }, ...PATH_OP_OPTIONS] : PATH_OP_OPTIONS}
+              options={pen.mode === "shape" ? [{ label: tr("pathOptions.newLayer"), value: "new" }, ...PATH_OP_OPTIONS] : PATH_OP_OPTIONS}
               onChange={(op) => onPen({ op })}
             />
           )}
@@ -117,35 +118,35 @@ const PathOptions = (props: PathOptionsProps) => {
       {(pen.mode === "path" || !drawingTool) && (
         <>
           <BarDivider />
-          <span className="text-[11px] text-[var(--text-faint)]">Make:</span>
-          <Button onClick={props.onMakeSelection} disabled={!props.hasActivePath} title="Load the path as a selection (Ctrl+Enter)">
-            Selection…
+          <span className="text-[11px] text-[var(--text-faint)]">{tr("pathOptions.make")}</span>
+          <Button onClick={props.onMakeSelection} disabled={!props.hasActivePath} title={tr("pathOptions.loadThePathAsASelection")}>
+            {tr("pathOptions.selection")}
           </Button>
-          <Button onClick={props.onMakeMask} disabled={!props.hasActivePath || !props.canMask} title="Add the path as a vector mask on the selected layer">
-            Mask
+          <Button onClick={props.onMakeMask} disabled={!props.hasActivePath || !props.canMask} title={tr("pathOptions.addThePathAsAVector")}>
+            {tr("pathOptions.mask")}
           </Button>
-          <Button onClick={props.onMakeShape} disabled={!props.hasActivePath} title="Make a shape layer from the path">
-            Shape
+          <Button onClick={props.onMakeShape} disabled={!props.hasActivePath} title={tr("pathOptions.makeAShapeLayerFromThe")}>
+            {tr("common.shape")}
           </Button>
         </>
       )}
       {tool === "pen" && (
         <>
           <BarDivider />
-          <Toggle label="Rubber band" checked={pen.rubberBand} onChange={(rubberBand) => onPen({ rubberBand })} />
-          <Toggle label="Auto add/delete" checked={pen.autoAddDelete} onChange={(autoAddDelete) => onPen({ autoAddDelete })} />
+          <Toggle label={tr("pathOptions.rubberBand")} checked={pen.rubberBand} onChange={(rubberBand) => onPen({ rubberBand })} />
+          <Toggle label={tr("pathOptions.autoAddDelete")} checked={pen.autoAddDelete} onChange={(autoAddDelete) => onPen({ autoAddDelete })} />
         </>
       )}
       {tool === "freeform-pen" && (
         <>
           <BarDivider />
-          <InlineNumber label="Curve fit" suffix="px" value={pen.curveFit} min={0.5} max={10} step={0.5} onChange={(curveFit) => onPen({ curveFit })} />
-          <Toggle label="Magnetic" checked={pen.magnetic} onChange={(magnetic) => onPen({ magnetic })} />
+          <InlineNumber label={tr("pathOptions.curveFit")} suffix="px" value={pen.curveFit} min={0.5} max={10} step={0.5} onChange={(curveFit) => onPen({ curveFit })} />
+          <Toggle label={tr("pathOptions.magnetic")} checked={pen.magnetic} onChange={(magnetic) => onPen({ magnetic })} />
           {pen.magnetic && (
             <>
-              <InlineNumber label="Width" suffix="px" value={pen.width} min={1} max={256} integer onChange={(width) => onPen({ width })} />
-              <InlineNumber label="Contrast" suffix="%" value={pen.contrast} min={1} max={100} integer onChange={(contrast) => onPen({ contrast })} />
-              <InlineNumber label="Frequency" value={pen.frequency} min={0} max={100} integer onChange={(frequency) => onPen({ frequency })} />
+              <InlineNumber label={tr("common.width")} suffix="px" value={pen.width} min={1} max={256} integer onChange={(width) => onPen({ width })} />
+              <InlineNumber label={tr("common.contrast")} suffix="%" value={pen.contrast} min={1} max={100} integer onChange={(contrast) => onPen({ contrast })} />
+              <InlineNumber label={tr("pathOptions.frequency")} value={pen.frequency} min={0} max={100} integer onChange={(frequency) => onPen({ frequency })} />
             </>
           )}
         </>
@@ -154,30 +155,30 @@ const PathOptions = (props: PathOptionsProps) => {
         <>
           <BarDivider />
           <InlineSelect<PenToolDefaults["traceMode"]>
-            label="Trace"
+            label={tr("pathOptions.trace")}
             width="6.5rem"
             value={pen.traceMode}
             options={[
-              { label: "Detailed", value: "detailed" },
-              { label: "Normal", value: "normal" },
-              { label: "Simplified", value: "simplified" },
+              { label: tr("pathOptions.detailed"), value: "detailed" },
+              { label: tr("common.normal"), value: "normal" },
+              { label: tr("pathOptions.simplified"), value: "simplified" },
             ]}
             onChange={(traceMode) => onPen({ traceMode })}
           />
-          <InlineNumber label="Detail" suffix="%" value={pen.detail} min={0} max={100} integer onChange={(detail) => onPen({ detail })} />
+          <InlineNumber label={tr("common.detail")} suffix="%" value={pen.detail} min={0} max={100} integer onChange={(detail) => onPen({ detail })} />
         </>
       )}
       {tool === "path-select" && props.selectedAnchors > 0 && (
         <>
           <BarDivider />
-          <Button onClick={() => props.onArrange("front")} title="Bring the selected components to the front">
-            Bring to front
+          <Button onClick={() => props.onArrange("front")} title={tr("pathOptions.bringTheSelectedComponentsToFront")}>
+            {tr("common.bringToFront")}
           </Button>
-          <Button onClick={() => props.onArrange("back")} title="Send the selected components to the back">
-            Send to back
+          <Button onClick={() => props.onArrange("back")} title={tr("pathOptions.sendTheSelectedComponentsToBack")}>
+            {tr("common.sendToBack")}
           </Button>
-          <Button onClick={props.onDeleteSelected} title="Delete the selected components (Delete)">
-            <Icon name="trash" size={12} /> Delete
+          <Button onClick={props.onDeleteSelected} title={tr("pathOptions.deleteTheSelectedComponents")}>
+            <Icon name="trash" size={12} /> {tr("common.delete")}
           </Button>
         </>
       )}
@@ -187,20 +188,20 @@ const PathOptions = (props: PathOptionsProps) => {
           <span className="text-[11px] text-[var(--text-dim)]">
             {props.selectedAnchors === 0
               ? props.hasActivePath
-                ? "No anchors selected"
-                : "Click a path or shape to edit it"
-              : `${props.selectedAnchors} anchor${props.selectedAnchors === 1 ? "" : "s"} selected`}
+                ? tr("pathOptions.noAnchorsSelected")
+                : tr("pathOptions.clickAPathOrShapeTo")
+              : tr("pathOptions.selectedanchorsAnchorSelectedAnchors", { selectedAnchors: props.selectedAnchors })}
           </span>
           {props.selectedAnchors > 0 && (
             <>
-              <Button onClick={() => props.onConvert("corner")} title="Make the selected anchors corners, with no handles">
-                Corner
+              <Button onClick={() => props.onConvert("corner")} title={tr("pathOptions.makeTheSelectedAnchorsCornersWith")}>
+                {tr("pathOptions.corner")}
               </Button>
-              <Button onClick={() => props.onConvert("smooth")} title="Make the selected anchors smooth, with handles in line">
-                Smooth
+              <Button onClick={() => props.onConvert("smooth")} title={tr("pathOptions.makeTheSelectedAnchorsSmoothWith")}>
+                {tr("common.smooth")}
               </Button>
-              <Button onClick={props.onDeleteSelected} title="Delete the selected anchors (Delete)">
-                <Icon name="trash" size={12} /> Delete
+              <Button onClick={props.onDeleteSelected} title={tr("pathOptions.deleteTheSelectedAnchors")}>
+                <Icon name="trash" size={12} /> {tr("common.delete")}
               </Button>
             </>
           )}

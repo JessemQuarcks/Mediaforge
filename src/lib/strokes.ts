@@ -6,6 +6,7 @@
  * so the moved strokes stay selected.
  */
 import type { StrokeStyle } from "../types";
+import { tr } from "../i18n";
 
 export interface StrokeListState {
   strokes: StrokeStyle[];
@@ -130,6 +131,6 @@ export const clickSelection = (
 /** A short description of a stroke for its row in the list. */
 export const strokeSummary = (st: StrokeStyle, pxPerMm: number): string => {
   const size = Math.round(st.size * pxPerMm);
-  const where = st.position === "outside" ? "Outside" : st.position === "inside" ? "Inside" : "Center";
-  return `${size} px · ${where} · ${st.fill === "gradient" ? "Gradient" : st.color}${st.opacity < 100 ? ` · ${st.opacity}%` : ""}`;
+  const where = st.position === "outside" ? tr("strokes.outside") : st.position === "inside" ? tr("strokes.inside") : tr("common.center");
+  return `${size} px · ${where} · ${st.fill === "gradient" ? tr("common.gradient") : st.color}${st.opacity < 100 ? ` · ${st.opacity}%` : ""}`;
 };

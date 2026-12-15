@@ -11,6 +11,7 @@ import { Button } from "../controls";
 import type { Edit, S } from "./util";
 import { hsl, rgbCss } from "./util";
 import { Check, CRSlider, DualRange, EyeIcon, Group, Hint, HueSatPicker } from "./ui";
+import { tr } from "../../i18n";
 
 export interface BrushSettings {
   /** Radius, as a fraction of the longer side. */
@@ -50,13 +51,13 @@ export interface MaskingPanelProps {
 }
 
 const MODE_SIGN: Record<CameraRawMaskMode, string> = { add: "+", subtract: "−", intersect: "∩" };
-const MODE_LABEL: Record<CameraRawMaskMode, string> = { add: "Add", subtract: "Subtract", intersect: "Intersect" };
+const MODE_LABEL: Record<CameraRawMaskMode, string> = { get add() { return tr("common.add"); }, get subtract() { return tr("cameraRaw.maskingPanel.subtract"); }, get intersect() { return tr("common.intersect"); } };
 const GROUPS: { id: (typeof LOCAL_SLIDERS)[number]["group"]; label: string }[] = [
-  { id: "color", label: "Color" },
-  { id: "light", label: "Light" },
-  { id: "presence", label: "Presence" },
-  { id: "curve", label: "Curve" },
-  { id: "detail", label: "Detail" },
+  { id: "color", get label() { return tr("common.color"); } },
+  { id: "light", get label() { return tr("common.light"); } },
+  { id: "presence", get label() { return tr("cameraRaw.maskingPanel.presence"); } },
+  { id: "curve", get label() { return tr("common.curve"); } },
+  { id: "detail", get label() { return tr("common.detail"); } },
 ];
 
 export const MaskingPanel = (p: MaskingPanelProps) => {
@@ -79,7 +80,7 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
 
   const duplicate = (m: CameraRawMask) => {
     if (s.masks.length >= CAMERA_RAW_LIMITS.masks) return;
-    const copy: CameraRawMask = { ...structuredCloneish(m), id: crId("k"), name: `${m.name} copy`, components: m.components.map((c) => ({ ...structuredCloneish(c), id: crId("m") })) };
+    const copy: CameraRawMask = { ...structuredCloneish(m), id: crId("k"), name: tr("cameraRaw.maskingPanel.nameCopy", { name: m.name }), components: m.components.map((c) => ({ ...structuredCloneish(c), id: crId("m") })) };
     edit((c) => {
       const i = c.masks.findIndex((x) => x.id === m.id);
       const masks = c.masks.slice();
@@ -106,8 +107,8 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
 
   return (
     <div className="flex flex-col">
-      <section aria-label="Create new mask" className="border-b border-[var(--border)] p-3">
-        <h3 className="mb-2 text-[11.5px] font-semibold">{p.adding && mask ? `${MODE_LABEL[p.adding]} to ${mask.name}` : "Create new mask"}</h3>
+      <section aria-label={tr("cameraRaw.maskingPanel.createNewMask")} className="border-b border-[var(--border)] p-3">
+        <h3 className="mb-2 text-[11.5px] font-semibold">{p.adding && mask ? tr("cameraRaw.maskingPanel.modelabelToName", { modeLabel: MODE_LABEL[p.adding], name: mask.name }) : tr("cameraRaw.maskingPanel.createNewMask")}</h3>
         <div className="grid grid-cols-2 gap-1">
           {CAMERA_RAW_MASK_KINDS.map((k) => {
             const disabled = (k.ai && !p.aiAvailable) || p.aiBusy || (p.adding ? compFull : full);
@@ -116,7 +117,7 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
                 key={k.kind}
                 type="button"
                 disabled={disabled}
-                title={k.ai && !p.aiAvailable ? `${k.description} The AI server isn't running, so AI masks are unavailable.` : k.description}
+                title={k.ai && !p.aiAvailable ? tr("cameraRaw.maskingPanel.descriptionTheAiServerIsntRunning", { description: k.description }) : k.description}
                 onClick={() => p.onCreate(k.kind)}
                 aria-pressed={k.kind === "objects" && p.objectsPending}
                 className="flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-left text-[10.5px] text-[var(--text)] hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:border-[var(--accent)]"
@@ -127,19 +128,19 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
             );
           })}
         </div>
-        {!p.aiAvailable && <p className="mt-2 text-[10.5px] text-[var(--text-faint)]">Subject, Sky, Background, Objects and People need the local AI server. Start it to use them.</p>}
-        {p.aiBusy && <p className="mt-2 text-[10.5px] text-[var(--text-dim)]">Finding the mask…</p>}
-        {p.objectsPending && <p className="mt-2 text-[10.5px] text-[var(--text-dim)]">Drag a box round the object in the picture (Esc to cancel).</p>}
+        {!p.aiAvailable && <p className="mt-2 text-[10.5px] text-[var(--text-faint)]">{tr("cameraRaw.maskingPanel.subjectSkyBackgroundObjectsAndPeople")}</p>}
+        {p.aiBusy && <p className="mt-2 text-[10.5px] text-[var(--text-dim)]">{tr("cameraRaw.maskingPanel.findingTheMask")}</p>}
+        {p.objectsPending && <p className="mt-2 text-[10.5px] text-[var(--text-dim)]">{tr("cameraRaw.maskingPanel.dragABoxRoundTheObject")}</p>}
         {p.adding && (
           <Button variant="ghost" onClick={() => p.setAdding(null)}>
-            Cancel {MODE_LABEL[p.adding].toLowerCase()}
+            {tr("cameraRaw.maskingPanel.cancelModelabel", { modeLabel: MODE_LABEL[p.adding].toLowerCase() })}
           </Button>
         )}
       </section>
 
-      <section aria-label="Masks" className="border-b border-[var(--border)] p-3">
-        <h3 className="mb-2 text-[11.5px] font-semibold">Masks</h3>
-        {s.masks.length === 0 && <Hint>No masks yet. Make one above: it gets its own sliders, applied only where the mask covers.</Hint>}
+      <section aria-label={tr("cameraRaw.maskingPanel.masks")} className="border-b border-[var(--border)] p-3">
+        <h3 className="mb-2 text-[11.5px] font-semibold">{tr("cameraRaw.maskingPanel.masks")}</h3>
+        {s.masks.length === 0 && <Hint>{tr("cameraRaw.maskingPanel.noMasksYetMakeOneAbove")}</Hint>}
         <ul className="flex flex-col gap-1">
           {s.masks.map((m) => {
             const selected = m.id === p.selMask;
@@ -148,9 +149,9 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
                 <div className="flex items-center gap-1 px-1.5 py-1">
                   <button
                     type="button"
-                    aria-label={m.visible ? `Hide ${m.name}` : `Show ${m.name}`}
+                    aria-label={m.visible ? tr("cameraRaw.maskingPanel.hideName", { name: m.name }) : tr("cameraRaw.maskingPanel.showName", { name: m.name })}
                     aria-pressed={!m.visible}
-                    title={m.visible ? "Hide this mask's effect" : "Show this mask's effect"}
+                    title={m.visible ? tr("cameraRaw.maskingPanel.hideThisMasksEffect") : tr("cameraRaw.maskingPanel.showThisMasksEffect")}
                     onClick={() => patchMask(m.id, (x) => ({ ...x, visible: !x.visible }))}
                     className="rounded px-0.5 text-[var(--text-dim)] hover:text-[var(--text)]"
                   >
@@ -159,7 +160,7 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
                   {renaming === m.id ? (
                     <input
                       autoFocus
-                      aria-label="Mask name"
+                      aria-label={tr("cameraRaw.maskingPanel.maskName")}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       onBlur={commitRename}
@@ -179,16 +180,16 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
                         setName(m.name);
                       }}
                       className="min-w-0 flex-1 truncate text-left text-[11px] text-[var(--text)]"
-                      title="Double-click to rename"
+                      title={tr("cameraRaw.maskingPanel.doubleClickToRename")}
                     >
                       {m.name}
                     </button>
                   )}
-                  <span className="text-[10px] text-[var(--text-faint)]">{m.invert ? "inverted" : ""}</span>
+                  <span className="text-[10px] text-[var(--text-faint)]">{m.invert ? tr("cameraRaw.maskingPanel.inverted") : ""}</span>
                 </div>
                 {selected && (
                   <div className="flex flex-col gap-1 border-t border-[var(--border)] px-1.5 py-1.5">
-                    <ul aria-label={`${m.name} components`} className="flex flex-col gap-0.5">
+                    <ul aria-label={tr("cameraRaw.maskingPanel.nameComponents", { name: m.name })} className="flex flex-col gap-0.5">
                       {m.components.map((c, i) => (
                         <li key={c.id} className={`flex items-center gap-1 rounded px-1 ${c.id === p.selComp ? "bg-[var(--surface-3)]" : ""}`}>
                           <span className="w-3 text-center text-[11px] text-[var(--text-faint)]" title={MODE_LABEL[c.mode]}>
@@ -197,16 +198,16 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
                           <button type="button" aria-pressed={c.id === p.selComp} onClick={() => p.select(m.id, c.id)} className="flex-1 truncate text-left text-[10.5px] text-[var(--text-dim)]">
                             {maskKindLabel(c.kind)} {i + 1}
                           </button>
-                          <label className="flex items-center gap-1 text-[10px] text-[var(--text-faint)]" title="Invert this component">
+                          <label className="flex items-center gap-1 text-[10px] text-[var(--text-faint)]" title={tr("cameraRaw.maskingPanel.invertThisComponent")}>
                             <input
                               type="checkbox"
-                              aria-label={`Invert ${maskKindLabel(c.kind)} ${i + 1}`}
+                              aria-label={tr("cameraRaw.maskingPanel.invertKindI", { kind: maskKindLabel(c.kind), i: i + 1 })}
                               checked={c.invert}
                               onChange={(e) => patchMask(m.id, (x) => ({ ...x, components: x.components.map((y) => (y.id === c.id ? ({ ...y, invert: e.target.checked } as CameraRawMaskComponent) : y)) }))}
                             />
-                            Inv
+                            {tr("cameraRaw.maskingPanel.inv")}
                           </label>
-                          <button type="button" aria-label={`Delete ${maskKindLabel(c.kind)} ${i + 1}`} title="Delete this component" onClick={() => removeComp(c)} className="px-1 text-[11px] text-[var(--text-faint)] hover:text-[var(--danger)]">
+                          <button type="button" aria-label={tr("cameraRaw.maskingPanel.deleteKindI", { kind: maskKindLabel(c.kind), i: i + 1 })} title={tr("cameraRaw.maskingPanel.deleteThisComponent")} onClick={() => removeComp(c)} className="px-1 text-[11px] text-[var(--text-faint)] hover:text-[var(--danger)]">
                             ×
                           </button>
                         </li>
@@ -227,7 +228,7 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
                       ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
-                      <Check label="Invert" checked={m.invert} onChange={(invert) => patchMask(m.id, (x) => ({ ...x, invert }))} />
+                      <Check label={tr("common.invert")} checked={m.invert} onChange={(invert) => patchMask(m.id, (x) => ({ ...x, invert }))} />
                       <Button
                         variant="ghost"
                         onClick={() => {
@@ -235,13 +236,13 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
                           setName(m.name);
                         }}
                       >
-                        Rename
+                        {tr("common.rename")}
                       </Button>
                       <Button variant="ghost" onClick={() => duplicate(m)} disabled={full}>
-                        Duplicate
+                        {tr("common.duplicate")}
                       </Button>
                       <Button variant="danger" onClick={() => remove(m)}>
-                        Delete mask
+                        {tr("cameraRaw.maskingPanel.deleteMask")}
                       </Button>
                     </div>
                   </div>
@@ -251,15 +252,15 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
           })}
         </ul>
         <div className="mt-2 flex flex-col gap-2">
-          <Check label="Show overlay" checked={p.overlay.show} onChange={(show) => p.setOverlay({ ...p.overlay, show })} title="Tint the area the selected mask covers" />
+          <Check label={tr("common.showOverlay")} checked={p.overlay.show} onChange={(show) => p.setOverlay({ ...p.overlay, show })} title={tr("cameraRaw.maskingPanel.tintTheAreaSelectedMaskCovers")} />
           {p.overlay.show && (
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-1 text-[10.5px] text-[var(--text-dim)]">
-                <input type="color" aria-label="Overlay color" value={p.overlay.color} onChange={(e) => p.setOverlay({ ...p.overlay, color: e.target.value })} className="h-5 w-7" />
-                Color
+                <input type="color" aria-label={tr("cameraRaw.maskingPanel.overlayColor")} value={p.overlay.color} onChange={(e) => p.setOverlay({ ...p.overlay, color: e.target.value })} className="h-5 w-7" />
+                {tr("common.color")}
               </label>
               <div className="flex-1">
-                <CRSlider label="Overlay opacity" value={p.overlay.opacity} min={0} max={100} suffix=" %" resetTo={50} onChange={(opacity) => p.setOverlay({ ...p.overlay, opacity })} />
+                <CRSlider label={tr("cameraRaw.maskingPanel.overlayOpacity")} value={p.overlay.opacity} min={0} max={100} suffix=" %" resetTo={50} onChange={(opacity) => p.setOverlay({ ...p.overlay, opacity })} />
               </div>
             </div>
           )}
@@ -269,14 +270,14 @@ export const MaskingPanel = (p: MaskingPanelProps) => {
       {mask && comp && <ComponentSettings comp={comp} patch={patchComp} brush={p.brush} setBrush={p.setBrush} lumMap={p.lumMap} setLumMap={p.setLumMap} />}
 
       {mask && (
-        <section aria-label={`${mask.name} adjustments`} className="flex flex-col gap-3 p-3">
+        <section aria-label={tr("cameraRaw.maskingPanel.nameAdjustments", { name: mask.name })} className="flex flex-col gap-3 p-3">
           <div className="flex items-center justify-between">
             <h3 className="text-[11.5px] font-semibold">{mask.name}</h3>
-            <Button variant="ghost" onClick={() => patchMask(mask.id, (m) => ({ ...m, adjust: defaultLocal(), amount: 100 }))} title="Set every slider of this mask back to 0">
-              Reset sliders
+            <Button variant="ghost" onClick={() => patchMask(mask.id, (m) => ({ ...m, adjust: defaultLocal(), amount: 100 }))} title={tr("cameraRaw.maskingPanel.setEverySliderOfThisMask")}>
+              {tr("cameraRaw.maskingPanel.resetSliders")}
             </Button>
           </div>
-          <CRSlider label="Amount" value={mask.amount} {...CAMERA_RAW_LIMITS.maskAmount} resetTo={100} suffix=" %" onChange={(amount) => patchMask(mask.id, (m) => ({ ...m, amount }), "coalesce")} />
+          <CRSlider label={tr("common.amount")} value={mask.amount} {...CAMERA_RAW_LIMITS.maskAmount} resetTo={100} suffix=" %" onChange={(amount) => patchMask(mask.id, (m) => ({ ...m, amount }), "coalesce")} />
           {GROUPS.map((g) => {
             const sliders = LOCAL_SLIDERS.filter((l) => l.group === g.id);
             if (!sliders.length) return null;
@@ -301,22 +302,22 @@ const ColorSwatch = ({ value, onChange }: { value: CameraRawLocal["color"]; onCh
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] text-[var(--text-dim)]">Color</span>
+        <span className="text-[11px] text-[var(--text-dim)]">{tr("common.color")}</span>
         <button
           type="button"
-          aria-label="Color swatch"
+          aria-label={tr("cameraRaw.maskingPanel.colorSwatch")}
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
           className="relative h-5 w-9 rounded border border-[var(--border)]"
           style={{ background: value.saturation ? hsl(value.hue, value.saturation, 50) : "repeating-linear-gradient(45deg, #777 0 3px, #555 3px 6px)" }}
-          title={value.saturation ? `Hue ${value.hue}°, saturation ${value.saturation}` : "No tint"}
+          title={value.saturation ? tr("cameraRaw.maskingPanel.hueHueSaturation", { hue: value.hue, saturation: value.saturation }) : tr("cameraRaw.maskingPanel.noTint")}
         />
       </div>
       {open && (
         <div className="flex flex-col gap-2 rounded border border-[var(--border)] p-2">
-          <HueSatPicker label="Color picker" hue={value.hue} saturation={value.saturation} onChange={(hue, saturation) => onChange({ hue, saturation })} />
-          <CRSlider label="Color Hue" value={value.hue} min={0} max={359} resetTo={0} onChange={(hue) => onChange({ ...value, hue })} />
-          <CRSlider label="Color Saturation" value={value.saturation} min={0} max={100} resetTo={0} onChange={(saturation) => onChange({ ...value, saturation })} />
+          <HueSatPicker label={tr("cameraRaw.maskingPanel.colorPicker")} hue={value.hue} saturation={value.saturation} onChange={(hue, saturation) => onChange({ hue, saturation })} />
+          <CRSlider label={tr("cameraRaw.maskingPanel.colorHue")} value={value.hue} min={0} max={359} resetTo={0} onChange={(hue) => onChange({ ...value, hue })} />
+          <CRSlider label={tr("cameraRaw.maskingPanel.colorSaturation")} value={value.saturation} min={0} max={100} resetTo={0} onChange={(saturation) => onChange({ ...value, saturation })} />
         </div>
       )}
     </div>
@@ -339,69 +340,69 @@ const ComponentSettings = ({
   lumMap: boolean;
   setLumMap: (on: boolean) => void;
 }) => (
-  <section aria-label={`${maskKindLabel(comp.kind)} settings`} className="flex flex-col gap-3 border-b border-[var(--border)] p-3">
+  <section aria-label={tr("cameraRaw.maskingPanel.kindSettings", { kind: maskKindLabel(comp.kind) })} className="flex flex-col gap-3 border-b border-[var(--border)] p-3">
     <h3 className="text-[11.5px] font-semibold">{maskKindLabel(comp.kind)}</h3>
     {comp.kind === "brush" && (
       <>
-        <Hint>Paint on the picture. Hold Alt (or tick Erase) to take away; [ and ] change the size.</Hint>
-        <CRSlider label="Size" value={Math.round(brush.size * 1000) / 10} min={0.5} max={40} step={0.5} suffix=" %" resetTo={5} onChange={(v) => setBrush({ ...brush, size: v / 100 })} />
-        <CRSlider label="Feather" value={brush.feather} min={0} max={100} resetTo={50} onChange={(feather) => setBrush({ ...brush, feather })} />
-        <CRSlider label="Flow" value={brush.flow} min={0} max={100} resetTo={100} onChange={(flow) => setBrush({ ...brush, flow })} />
-        <CRSlider label="Density" value={brush.density} min={0} max={100} resetTo={100} onChange={(density) => setBrush({ ...brush, density })} />
-        <Check label="Erase" checked={brush.erase} onChange={(erase) => setBrush({ ...brush, erase })} />
+        <Hint>{tr("cameraRaw.maskingPanel.paintOnThePictureHoldAlt")}</Hint>
+        <CRSlider label={tr("common.size")} value={Math.round(brush.size * 1000) / 10} min={0.5} max={40} step={0.5} suffix=" %" resetTo={5} onChange={(v) => setBrush({ ...brush, size: v / 100 })} />
+        <CRSlider label={tr("common.feather")} value={brush.feather} min={0} max={100} resetTo={50} onChange={(feather) => setBrush({ ...brush, feather })} />
+        <CRSlider label={tr("common.flow")} value={brush.flow} min={0} max={100} resetTo={100} onChange={(flow) => setBrush({ ...brush, flow })} />
+        <CRSlider label={tr("common.density")} value={brush.density} min={0} max={100} resetTo={100} onChange={(density) => setBrush({ ...brush, density })} />
+        <Check label={tr("cameraRaw.maskingPanel.erase")} checked={brush.erase} onChange={(erase) => setBrush({ ...brush, erase })} />
         <div className="flex items-center justify-between text-[10.5px] text-[var(--text-faint)]">
           <span>
-            {comp.strokes.length} stroke{comp.strokes.length === 1 ? "" : "s"}
+            {tr("cameraRaw.maskingPanel.countStrokeStrokes", { count: comp.strokes.length })}
           </span>
           {comp.strokes.length > 0 && (
             <Button variant="ghost" onClick={() => patch({ strokes: [] } as Partial<CameraRawMaskComponent>, "step")}>
-              Clear strokes
+              {tr("cameraRaw.maskingPanel.clearStrokes")}
             </Button>
           )}
         </div>
       </>
     )}
-    {comp.kind === "linear" && <Hint>Drag the picture to redraw it. Drag the outer lines to move each end, the centre pin to move it, the round handle to turn it.</Hint>}
+    {comp.kind === "linear" && <Hint>{tr("cameraRaw.maskingPanel.dragThePictureToRedrawIt")}</Hint>}
     {comp.kind === "radial" && (
       <>
-        <Hint>Drag the picture to redraw it. Drag the edge handles to size it, the square one to turn it, the inner dot to feather it.</Hint>
-        <CRSlider label="Feather" value={comp.feather} min={0} max={100} resetTo={50} onChange={(feather) => patch({ feather } as Partial<CameraRawMaskComponent>)} />
+        <Hint>{tr("cameraRaw.maskingPanel.dragThePictureToRedrawIt2")}</Hint>
+        <CRSlider label={tr("common.feather")} value={comp.feather} min={0} max={100} resetTo={50} onChange={(feather) => patch({ feather } as Partial<CameraRawMaskComponent>)} />
       </>
     )}
     {comp.kind === "color" && (
       <>
-        <Hint>Click the picture to pick a colour; Shift-click to add more (up to {CAMERA_RAW_LIMITS.colorSamples}).</Hint>
-        <div className="flex items-center gap-1" aria-label="Sampled colors" role="group">
+        <Hint>{tr("cameraRaw.maskingPanel.clickThePictureToPickA", { colorSamples: CAMERA_RAW_LIMITS.colorSamples })}</Hint>
+        <div className="flex items-center gap-1" aria-label={tr("cameraRaw.maskingPanel.sampledColors")} role="group">
           {comp.samples.map((c, i) => (
             <span key={i} className="h-4 w-4 rounded border border-[var(--border)]" style={{ background: rgbCss(c) }} title={`R ${c.r} G ${c.g} B ${c.b}`} />
           ))}
-          {comp.samples.length === 0 && <span className="text-[10.5px] text-[var(--text-faint)]">No colours yet</span>}
+          {comp.samples.length === 0 && <span className="text-[10.5px] text-[var(--text-faint)]">{tr("cameraRaw.maskingPanel.noColoursYet")}</span>}
           {comp.samples.length > 0 && (
             <Button variant="ghost" onClick={() => patch({ samples: [] } as Partial<CameraRawMaskComponent>, "step")}>
-              Clear
+              {tr("common.clear")}
             </Button>
           )}
         </div>
-        <CRSlider label="Refine" value={comp.refine} min={0} max={100} resetTo={50} onChange={(refine) => patch({ refine } as Partial<CameraRawMaskComponent>)} />
+        <CRSlider label={tr("cameraRaw.maskingPanel.refine")} value={comp.refine} min={0} max={100} resetTo={50} onChange={(refine) => patch({ refine } as Partial<CameraRawMaskComponent>)} />
       </>
     )}
     {comp.kind === "luminance" && (
       <>
         <DualRange
-          label="Luminance Range"
+          label={tr("cameraRaw.maskingPanel.luminanceRange")}
           value={[comp.low, comp.high]}
           track="linear-gradient(to right, #000, #fff)"
           onChange={([low, high]) => patch({ low, high } as Partial<CameraRawMaskComponent>)}
           resetTo={[50, 100]}
         />
-        <CRSlider label="Low Falloff" value={comp.lowFeather} min={0} max={100} resetTo={20} onChange={(lowFeather) => patch({ lowFeather } as Partial<CameraRawMaskComponent>)} />
-        <CRSlider label="High Falloff" value={comp.highFeather} min={0} max={100} resetTo={0} onChange={(highFeather) => patch({ highFeather } as Partial<CameraRawMaskComponent>)} />
-        <Check label="Show luminance map" checked={lumMap} onChange={setLumMap} />
+        <CRSlider label={tr("cameraRaw.maskingPanel.lowFalloff")} value={comp.lowFeather} min={0} max={100} resetTo={20} onChange={(lowFeather) => patch({ lowFeather } as Partial<CameraRawMaskComponent>)} />
+        <CRSlider label={tr("cameraRaw.maskingPanel.highFalloff")} value={comp.highFeather} min={0} max={100} resetTo={0} onChange={(highFeather) => patch({ highFeather } as Partial<CameraRawMaskComponent>)} />
+        <Check label={tr("cameraRaw.maskingPanel.showLuminanceMap")} checked={lumMap} onChange={setLumMap} />
       </>
     )}
     {(comp.kind === "subject" || comp.kind === "sky" || comp.kind === "background" || comp.kind === "people" || comp.kind === "objects") && (
       <Hint>
-        Found by the AI server ({comp.raster.width} × {comp.raster.height} mask).
+        {tr("cameraRaw.maskingPanel.foundByTheAiServerWidth", { width: comp.raster.width, height: comp.raster.height })}
       </Hint>
     )}
   </section>

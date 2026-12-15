@@ -24,6 +24,7 @@ import type { Cubic, Pt } from "./bezier";
 import { cubicAt, cubicTangent, isCollinear, isStraight, nearestOnCubic, segment, segmentCount, splitCubic } from "./bezier";
 import type { Selection } from "../selection/mask";
 import { applyOp, pathToSelection } from "./region";
+import { tr } from "../../i18n";
 
 /** A closed outline as a chain of cubics. */
 type Loop = Cubic[];
@@ -495,7 +496,7 @@ const operate = (a: Area, b: Area, op: PathOp): Area => {
       chain.push(piece);
       if (piece.v1 === pieces[first].v0) break;
       const options = (leaving.get(piece.v1) ?? []).filter((i) => !used[i]);
-      if (options.length === 0) throw new Unresolved("an outline that doesn't close");
+      if (options.length === 0) throw new Unresolved(tr("paths.boolean.anOutlineThatDoesntClose"));
       if (options.length === 1) at = options[0];
       else {
         // Where outlines touch at a point, turn as far left as there is a way: the loops then never cross.

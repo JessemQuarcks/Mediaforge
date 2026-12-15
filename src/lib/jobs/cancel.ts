@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 /**
  * Cancelling a pixel job. Kept apart from the jobs themselves (tasks.ts,
  * which pulls in every filter engine) so the editor can tell a cancellation
@@ -6,7 +7,7 @@
 
 /** Thrown when a job is cancelled. Named like the DOM's own abort error, so one check covers both. */
 export class JobCancelled extends Error {
-  constructor(message = "Cancelled") {
+  constructor(message = tr("jobs.cancel.cancelled")) {
     super(message);
     this.name = "AbortError";
   }

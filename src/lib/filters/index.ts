@@ -13,6 +13,7 @@ import { defaultLiquify, liquifyLabel } from "./liquify";
 import { defaultVanishingPoint, vanishingPointLabel } from "./vanishingPoint";
 import { defaultPuppetWarp, puppetLabel, puppetOutset } from "./puppetWarp";
 import { defaultPerspectiveWarp, perspectiveLabel, perspectiveOutset } from "./perspectiveWarp";
+import { tr } from "../../i18n";
 
 export type { Pixels } from "./noise";
 
@@ -28,10 +29,10 @@ export type { Pixels } from "./noise";
 export type FilterGroup = "blur" | "blurGallery" | "cameraRaw" | "filterGallery" | "liquify" | "vanishingPoint" | "puppetWarp" | "perspectiveWarp" | "noise" | "other" | "distort";
 
 export const FILTER_GROUPS: { group: FilterGroup; label: string }[] = [
-  { group: "blur", label: "Blur" },
-  { group: "distort", label: "Distort" },
-  { group: "noise", label: "Noise" },
-  { group: "other", label: "Other" },
+  { group: "blur", get label() { return tr("filters.index.groupBlur"); } },
+  { group: "distort", get label() { return tr("filters.index.groupDistort"); } },
+  { group: "noise", get label() { return tr("filters.index.groupNoise"); } },
+  { group: "other", get label() { return tr("filters.index.other"); } },
 ];
 
 export interface FilterDef {
@@ -49,283 +50,276 @@ export interface FilterDef {
 export const FILTER_DEFS: FilterDef[] = [
   {
     kind: "average",
-    label: "Average",
+    get label() { return tr("filters.index.average"); },
     hasDialog: false,
     group: "blur",
-    description: "Fills the layer, or the selection, with its average colour.",
+    get description() { return tr("filters.index.fillsTheLayerOrSelectionWith"); },
   },
   {
     kind: "blur",
-    label: "Blur",
+    get label() { return tr("common.blur"); },
     hasDialog: false,
     group: "blur",
-    description: "Softens hard edges a little by averaging each pixel with its neighbours.",
+    get description() { return tr("filters.index.softensHardEdgesALittleBy"); },
   },
   {
     kind: "blurMore",
-    label: "Blur More",
+    get label() { return tr("filters.index.blurMore"); },
     hasDialog: false,
     group: "blur",
-    description: "Like Blur, three to four times as strong.",
+    get description() { return tr("filters.index.likeBlurThreeToFourTimes"); },
   },
   {
     kind: "boxBlur",
-    label: "Box Blur",
+    get label() { return tr("filters.index.boxBlur"); },
     hasDialog: true,
     group: "blur",
-    description: "Blurs with the plain average of the square around each pixel. Good for special effects; larger radii blur more.",
+    get description() { return tr("filters.index.blursWithThePlainAverageOf"); },
   },
   {
     kind: "gaussianBlur",
-    label: "Gaussian Blur",
+    get label() { return tr("filters.index.gaussianBlur"); },
     hasDialog: true,
     group: "blur",
-    description: "A smooth, hazy blur weighted by a bell curve. The radius sets how far it reaches.",
+    get description() { return tr("filters.index.aSmoothHazyBlurWeightedBy"); },
   },
   {
     kind: "lensBlur",
-    label: "Lens Blur",
+    get label() { return tr("common.lensBlur"); },
     hasDialog: true,
     group: "blur",
-    description: "An out-of-focus look in the shape of a camera's iris, with bright highlights and optional depth.",
+    get description() { return tr("filters.index.anOutOfFocusLookIn"); },
   },
   {
     kind: "motionBlur",
-    label: "Motion Blur",
+    get label() { return tr("filters.index.motionBlur"); },
     hasDialog: true,
     group: "blur",
-    description: "Blurs along a straight line at an angle, like a photograph of something moving.",
+    get description() { return tr("filters.index.blursAlongAStraightLineAt"); },
   },
   {
     kind: "radialBlur",
-    label: "Radial Blur",
+    get label() { return tr("filters.index.radialBlur"); },
     hasDialog: true,
     group: "blur",
-    description: "Spin blurs around a centre like a turning camera; Zoom blurs outwards from it like a zooming one.",
+    get description() { return tr("filters.index.spinBlursAroundACentreLike"); },
   },
   {
     kind: "shapeBlur",
-    label: "Shape Blur",
+    get label() { return tr("filters.index.shapeBlur"); },
     hasDialog: true,
     group: "blur",
-    description: "Blurs with a kernel in the form of a shape: every point spreads into that shape.",
+    get description() { return tr("filters.index.blursWithAKernelInThe"); },
   },
   {
     kind: "smartBlur",
-    label: "Smart Blur",
+    get label() { return tr("filters.index.smartBlur"); },
     hasDialog: true,
     group: "blur",
-    description: "Flattens areas of similar tone and keeps edges exact. Can show the edges it finds.",
+    get description() { return tr("filters.index.flattensAreasOfSimilarToneAnd"); },
   },
   {
     kind: "surfaceBlur",
-    label: "Surface Blur",
+    get label() { return tr("filters.index.surfaceBlur"); },
     hasDialog: true,
     group: "blur",
-    description: "Blurs while preserving edges — removes noise and grain from surfaces such as skin.",
+    get description() { return tr("filters.index.blursWhilePreservingEdgesRemovesNoise"); },
   },
   {
     kind: "blurGallery",
-    label: "Blur Gallery",
+    get label() { return tr("common.blurGallery"); },
     hasDialog: true,
     group: "blurGallery",
-    description:
-      "Field, Iris, Tilt-Shift, Path and Spin blurs placed with pins on the layer, with bokeh, strobe and grain — any mix of them in one filter.",
+    get description() { return tr("filters.index.fieldIrisTiltShiftPathAnd"); },
   },
   {
     kind: "cameraRaw",
-    label: "Camera Raw Filter",
+    get label() { return tr("filters.index.cameraRawFilter"); },
     hasDialog: true,
     group: "cameraRaw",
-    description:
-      "Photoshop's photo editor as a filter: profiles, white balance, tone, curves, colour mixing and grading, detail, optics, geometry, effects, masks, healing, red eye and lens blur.",
+    get description() { return tr("filters.index.photoshopsPhotoEditorAsAFilter"); },
   },
   {
     kind: "filterGallery",
-    label: "Filter Gallery",
+    get label() { return tr("common.filterGallery"); },
     hasDialog: true,
     group: "filterGallery",
-    description:
-      "Artistic, Brush Strokes, Distort, Sketch, Stylize and Texture effects — browse them on your picture, and stack as many as you like in one filter.",
+    get description() { return tr("filters.index.artisticBrushStrokesDistortSketchStylize"); },
   },
   {
     kind: "liquify",
-    label: "Liquify",
+    get label() { return tr("filters.index.liquify"); },
     hasDialog: true,
     group: "liquify",
-    description:
-      "Push, pull, twirl, pucker and bloat any part of the layer with a brush, freeze what must stay, and reshape faces — eyes, nose, mouth, face shape — with sliders.",
+    get description() { return tr("filters.index.pushPullTwirlPuckerAndBloat"); },
   },
   {
     kind: "vanishingPoint",
-    label: "Vanishing Point",
+    get label() { return tr("filters.index.vanishingPoint"); },
     hasDialog: true,
     group: "vanishingPoint",
-    description:
-      "Draw the perspective planes of a picture — walls, floors, the sides of a box — then clone, paint, move selections and paste pictures on them, in perspective, around corners.",
+    get description() { return tr("filters.index.drawThePerspectivePlanesOfA"); },
   },
   {
     kind: "puppetWarp",
-    label: "Puppet Warp",
+    get label() { return tr("common.puppetWarp"); },
     hasDialog: true,
     group: "puppetWarp",
-    description:
-      "Drop pins on the layer and drag them: the picture bends between them like a jointed puppet. Pins you don't drag hold their part still; Alt-drag around a pin turns it.",
+    get description() { return tr("filters.index.dropPinsOnTheLayerAnd"); },
   },
   {
     kind: "perspectiveWarp",
-    label: "Perspective Warp",
+    get label() { return tr("common.perspectiveWarp"); },
     hasDialog: true,
     group: "perspectiveWarp",
-    description:
-      "Lay planes over the faces of a building or a box, then drag their corners: change the angle it was shot from, or stand its lines upright, each face keeping its own perspective.",
+    get description() { return tr("filters.index.layPlanesOverTheFacesOf"); },
   },
   {
     kind: "addNoise",
-    label: "Add Noise",
+    get label() { return tr("filters.index.addNoise"); },
     hasDialog: true,
     group: "noise",
-    description: "Adds random pixels, like film grain. Also hides banding in gradients and makes retouched areas look real.",
+    get description() { return tr("filters.index.addsRandomPixelsLikeFilmGrain"); },
   },
   {
     kind: "despeckle",
-    label: "Despeckle",
+    get label() { return tr("filters.index.despeckle"); },
     hasDialog: false,
     group: "noise",
-    description: "Blurs everything except edges, removing specks while keeping detail.",
+    get description() { return tr("filters.index.blursEverythingExceptEdgesRemovingSpecks"); },
   },
   {
     kind: "dustScratches",
-    label: "Dust & Scratches",
+    get label() { return tr("filters.index.dustScratches"); },
     hasDialog: true,
     group: "noise",
-    description: "Replaces pixels that differ from their neighbourhood by more than the threshold — dust, specks and scratches.",
+    get description() { return tr("filters.index.replacesPixelsThatDifferFromTheir"); },
   },
   {
     kind: "median",
-    label: "Median",
+    get label() { return tr("filters.index.median"); },
     hasDialog: true,
     group: "noise",
-    description: "Replaces each pixel with the median brightness of the pixels within the radius. Removes noise; large radii flatten detail.",
+    get description() { return tr("filters.index.replacesEachPixelWithTheMedian"); },
   },
   {
     kind: "reduceNoise",
-    label: "Reduce Noise",
+    get label() { return tr("filters.index.reduceNoise"); },
     hasDialog: true,
     group: "noise",
-    description: "Smooths luminance and colour noise while preserving edges, with optional sharpening and JPEG clean-up.",
+    get description() { return tr("filters.index.smoothsLuminanceAndColourNoiseWhile"); },
   },
   {
     kind: "convertToAlpha",
-    label: "Convert to Alpha",
+    get label() { return tr("filters.index.convertToAlpha"); },
     hasDialog: true,
     group: "other",
-    description: "Takes a colour out of the picture: white paper falls away from a scan and leaves the ink, soft edges and all.",
+    get description() { return tr("filters.index.takesAColourOutOfThe"); },
   },
   {
     kind: "custom",
-    label: "Custom",
+    get label() { return tr("common.custom"); },
     hasDialog: true,
     group: "other",
-    description: "A filter of your own: each pixel becomes the weighted sum of the 5 × 5 pixels around it, divided by Scale, plus Offset.",
+    get description() { return tr("filters.index.aFilterOfYourOwnEach"); },
   },
   {
     kind: "highPass",
-    label: "High Pass",
+    get label() { return tr("filters.index.highPass"); },
     hasDialog: true,
     group: "other",
-    description: "Keeps edges and fine detail within the radius and turns everything else middle grey. Blend it with Overlay or Soft Light to sharpen.",
+    get description() { return tr("filters.index.keepsEdgesAndFineDetailWithin"); },
   },
   {
     kind: "hsbHsl",
-    label: "HSB/HSL",
+    get label() { return tr("filters.index.hsbHsl"); },
     hasDialog: true,
     group: "other",
-    description: "Rewrites the red, green and blue channels as hue, saturation and brightness (or lightness), or back again.",
+    get description() { return tr("filters.index.rewritesTheRedGreenAndBlue"); },
   },
   {
     kind: "maximum",
-    label: "Maximum",
+    get label() { return tr("filters.index.maximum"); },
     hasDialog: true,
     group: "other",
-    description: "Each pixel takes the brightest value within the radius: light areas spread and dark ones are choked.",
+    get description() { return tr("filters.index.eachPixelTakesTheBrightestValue"); },
   },
   {
     kind: "minimum",
-    label: "Minimum",
+    get label() { return tr("filters.index.minimum"); },
     hasDialog: true,
     group: "other",
-    description: "Each pixel takes the darkest value within the radius: dark areas spread and light ones are choked.",
+    get description() { return tr("filters.index.eachPixelTakesTheDarkestValue"); },
   },
   {
     kind: "offset",
-    label: "Offset",
+    get label() { return tr("common.offset"); },
     hasDialog: true,
     group: "other",
-    description: "Moves the picture across and down inside its box. Wrap Around brings a tile's seams to the middle, where they can be retouched.",
+    get description() { return tr("filters.index.movesThePictureAcrossAndDown"); },
   },
   {
     kind: "displace",
-    label: "Displace",
+    get label() { return tr("filters.index.displace"); },
     hasDialog: true,
     group: "distort",
-    description: "Moves each pixel by what a second picture, the displacement map, says there: lighter than middle grey pulls up and left, darker down and right.",
+    get description() { return tr("filters.index.movesEachPixelByWhatA"); },
   },
   {
     kind: "pinch",
-    label: "Pinch",
+    get label() { return tr("filters.index.pinch"); },
     hasDialog: true,
     group: "distort",
-    description: "Squeezes the picture towards its centre; a negative amount pushes it outwards.",
+    get description() { return tr("filters.index.squeezesThePictureTowardsItsCentre"); },
   },
   {
     kind: "polarCoordinates",
-    label: "Polar Coordinates",
+    get label() { return tr("filters.index.polarCoordinates"); },
     hasDialog: true,
     group: "distort",
-    description: "Wraps the picture round its centre, so its top edge becomes the middle and its bottom edge the rim — or unrolls it again.",
+    get description() { return tr("filters.index.wrapsThePictureRoundItsCentre"); },
   },
   {
     kind: "ripple",
-    label: "Ripple",
+    get label() { return tr("filters.index.ripple"); },
     hasDialog: true,
     group: "distort",
-    description: "Small waves all over the picture, like ripples on the surface of a pond.",
+    get description() { return tr("filters.index.smallWavesAllOverThePicture"); },
   },
   {
     kind: "shear",
-    label: "Shear",
+    get label() { return tr("filters.index.shear"); },
     hasDialog: true,
     group: "distort",
-    description: "Slides each row of the picture sideways along a curve you draw from top to bottom.",
+    get description() { return tr("filters.index.slidesEachRowOfThePicture"); },
   },
   {
     kind: "spherize",
-    label: "Spherize",
+    get label() { return tr("filters.index.spherize"); },
     hasDialog: true,
     group: "distort",
-    description: "Wraps the picture round a ball, or (negative) presses it into a bowl. Horizontal or vertical only wraps it round a cylinder.",
+    get description() { return tr("filters.index.wrapsThePictureRoundABall"); },
   },
   {
     kind: "twirl",
-    label: "Twirl",
+    get label() { return tr("filters.index.twirl"); },
     hasDialog: true,
     group: "distort",
-    description: "Turns the picture round its centre, most in the middle and not at all at the edge.",
+    get description() { return tr("filters.index.turnsThePictureRoundItsCentre"); },
   },
   {
     kind: "wave",
-    label: "Wave",
+    get label() { return tr("filters.index.wave"); },
     hasDialog: true,
     group: "distort",
-    description: "Several waves of differing length and height added together, sliding rows sideways and columns up and down.",
+    get description() { return tr("filters.index.severalWavesOfDifferingLengthAnd"); },
   },
   {
     kind: "zigzag",
-    label: "ZigZag",
+    get label() { return tr("filters.index.zigzag"); },
     hasDialog: true,
     group: "distort",
-    description: "Rings round the centre, as a stone makes in a pond: the picture turns, or moves in and out, ridge by ridge.",
+    get description() { return tr("filters.index.ringsRoundTheCentreAsA"); },
   },
 ];
 
@@ -349,12 +343,12 @@ export const BLUR_LIMITS = {
 } as const;
 
 export const IRIS_SHAPES: { blades: number; label: string }[] = [
-  { blades: 3, label: "Triangle (3)" },
-  { blades: 4, label: "Square (4)" },
-  { blades: 5, label: "Pentagon (5)" },
-  { blades: 6, label: "Hexagon (6)" },
-  { blades: 7, label: "Heptagon (7)" },
-  { blades: 8, label: "Octagon (8)" },
+  { blades: 3, get label() { return tr("filters.index.triangle3"); } },
+  { blades: 4, get label() { return tr("filters.index.square4"); } },
+  { blades: 5, get label() { return tr("filters.index.pentagon5"); } },
+  { blades: 6, get label() { return tr("filters.index.hexagon6"); } },
+  { blades: 7, get label() { return tr("filters.index.heptagon7"); } },
+  { blades: 8, get label() { return tr("filters.index.octagon8"); } },
 ];
 
 /** Numeric limits of each dialog control, as in Photoshop. */
@@ -393,15 +387,15 @@ export const DISTORT_LIMITS = {
   zigzagRidges: { min: 0, max: 20 },
 } as const;
 
-export const DISTORT_EDGE_LABELS = { wrap: "Wrap Around", repeat: "Repeat Edge Pixels" } as const;
-export const POLAR_MODE_LABELS = { rectangularToPolar: "Rectangular to Polar", polarToRectangular: "Polar to Rectangular" } as const;
-export const RIPPLE_SIZE_LABELS = { small: "Small", medium: "Medium", large: "Large" } as const;
-export const SPHERIZE_MODE_LABELS = { normal: "Normal", horizontal: "Horizontal only", vertical: "Vertical only" } as const;
-export const WAVE_TYPE_LABELS = { sine: "Sine", triangle: "Triangle", square: "Square" } as const;
-export const ZIGZAG_STYLE_LABELS = { aroundCenter: "Around Center", outFromCenter: "Out From Center", pondRipples: "Pond Ripples" } as const;
+export const DISTORT_EDGE_LABELS = { get wrap() { return tr("filters.index.wrapAround"); }, get repeat() { return tr("filters.index.repeatEdgePixels"); } } as const;
+export const POLAR_MODE_LABELS = { get rectangularToPolar() { return tr("filters.index.rectangularToPolar"); }, get polarToRectangular() { return tr("filters.index.polarToRectangular"); } } as const;
+export const RIPPLE_SIZE_LABELS = { get small() { return tr("common.small"); }, get medium() { return tr("common.medium"); }, get large() { return tr("common.large"); } } as const;
+export const SPHERIZE_MODE_LABELS = { get normal() { return tr("common.normal"); }, get horizontal() { return tr("filters.index.horizontalOnly"); }, get vertical() { return tr("filters.index.verticalOnly"); } } as const;
+export const WAVE_TYPE_LABELS = { get sine() { return tr("filters.index.sine"); }, get triangle() { return tr("common.triangle"); }, get square() { return tr("common.square"); } } as const;
+export const ZIGZAG_STYLE_LABELS = { get aroundCenter() { return tr("filters.index.aroundCenter"); }, get outFromCenter() { return tr("filters.index.outFromCenter"); }, get pondRipples() { return tr("filters.index.pondRipples"); } } as const;
 
 const COLOR_TRIPLE_LABELS = { rgb: "RGB", hsb: "HSB", hsl: "HSL" } as const;
-const OFFSET_EDGE_LABELS = { transparent: "Set to Transparent", repeat: "Repeat Edge Pixels", wrap: "Wrap Around" } as const;
+const OFFSET_EDGE_LABELS = { get transparent() { return tr("filters.index.setToTransparent"); }, get repeat() { return tr("filters.index.repeatEdgePixels"); }, get wrap() { return tr("filters.index.wrapAround"); } } as const;
 
 export const newSeed = () => (Math.random() * 0xffffffff) >>> 0 || 1;
 
@@ -524,80 +518,78 @@ export const defaultSettings = (kind: FilterKind): FilterSettings => {
 export const settingsSummary = (s: FilterSettings): string => {
   switch (s.kind) {
     case "addNoise":
-      return [`${s.amount} %`, s.distribution === "gaussian" ? "Gaussian" : "Uniform", ...(s.monochromatic ? ["Monochromatic"] : [])].join(" · ");
+      return [`${s.amount} %`, s.distribution === "gaussian" ? tr("filters.index.gaussian") : tr("filters.index.uniform"), ...(s.monochromatic ? [tr("filters.index.monochromatic")] : [])].join(" · ");
     case "despeckle":
-      return "No settings";
+      return tr("filters.index.noSettings");
     case "dustScratches":
-      return `Radius ${s.radius} px · Threshold ${s.threshold}`;
+      return tr("filters.index.radiusRadiusPxThresholdThreshold", { radius: s.radius, threshold: s.threshold });
     case "median":
-      return `Radius ${s.radius} px`;
+      return tr("filters.index.radiusRadiusPx", { radius: s.radius });
     case "reduceNoise":
-      return `Strength ${s.strength} · Preserve ${s.preserveDetails} % · Colour ${s.reduceColorNoise} % · Sharpen ${s.sharpenDetails} %${
-        s.removeJpegArtifact ? " · JPEG" : ""
-      }`;
+      return tr("filters.index.strengthStrengthPreservePreservedetails", { strength: s.strength, preserveDetails: s.preserveDetails, reduceColorNoise: s.reduceColorNoise, sharpenDetails: s.sharpenDetails, removeJpegArtifact: s.removeJpegArtifact });
     case "convertToAlpha":
       return [
         s.color.toUpperCase(),
-        ...(s.transparencyThreshold > 0 ? [`Transparent to ${s.transparencyThreshold} %`] : []),
-        ...(s.opacityThreshold < 100 ? [`Opaque from ${s.opacityThreshold} %`] : []),
+        ...(s.transparencyThreshold > 0 ? [tr("filters.index.transparentToTransparencythresh", { transparencyThreshold: s.transparencyThreshold })] : []),
+        ...(s.opacityThreshold < 100 ? [tr("filters.index.opaqueFromOpacitythreshold", { opacityThreshold: s.opacityThreshold })] : []),
       ].join(" · ");
     case "custom":
-      return [`${s.kernel.filter((w) => w !== 0).length} weights`, `Scale ${s.scale}`, ...(s.offset ? [`Offset ${s.offset}`] : [])].join(" · ");
+      return [tr("filters.index.countWeights", { count: s.kernel.filter((w) => w !== 0).length }), tr("filters.index.scaleScale", { scale: s.scale }), ...(s.offset ? [tr("filters.index.offsetOffset", { offset: s.offset })] : [])].join(" · ");
     case "highPass":
-      return `Radius ${s.radius} px`;
+      return tr("filters.index.radiusRadiusPx", { radius: s.radius });
     case "hsbHsl":
       return `${COLOR_TRIPLE_LABELS[s.input]} → ${COLOR_TRIPLE_LABELS[s.output]}`;
     case "maximum":
     case "minimum":
-      return `Radius ${s.radius} px · ${s.preserve === "roundness" ? "Roundness" : "Squareness"}`;
+      return tr("filters.index.radiusRadiusPxRoundnessSquareness", { radius: s.radius, isRoundness: s.preserve === "roundness" });
     case "offset":
-      return `${s.horizontal} px right · ${s.vertical} px down · ${OFFSET_EDGE_LABELS[s.undefinedAreas]}`;
+      return tr("filters.index.horizontalPxRightVerticalDown", { horizontal: s.horizontal, vertical: s.vertical, offsetEdgeLabels: OFFSET_EDGE_LABELS[s.undefinedAreas] });
     case "displace":
       return [
-        `${s.horizontalScale} % across · ${s.verticalScale} % down`,
+        tr("filters.index.horizontalscaleAcrossVerticalscaleDown", { horizontalScale: s.horizontalScale, verticalScale: s.verticalScale }),
         s.map === "image" ? (s.image?.name ?? "Map") : (DISPLACE_PRESETS.find((p) => p.preset === s.map)?.label ?? "Map"),
-        s.mapMode === "tile" ? "Tile" : "Stretch To Fit",
+        s.mapMode === "tile" ? tr("filters.index.tile") : tr("filters.index.stretchToFit"),
       ].join(" · ");
     case "pinch":
-      return `Amount ${s.amount} %`;
+      return tr("filters.index.amountAmount", { amount: s.amount });
     case "polarCoordinates":
       return POLAR_MODE_LABELS[s.mode];
     case "ripple":
-      return `Amount ${s.amount} % · ${RIPPLE_SIZE_LABELS[s.size]}`;
+      return tr("filters.index.amountAmountRipplesizelabels", { amount: s.amount, rippleSizeLabels: RIPPLE_SIZE_LABELS[s.size] });
     case "shear":
-      return `${s.points.length} points · ${DISTORT_EDGE_LABELS[s.undefinedAreas]}`;
+      return tr("filters.index.countPointsDistortedgelabels", { count: s.points.length, distortEdgeLabels: DISTORT_EDGE_LABELS[s.undefinedAreas] });
     case "spherize":
-      return `Amount ${s.amount} %${s.mode === "normal" ? "" : ` · ${SPHERIZE_MODE_LABELS[s.mode]}`}`;
+      return tr("filters.index.amountAmountSpherizemodelabels", { amount: s.amount, spherizeModeLabels: s.mode === "normal" ? "" : SPHERIZE_MODE_LABELS[s.mode], isNormal: s.mode === "normal" });
     case "twirl":
-      return `Angle ${s.angle}°`;
+      return tr("filters.index.angleAngle", { angle: s.angle });
     case "wave":
-      return `${s.generators} ${s.generators === 1 ? "generator" : "generators"} · ${WAVE_TYPE_LABELS[s.type]} · Wavelength ${s.wavelengthMin}–${s.wavelengthMax} px · Amplitude ${s.amplitudeMin}–${s.amplitudeMax} px`;
+      return tr("filters.index.generatorsGeneratorWavetypelabelsWavelength", { generators: s.generators, waveTypeLabels: WAVE_TYPE_LABELS[s.type], wavelengthMin: s.wavelengthMin, wavelengthMax: s.wavelengthMax, amplitudeMin: s.amplitudeMin, amplitudeMax: s.amplitudeMax });
     case "zigzag":
-      return `Amount ${s.amount} · Ridges ${s.ridges} · ${ZIGZAG_STYLE_LABELS[s.style]}`;
+      return tr("filters.index.amountAmountRidgesRidgesZigzagstylelabels", { amount: s.amount, ridges: s.ridges, zigzagStyleLabels: ZIGZAG_STYLE_LABELS[s.style] });
     case "average":
     case "blur":
     case "blurMore":
-      return "No settings";
+      return tr("filters.index.noSettings");
     case "boxBlur":
     case "gaussianBlur":
-      return `Radius ${s.radius} px`;
+      return tr("filters.index.radiusRadiusPx", { radius: s.radius });
     case "lensBlur":
       return [
-        `${IRIS_SHAPES.find((i) => i.blades === s.blades)?.label.split(" ")[0] ?? "Iris"} ${s.radius} px`,
-        ...(s.brightness > 0 && s.threshold < 255 ? [`Highlights ${s.brightness}`] : []),
-        ...(s.depthSource !== "none" ? ["Depth: transparency"] : []),
-        ...(s.noiseAmount > 0 ? [`Noise ${s.noiseAmount} %`] : []),
+        `${IRIS_SHAPES.find((i) => i.blades === s.blades)?.label.split(" ")[0] ?? tr("filters.index.iris")} ${s.radius} px`,
+        ...(s.brightness > 0 && s.threshold < 255 ? [tr("filters.index.highlightsBrightness", { brightness: s.brightness })] : []),
+        ...(s.depthSource !== "none" ? [tr("filters.index.depthTransparency")] : []),
+        ...(s.noiseAmount > 0 ? [tr("filters.index.noiseNoiseamount", { noiseAmount: s.noiseAmount })] : []),
       ].join(" · ");
     case "motionBlur":
       return `${s.angle}° · ${s.distance} px`;
     case "radialBlur":
-      return `${s.method === "spin" ? "Spin" : "Zoom"} ${s.amount} · ${s.quality === "draft" ? "Draft" : s.quality === "good" ? "Good" : "Best"}`;
+      return tr("filters.index.spinAmountDraftGoodBestZoom", { isSpin: s.method === "spin", amount: s.amount, isGood: s.quality === "draft" ? "" : s.quality === "good", isDraft: s.quality === "draft" });
     case "shapeBlur":
-      return `${BLUR_SHAPES.find((b) => b.shape === s.shape)?.label ?? "Shape"} · Radius ${s.radius} px`;
+      return tr("filters.index.shapeRadiusPx", { shape: BLUR_SHAPES.find((b) => b.shape === s.shape)?.label ?? tr("common.shape"), radius: s.radius });
     case "smartBlur":
-      return `Radius ${s.radius} px · Threshold ${s.threshold}${s.mode === "edgeOnly" ? " · Edge Only" : s.mode === "overlayEdge" ? " · Overlay Edge" : ""}`;
+      return tr("filters.index.radiusRadiusPxThresholdThresholdEdge", { radius: s.radius, threshold: s.threshold, isOverlayEdge: s.mode === "edgeOnly" ? "" : s.mode === "overlayEdge", isEdgeOnly: s.mode === "edgeOnly" });
     case "surfaceBlur":
-      return `Radius ${s.radius} px · Threshold ${s.threshold}`;
+      return tr("filters.index.radiusRadiusPxThresholdThreshold", { radius: s.radius, threshold: s.threshold });
     case "blurGallery":
       return galleryLabel(s);
     case "cameraRaw":

@@ -15,6 +15,7 @@ import { isAdjustmentLayer } from "../adjustments";
 import { isEffectivelyVisible } from "../layers";
 import { needsBackdrop } from "../layerStyle";
 import { boxCorners, hasWarp } from "../transform";
+import { tr } from "../../i18n";
 
 const bounds = (el: LabelElement) => {
   const pts = boxCorners(el);
@@ -77,13 +78,13 @@ export const pictureReason = (design: LabelDesign, el: BarcodeElement): string |
     const above = design.elements[k];
     if (!isEffectivelyVisible(above, design.groups)) continue;
     // A clipped adjustment reaches only the layer directly beneath it.
-    if (isAdjustmentLayer(above) && (!above.clip || k === at + 1)) return `the adjustment layer “${above.name}” above it`;
-    if (needsBackdrop(above.layerStyle)) return `the blending options of “${above.name}” above it`;
+    if (isAdjustmentLayer(above) && (!above.clip || k === at + 1)) return tr("barcode.print.theAdjustmentLayerNameAboveIt", { name: above.name });
+    if (needsBackdrop(above.layerStyle)) return tr("barcode.print.theBlendingOptionsOfNameAbove", { name: above.name });
   }
-  if (design.colorMode?.model === "grayscale" && !liftedBarcodes(design).has(el.id)) return "Grayscale mode, with a layer over it or a blend mode or opacity of its own";
+  if (design.colorMode?.model === "grayscale" && !liftedBarcodes(design).has(el.id)) return tr("barcode.print.grayscaleModeWithALayerOver");
   return null;
 };
 
 /** The warning for a code that prints as a picture. */
 export const pictureWarning = (reason: string): string =>
-  `Because of ${reason}, the browser prints this code as a 300 dpi picture instead of vectors: its bars come out slightly uneven. It usually still scans, but for a clean print remove that, or keep the code clear of it.`;
+  tr("barcode.print.becauseOfReasonTheBrowserPrints", { reason });

@@ -1,5 +1,6 @@
 import type { ShapeElement, ShapeKind } from "../types";
 import type { IconName } from "../components/icons";
+import { tr } from "../i18n";
 
 /** The icon for each shape kind. */
 export const SHAPE_ICONS: Record<ShapeKind, IconName> = {
@@ -27,23 +28,23 @@ export interface ShapeDef {
 }
 
 export const SHAPES: ShapeDef[] = [
-  { kind: "rectangle", label: "Rectangle", group: "basic" },
-  { kind: "ellipse", label: "Ellipse", group: "basic" },
-  { kind: "triangle", label: "Triangle", group: "basic" },
-  { kind: "polygon", label: "Polygon", group: "basic" },
-  { kind: "star", label: "Star", group: "basic" },
-  { kind: "line", label: "Line", group: "basic" },
-  { kind: "arrow", label: "Arrow", group: "custom" },
-  { kind: "heart", label: "Heart", group: "custom" },
-  { kind: "speech", label: "Speech bubble", group: "custom" },
-  { kind: "burst", label: "Seal burst", group: "custom" },
-  { kind: "cross", label: "Cross", group: "custom" },
-  { kind: "check", label: "Check mark", group: "custom" },
-  { kind: "drop", label: "Drop", group: "custom" },
+  { kind: "rectangle", get label() { return tr("shapes.rectangle"); }, group: "basic" },
+  { kind: "ellipse", get label() { return tr("shapes.ellipse"); }, group: "basic" },
+  { kind: "triangle", get label() { return tr("common.triangle"); }, group: "basic" },
+  { kind: "polygon", get label() { return tr("shapes.polygon"); }, group: "basic" },
+  { kind: "star", get label() { return tr("shapes.star"); }, group: "basic" },
+  { kind: "line", get label() { return tr("shapes.line"); }, group: "basic" },
+  { kind: "arrow", get label() { return tr("shapes.arrow"); }, group: "custom" },
+  { kind: "heart", get label() { return tr("shapes.heart"); }, group: "custom" },
+  { kind: "speech", get label() { return tr("shapes.speechBubble"); }, group: "custom" },
+  { kind: "burst", get label() { return tr("shapes.sealBurst"); }, group: "custom" },
+  { kind: "cross", get label() { return tr("shapes.cross"); }, group: "custom" },
+  { kind: "check", get label() { return tr("shapes.checkMark"); }, group: "custom" },
+  { kind: "drop", get label() { return tr("shapes.drop"); }, group: "custom" },
 ];
 
 /** Shapes drawn with the Pen tools. Not offered by the Shape tool's picker. */
-export const PATH_SHAPE: ShapeDef = { kind: "path", label: "Custom path", group: "custom" };
+export const PATH_SHAPE: ShapeDef = { kind: "path", get label() { return tr("shapes.customPath"); }, group: "custom" };
 
 export const shapeDef = (kind: ShapeKind | undefined): ShapeDef =>
   kind === "path" ? PATH_SHAPE : SHAPES.find((s) => s.kind === (kind ?? "rectangle")) ?? SHAPES[0];
@@ -204,11 +205,11 @@ export interface ShapeToolDef {
 }
 
 export const SHAPE_TOOLS: ShapeToolDef[] = [
-  { id: "rectangle", label: "Rectangle", icon: "shape", kind: "rectangle" },
-  { id: "rounded", label: "Rounded rectangle", icon: "roundedRect", kind: "rectangle" },
-  { id: "ellipse", label: "Ellipse", icon: "ellipse", kind: "ellipse" },
-  { id: "line", label: "Line", icon: "line", kind: "line" },
-  { id: "polygon", label: "Polygon", icon: "polygon", kind: "polygon" },
+  { id: "rectangle", get label() { return tr("shapes.rectangle"); }, icon: "shape", kind: "rectangle" },
+  { id: "rounded", get label() { return tr("shapes.roundedRectangle"); }, icon: "roundedRect", kind: "rectangle" },
+  { id: "ellipse", get label() { return tr("shapes.ellipse"); }, icon: "ellipse", kind: "ellipse" },
+  { id: "line", get label() { return tr("shapes.line"); }, icon: "line", kind: "line" },
+  { id: "polygon", get label() { return tr("shapes.polygon"); }, icon: "polygon", kind: "polygon" },
 ];
 
 /** The corner radius the Rounded rectangle tool starts with, mm. */

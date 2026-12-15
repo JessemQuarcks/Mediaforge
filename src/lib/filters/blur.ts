@@ -29,6 +29,7 @@ import type {
 import type { Pixels } from "./noise";
 import { addNoise } from "./noise";
 import { progressSpan, reportProgress } from "../jobs/progress";
+import { tr } from "../../i18n";
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -984,19 +985,19 @@ const starPoints = (n: number, inner = 1): number[] => {
 
 /** The shapes Shape Blur offers, each as a test over the −1…1 square. */
 export const BLUR_SHAPES: { shape: ShapeBlurShape; label: string; inside: Inside }[] = [
-  { shape: "circle", label: "Circle", inside: (u, v) => u * u + v * v <= 1 },
-  { shape: "ring", label: "Ring", inside: (u, v) => u * u + v * v <= 1 && u * u + v * v >= 0.36 },
-  { shape: "square", label: "Square", inside: () => true },
-  { shape: "frame", label: "Frame", inside: (u, v) => Math.max(Math.abs(u), Math.abs(v)) >= 0.62 },
-  { shape: "diamond", label: "Diamond", inside: (u, v) => Math.abs(u) + Math.abs(v) <= 1 },
-  { shape: "triangle", label: "Triangle", inside: insidePolygon([0, -1, 1, 0.8, -1, 0.8]) },
-  { shape: "hexagon", label: "Hexagon", inside: insidePolygon(starPoints(6)) },
-  { shape: "star", label: "Star", inside: insidePolygon(starPoints(5, 0.42)) },
-  { shape: "burst", label: "Starburst", inside: insidePolygon(starPoints(12, 0.6)) },
-  { shape: "cross", label: "Cross", inside: (u, v) => Math.abs(u) <= 0.3 || Math.abs(v) <= 0.3 },
+  { shape: "circle", get label() { return tr("common.circle"); }, inside: (u, v) => u * u + v * v <= 1 },
+  { shape: "ring", get label() { return tr("common.ring"); }, inside: (u, v) => u * u + v * v <= 1 && u * u + v * v >= 0.36 },
+  { shape: "square", get label() { return tr("common.square"); }, inside: () => true },
+  { shape: "frame", get label() { return tr("filters.blur.frame"); }, inside: (u, v) => Math.max(Math.abs(u), Math.abs(v)) >= 0.62 },
+  { shape: "diamond", get label() { return tr("common.diamond"); }, inside: (u, v) => Math.abs(u) + Math.abs(v) <= 1 },
+  { shape: "triangle", get label() { return tr("common.triangle"); }, inside: insidePolygon([0, -1, 1, 0.8, -1, 0.8]) },
+  { shape: "hexagon", get label() { return tr("filters.blur.hexagon"); }, inside: insidePolygon(starPoints(6)) },
+  { shape: "star", get label() { return tr("filters.blur.star"); }, inside: insidePolygon(starPoints(5, 0.42)) },
+  { shape: "burst", get label() { return tr("filters.blur.starburst"); }, inside: insidePolygon(starPoints(12, 0.6)) },
+  { shape: "cross", get label() { return tr("filters.blur.cross"); }, inside: (u, v) => Math.abs(u) <= 0.3 || Math.abs(v) <= 0.3 },
   {
     shape: "heart",
-    label: "Heart",
+    get label() { return tr("filters.blur.heart"); },
     inside: (u, v) => {
       const x = u * 1.25;
       const y = -v * 1.25 + 0.2;
@@ -1006,7 +1007,7 @@ export const BLUR_SHAPES: { shape: ShapeBlurShape; label: string; inside: Inside
   },
   {
     shape: "crescent",
-    label: "Crescent",
+    get label() { return tr("filters.blur.crescent"); },
     inside: (u, v) => u * u + v * v <= 1 && (u - 0.4) * (u - 0.4) + v * v > 0.72,
   },
 ];

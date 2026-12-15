@@ -14,17 +14,18 @@
  */
 import type { DesignSpelling, LabelDesign, LabelElement, NumberElement, SpellLanguage, TextElement } from "../../types";
 import { isRecord } from "../sanitize";
+import { tr } from "../../i18n";
 
 /* ------------------------------------------------------------------ *
  * Languages
  * ------------------------------------------------------------------ */
 
 export const SPELL_LANGUAGES: { id: SpellLanguage; label: string }[] = [
-  { id: "en-US", label: "English (US)" },
-  { id: "en-GB", label: "English (UK)" },
-  { id: "fr", label: "French" },
-  { id: "es", label: "Spanish" },
-  { id: "nl", label: "Dutch" },
+  { id: "en-US", get label() { return tr("spelling.text.englishUs"); } },
+  { id: "en-GB", get label() { return tr("spelling.text.englishUk"); } },
+  { id: "fr", get label() { return tr("spelling.text.french"); } },
+  { id: "es", get label() { return tr("spelling.text.spanish"); } },
+  { id: "nl", get label() { return tr("spelling.text.dutch"); } },
 ];
 
 export const isSpellLanguage = (v: unknown): v is SpellLanguage => SPELL_LANGUAGES.some((l) => l.id === v);

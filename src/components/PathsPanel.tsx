@@ -10,6 +10,7 @@ import { sameTarget } from "../lib/paths/targets";
 import { pathBounds, pathD } from "../lib/paths/bezier";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
+import { tr } from "../i18n";
 
 export interface PathsPanelProps {
   entries: PathEntry[];
@@ -73,10 +74,10 @@ const Thumb = ({ path, label }: { path: VectorPath; label: { width: number; heig
 };
 
 const KIND_LABEL: Record<PathEntry["kind"], string> = {
-  work: "Work path (temporary: double-click to save)",
-  saved: "Saved path",
-  shape: "The selected shape layer's outline",
-  vmask: "The selected layer's vector mask",
+  get work() { return tr("pathsPanel.workPathTemporaryDoubleClickTo"); },
+  get saved() { return tr("pathsPanel.savedPath"); },
+  get shape() { return tr("pathsPanel.theSelectedShapeLayersOutline"); },
+  get vmask() { return tr("pathsPanel.theSelectedLayersVectorMask"); },
   type: "The path the selected type layer runs along: edit it and the type reflows",
 };
 
@@ -110,7 +111,7 @@ const PathsPanel = ({
     <div className="flex flex-col">
       <ul
         role="listbox"
-        aria-label="Paths"
+        aria-label={tr("pathsPanel.paths")}
         className="flex min-h-[3.5rem] flex-col gap-px p-1.5"
         onClick={(e) => {
           // A click on empty panel space puts the path away, as in Photoshop.
@@ -124,7 +125,7 @@ const PathsPanel = ({
       >
         {entries.length === 0 && (
           <li className="px-2 py-3 text-center text-[11px] leading-snug text-[var(--text-faint)]">
-            No paths yet. Draw with the Pen tool (P) in Path mode, or make one from a selection.
+            {tr("pathsPanel.noPathsYetDrawWithThe")}
           </li>
         )}
         {entries.map((entry) => {
@@ -174,7 +175,7 @@ const PathsPanel = ({
               {editing === id ? (
                 <input
                   autoFocus
-                  aria-label="Path name"
+                  aria-label={tr("pathsPanel.pathName")}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onClick={(e) => e.stopPropagation()}
@@ -196,14 +197,14 @@ const PathsPanel = ({
         })}
       </ul>
       <div className="flex items-center justify-end gap-0.5 border-t border-[var(--border)] px-1.5 py-1">
-        <FooterButton label="Fill path with foreground colour" icon="fillPath" disabled={!current} onClick={() => current && onFill(current.target)} />
-        <FooterButton label="Stroke path with brush" icon="strokePath" disabled={!current} onClick={() => current && onStroke(current.target)} />
-        <FooterButton label="Load path as a selection" icon="pathToSelection" disabled={!current} onClick={() => current && onLoadSelection(current.target)} />
-        <FooterButton label="Make work path from selection" icon="selectionToPath" disabled={!hasPixelSelection} onClick={onMakeWorkPath} />
-        <FooterButton label="Add a vector mask from the path" icon="vectorMask" disabled={!current || !canMask} onClick={onAddMask} />
-        <FooterButton label="Create new path" icon="plus" onClick={onNew} />
+        <FooterButton label={tr("pathsPanel.fillPathWithForegroundColour")} icon="fillPath" disabled={!current} onClick={() => current && onFill(current.target)} />
+        <FooterButton label={tr("pathsPanel.strokePathWithBrush")} icon="strokePath" disabled={!current} onClick={() => current && onStroke(current.target)} />
+        <FooterButton label={tr("pathsPanel.loadPathAsASelection")} icon="pathToSelection" disabled={!current} onClick={() => current && onLoadSelection(current.target)} />
+        <FooterButton label={tr("pathsPanel.makeWorkPathFromSelection")} icon="selectionToPath" disabled={!hasPixelSelection} onClick={onMakeWorkPath} />
+        <FooterButton label={tr("pathsPanel.addAVectorMaskFromThe")} icon="vectorMask" disabled={!current || !canMask} onClick={onAddMask} />
+        <FooterButton label={tr("pathsPanel.createNewPath")} icon="plus" onClick={onNew} />
         <FooterButton
-          label="Delete path"
+          label={tr("pathsPanel.deletePath")}
           icon="trash"
           disabled={!current || current.kind === "shape"}
           onClick={() => current && onDelete(current.target)}

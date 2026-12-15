@@ -9,6 +9,8 @@
 import type { LabelDesign } from "../types";
 import type { HistoryMemory } from "./scratch/pager";
 import type { ServerSystem } from "./scratch/store";
+import { tr } from "../i18n";
+import { fixed } from "../i18n/format";
 
 /** The Memory dialog's pages. */
 export type MemoryTab = "usage" | "scratch" | "tips";
@@ -26,12 +28,12 @@ export const formatBytes = (n: number | null | undefined): string => {
     u++;
   }
   const digits = u === 0 || v >= 100 ? 0 : 1;
-  return `${n < 0 ? "−" : ""}${v.toFixed(digits)} ${UNITS[u]}`;
+  return `${n < 0 ? "−" : ""}${fixed(v, digits)} ${UNITS[u]}`;
 };
 
 /** "+1.2 MB", "−300 KB", or "no change" for differences under 1 KB. */
 export const formatDelta = (d: number): string =>
-  Math.abs(d) < 1024 ? "no change" : `${d > 0 ? "+" : "−"}${formatBytes(Math.abs(d))}`;
+  Math.abs(d) < 1024 ? tr("memory.noChange") : `${d > 0 ? "+" : "−"}${formatBytes(Math.abs(d))}`;
 
 /* ------------------------------------------------------------- image sizes */
 

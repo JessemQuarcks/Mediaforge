@@ -31,6 +31,8 @@ import { export3ds, exportDxf } from "../lib/filters/vpExport";
 import { isImageFile } from "../lib/imageFiles";
 import { Button } from "./controls";
 import { Overlay } from "./vanishingPoint/Overlay";
+import { tr, trRich } from "../i18n";
+import { fixed } from "../i18n/format";
 
 export interface VanishingPointProps {
   settings: VanishingPointSettings;
@@ -119,7 +121,7 @@ const ToolGlyph = ({ tool }: { tool: VpTool }) => {
 const Opt = ({ label, value, min, max, step = 1, suffix, onChange, disabled }: { label: string; value: number; min: number; max: number; step?: number; suffix?: string; onChange: (v: number) => void; disabled?: boolean }) => (
   <label className={`flex items-center gap-1.5 text-[11px] ${disabled ? "text-[var(--text-faint)]" : "text-[var(--text-dim)]"}`}>
     {label}
-    <input type="range" aria-label={`${label} slider`} min={min} max={max} step={step} value={Math.min(max, Math.max(min, value))} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} className="range-input w-20" />
+    <input type="range" aria-label={tr("vanishingPoint.labelSlider", { label })} min={min} max={max} step={step} value={Math.min(max, Math.max(min, value))} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} className="range-input w-20" />
     <input
       type="number"
       aria-label={label}
@@ -451,7 +453,7 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
     const plane = cur.planes.find((p) => p.id === id);
     if (!plane) return;
     const edits = isRootPlane(plane) ? editsOnPlane(cur, id) : 0;
-    if (edits && !window.confirm(`Delete this plane? The ${edits} edit${edits === 1 ? "" : "s"} made on it ${edits === 1 ? "goes" : "go"} with it.`)) return;
+    if (edits && !window.confirm(tr("vanishingPoint.deleteThisPlaneTheEditsEdit", { edits }))) return;
     const next = removePlane(cur, id);
     change(next);
     setSelPlane(isChildPlane(plane) ? plane.parent : next.planes.at(-1)?.id ?? null);
@@ -514,7 +516,7 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
       const img = new Image();
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve();
-        img.onerror = () => reject(new Error("That picture couldn't be read."));
+        img.onerror = () => reject(new Error(tr("vanishingPoint.thatPictureCouldntBeRead")));
         img.src = url;
       });
       URL.revokeObjectURL(url);
@@ -525,7 +527,7 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
       canvas.width = w;
       canvas.height = h;
       const ctx = context2d(canvas);
-      if (!ctx) throw new Error("This browser can't read pictures here.");
+      if (!ctx) throw new Error(tr("vanishingPoint.thisBrowserCantReadPicturesHere"));
       ctx.drawImage(img, 0, 0, w, h);
       const src = canvas.toDataURL("image/png");
       registerVpImage(src, { width: w, height: h, data: new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data) });
@@ -597,7 +599,7 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
       aligned.current = null;
       return setStatus("Source set. Now paint — on this plane or any other.");
     }
-    if (!hit) return setStatus(`The ${tool === "stamp" ? "Stamp" : "Brush"} works on planes: start the stroke on one.`);
+    if (!hit) return setStatus(`The ${tool === "stamp" ? tr("vanishingPoint.stamp") : tr("common.brush")} works on planes: start the stroke on one.`);
     const group = hit.plane.group;
     const m = marqueeRef.current;
     clip.current = m && m.group === group && !floatRef.current ? m : null;
@@ -1104,9 +1106,9 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
         const child = selected && isChildPlane(selected) ? selected : null;
         return (
           <>
-            <Opt label="Grid Size" value={s.gridSize} min={VP_LIMITS.gridSize.min} max={VP_LIMITS.gridSize.max} onChange={(gridSize) => put({ ...sRef.current, gridSize: Math.round(gridSize) })} />
+            <Opt label={tr("vanishingPoint.gridSize")} value={s.gridSize} min={VP_LIMITS.gridSize.min} max={VP_LIMITS.gridSize.max} onChange={(gridSize) => put({ ...sRef.current, gridSize: Math.round(gridSize) })} />
             <Opt
-              label="Angle"
+              label={tr("common.angle")}
               value={child?.angle ?? 90}
               min={VP_LIMITS.angle.min}
               max={VP_LIMITS.angle.max}
@@ -1114,58 +1116,58 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
               disabled={!child}
               onChange={(angle) => child && put({ ...sRef.current, planes: sRef.current.planes.map((p) => (p.id === child.id ? ({ ...child, angle: Math.round(angle) } as VpChildPlane) : p)) })}
             />
-            <Button variant="danger" disabled={!selected} onClick={() => selPlane && deletePlane(selPlane)} title="Delete the selected plane (Backspace)">
-              Delete plane
+            <Button variant="danger" disabled={!selected} onClick={() => selPlane && deletePlane(selPlane)} title={tr("vanishingPoint.deleteTheSelectedPlaneBackspace")}>
+              {tr("vanishingPoint.deletePlane")}
             </Button>
-            {selected3 && selected3.status !== "ok" && <span className="text-[11px] text-[var(--danger)]">{selected3.status === "approx" ? "Yellow: not a true rectangle in perspective — move a corner." : "Red: not a plane — uncross its corners."}</span>}
+            {selected3 && selected3.status !== "ok" && <span className="text-[11px] text-[var(--danger)]">{selected3.status === "approx" ? tr("vanishingPoint.yellowNotATrueRectangleIn") : tr("vanishingPoint.redNotAPlaneUncrossIts")}</span>}
           </>
         );
       }
       case "marquee":
         return (
           <>
-            <Opt label="Feather" value={floatOp ? floatOp.feather : opt.feather} min={VP_LIMITS.feather.min} max={VP_LIMITS.feather.max} onChange={(feather) => setFloatOption({ feather: Math.round(feather) })} />
-            <Opt label="Opacity" value={floatOp ? floatOp.opacity : opt.opacity} min={0} max={100} suffix="%" onChange={(opacity) => setFloatOption({ opacity: Math.round(opacity) })} />
-            <Pick label="Heal" value={floatOp ? floatOp.heal : opt.heal} options={VP_HEAL} onChange={(heal) => setFloatOption({ heal })} />
+            <Opt label={tr("common.feather")} value={floatOp ? floatOp.feather : opt.feather} min={VP_LIMITS.feather.min} max={VP_LIMITS.feather.max} onChange={(feather) => setFloatOption({ feather: Math.round(feather) })} />
+            <Opt label={tr("common.opacity")} value={floatOp ? floatOp.opacity : opt.opacity} min={0} max={100} suffix="%" onChange={(opacity) => setFloatOption({ opacity: Math.round(opacity) })} />
+            <Pick label={tr("vanishingPoint.heal")} value={floatOp ? floatOp.heal : opt.heal} options={VP_HEAL} onChange={(heal) => setFloatOption({ heal })} />
             <Pick
-              label="Move Mode"
+              label={tr("vanishingPoint.moveMode")}
               value={opt.moveMode}
               options={[
-                { value: "destination", label: "Destination" },
-                { value: "source", label: "Source" },
+                { value: "destination", label: tr("vanishingPoint.destination") },
+                { value: "source", label: tr("common.source") },
               ]}
               onChange={(moveMode) => setOpt({ moveMode })}
             />
-            <Button variant="ghost" disabled={!marquee && !floatOp} onClick={deselect} title={`Deselect (${mod}D)`}>
-              Deselect
+            <Button variant="ghost" disabled={!marquee && !floatOp} onClick={deselect} title={tr("vanishingPoint.deselectModD", { mod })}>
+              {tr("common.deselect")}
             </Button>
           </>
         );
       case "transform":
         return (
           <>
-            <Check label="Flip" checked={!!floatOp?.flip} onChange={(flip) => floatOp && patchOp(floatOp.id, { flip }, true)} title="Mirror the floating selection left to right" />
-            <Check label="Flop" checked={!!floatOp?.flop} onChange={(flop) => floatOp && patchOp(floatOp.id, { flop }, true)} title="Mirror the floating selection top to bottom" />
+            <Check label={tr("vanishingPoint.flip")} checked={!!floatOp?.flip} onChange={(flip) => floatOp && patchOp(floatOp.id, { flip }, true)} title={tr("vanishingPoint.mirrorTheFloatingSelectionLeftTo")} />
+            <Check label={tr("vanishingPoint.flop")} checked={!!floatOp?.flop} onChange={(flop) => floatOp && patchOp(floatOp.id, { flop }, true)} title={tr("vanishingPoint.mirrorTheFloatingSelectionTopTo")} />
             {floatOp ? (
               <>
                 <Opt label="W" value={floatOp.scaleX * 100} min={1} max={1000} suffix="%" onChange={(v) => patchOp(floatOp.id, { scaleX: v / 100 }, true)} />
                 <Opt label="H" value={floatOp.scaleY * 100} min={1} max={1000} suffix="%" onChange={(v) => patchOp(floatOp.id, { scaleY: v / 100 }, true)} />
-                <Opt label="Rotate" value={floatOp.rotation} min={-180} max={180} suffix="°" onChange={(rotation) => patchOp(floatOp.id, { rotation }, true)} />
+                <Opt label={tr("common.rotate")} value={floatOp.rotation} min={-180} max={180} suffix="°" onChange={(rotation) => patchOp(floatOp.id, { rotation }, true)} />
               </>
             ) : (
-              <span className="text-[11px] text-[var(--text-faint)]">Nothing is floating: Alt-drag a marquee, or paste a picture.</span>
+              <span className="text-[11px] text-[var(--text-faint)]">{tr("vanishingPoint.nothingIsFloatingAltDragA")}</span>
             )}
           </>
         );
       case "stamp":
         return (
           <>
-            <Opt label="Diameter" value={opt.diameter} min={VP_LIMITS.diameter.min} max={VP_LIMITS.diameter.max} onChange={(diameter) => setOpt({ diameter: Math.round(diameter) })} />
-            <Opt label="Hardness" value={opt.hardness} min={0} max={100} onChange={(hardness) => setOpt({ hardness: Math.round(hardness) })} />
-            <Opt label="Opacity" value={opt.stampOpacity} min={0} max={100} suffix="%" onChange={(stampOpacity) => setOpt({ stampOpacity: Math.round(stampOpacity) })} />
-            <Pick label="Heal" value={opt.stampHeal} options={VP_HEAL} onChange={(stampHeal) => setOpt({ stampHeal })} />
-            <Check label="Aligned" checked={opt.aligned} onChange={(v) => (setOpt({ aligned: v }), (aligned.current = null))} title="Each stroke carries on from where the last left off; off, every stroke starts again from the source point" />
-            {!stampSource && <span className="text-[11px] text-[var(--text-faint)]">Alt-click a plane to set the source.</span>}
+            <Opt label={tr("vanishingPoint.diameter")} value={opt.diameter} min={VP_LIMITS.diameter.min} max={VP_LIMITS.diameter.max} onChange={(diameter) => setOpt({ diameter: Math.round(diameter) })} />
+            <Opt label={tr("common.hardness")} value={opt.hardness} min={0} max={100} onChange={(hardness) => setOpt({ hardness: Math.round(hardness) })} />
+            <Opt label={tr("common.opacity")} value={opt.stampOpacity} min={0} max={100} suffix="%" onChange={(stampOpacity) => setOpt({ stampOpacity: Math.round(stampOpacity) })} />
+            <Pick label={tr("vanishingPoint.heal")} value={opt.stampHeal} options={VP_HEAL} onChange={(stampHeal) => setOpt({ stampHeal })} />
+            <Check label={tr("vanishingPoint.aligned")} checked={opt.aligned} onChange={(v) => (setOpt({ aligned: v }), (aligned.current = null))} title={tr("vanishingPoint.eachStrokeCarriesOnFromWhere")} />
+            {!stampSource && <span className="text-[11px] text-[var(--text-faint)]">{tr("vanishingPoint.altClickAPlaneToSet")}</span>}
           </>
         );
       case "brush":
@@ -1174,15 +1176,15 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
           <>
             {tool === "brush" && (
               <>
-                <Opt label="Diameter" value={opt.diameter} min={VP_LIMITS.diameter.min} max={VP_LIMITS.diameter.max} onChange={(diameter) => setOpt({ diameter: Math.round(diameter) })} />
-                <Opt label="Hardness" value={opt.hardness} min={0} max={100} onChange={(hardness) => setOpt({ hardness: Math.round(hardness) })} />
-                <Opt label="Opacity" value={opt.brushOpacity} min={0} max={100} suffix="%" onChange={(brushOpacity) => setOpt({ brushOpacity: Math.round(brushOpacity) })} />
-                <Pick label="Heal" value={opt.brushHeal} options={VP_HEAL} onChange={(brushHeal) => setOpt({ brushHeal })} />
+                <Opt label={tr("vanishingPoint.diameter")} value={opt.diameter} min={VP_LIMITS.diameter.min} max={VP_LIMITS.diameter.max} onChange={(diameter) => setOpt({ diameter: Math.round(diameter) })} />
+                <Opt label={tr("common.hardness")} value={opt.hardness} min={0} max={100} onChange={(hardness) => setOpt({ hardness: Math.round(hardness) })} />
+                <Opt label={tr("common.opacity")} value={opt.brushOpacity} min={0} max={100} suffix="%" onChange={(brushOpacity) => setOpt({ brushOpacity: Math.round(brushOpacity) })} />
+                <Pick label={tr("vanishingPoint.heal")} value={opt.brushHeal} options={VP_HEAL} onChange={(brushHeal) => setOpt({ brushHeal })} />
               </>
             )}
             <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-              Brush Color
-              <input type="color" aria-label="Brush Color" value={opt.brushColor} onChange={(e) => setOpt({ brushColor: e.target.value.toLowerCase() })} className="h-5 w-8" />
+              {tr("vanishingPoint.brushColor")}
+              <input type="color" aria-label={tr("vanishingPoint.brushColor")} value={opt.brushColor} onChange={(e) => setOpt({ brushColor: e.target.value.toLowerCase() })} className="h-5 w-8" />
               <span className="tabular-nums text-[var(--text-faint)]">{opt.brushColor}</span>
             </label>
           </>
@@ -1190,11 +1192,11 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
       case "measure":
         return (
           <>
-            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]" title="Type the real length of the selected measurement: every measurement is scaled to it">
-              Length
+            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]" title={tr("vanishingPoint.typeTheRealLengthOfSelected")}>
+              {tr("vanishingPoint.length")}
               <input
                 type="number"
-                aria-label="Length"
+                aria-label={tr("vanishingPoint.length")}
                 min={0}
                 step="any"
                 disabled={!measure}
@@ -1207,12 +1209,12 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
                 className="w-20 rounded border border-[var(--border)] bg-[var(--surface-2)] px-1 py-0.5 text-right text-[11px] tabular-nums"
               />
             </label>
-            <span className="text-[11px] tabular-nums text-[var(--text-dim)]">Angle {measured ? `${measured.angle.toFixed(1)}°` : "—"}</span>
-            <Button variant="ghost" disabled={s.measureScale === 1} onClick={() => put({ ...sRef.current, measureScale: 1 })} title="Measure in surface pixels again">
-              Reset scale
+            <span className="text-[11px] tabular-nums text-[var(--text-dim)]">{tr("vanishingPoint.angleValue", { value: measured ? `${fixed(measured.angle, 1)}°` : "—" })}</span>
+            <Button variant="ghost" disabled={s.measureScale === 1} onClick={() => put({ ...sRef.current, measureScale: 1 })} title={tr("vanishingPoint.measureInSurfacePixelsAgain")}>
+              {tr("vanishingPoint.resetScale")}
             </Button>
             <Button variant="danger" disabled={!measure} onClick={deleteSelected}>
-              Delete measurement
+              {tr("vanishingPoint.deleteMeasurement")}
             </Button>
           </>
         );
@@ -1222,31 +1224,31 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
   };
 
   return (
-    <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Vanishing Point" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={tr("vanishingPoint.vanishingPoint")} tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">
         <h2 className="text-[13px] font-semibold">
-          Vanishing Point <span className="font-normal text-[var(--text-dim)]">({def.label})</span>
+          {trRich("vanishingPoint.vanishingPointLabel", { label: def.label }, { span: (c) => <span className="font-normal text-[var(--text-dim)]">{c}</span> })}
         </h2>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-faint)]">{target}</span>
         <div className="relative">
-          <Button variant="ghost" onClick={() => setMenuOpen((v) => !v)} title="Settings and commands for Vanishing Point">
-            ☰ Menu
+          <Button variant="ghost" onClick={() => setMenuOpen((v) => !v)} title={tr("vanishingPoint.settingsAndCommandsForVanishingPoint")}>
+            {tr("vanishingPoint.menu")}
           </Button>
           {menuOpen && (
-            <div role="menu" aria-label="Vanishing Point menu" className="absolute right-0 top-full z-10 mt-1 flex w-64 flex-col gap-2 rounded border border-[var(--border)] bg-[var(--surface)] p-3 shadow-xl">
-              <Check label="Show Edges" checked={opt.showEdges} onChange={(showEdges) => setOpt({ showEdges })} title="The planes' outlines and grids, here in the workspace" />
-              <Check label="Show Measurements" checked={opt.showMeasurements} onChange={(showMeasurements) => setOpt({ showMeasurements })} />
-              <Check label="Render Grids" checked={s.renderGrids} onChange={(renderGrids) => change({ ...sRef.current, renderGrids })} title="Draw the planes' grids into the result" />
-              <Check label="Render Measurements" checked={s.renderMeasurements} onChange={(renderMeasurements) => change({ ...sRef.current, renderMeasurements })} title="Draw the measurements into the result" />
+            <div role="menu" aria-label={tr("vanishingPoint.vanishingPointMenu")} className="absolute right-0 top-full z-10 mt-1 flex w-64 flex-col gap-2 rounded border border-[var(--border)] bg-[var(--surface)] p-3 shadow-xl">
+              <Check label={tr("vanishingPoint.showEdges")} checked={opt.showEdges} onChange={(showEdges) => setOpt({ showEdges })} title={tr("vanishingPoint.thePlanesOutlinesAndGridsHere")} />
+              <Check label={tr("vanishingPoint.showMeasurements")} checked={opt.showMeasurements} onChange={(showMeasurements) => setOpt({ showMeasurements })} />
+              <Check label={tr("vanishingPoint.renderGrids")} checked={s.renderGrids} onChange={(renderGrids) => change({ ...sRef.current, renderGrids })} title={tr("vanishingPoint.drawThePlanesGridsIntoResult")} />
+              <Check label={tr("vanishingPoint.renderMeasurements")} checked={s.renderMeasurements} onChange={(renderMeasurements) => change({ ...sRef.current, renderMeasurements })} title={tr("vanishingPoint.drawTheMeasurementsIntoResult")} />
               <div className="flex flex-wrap gap-1 border-t border-[var(--border)] pt-2">
-                <Button onClick={() => fileRef.current?.click()} title={`A picture to lay on a plane (or ${mod}V)`}>
-                  Paste picture…
+                <Button onClick={() => fileRef.current?.click()} title={tr("vanishingPoint.aPictureToLayOnA", { mod })}>
+                  {tr("vanishingPoint.pastePicture")}
                 </Button>
-                <Button disabled={!scene.planes.some((p) => p.status !== "invalid")} onClick={() => download(exportDxf(scene), "vanishing-point.dxf", "application/dxf")} title="The planes as 3D faces, for a CAD or 3D program">
-                  Export DXF…
+                <Button disabled={!scene.planes.some((p) => p.status !== "invalid")} onClick={() => download(exportDxf(scene), "vanishing-point.dxf", "application/dxf")} title={tr("vanishingPoint.thePlanesAs3dFacesFor")}>
+                  {tr("vanishingPoint.exportDxf")}
                 </Button>
-                <Button disabled={!scene.planes.some((p) => p.status !== "invalid")} onClick={() => download(export3ds(scene), "vanishing-point.3ds", "application/octet-stream")} title="The planes as 3D meshes with texture coordinates">
-                  Export 3DS…
+                <Button disabled={!scene.planes.some((p) => p.status !== "invalid")} onClick={() => download(export3ds(scene), "vanishing-point.3ds", "application/octet-stream")} title={tr("vanishingPoint.thePlanesAs3dMeshesWith")}>
+                  {tr("vanishingPoint.export3ds")}
                 </Button>
               </div>
               <div className="flex flex-wrap gap-1 border-t border-[var(--border)] pt-2">
@@ -1257,25 +1259,25 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
                     deselect();
                     change({ ...sRef.current, ops: [], images: [] });
                   }}
-                  title="Take every stroke, moved selection and pasted picture away; the planes stay"
+                  title={tr("vanishingPoint.takeEveryStrokeMovedSelectionAnd")}
                 >
-                  Clear all edits ({s.ops.length})
+                  {tr("vanishingPoint.clearAllEditsCount", { count: s.ops.length })}
                 </Button>
               </div>
             </div>
           )}
         </div>
-        <Button variant="ghost" onClick={() => step("undo")} disabled={!history.current.undo.length} title={`Undo (${mod}Z)`}>
-          Undo
+        <Button variant="ghost" onClick={() => step("undo")} disabled={!history.current.undo.length} title={tr("vanishingPoint.undoModZ", { mod })}>
+          {tr("common.undo")}
         </Button>
-        <Button variant="ghost" onClick={() => step("redo")} disabled={!history.current.redo.length} title={`Redo (${mod}Shift+Z)`}>
-          Redo
+        <Button variant="ghost" onClick={() => step("redo")} disabled={!history.current.redo.length} title={tr("vanishingPoint.redoModShiftZ", { mod })}>
+          {tr("common.redo")}
         </Button>
-        <Check label="Preview (P)" checked={preview} onChange={setPreview} />
+        <Check label={tr("common.previewP")} checked={preview} onChange={setPreview} />
         <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-          Zoom
-          <select aria-label="Zoom" value={zoom === "fit" ? "fit" : String(zoom)} onChange={(e) => setZoom(e.target.value === "fit" ? "fit" : Number(e.target.value))} className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-[11px]">
-            <option value="fit">Fit in View</option>
+          {tr("common.zoom")}
+          <select aria-label={tr("common.zoom")} value={zoom === "fit" ? "fit" : String(zoom)} onChange={(e) => setZoom(e.target.value === "fit" ? "fit" : Number(e.target.value))} className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-[11px]">
+            <option value="fit">{tr("common.fitInView")}</option>
             {ZOOM_STEPS.map((z) => (
               <option key={z} value={z}>
                 {z * 100} %
@@ -1284,12 +1286,12 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
           </select>
           <span className="tabular-nums text-[var(--text-faint)]">{zoomPct} %</span>
         </label>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel}>{tr("common.cancel")}</Button>
         <Button variant="primary" onClick={() => okRef.current()}>
           OK
         </Button>
       </header>
-      <div role="toolbar" aria-label={`${def.label} options`} className="flex min-h-[38px] flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-1.5">
+      <div role="toolbar" aria-label={tr("vanishingPoint.labelOptions", { label: def.label })} className="flex min-h-[38px] flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-1.5">
         {options()}
       </div>
       <input
@@ -1297,7 +1299,7 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
         type="file"
         accept="image/*"
         hidden
-        aria-label="Paste a picture file"
+        aria-label={tr("vanishingPoint.pasteAPictureFile")}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
@@ -1306,7 +1308,7 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
         }}
       />
       <div className="flex min-h-0 flex-1">
-        <div role="toolbar" aria-label="Vanishing Point tools" aria-orientation="vertical" className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r border-[var(--border)] bg-[var(--surface)] py-2">
+        <div role="toolbar" aria-label={tr("vanishingPoint.vanishingPointTools")} aria-orientation="vertical" className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r border-[var(--border)] bg-[var(--surface)] py-2">
           {VP_TOOLS.map((t) => (
             <button
               key={t.tool}
@@ -1327,7 +1329,7 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
               <div
                 ref={frameRef}
                 role="img"
-                aria-label="Vanishing Point preview"
+                aria-label={tr("vanishingPoint.vanishingPointPreview")}
                 className="relative shrink-0 touch-none select-none shadow-xl"
                 style={{ width: layout.dw, height: layout.dh, ...CHECKER, cursor: shownTool === "hand" ? "grab" : shownTool === "zoom" ? "zoom-in" : shownTool === "editPlane" ? "default" : "crosshair" }}
                 onPointerDown={onPointerDown}
@@ -1369,30 +1371,30 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
                 />
               </div>
             ) : (
-              <p className="px-6 text-center text-[11px] text-[var(--text-faint)]">Loading the layer… (or its pixels can't be read in this browser)</p>
+              <p className="px-6 text-center text-[11px] text-[var(--text-faint)]">{tr("vanishingPoint.loadingTheLayerOrItsPixels")}</p>
             )}
           </div>
           <div role="status" className="pointer-events-none sticky bottom-2 left-3 self-end text-[10.5px] text-[var(--text-faint)]">
             {sample && !base
-              ? "Preparing the layer…"
+              ? tr("common.preparingTheLayer")
               : status ||
                 (tool === "createPlane" && creating.length
-                  ? `Corner ${creating.length + 1} of 4 — Backspace takes the last one back, Esc starts over.`
+                  ? tr("vanishingPoint.cornerCountOf4BackspaceTakes", { count: creating.length + 1 })
                   : !s.planes.length
-                    ? "Start with the Create Plane tool: click the four corners of something flat and rectangular in the picture."
+                    ? tr("vanishingPoint.startWithTheCreatePlaneTool")
                     : anyBad && (tool === "editPlane" || tool === "createPlane")
-                      ? "Blue planes are good. Yellow: the corners don't make a rectangle in perspective. Red: they cross over."
+                      ? tr("vanishingPoint.bluePlanesAreGoodYellowThe")
                       : def.description)}
           </div>
         </div>
       </div>
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 text-[10px] text-[var(--text-faint)]">
         <span>
-          {s.planes.length} plane{s.planes.length === 1 ? "" : "s"} · {s.ops.length} edit{s.ops.length === 1 ? "" : "s"}
-          {selected ? ` · selected: ${isRootPlane(selected) ? "a plane of its own" : `torn off, ${Math.round(selected.angle)}°`}${planeRoot(s.planes, selected.id) !== selected.id ? " (shares its surface)" : ""}` : ""}
+          {tr("vanishingPoint.countPlanes", { count: s.planes.length })} · {tr("vanishingPoint.countEdits", { count: s.ops.length })}
+          {selected ? ` · ${tr("vanishingPoint.selectedPlane", { own: isRootPlane(selected), angle: isRootPlane(selected) ? 0 : Math.round(selected.angle), shares: planeRoot(s.planes, selected.id) !== selected.id })}` : ""}
         </span>
         <span className="ml-auto">
-          Space: hand · [ ] diameter · {mod}D deselect · {mod}C/{mod}V copy, paste · Backspace delete · {mod}Z undo · P preview · Enter OK · Esc cancel
+          {tr("vanishingPoint.spaceHandDiameterModDDeselect", { mod })}
         </span>
       </footer>
     </div>

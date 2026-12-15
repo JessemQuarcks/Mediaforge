@@ -22,6 +22,7 @@ import type {
 } from "../types";
 import { asBoolean, asEnum, asInteger, asNumber, asString, isRecord } from "./sanitize";
 import { CAMERA_RAW_HUES, CAMERA_RAW_LIMITS as L, CAMERA_RAW_PROFILES, crId, CURVE_LINEAR, defaultCameraRaw, defaultLocal } from "./filters/cameraRaw";
+import { tr } from "../i18n";
 
 const within = (v: unknown, fallback: number, lo: number, hi: number) => Math.min(Math.max(asNumber(v, fallback), lo), hi);
 /** Rounded to the slider's step: whole numbers unless `step` says otherwise. */
@@ -143,7 +144,7 @@ const mask = (v: Record<string, unknown>, i: number): CameraRawMask | null => {
   if (!components.length) return null;
   return {
     id: idOf(v, "k"),
-    name: asString(v.name, `Mask ${i + 1}`, 60) || `Mask ${i + 1}`,
+    name: asString(v.name, tr("cameraRawStorage.maskI", { i: i + 1 }), 60) || tr("cameraRawStorage.maskI", { i: i + 1 }),
     visible: asBoolean(v.visible, true),
     amount: num(v.amount, 100, L.maskAmount.min, L.maskAmount.max),
     invert: asBoolean(v.invert, false),

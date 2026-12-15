@@ -250,11 +250,11 @@ describe("workspace presets", () => {
 
 describe("switching and saving workspaces", () => {
   it("switches the panels and nothing else", () => {
-    const start = { ...defaultWorkspace(), canvasBackdrop: "dark" as const, flyout: null };
+    const start = { ...defaultWorkspace(), alignTarget: "canvas" as const, flyout: null };
     start.toolDefaults = { ...start.toolDefaults, select: { ...start.toolDefaults.select, tolerance: 99 } };
     const p = switchWorkspace(start, "retouching");
     expect(p.activeWorkspace).toBe("retouching");
-    expect(p.canvasBackdrop).toBe("dark");
+    expect(p.alignTarget).toBe("canvas");
     expect(p.toolDefaults.select.tolerance).toBe(99);
     expect(switchWorkspace(p, "no-such-workspace")).toBe(p);
   });

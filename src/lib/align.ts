@@ -1,4 +1,5 @@
 import { round } from "./units";
+import { tr } from "../i18n";
 
 export type Alignment =
   | "left"
@@ -30,18 +31,18 @@ export interface Bounds {
 }
 
 export const ALIGNMENTS: { key: Alignment; label: string }[] = [
-  { key: "left", label: "Align left edges" },
-  { key: "hcenter", label: "Align horizontal centres" },
-  { key: "right", label: "Align right edges" },
-  { key: "top", label: "Align top edges" },
-  { key: "vcenter", label: "Align vertical centres" },
-  { key: "bottom", label: "Align bottom edges" },
-  { key: "center", label: "Centre both ways" },
+  { key: "left", get label() { return tr("align.alignLeftEdges"); } },
+  { key: "hcenter", get label() { return tr("align.alignHorizontalCentres"); } },
+  { key: "right", get label() { return tr("align.alignRightEdges"); } },
+  { key: "top", get label() { return tr("align.alignTopEdges"); } },
+  { key: "vcenter", get label() { return tr("align.alignVerticalCentres"); } },
+  { key: "bottom", get label() { return tr("align.alignBottomEdges"); } },
+  { key: "center", get label() { return tr("align.centreBothWays"); } },
 ];
 
 export const DISTRIBUTIONS: { key: Distribution; label: string }[] = [
-  { key: "horizontal", label: "Distribute horizontally" },
-  { key: "vertical", label: "Distribute vertically" },
+  { key: "horizontal", get label() { return tr("align.distributeHorizontally"); } },
+  { key: "vertical", get label() { return tr("align.distributeVertically"); } },
 ];
 
 /** The smallest rectangle containing every box. */

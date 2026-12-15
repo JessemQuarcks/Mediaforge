@@ -41,6 +41,8 @@ import type { AnnotationKind, AnnotationRef } from "./annotations/model";
 import { annotationsOf, hasAnnotations } from "./annotations/model";
 
 import { shortcutLabel as sc, toolShortcut } from "./shortcuts";
+import { LOCALES, autoLocale, getLocaleChoice, tr } from "../i18n";
+import type { LocaleChoice } from "../i18n";
 
 export type BarKey = "showToolbar" | "showOptionsBar" | "showTabs" | "showStatusBar";
 
@@ -76,6 +78,12 @@ export interface MenuCommands {
   toggleAnnotations: () => void;
   /** View ▸ Slices: show the slices while other tools are in use. */
   toggleSlices: () => void;
+  /** View ▸ Proof Colors: the canvas shows the design as it prints. */
+  toggleProof: () => void;
+  /** View ▸ Gamut Warning: what won't print is marked. */
+  toggleGamutWarning: () => void;
+  /** View ▸ Proof Setup…: the print condition, and the design's colours that won't print. */
+  proofSetup: () => void;
   /** File ▸ Export slices…: the Export dialog, on the slices. */
   exportSlices: () => void;
   clearSlices: () => void;
@@ -176,6 +184,10 @@ export interface MenuCommands {
   resetWorkspace: () => void;
   /** Window ▸ Workspace: show a preset's or a saved workspace's arrangement. */
   switchWorkspace: (id: string) => void;
+  /** Window ▸ Language: the editor's language, or "auto" for the browser's. */
+  setLanguage: (choice: LocaleChoice) => void;
+  /** Window ▸ Theme: switch to a built-in or saved theme. */
+  switchTheme: (id: string) => void;
   /** Put the workspace in use back as it was saved. */
   resetLayout: () => void;
   /** Save the arrangement on screen over the saved workspace in use. */
@@ -335,6 +347,10 @@ export interface MenuContext {
   zoomIsFit: boolean;
   snap: boolean;
   workspace: WorkspacePrefs;
+  /** The themes there are to switch to (built-in, then saved), which is in use, and whether the look has been changed since. */
+  themes: { id: string; name: string; builtin?: boolean }[];
+  activeTheme: string;
+  themeModified: boolean;
   tool: ToolId;
   cmd: MenuCommands;
   /** A pixel selection exists. */
@@ -380,19 +396,19 @@ export const guideItems = (ctx: MenuContext): MenuEntry[] => {
   const canvasGuides = guides.filter((g) => !g.layerId).length;
   const layerGuides = guides.filter((g) => g.layerId && ctx.selectedIds.includes(g.layerId)).length;
   return [
-    { label: "New guide…", onSelect: cmd.newGuide },
-    { label: "New guide layout…", onSelect: cmd.newGuideLayout },
+    { label: tr("menus.newGuide"), onSelect: cmd.newGuide },
+    { label: tr("menus.newGuideLayout"), onSelect: cmd.newGuideLayout },
     {
-      label: "New guides from shape",
+      label: tr("menus.newGuidesFromShape"),
       onSelect: cmd.guidesFromShape,
       disabled: ctx.selectedCount === 0,
     },
     sep,
-    { label: "Clear selected layer guides", onSelect: cmd.clearLayerGuides, disabled: layerGuides === 0 },
-    { label: "Clear canvas guides", onSelect: cmd.clearCanvasGuides, disabled: canvasGuides === 0 },
-    { label: "Clear guides", onSelect: cmd.clearGuides, disabled: guides.length === 0, danger: guides.length > 0 },
+    { label: tr("menus.clearSelectedLayerGuides"), onSelect: cmd.clearLayerGuides, disabled: layerGuides === 0 },
+    { label: tr("menus.clearCanvasGuides"), onSelect: cmd.clearCanvasGuides, disabled: canvasGuides === 0 },
+    { label: tr("menus.clearGuides"), onSelect: cmd.clearGuides, disabled: guides.length === 0, danger: guides.length > 0 },
     sep,
-    { label: "Guide options…", onSelect: cmd.guideOptions },
+    { label: tr("menus.guideOptions"), onSelect: cmd.guideOptions },
   ];
 };
 
@@ -402,35 +418,34 @@ export const annotationItems = (ctx: MenuContext): MenuEntry[] => {
   const { cmd } = ctx;
   const total = a.measures.length + a.counts.length + a.notes.length;
   return [
-    { label: "Clear measurements", onSelect: () => cmd.clearAnnotations("measure"), disabled: a.measures.length === 0 },
-    { label: "Clear count", onSelect: () => cmd.clearAnnotations("count"), disabled: a.counts.length === 0 },
-    { label: "Clear notes", onSelect: () => cmd.clearAnnotations("note"), disabled: a.notes.length === 0 },
-    { label: "Clear all annotations", onSelect: () => cmd.clearAnnotations("all"), disabled: total === 0, danger: total > 0 },
+    { label: tr("menus.clearMeasurements"), onSelect: () => cmd.clearAnnotations("measure"), disabled: a.measures.length === 0 },
+    { label: tr("menus.clearCount"), onSelect: () => cmd.clearAnnotations("count"), disabled: a.counts.length === 0 },
+    { label: tr("menus.clearNotes"), onSelect: () => cmd.clearAnnotations("note"), disabled: a.notes.length === 0 },
+    { label: tr("menus.clearAllAnnotations"), onSelect: () => cmd.clearAnnotations("all"), disabled: total === 0, danger: total > 0 },
   ];
 };
 
 /** Right-click on a measurement, a count marker or a note. */
 export const annotationMenuItems = (ctx: MenuContext, ref: AnnotationRef): MenuEntry[] => {
-  const what = ref.kind === "measure" ? "measurement" : ref.kind === "count" ? "marker" : "note";
   const clear = annotationItems(ctx);
   return [
-    { label: ref.kind === "count" ? "Remove marker" : `Delete ${what}`, onSelect: () => ctx.cmd.removeAnnotation(ref), danger: true },
+    { label: ref.kind === "count" ? tr("menus.removeMarker") : tr("menus.deleteWhat", { kind: ref.kind }), onSelect: () => ctx.cmd.removeAnnotation(ref), danger: true },
     sep,
     clear[ref.kind === "measure" ? 0 : ref.kind === "count" ? 1 : 2],
     clear[3],
     sep,
-    { label: "Show annotations", checked: ctx.workspace.annotations.show, onSelect: ctx.cmd.toggleAnnotations },
+    { label: tr("menus.showAnnotations"), checked: ctx.workspace.annotations.show, onSelect: ctx.cmd.toggleAnnotations },
   ];
 };
 
 /** Right-click on a slice with the Slice tool. */
 export const sliceMenuItems = (ctx: MenuContext, id: string): MenuEntry[] => [
-  { label: "Delete slice", shortcut: "Delete", onSelect: () => ctx.cmd.removeSlice(id), danger: true },
-  { label: "Clear all slices", onSelect: ctx.cmd.clearSlices },
+  { label: tr("menus.deleteSlice"), shortcut: "Delete", onSelect: () => ctx.cmd.removeSlice(id), danger: true },
+  { label: tr("menus.clearAllSlices"), onSelect: ctx.cmd.clearSlices },
   sep,
-  { label: "Export slices…", onSelect: ctx.cmd.exportSlices },
+  { label: tr("menus.exportSlices"), onSelect: ctx.cmd.exportSlices },
   sep,
-  { label: "Show slices", checked: ctx.workspace.slices.show, onSelect: ctx.cmd.toggleSlices },
+  { label: tr("menus.showSlices"), checked: ctx.workspace.slices.show, onSelect: ctx.cmd.toggleSlices },
 ];
 
 /** Show / lock / snap toggles for rulers and guides. */
@@ -438,19 +453,19 @@ export const guideToggleItems = (ctx: MenuContext): MenuEntry[] => {
   const g = ctx.workspace.guides;
   const { cmd } = ctx;
   return [
-    { label: "Rulers", shortcut: sc("view.rulers"), checked: g.showRulers, onSelect: cmd.toggleRulers },
-    { label: "Guides", shortcut: sc("view.guides"), checked: g.showGuides, onSelect: cmd.toggleGuides },
-    { label: "Lock guides", shortcut: sc("view.lockGuides"), checked: g.locked, onSelect: cmd.toggleLockGuides },
-    { label: "Snap to guides", shortcut: sc("view.snapGuides"), checked: g.snap, onSelect: cmd.toggleSnapGuides },
-    { label: "Smart guides", shortcut: sc("view.smartGuides"), checked: g.smart, onSelect: cmd.toggleSmartGuides },
+    { label: tr("common.rulers"), shortcut: sc("view.rulers"), checked: g.showRulers, onSelect: cmd.toggleRulers },
+    { label: tr("common.guides"), shortcut: sc("view.guides"), checked: g.showGuides, onSelect: cmd.toggleGuides },
+    { label: tr("common.lockGuides"), shortcut: sc("view.lockGuides"), checked: g.locked, onSelect: cmd.toggleLockGuides },
+    { label: tr("common.snapToGuides"), shortcut: sc("view.snapGuides"), checked: g.snap, onSelect: cmd.toggleSnapGuides },
+    { label: tr("common.smartGuides"), shortcut: sc("view.smartGuides"), checked: g.smart, onSelect: cmd.toggleSmartGuides },
   ];
 };
 
 /** Right-click on a ruler. */
 export const rulerMenuItems = (ctx: MenuContext): MenuEntry[] => [
-  { kind: "heading", label: "Ruler units" },
-  { label: "Millimetres", checked: ctx.activeDesign.unit === "mm", onSelect: () => ctx.cmd.setRulerUnit("mm") },
-  { label: "Centimetres", checked: ctx.activeDesign.unit === "cm", onSelect: () => ctx.cmd.setRulerUnit("cm") },
+  { kind: "heading", label: tr("menus.rulerUnits") },
+  { label: tr("common.millimetres"), checked: ctx.activeDesign.unit === "mm", onSelect: () => ctx.cmd.setRulerUnit("mm") },
+  { label: tr("common.centimetres"), checked: ctx.activeDesign.unit === "cm", onSelect: () => ctx.cmd.setRulerUnit("cm") },
   sep,
   ...guideToggleItems(ctx),
   sep,
@@ -461,27 +476,27 @@ export const rulerMenuItems = (ctx: MenuContext): MenuEntry[] => [
 export const guideMenuItems = (ctx: MenuContext, id: string): MenuEntry[] => {
   const locked = ctx.workspace.guides.locked;
   return [
-    { label: "Edit guide…", onSelect: () => ctx.cmd.editGuide(id), disabled: locked },
-    { label: "Delete guide", onSelect: () => ctx.cmd.deleteGuide(id), disabled: locked, danger: !locked },
+    { label: tr("menus.editGuide"), onSelect: () => ctx.cmd.editGuide(id), disabled: locked },
+    { label: tr("menus.deleteGuide"), onSelect: () => ctx.cmd.deleteGuide(id), disabled: locked, danger: !locked },
     sep,
-    { label: "Lock guides", checked: locked, onSelect: ctx.cmd.toggleLockGuides },
-    { label: "Snap to guides", checked: ctx.workspace.guides.snap, onSelect: ctx.cmd.toggleSnapGuides },
-    { label: "Smart guides", checked: ctx.workspace.guides.smart, onSelect: ctx.cmd.toggleSmartGuides },
+    { label: tr("common.lockGuides"), checked: locked, onSelect: ctx.cmd.toggleLockGuides },
+    { label: tr("common.snapToGuides"), checked: ctx.workspace.guides.snap, onSelect: ctx.cmd.toggleSnapGuides },
+    { label: tr("common.smartGuides"), checked: ctx.workspace.guides.smart, onSelect: ctx.cmd.toggleSmartGuides },
     sep,
-    { label: "Clear guides", onSelect: ctx.cmd.clearGuides },
-    { label: "Guide options…", onSelect: ctx.cmd.guideOptions },
+    { label: tr("menus.clearGuides"), onSelect: ctx.cmd.clearGuides },
+    { label: tr("menus.guideOptions"), onSelect: ctx.cmd.guideOptions },
   ];
 };
 
 export const newDesignItems = (ctx: MenuContext): MenuEntry[] => [
-  { label: "New project…", onSelect: ctx.cmd.newProject },
+  { label: tr("menus.newProject"), onSelect: ctx.cmd.newProject },
   sep,
-  { kind: "heading", label: "New design" },
+  { kind: "heading", label: tr("menus.newDesign") },
   ...ctx.presets.map((preset) => ({ label: preset.label, onSelect: () => ctx.cmd.newDesign(preset) })),
   ...(ctx.designs.length > ctx.openIds.length
     ? [
         sep,
-        { kind: "heading" as const, label: "Reopen" },
+        { kind: "heading" as const, label: tr("menus.reopen") },
         ...ctx.designs
           .filter((d) => !ctx.openIds.includes(d.id))
           .map((d) => ({ label: d.name, onSelect: () => ctx.cmd.openDesign(d.id) })),
@@ -490,20 +505,20 @@ export const newDesignItems = (ctx: MenuContext): MenuEntry[] => [
 ];
 
 const arrangeItems = (ctx: MenuContext, disabled: boolean): MenuEntry[] => [
-  { label: "Bring to front", shortcut: sc("layer.front"), onSelect: () => ctx.cmd.arrange("front"), disabled },
+  { label: tr("common.bringToFront"), shortcut: sc("layer.front"), onSelect: () => ctx.cmd.arrange("front"), disabled },
   {
-    label: "Bring forward",
+    label: tr("common.bringForward"),
     shortcut: sc("layer.forward"),
     onSelect: () => ctx.cmd.reorder(1),
     disabled: disabled || ctx.selectedCount !== 1,
   },
   {
-    label: "Send backward",
+    label: tr("common.sendBackward"),
     shortcut: sc("layer.backward"),
     onSelect: () => ctx.cmd.reorder(-1),
     disabled: disabled || ctx.selectedCount !== 1,
   },
-  { label: "Send to back", shortcut: sc("layer.back"), onSelect: () => ctx.cmd.arrange("back"), disabled },
+  { label: tr("common.sendToBack"), shortcut: sc("layer.back"), onSelect: () => ctx.cmd.arrange("back"), disabled },
 ];
 
 const alignItems = (ctx: MenuContext, toLabel: boolean, disabled: boolean): MenuEntry[] => [
@@ -549,31 +564,31 @@ const effectItems = (ctx: MenuContext): MenuEntry[] => {
   return [
     {
       kind: "submenu",
-      label: "Add effect",
+      label: tr("menus.addEffect"),
       disabled: none,
       items: EFFECT_DEFS.map((d) => ({ label: d.label, onSelect: () => ctx.cmd.addEffect(d.kind) })),
     },
     {
       kind: "submenu",
-      label: "Quick looks",
+      label: tr("menus.quickLooks"),
       disabled: none,
       items: EFFECT_PRESETS.map((p) => ({ label: p.label, onSelect: () => ctx.cmd.applyEffectPreset(p.key) })),
     },
-    { label: "Effects…", onSelect: ctx.cmd.effects, disabled: none },
-    { label: "Remove all effects", onSelect: ctx.cmd.clearEffects, disabled: none || !layer?.effects?.length },
+    { label: tr("menus.effects"), onSelect: ctx.cmd.effects, disabled: none },
+    { label: tr("menus.removeAllEffects"), onSelect: ctx.cmd.clearEffects, disabled: none || !layer?.effects?.length },
   ];
 };
 
 /** The Shape tool's shapes; right-click on the tool, or Shift+U to cycle. */
 export const shapeItems = (ctx: MenuContext, current: ShapeKind): MenuEntry[] => [
-  { kind: "heading", label: "Shapes · Shift+U cycles" },
+  { kind: "heading", label: tr("menus.shapesShiftUCycles") },
   ...SHAPES.filter((s) => s.group === "basic").map((s) => ({
     label: s.label,
     checked: current === s.kind,
     onSelect: () => ctx.cmd.setShapeKind(s.kind),
   })),
   { kind: "separator" },
-  { kind: "heading", label: "Custom shapes" },
+  { kind: "heading", label: tr("menus.customShapes") },
   ...SHAPES.filter((s) => s.group === "custom").map((s) => ({
     label: s.label,
     checked: current === s.kind,
@@ -587,22 +602,22 @@ const maskItems = (ctx: MenuContext): MenuEntry[] => {
   const layer = selectedCount === 1 ? selected : null;
   const mask = layer?.mask;
   return [
-    { label: "Reveal all", onSelect: () => cmd.addMask("reveal-all"), disabled: !layer },
-    { label: "Hide all", onSelect: () => cmd.addMask("hide-all"), disabled: !layer },
-    { label: "Reveal selection", onSelect: () => cmd.addMask("reveal-selection"), disabled: !layer || !hasPixelSelection },
-    { label: "Hide selection", onSelect: () => cmd.addMask("hide-selection"), disabled: !layer || !hasPixelSelection },
+    { label: tr("menus.revealAll"), onSelect: () => cmd.addMask("reveal-all"), disabled: !layer },
+    { label: tr("menus.hideAll"), onSelect: () => cmd.addMask("hide-all"), disabled: !layer },
+    { label: tr("menus.revealSelection"), onSelect: () => cmd.addMask("reveal-selection"), disabled: !layer || !hasPixelSelection },
+    { label: tr("menus.hideSelection"), onSelect: () => cmd.addMask("hide-selection"), disabled: !layer || !hasPixelSelection },
     sep,
     {
-      label: "Paint on mask",
+      label: tr("menus.paintOnMask"),
       checked: !!layer && ctx.maskTarget === layer.id,
       onSelect: cmd.editMask,
       disabled: !mask,
     },
-    { label: mask?.enabled === false ? "Enable" : "Disable", onSelect: cmd.toggleMask, disabled: !mask },
-    { label: "Invert mask", onSelect: cmd.invertMask, disabled: !mask },
-    { label: "Load as selection", onSelect: cmd.loadLayerMask, disabled: !mask },
-    { label: "Apply", onSelect: cmd.applyMask, disabled: !mask || layer?.type !== "raster" },
-    { label: "Delete", onSelect: cmd.deleteMask, disabled: !mask, danger: true },
+    { label: mask?.enabled === false ? tr("menus.enable") : tr("menus.disable"), onSelect: cmd.toggleMask, disabled: !mask },
+    { label: tr("menus.invertMask"), onSelect: cmd.invertMask, disabled: !mask },
+    { label: tr("menus.loadAsSelection"), onSelect: cmd.loadLayerMask, disabled: !mask },
+    { label: tr("common.apply"), onSelect: cmd.applyMask, disabled: !mask || layer?.type !== "raster" },
+    { label: tr("common.delete"), onSelect: cmd.deleteMask, disabled: !mask, danger: true },
   ];
 };
 
@@ -612,7 +627,7 @@ export const combineShapeItems = (ctx: MenuContext): MenuEntry[] => {
   return [
     ...COMBINE_OPS.map((o) => ({ label: o.label, onSelect: () => ctx.cmd.combineShapes(o.op), disabled: few })),
     sep,
-    { label: "Merge shape components", onSelect: ctx.cmd.mergeShapeComponents, disabled: !ctx.shapeOps?.mergeable },
+    { label: tr("menus.mergeShapeComponents"), onSelect: ctx.cmd.mergeShapeComponents, disabled: !ctx.shapeOps?.mergeable },
   ];
 };
 
@@ -622,13 +637,13 @@ export const vectorMaskItems = (ctx: MenuContext): MenuEntry[] => {
   const layer = ctx.selectedCount === 1 ? ctx.selected : null;
   const vm = layer?.vectorMask;
   return [
-    { label: "Reveal all", onSelect: () => cmd.vectorMask("reveal"), disabled: !layer },
-    { label: "Hide all", onSelect: () => cmd.vectorMask("hide"), disabled: !layer },
-    { label: "Current path", onSelect: () => cmd.vectorMask("path"), disabled: !layer || !ctx.hasActivePath },
+    { label: tr("menus.revealAll"), onSelect: () => cmd.vectorMask("reveal"), disabled: !layer },
+    { label: tr("menus.hideAll"), onSelect: () => cmd.vectorMask("hide"), disabled: !layer },
+    { label: tr("menus.currentPath"), onSelect: () => cmd.vectorMask("path"), disabled: !layer || !ctx.hasActivePath },
     sep,
-    { label: vm?.enabled === false ? "Enable" : "Disable", onSelect: cmd.toggleVectorMask, disabled: !vm },
-    { label: "Rasterize (into the layer mask)", onSelect: cmd.rasterizeVectorMask, disabled: !vm },
-    { label: "Delete", onSelect: cmd.deleteVectorMask, disabled: !vm, danger: true },
+    { label: vm?.enabled === false ? tr("menus.enable") : tr("menus.disable"), onSelect: cmd.toggleVectorMask, disabled: !vm },
+    { label: tr("menus.rasterizeIntoTheLayerMask"), onSelect: cmd.rasterizeVectorMask, disabled: !vm },
+    { label: tr("common.delete"), onSelect: cmd.deleteVectorMask, disabled: !vm, danger: true },
   ];
 };
 
@@ -636,10 +651,10 @@ export const vectorMaskItems = (ctx: MenuContext): MenuEntry[] => {
 const generativeLayerItems = (ctx: MenuContext): MenuEntry[] => {
   const layer = ctx.selectedCount === 1 && ctx.selected && (ctx.selected.type === "image" || ctx.selected.type === "raster") ? ctx.selected : null;
   return [
-    { label: "Remove background", onSelect: ctx.cmd.removeBackground, disabled: !layer || !ctx.aiCan("subject") },
-    { label: "Generate similar", onSelect: ctx.cmd.generateSimilar, disabled: !layer || !ctx.aiCan("variations") },
+    { label: tr("common.removeBackground"), onSelect: ctx.cmd.removeBackground, disabled: !layer || !ctx.aiCan("subject") },
+    { label: tr("common.generateSimilar"), onSelect: ctx.cmd.generateSimilar, disabled: !layer || !ctx.aiCan("variations") },
     {
-      label: "Generative expand…",
+      label: tr("menus.generativeExpand"),
       onSelect: ctx.cmd.generativeExpand,
       disabled: layer?.type !== "image" || (!ctx.aiCan("inpaint") && !ctx.aiCan("remove")),
     },
@@ -651,27 +666,27 @@ const imageItems = (ctx: MenuContext): MenuEntry[] => {
   const none = !image || ctx.selectedCount !== 1;
   const noSrc = none || !image?.src;
   return [
-    { label: "Crop image layer", onSelect: ctx.cmd.crop, disabled: noSrc },
-    { label: "Clear crop", onSelect: ctx.cmd.clearCrop, disabled: none || !isCropped(image?.crop) },
+    { label: tr("menus.cropImageLayer"), onSelect: ctx.cmd.crop, disabled: noSrc },
+    { label: tr("common.clearCrop"), onSelect: ctx.cmd.clearCrop, disabled: none || !isCropped(image?.crop) },
     sep,
     ...effectItems(ctx),
     sep,
-    { label: "Flip horizontal", onSelect: () => ctx.cmd.flip("x"), disabled: none, checked: !!image?.flipX },
-    { label: "Flip vertical", onSelect: () => ctx.cmd.flip("y"), disabled: none, checked: !!image?.flipY },
+    { label: tr("common.flipHorizontal"), onSelect: () => ctx.cmd.flip("x"), disabled: none, checked: !!image?.flipX },
+    { label: tr("common.flipVertical"), onSelect: () => ctx.cmd.flip("y"), disabled: none, checked: !!image?.flipY },
     {
       kind: "submenu",
-      label: "Fit in box",
+      label: tr("menus.fitInBox"),
       disabled: none,
       items: (
         [
-          ["contain", "Contain — show it all"],
-          ["cover", "Cover — fill and trim"],
-          ["fill", "Stretch"],
+          ["contain", tr("menus.containShowItAll")],
+          ["cover", tr("menus.coverFillAndTrim")],
+          ["fill", tr("menus.stretch")],
         ] as [ImageFit, string][]
       ).map(([fit, label]) => ({ label, checked: image?.fit === fit, onSelect: () => ctx.cmd.setFit(fit) })),
     },
     sep,
-    { label: image?.src ? "Replace image…" : "Choose image…", onSelect: ctx.cmd.replaceImage, disabled: none },
+    { label: image?.src ? tr("menus.replaceImage") : tr("menus.chooseImage"), onSelect: ctx.cmd.replaceImage, disabled: none },
     sep,
     ...generativeLayerItems(ctx),
   ];
@@ -693,12 +708,12 @@ export const transformItems = (ctx: MenuContext): MenuEntry[] => {
       disabled: none || (m.value === "warp" && (ctx.transform ? !ctx.transform.canWarp : multi)),
     })),
     sep,
-    { label: "Rotate 180°", onSelect: () => cmd.transformRotate(180), disabled: none },
-    { label: "Rotate 90° clockwise", onSelect: () => cmd.transformRotate(90), disabled: none },
-    { label: "Rotate 90° counter-clockwise", onSelect: () => cmd.transformRotate(-90), disabled: none },
+    { label: tr("menus.rotate180"), onSelect: () => cmd.transformRotate(180), disabled: none },
+    { label: tr("menus.rotate90Clockwise"), onSelect: () => cmd.transformRotate(90), disabled: none },
+    { label: tr("menus.rotate90CounterClockwise"), onSelect: () => cmd.transformRotate(-90), disabled: none },
     sep,
-    { label: "Flip horizontal", onSelect: () => cmd.transformFlip("x"), disabled: none },
-    { label: "Flip vertical", onSelect: () => cmd.transformFlip("y"), disabled: none },
+    { label: tr("common.flipHorizontal"), onSelect: () => cmd.transformFlip("x"), disabled: none },
+    { label: tr("common.flipVertical"), onSelect: () => cmd.transformFlip("y"), disabled: none },
   ];
 };
 
@@ -708,7 +723,7 @@ export const buildTransformMenu = (ctx: MenuContext): MenuEntry[] => {
   const t = ctx.transform;
   if (!t) return [];
   return [
-    { kind: "heading", label: "Transform" },
+    { kind: "heading", label: tr("common.transform") },
     ...TRANSFORM_MODES.map((m) => ({
       label: m.label,
       onSelect: () => cmd.transform(m.value),
@@ -719,7 +734,7 @@ export const buildTransformMenu = (ctx: MenuContext): MenuEntry[] => {
       ? [
           {
             kind: "submenu" as const,
-            label: "Warp style",
+            label: tr("menus.warpStyle"),
             items: WARP_STYLES.map((w) => ({
               label: w.label,
               checked: (t.warpStyle ?? "custom") === w.value,
@@ -729,16 +744,16 @@ export const buildTransformMenu = (ctx: MenuContext): MenuEntry[] => {
         ]
       : []),
     sep,
-    { label: "Rotate 180°", onSelect: () => cmd.transformRotate(180) },
-    { label: "Rotate 90° clockwise", onSelect: () => cmd.transformRotate(90) },
-    { label: "Rotate 90° counter-clockwise", onSelect: () => cmd.transformRotate(-90) },
+    { label: tr("menus.rotate180"), onSelect: () => cmd.transformRotate(180) },
+    { label: tr("menus.rotate90Clockwise"), onSelect: () => cmd.transformRotate(90) },
+    { label: tr("menus.rotate90CounterClockwise"), onSelect: () => cmd.transformRotate(-90) },
     sep,
-    { label: "Flip horizontal", onSelect: () => cmd.transformFlip("x") },
-    { label: "Flip vertical", onSelect: () => cmd.transformFlip("y") },
+    { label: tr("common.flipHorizontal"), onSelect: () => cmd.transformFlip("x") },
+    { label: tr("common.flipVertical"), onSelect: () => cmd.transformFlip("y") },
     sep,
-    { label: "Reset", onSelect: cmd.resetTransform },
-    { label: "Apply", shortcut: "Enter", onSelect: cmd.applyTransform },
-    { label: "Cancel", shortcut: "Esc", onSelect: cmd.cancelTransform },
+    { label: tr("common.reset"), onSelect: cmd.resetTransform },
+    { label: tr("common.apply"), shortcut: "Enter", onSelect: cmd.applyTransform },
+    { label: tr("common.cancel"), shortcut: "Esc", onSelect: cmd.cancelTransform },
   ];
 };
 
@@ -751,9 +766,9 @@ export const layerPickerItems = (
   layers.length === 0
     ? []
     : [
-        { kind: "heading", label: "Select layer" },
+        { kind: "heading", label: tr("menus.selectLayer") },
         ...layers.map((l) => ({
-          label: l.name || "Untitled layer",
+          label: l.name || tr("menus.untitledLayer"),
           checked: selectedIds.includes(l.id),
           onSelect: () => onPick(l.id),
         })),
@@ -766,20 +781,20 @@ export const smartObjectItems = (ctx: MenuContext): MenuEntry[] => {
   const smart = selectedCount === 1 && selected?.type === "smart" ? selected : null;
   const canConvert = selectedCount > 0 || groupSelected;
   return [
-    { label: "Convert to Smart Object", onSelect: cmd.convertToSmartObject, disabled: !canConvert },
-    { label: "New Smart Object via Copy", onSelect: cmd.smartObjectViaCopy, disabled: !smart },
+    { label: tr("common.convertToSmartObject"), onSelect: cmd.convertToSmartObject, disabled: !canConvert },
+    { label: tr("menus.newSmartObjectViaCopy"), onSelect: cmd.smartObjectViaCopy, disabled: !smart },
     sep,
-    { label: "Edit Contents", onSelect: cmd.editContents, disabled: !smart },
-    { label: "Replace Contents…", onSelect: cmd.replaceContents, disabled: !smart },
-    { label: "Export Contents…", onSelect: cmd.exportContents, disabled: !smart },
+    { label: tr("menus.editContents"), onSelect: cmd.editContents, disabled: !smart },
+    { label: tr("menus.replaceContents"), onSelect: cmd.replaceContents, disabled: !smart },
+    { label: tr("menus.exportContents"), onSelect: cmd.exportContents, disabled: !smart },
     sep,
     {
-      label: "Reset Transform",
+      label: tr("common.resetTransform"),
       onSelect: cmd.resetSmartTransform,
       disabled: !smart || !isSmartTransformed(smart, ctx.smartSource ?? null),
     },
-    { label: "Convert to Layers", onSelect: cmd.convertToLayers, disabled: !smart },
-    { label: "Rasterize", onSelect: cmd.rasterize, disabled: !smart },
+    { label: tr("common.convertToLayers"), onSelect: cmd.convertToLayers, disabled: !smart },
+    { label: tr("common.rasterize"), onSelect: cmd.rasterize, disabled: !smart },
   ];
 };
 
@@ -789,13 +804,13 @@ export const rasterizeItems = (ctx: MenuContext): MenuEntry[] => {
   const t = el?.type;
   const fill = el?.type === "adjustment" && !isAdjustmentLayer(el);
   return [
-    { label: "Type", onSelect: ctx.cmd.rasterize, disabled: t !== "text" && t !== "number" },
-    { label: "Shape", onSelect: ctx.cmd.rasterize, disabled: t !== "shape" },
-    { label: "Fill Content", onSelect: ctx.cmd.rasterize, disabled: !fill },
-    { label: "Smart Object", onSelect: ctx.cmd.rasterize, disabled: t !== "smart" },
+    { label: tr("common.type"), onSelect: ctx.cmd.rasterize, disabled: t !== "text" && t !== "number" },
+    { label: tr("common.shape"), onSelect: ctx.cmd.rasterize, disabled: t !== "shape" },
+    { label: tr("menus.fillContent"), onSelect: ctx.cmd.rasterize, disabled: !fill },
+    { label: tr("common.smartObject"), onSelect: ctx.cmd.rasterize, disabled: t !== "smart" },
     sep,
     {
-      label: "Layer",
+      label: tr("common.layer"),
       onSelect: ctx.cmd.rasterize,
       disabled: !el || !(t === "text" || t === "number" || t === "shape" || t === "smart" || fill),
     },
@@ -811,38 +826,38 @@ export const filterItems = (ctx: MenuContext): MenuEntry[] => {
   const galleryOk = galleryAllowed(colorModeOf(ctx.activeDesign));
   return [
     {
-      label: ctx.lastFilter ? `Last Filter (${filterLabel(ctx.lastFilter)})` : "Last Filter",
+      label: ctx.lastFilter ? tr("menus.lastFilterLastfilter", { lastFilter: filterLabel(ctx.lastFilter) }) : tr("menus.lastFilter"),
       shortcut: sc("filter.last"),
       onSelect: cmd.lastFilter,
       disabled: !ctx.lastFilter || none,
     },
     sep,
     {
-      label: "Convert for Smart Filters",
+      label: tr("menus.convertForSmartFilters"),
       onSelect: cmd.convertForSmartFilters,
       disabled: !el || target === "smart" || none,
     },
     sep,
     {
-      label: "Camera Raw Filter…",
+      label: tr("menus.cameraRawFilter"),
       shortcut: sc("filter.cameraRaw"),
       onSelect: () => cmd.filter("cameraRaw"),
       disabled: none,
     },
     sep,
     {
-      label: galleryOk ? "Filter Gallery…" : "Filter Gallery… (needs RGB/8)",
+      label: galleryOk ? tr("menus.filterGallery") : tr("menus.filterGalleryNeedsRgb8"),
       onSelect: () => cmd.filterGallery(),
       disabled: none,
     },
     {
-      label: "Liquify…",
+      label: tr("common.liquify"),
       shortcut: sc("filter.liquify"),
       onSelect: () => cmd.filter("liquify"),
       disabled: none,
     },
     {
-      label: "Vanishing Point…",
+      label: tr("common.vanishingPoint"),
       shortcut: sc("filter.vanishingPoint"),
       onSelect: () => cmd.filter("vanishingPoint"),
       disabled: none,
@@ -870,7 +885,7 @@ export const filterItems = (ctx: MenuContext): MenuEntry[] => {
                       ]
                     : []),
                   ...GALLERY_FILTERS.filter((f) => f.category === group).map((f) => ({
-                    label: `${f.label}…${galleryOk ? "" : " (needs RGB/8)"}`,
+                    label: tr("menus.labelLabelNeedsRgb8", { label: f.label, galleryOk }),
                     onSelect: () => cmd.filterGallery(f.id),
                   })),
                 ],
@@ -891,7 +906,7 @@ export const filterItems = (ctx: MenuContext): MenuEntry[] => {
                 ? [
                     {
                       kind: "submenu" as const,
-                      label: "Blur Gallery",
+                      label: tr("common.blurGallery"),
                       disabled: none,
                       items: BLUR_GALLERY_TOOLS.map((t) => ({ label: `${t.label}…`, onSelect: () => cmd.blurGallery(t.tool) })),
                     },
@@ -930,22 +945,22 @@ export const buildSmartFilterMenu = (
 ): MenuEntry[] => [
   ...(actions.edit
     ? [
-        { label: "Edit Smart Filter Blending Options…", onSelect: actions.blending ?? (() => {}) },
-        { label: "Edit Smart Filter…", onSelect: actions.edit },
-        { label: state.enabled ? "Disable Smart Filter" : "Enable Smart Filter", onSelect: actions.toggle ?? (() => {}) },
-        { label: "Delete Smart Filter", onSelect: actions.remove ?? (() => {}), danger: true },
+        { label: tr("menus.editSmartFilterBlendingOptions"), onSelect: actions.blending ?? (() => {}) },
+        { label: tr("menus.editSmartFilter"), onSelect: actions.edit },
+        { label: state.enabled ? tr("menus.disableSmartFilter") : tr("menus.enableSmartFilter"), onSelect: actions.toggle ?? (() => {}) },
+        { label: tr("menus.deleteSmartFilter"), onSelect: actions.remove ?? (() => {}), danger: true },
         sep,
       ]
-    : [{ label: state.allEnabled ? "Disable Smart Filters" : "Enable Smart Filters", onSelect: actions.toggleAll }, sep]),
+    : [{ label: state.allEnabled ? tr("menus.disableSmartFilters") : tr("menus.enableSmartFilters"), onSelect: actions.toggleAll }, sep]),
   ...(state.hasMask
     ? [
-        { label: state.maskEnabled ? "Disable Filter Mask" : "Enable Filter Mask", onSelect: actions.toggleMask },
-        { label: "Invert Filter Mask", onSelect: actions.invertMask },
-        { label: "Delete Filter Mask", onSelect: actions.deleteMask },
+        { label: state.maskEnabled ? tr("menus.disableFilterMask") : tr("menus.enableFilterMask"), onSelect: actions.toggleMask },
+        { label: tr("menus.invertFilterMask"), onSelect: actions.invertMask },
+        { label: tr("menus.deleteFilterMask"), onSelect: actions.deleteMask },
       ]
-    : [{ label: "Add Filter Mask (from the selection, if any)", onSelect: actions.addMask }]),
+    : [{ label: tr("menus.addFilterMaskFromTheSelection"), onSelect: actions.addMask }]),
   sep,
-  { label: "Clear Smart Filters", onSelect: actions.clear, danger: true },
+  { label: tr("menus.clearSmartFilters"), onSelect: actions.clear, danger: true },
 ];
 
 /** The Select menu. */
@@ -953,48 +968,48 @@ const selectItems = (ctx: MenuContext): MenuEntry[] => {
   const { cmd, hasPixelSelection } = ctx;
   const layer = ctx.selectedCount === 1 ? ctx.selected : null;
   return [
-    { label: "All", shortcut: sc("select.all"), onSelect: cmd.selectAllPixels },
-    { label: "Deselect", shortcut: sc("select.deselect"), onSelect: cmd.deselectPixels, disabled: !hasPixelSelection },
-    { label: "Reselect", shortcut: sc("select.reselect"), onSelect: cmd.reselect, disabled: !ctx.canReselect },
-    { label: "Inverse", shortcut: sc("select.inverse"), onSelect: cmd.inverse },
+    { label: tr("common.all"), shortcut: sc("select.all"), onSelect: cmd.selectAllPixels },
+    { label: tr("common.deselect"), shortcut: sc("select.deselect"), onSelect: cmd.deselectPixels, disabled: !hasPixelSelection },
+    { label: tr("common.reselect"), shortcut: sc("select.reselect"), onSelect: cmd.reselect, disabled: !ctx.canReselect },
+    { label: tr("menus.inverse"), shortcut: sc("select.inverse"), onSelect: cmd.inverse },
     sep,
-    { label: "Color Range…", shortcut: sc("select.colorRange"), onSelect: cmd.colorRange },
+    { label: tr("menus.colorRange"), shortcut: sc("select.colorRange"), onSelect: cmd.colorRange },
     sep,
     { kind: "heading", label: "AI" },
-    { label: "Subject", onSelect: cmd.selectSubject, disabled: !ctx.aiCan("subject") },
-    { label: "Background", onSelect: cmd.selectBackground, disabled: !ctx.aiCan("subject") },
-    { label: "Sky", onSelect: cmd.selectSky, disabled: !ctx.aiCan("segment_text") },
-    { label: "Objects by description…", onSelect: cmd.selectByDescription, disabled: !ctx.aiCan("segment_text") },
+    { label: tr("menus.subject"), onSelect: cmd.selectSubject, disabled: !ctx.aiCan("subject") },
+    { label: tr("common.background"), onSelect: cmd.selectBackground, disabled: !ctx.aiCan("subject") },
+    { label: tr("menus.sky"), onSelect: cmd.selectSky, disabled: !ctx.aiCan("segment_text") },
+    { label: tr("menus.objectsByDescription"), onSelect: cmd.selectByDescription, disabled: !ctx.aiCan("segment_text") },
     sep,
-    { label: "Select and Mask…", shortcut: sc("select.refine"), onSelect: cmd.selectAndMask, disabled: !hasPixelSelection },
+    { label: tr("common.selectAndMask"), shortcut: sc("select.refine"), onSelect: cmd.selectAndMask, disabled: !hasPixelSelection },
     {
       kind: "submenu",
-      label: "Modify",
+      label: tr("menus.modify"),
       disabled: !hasPixelSelection,
       items: [
-        { label: "Border…", onSelect: () => cmd.modifySelection("border") },
-        { label: "Smooth…", onSelect: () => cmd.modifySelection("smooth") },
-        { label: "Expand…", onSelect: () => cmd.modifySelection("expand") },
-        { label: "Contract…", onSelect: () => cmd.modifySelection("contract") },
-        { label: "Feather…", shortcut: sc("select.feather"), onSelect: () => cmd.modifySelection("feather") },
+        { label: tr("menus.border"), onSelect: () => cmd.modifySelection("border") },
+        { label: tr("menus.smooth"), onSelect: () => cmd.modifySelection("smooth") },
+        { label: tr("menus.expand"), onSelect: () => cmd.modifySelection("expand") },
+        { label: tr("menus.contract"), onSelect: () => cmd.modifySelection("contract") },
+        { label: tr("menus.feather"), shortcut: sc("select.feather"), onSelect: () => cmd.modifySelection("feather") },
       ],
     },
     sep,
-    { label: "Save Selection…", onSelect: cmd.saveSelection, disabled: !hasPixelSelection },
+    { label: tr("menus.saveSelection"), onSelect: cmd.saveSelection, disabled: !hasPixelSelection },
     {
       kind: "submenu",
-      label: "Load Selection",
+      label: tr("common.loadSelection"),
       disabled: !ctx.alphaChannels?.length,
       items: (ctx.alphaChannels ?? []).map((c) => ({ label: c.name, onSelect: () => cmd.loadChannel(c.id) })),
     },
-    { label: "Load from layer pixels", onSelect: cmd.loadLayerPixels, disabled: !layer },
-    { label: "Load from layer mask", onSelect: cmd.loadLayerMask, disabled: !layer?.mask },
-    { label: "Load from path…", shortcut: sc("select.fromPath"), onSelect: cmd.pathMakeSelection, disabled: !ctx.hasActivePath },
-    { label: "Load from shape layers", onSelect: cmd.selectionFromShapes, disabled: !ctx.shapeOps?.shapes },
-    { label: "Make work path from selection…", onSelect: cmd.makeWorkPath, disabled: !hasPixelSelection },
-    { label: "Make shape layer from selection", onSelect: cmd.shapeFromSelection, disabled: !hasPixelSelection },
+    { label: tr("menus.loadFromLayerPixels"), onSelect: cmd.loadLayerPixels, disabled: !layer },
+    { label: tr("menus.loadFromLayerMask"), onSelect: cmd.loadLayerMask, disabled: !layer?.mask },
+    { label: tr("menus.loadFromPath"), shortcut: sc("select.fromPath"), onSelect: cmd.pathMakeSelection, disabled: !ctx.hasActivePath },
+    { label: tr("menus.loadFromShapeLayers"), onSelect: cmd.selectionFromShapes, disabled: !ctx.shapeOps?.shapes },
+    { label: tr("menus.makeWorkPathFromSelection"), onSelect: cmd.makeWorkPath, disabled: !hasPixelSelection },
+    { label: tr("menus.makeShapeLayerFromSelection"), onSelect: cmd.shapeFromSelection, disabled: !hasPixelSelection },
     sep,
-    { kind: "heading", label: "Tools" },
+    { kind: "heading", label: tr("common.tools") },
     ...TOOL_FAMILIES.filter((f) => ["marquee", "lasso", "select"].includes(f.id)).flatMap((f) => f.tools).map((id) => {
       const t = TOOLS.find((x) => x.id === id);
       return { label: t?.label ?? id, shortcut: toolShortcut(id), checked: ctx.tool === id, onSelect: () => cmd.setTool(id) };
@@ -1018,41 +1033,57 @@ export const workspaceItems = (ctx: Pick<MenuContext, "workspace" | "cmd">): Men
       .map((w) => ({ label: w.name, checked: w.id === active.id, onSelect: () => ctx.cmd.switchWorkspace(w.id) })),
     ...(saved.length ? [sep, ...saved.map((w) => ({ label: w.name, checked: w.id === active.id, onSelect: () => ctx.cmd.switchWorkspace(w.id) }))] : []),
     sep,
-    { label: `Reset “${active.name}”`, disabled: !changed, onSelect: ctx.cmd.resetLayout },
-    ...(active.preset ? [] : [{ label: `Save changes to “${active.name}”`, disabled: !changed, onSelect: ctx.cmd.saveWorkspaceChanges }]),
-    { label: "New workspace…", onSelect: ctx.cmd.newWorkspace },
-    { label: "Manage workspaces…", disabled: !saved.length, onSelect: ctx.cmd.manageWorkspaces },
+    { label: tr("menus.resetName", { name: active.name }), disabled: !changed, onSelect: ctx.cmd.resetLayout },
+    ...(active.preset ? [] : [{ label: tr("menus.saveChangesToName", { name: active.name }), disabled: !changed, onSelect: ctx.cmd.saveWorkspaceChanges }]),
+    { label: tr("menus.newWorkspace"), onSelect: ctx.cmd.newWorkspace },
+    { label: tr("menus.manageWorkspaces"), disabled: !saved.length, onSelect: ctx.cmd.manageWorkspaces },
+  ];
+};
+
+/** Window ▸ Theme: the built-in and saved themes, and the way into the settings. */
+export const themeItems = (ctx: Pick<MenuContext, "themes" | "activeTheme" | "themeModified" | "cmd">): MenuEntry[] => {
+  const item = (t: MenuContext["themes"][number]): MenuEntry => ({
+    label: t.id === ctx.activeTheme && ctx.themeModified ? tr("menus.nameChanged", { name: t.name }) : t.name,
+    checked: t.id === ctx.activeTheme,
+    onSelect: () => ctx.cmd.switchTheme(t.id),
+  });
+  const saved = ctx.themes.filter((t) => !t.builtin);
+  return [
+    ...ctx.themes.filter((t) => t.builtin).map(item),
+    ...(saved.length ? [sep, ...saved.map(item)] : []),
+    sep,
+    { label: tr("menus.customise"), onSelect: ctx.cmd.appearance },
   ];
 };
 
 /** Which edge the tool strip docks on (Window ▸ Layout ▸ Tools, and right-click on the strip). */
 export const toolbarSideItems = (ctx: MenuContext): MenuEntry[] =>
   (["left", "right"] as const).map((side) => ({
-    label: `Dock on the ${side}`,
+    label: tr("menus.dockOnTheSide", { side }),
     checked: ctx.workspace.toolbarSide === side,
     onSelect: () => ctx.cmd.setToolbarSide(side),
   }));
 
 /** Wrap or scroll the options bar (Window ▸ Layout, and right-click on the bar). */
 export const optionsOverflowItems = (ctx: MenuContext): MenuEntry[] => [
-  { label: "Wrap onto more rows", checked: ctx.workspace.optionsBarOverflow === "wrap", onSelect: () => ctx.cmd.setOptionsOverflow("wrap") },
-  { label: "Scroll sideways", checked: ctx.workspace.optionsBarOverflow === "scroll", onSelect: () => ctx.cmd.setOptionsOverflow("scroll") },
+  { label: tr("menus.wrapOntoMoreRows"), checked: ctx.workspace.optionsBarOverflow === "wrap", onSelect: () => ctx.cmd.setOptionsOverflow("wrap") },
+  { label: tr("menus.scrollSideways"), checked: ctx.workspace.optionsBarOverflow === "scroll", onSelect: () => ctx.cmd.setOptionsOverflow("scroll") },
 ];
 
 /** Right-click on the tool strip's background. */
 export const toolbarStripMenu = (ctx: MenuContext): MenuEntry[] => [
   ...toolbarSideItems(ctx),
   sep,
-  { label: "Hide tools", onSelect: () => ctx.cmd.toggleBar("showToolbar") },
-  { label: "Distraction-free mode", shortcut: sc("view.focus"), onSelect: ctx.cmd.toggleFocus },
+  { label: tr("menus.hideTools"), onSelect: () => ctx.cmd.toggleBar("showToolbar") },
+  { label: tr("menus.distractionFreeMode"), shortcut: sc("view.focus"), onSelect: ctx.cmd.toggleFocus },
 ];
 
 /** Right-click on the options bar's background. */
 export const optionsBarMenu = (ctx: MenuContext): MenuEntry[] => [
-  { kind: "heading", label: "When the options don't fit" },
+  { kind: "heading", label: tr("menus.whenTheOptionsDontFit") },
   ...optionsOverflowItems(ctx),
   sep,
-  { label: "Hide tool options bar", onSelect: () => ctx.cmd.toggleBar("showOptionsBar") },
+  { label: tr("menus.hideToolOptionsBar"), onSelect: () => ctx.cmd.toggleBar("showOptionsBar") },
 ];
 
 export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
@@ -1060,14 +1091,14 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
   const nothing = selectedCount === 0;
   return [
     {
-      label: "File",
+      label: tr("common.file"),
       items: [
-        { label: "Home", onSelect: cmd.home },
-        { label: "New project…", onSelect: cmd.newProject },
-        { kind: "submenu", label: "New design", items: ctx.presets.map((p) => ({ label: p.label, onSelect: () => cmd.newDesign(p) })) },
+        { label: tr("common.home"), onSelect: cmd.home },
+        { label: tr("menus.newProject"), onSelect: cmd.newProject },
+        { kind: "submenu", label: tr("menus.newDesign"), items: ctx.presets.map((p) => ({ label: p.label, onSelect: () => cmd.newDesign(p) })) },
         {
           kind: "submenu",
-          label: "Open design",
+          label: tr("menus.openDesign"),
           items: ctx.designs.map((d) => ({
             label: d.name,
             checked: d.id === ctx.activeDesign.id,
@@ -1075,32 +1106,32 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
           })),
         },
         {
-          label: "Close tab",
+          label: tr("menus.closeTab"),
           onSelect: () => cmd.closeTab(ctx.activeDesign.id),
           disabled: ctx.openIds.length <= 1,
         },
         sep,
-        { label: "Open project…", onSelect: cmd.openProject },
-        { label: "Save project…", shortcut: sc("file.save"), onSelect: cmd.saveProject },
-        { label: "Autosave & recovery…", onSelect: cmd.autosave },
+        { label: tr("menus.openProject"), onSelect: cmd.openProject },
+        { label: tr("menus.saveProject"), shortcut: sc("file.save"), onSelect: cmd.saveProject },
+        { label: tr("menus.autosaveRecovery"), onSelect: cmd.autosave },
         sep,
-        { label: "Place Embedded…", onSelect: cmd.placeEmbedded },
-        { label: "Import…", shortcut: sc("file.import"), onSelect: cmd.importFile },
-        { label: "Export image or PDF…", shortcut: sc("file.export"), onSelect: cmd.exportImage },
-        { label: "Export slices…", onSelect: cmd.exportSlices, disabled: !ctx.activeDesign.slices?.length },
-        { label: "Export animated GIF…", onSelect: cmd.exportGif },
-        { label: "Export this design…", onSelect: cmd.exportActive },
-        { label: "Export all designs…", onSelect: cmd.exportAll },
+        { label: tr("menus.placeEmbedded"), onSelect: cmd.placeEmbedded },
+        { label: tr("common.import2"), shortcut: sc("file.import"), onSelect: cmd.importFile },
+        { label: tr("menus.exportImageOrPdf"), shortcut: sc("file.export"), onSelect: cmd.exportImage },
+        { label: tr("menus.exportSlices"), onSelect: cmd.exportSlices, disabled: !ctx.activeDesign.slices?.length },
+        { label: tr("menus.exportAnimatedGif"), onSelect: cmd.exportGif },
+        { label: tr("menus.exportThisDesign"), onSelect: cmd.exportActive },
+        { label: tr("menus.exportAllDesigns"), onSelect: cmd.exportAll },
         sep,
-        { label: "Duplicate design", onSelect: cmd.duplicateDesign },
-        { label: "Delete design…", onSelect: cmd.deleteDesign, disabled: ctx.designs.length <= 1, danger: true },
+        { label: tr("menus.duplicateDesign"), onSelect: cmd.duplicateDesign },
+        { label: tr("menus.deleteDesign"), onSelect: cmd.deleteDesign, disabled: ctx.designs.length <= 1, danger: true },
         sep,
-        { label: ctx.batchRunning ? "Batch process… (running)" : "Batch process…", shortcut: sc("file.batch"), onSelect: cmd.batch },
+        { label: ctx.batchRunning ? tr("menus.batchProcessRunning") : tr("menus.batchProcess"), shortcut: sc("file.batch"), onSelect: cmd.batch },
         sep,
-        { label: "Labels from CSV…", onSelect: cmd.dataMerge },
-        { label: "Print…", shortcut: sc("file.print"), onSelect: cmd.print },
+        { label: tr("menus.labelsFromCsv"), onSelect: cmd.dataMerge },
+        { label: tr("menus.print"), shortcut: sc("file.print"), onSelect: cmd.print },
         {
-          label: "Print with annotations…",
+          label: tr("menus.printWithAnnotations"),
           shortcut: sc("file.printAnnotations"),
           onSelect: cmd.printAnnotated,
           disabled: !hasAnnotations(ctx.activeDesign),
@@ -1108,129 +1139,129 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
       ],
     },
     {
-      label: "Edit",
+      label: tr("common.edit"),
       items: [
-        { label: ctx.canUndo && ctx.undoLabel ? `Undo ${ctx.undoLabel}` : "Undo", shortcut: sc("edit.undo"), onSelect: cmd.undo, disabled: !ctx.canUndo },
-        { label: ctx.canRedo && ctx.redoLabel ? `Redo ${ctx.redoLabel}` : "Redo", shortcut: sc("edit.redo"), onSelect: cmd.redo, disabled: !ctx.canRedo },
+        { label: ctx.canUndo && ctx.undoLabel ? tr("menus.undoUndolabel", { undoLabel: ctx.undoLabel }) : tr("common.undo"), shortcut: sc("edit.undo"), onSelect: cmd.undo, disabled: !ctx.canUndo },
+        { label: ctx.canRedo && ctx.redoLabel ? tr("menus.redoRedolabel", { redoLabel: ctx.redoLabel }) : tr("common.redo"), shortcut: sc("edit.redo"), onSelect: cmd.redo, disabled: !ctx.canRedo },
         sep,
-        { label: "Duplicate", shortcut: sc("edit.duplicate"), onSelect: cmd.duplicate, disabled: nothing },
-        { label: "Delete", shortcut: sc("edit.delete"), onSelect: cmd.deleteSelection, disabled: nothing },
+        { label: tr("common.duplicate"), shortcut: sc("edit.duplicate"), onSelect: cmd.duplicate, disabled: nothing },
+        { label: tr("common.delete"), shortcut: sc("edit.delete"), onSelect: cmd.deleteSelection, disabled: nothing },
         sep,
-        { label: "Select all layers", shortcut: sc("edit.selectAllLayers"), onSelect: cmd.selectAll },
-        { label: "Deselect", shortcut: "Esc", onSelect: cmd.deselect, disabled: nothing },
+        { label: tr("common.selectAllLayers"), shortcut: sc("edit.selectAllLayers"), onSelect: cmd.selectAll },
+        { label: tr("common.deselect"), shortcut: "Esc", onSelect: cmd.deselect, disabled: nothing },
         sep,
-        { label: "Find and replace…", shortcut: sc("edit.findReplace"), onSelect: cmd.findReplace },
-        { label: "Check spelling…", shortcut: sc("edit.spelling"), onSelect: cmd.checkSpelling },
+        { label: tr("menus.findAndReplace"), shortcut: sc("edit.findReplace"), onSelect: cmd.findReplace },
+        { label: tr("menus.checkSpelling"), shortcut: sc("edit.spelling"), onSelect: cmd.checkSpelling },
         sep,
         {
-          label: "Free Transform",
+          label: tr("common.freeTransform"),
           shortcut: sc("edit.transform"),
           onSelect: () => cmd.transform("free"),
           disabled: nothing && !ctx.transform,
           checked: ctx.transform ? ctx.transform.mode === "free" : undefined,
         },
-        { kind: "submenu", label: "Transform", items: transformItems(ctx), disabled: nothing && !ctx.transform },
+        { kind: "submenu", label: tr("common.transform"), items: transformItems(ctx), disabled: nothing && !ctx.transform },
         // As in Photoshop, the two mesh warps sit with the transforms. On a smart object each is a smart filter.
-        { label: "Puppet Warp", onSelect: () => cmd.filter("puppetWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected },
-        { label: "Perspective Warp", onSelect: () => cmd.filter("perspectiveWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected },
+        { label: tr("common.puppetWarp"), onSelect: () => cmd.filter("puppetWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected },
+        { label: tr("common.perspectiveWarp"), onSelect: () => cmd.filter("perspectiveWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected },
         sep,
-        { label: "Fill…", shortcut: sc("edit.fill"), onSelect: () => cmd.fill() },
-        { label: "Fill with foreground colour", shortcut: sc("edit.fillForeground"), onSelect: () => cmd.quickFill("foreground") },
-        { label: "Fill with background colour", shortcut: sc("edit.fillBackground"), onSelect: () => cmd.quickFill("background") },
-        { label: "Content-Aware Fill…", onSelect: () => cmd.fill("content-aware"), disabled: !ctx.hasPixelSelection },
-        { label: "Define Pattern…", onSelect: cmd.definePattern },
+        { label: tr("common.fill2"), shortcut: sc("edit.fill"), onSelect: () => cmd.fill() },
+        { label: tr("menus.fillWithForegroundColour"), shortcut: sc("edit.fillForeground"), onSelect: () => cmd.quickFill("foreground") },
+        { label: tr("menus.fillWithBackgroundColour"), shortcut: sc("edit.fillBackground"), onSelect: () => cmd.quickFill("background") },
+        { label: tr("menus.contentAwareFill"), onSelect: () => cmd.fill("content-aware"), disabled: !ctx.hasPixelSelection },
+        { label: tr("menus.definePattern"), onSelect: cmd.definePattern },
         sep,
-        { kind: "heading", label: "Generative AI" },
+        { kind: "heading", label: tr("menus.generativeAi") },
         {
-          label: "Generative fill…",
+          label: tr("menus.generativeFill"),
           onSelect: cmd.generativeFill,
           disabled: !ctx.hasPixelSelection || (!ctx.aiCan("inpaint") && !ctx.aiCan("remove")),
         },
         {
-          label: "Remove selected (no prompt)",
+          label: tr("menus.removeSelectedNoPrompt"),
           onSelect: cmd.generativeRemove,
           disabled: !ctx.hasPixelSelection || (!ctx.aiCan("remove") && !ctx.aiCan("inpaint")),
         },
-        { label: "Generate image…", onSelect: cmd.generateImage },
-        { label: "AI models…", onSelect: cmd.aiModels },
+        { label: tr("menus.generateImage"), onSelect: cmd.generateImage },
+        { label: tr("menus.aiModels"), onSelect: cmd.aiModels },
         sep,
-        { label: "Clear undo history", onSelect: cmd.clearHistory, disabled: !ctx.canUndo && !ctx.canRedo },
-        { label: "Memory & scratch disks…", onSelect: () => cmd.memory("usage") },
-        { label: "Preset library…", onSelect: cmd.presetLibrary },
-        { label: "Appearance & workspace…", onSelect: cmd.appearance },
+        { label: tr("menus.clearUndoHistory"), onSelect: cmd.clearHistory, disabled: !ctx.canUndo && !ctx.canRedo },
+        { label: tr("menus.memoryScratchDisks"), onSelect: () => cmd.memory("usage") },
+        { label: tr("menus.presetLibrary"), onSelect: cmd.presetLibrary },
+        { label: tr("menus.appearanceWorkspace"), onSelect: cmd.appearance },
       ],
     },
     {
-      label: "Image",
+      label: tr("common.image"),
       items: [
-        { kind: "submenu", label: "Mode", items: modeItems(ctx) },
+        { kind: "submenu", label: tr("common.mode"), items: modeItems(ctx) },
         sep,
-        { label: "Crop canvas", shortcut: toolShortcut("crop"), onSelect: ctx.cmd.cropCanvas },
-        { label: "Reveal all", onSelect: ctx.cmd.revealAll, disabled: !ctx.hasHiddenContent },
+        { label: tr("menus.cropCanvas"), shortcut: toolShortcut("crop"), onSelect: ctx.cmd.cropCanvas },
+        { label: tr("menus.revealAll"), onSelect: ctx.cmd.revealAll, disabled: !ctx.hasHiddenContent },
         sep,
         ...imageItems(ctx),
       ],
     },
     {
-      label: "Layer",
+      label: tr("common.layer"),
       items: [
         {
           kind: "submenu",
-          label: "New layer",
+          label: tr("menus.newLayer"),
           items: [
-            { label: "Text", shortcut: toolShortcut("text"), onSelect: () => cmd.addLayer("text") },
-            { label: "Serial number", shortcut: toolShortcut("number"), onSelect: () => cmd.addLayer("number") },
-            { label: "Barcode or QR code", shortcut: toolShortcut("barcode"), onSelect: () => cmd.addLayer("barcode") },
-            { label: "Shape", shortcut: toolShortcut("shape"), onSelect: () => cmd.addLayer("shape") },
-            { label: "Pixel layer", onSelect: cmd.newPixelLayer },
-            { label: "Image (Place Embedded…)", onSelect: cmd.placeEmbedded },
+            { label: tr("common.text"), shortcut: toolShortcut("text"), onSelect: () => cmd.addLayer("text") },
+            { label: tr("common.serialNumber"), shortcut: toolShortcut("number"), onSelect: () => cmd.addLayer("number") },
+            { label: tr("menus.barcodeOrQrCode"), shortcut: toolShortcut("barcode"), onSelect: () => cmd.addLayer("barcode") },
+            { label: tr("common.shape"), shortcut: toolShortcut("shape"), onSelect: () => cmd.addLayer("shape") },
+            { label: tr("menus.pixelLayer"), onSelect: cmd.newPixelLayer },
+            { label: tr("menus.imagePlaceEmbedded"), onSelect: cmd.placeEmbedded },
             sep,
-            { label: "Layer via copy", shortcut: sc("layer.viaCopy"), onSelect: cmd.layerViaCopy, disabled: !ctx.hasPixelSelection },
-            { label: "Selection as shape", onSelect: cmd.shapeFromSelection, disabled: !ctx.hasPixelSelection },
+            { label: tr("common.layerViaCopy"), shortcut: sc("layer.viaCopy"), onSelect: cmd.layerViaCopy, disabled: !ctx.hasPixelSelection },
+            { label: tr("menus.selectionAsShape"), onSelect: cmd.shapeFromSelection, disabled: !ctx.hasPixelSelection },
           ],
         },
-        { kind: "submenu", label: "New fill layer", items: fillLayerItems(cmd) },
-        { kind: "submenu", label: "New adjustment layer", items: adjustmentLayerItems(cmd) },
-        { kind: "submenu", label: "Layer mask", items: maskItems(ctx), disabled: selectedCount !== 1 },
-        { kind: "submenu", label: "Vector mask", items: vectorMaskItems(ctx), disabled: selectedCount !== 1 },
-        { kind: "submenu", label: "Combine shapes", items: combineShapeItems(ctx), disabled: (ctx.shapeOps?.combinable ?? 0) < 2 && !ctx.shapeOps?.mergeable },
-        { label: "Group layers", shortcut: sc("layer.group"), onSelect: cmd.group, disabled: nothing },
-        { label: "Ungroup", shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup, disabled: !ctx.groupSelected },
+        { kind: "submenu", label: tr("menus.newFillLayer"), items: fillLayerItems(cmd) },
+        { kind: "submenu", label: tr("menus.newAdjustmentLayer"), items: adjustmentLayerItems(cmd) },
+        { kind: "submenu", label: tr("menus.layerMask"), items: maskItems(ctx), disabled: selectedCount !== 1 },
+        { kind: "submenu", label: tr("menus.vectorMask"), items: vectorMaskItems(ctx), disabled: selectedCount !== 1 },
+        { kind: "submenu", label: tr("common.combineShapes"), items: combineShapeItems(ctx), disabled: (ctx.shapeOps?.combinable ?? 0) < 2 && !ctx.shapeOps?.mergeable },
+        { label: tr("menus.groupLayers"), shortcut: sc("layer.group"), onSelect: cmd.group, disabled: nothing },
+        { label: tr("common.ungroup"), shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup, disabled: !ctx.groupSelected },
         sep,
-        { kind: "submenu", label: "Smart Objects", items: smartObjectItems(ctx) },
-        { kind: "submenu", label: "Linked layers", items: linkedItems(ctx) },
-        { kind: "submenu", label: "Rasterize", items: rasterizeItems(ctx), disabled: selectedCount !== 1 },
+        { kind: "submenu", label: tr("menus.smartObjects"), items: smartObjectItems(ctx) },
+        { kind: "submenu", label: tr("menus.linkedLayers"), items: linkedItems(ctx) },
+        { kind: "submenu", label: tr("common.rasterize"), items: rasterizeItems(ctx), disabled: selectedCount !== 1 },
         sep,
         ...effectItems(ctx),
-        { label: "Blending options…", onSelect: () => cmd.blendingOptions(), disabled: selectedCount !== 1 },
-        { label: "Layer properties…", onSelect: () => cmd.properties(), disabled: selectedCount !== 1 },
+        { label: tr("menus.blendingOptions"), onSelect: () => cmd.blendingOptions(), disabled: selectedCount !== 1 },
+        { label: tr("menus.layerProperties"), onSelect: () => cmd.properties(), disabled: selectedCount !== 1 },
         {
-          label: selected?.visible === false ? "Show layer" : "Hide layer",
+          label: selected?.visible === false ? tr("menus.showLayer") : tr("menus.hideLayer"),
           onSelect: cmd.toggleVisible,
           disabled: selectedCount !== 1,
         },
         sep,
-        { kind: "submenu", label: "Arrange", items: arrangeItems(ctx, nothing), disabled: nothing },
+        { kind: "submenu", label: tr("common.arrange"), items: arrangeItems(ctx, nothing), disabled: nothing },
         {
           kind: "submenu",
-          label: selectedCount > 1 ? "Align selection" : "Align to label",
+          label: selectedCount > 1 ? tr("menus.alignSelection") : tr("menus.alignToLabel"),
           items: alignItems(ctx, false, nothing),
           disabled: nothing,
         },
       ],
     },
-    { label: "Select", items: selectItems(ctx) },
-    { label: "Filter", items: filterItems(ctx) },
+    { label: tr("common.select"), items: selectItems(ctx) },
+    { label: tr("common.filter"), items: filterItems(ctx) },
     {
-      label: "View",
+      label: tr("common.view"),
       items: [
-        { label: "Zoom in", shortcut: sc("view.zoomIn"), onSelect: cmd.zoomIn },
-        { label: "Zoom out", shortcut: sc("view.zoomOut"), onSelect: cmd.zoomOut },
-        { label: "Fit on screen", shortcut: sc("view.fit"), checked: ctx.zoomIsFit, onSelect: cmd.fit },
-        { label: "Actual size", shortcut: sc("view.actualSize"), onSelect: cmd.actualSize },
+        { label: tr("common.zoomIn"), shortcut: sc("view.zoomIn"), onSelect: cmd.zoomIn },
+        { label: tr("common.zoomOut"), shortcut: sc("view.zoomOut"), onSelect: cmd.zoomOut },
+        { label: tr("menus.fitOnScreen"), shortcut: sc("view.fit"), checked: ctx.zoomIsFit, onSelect: cmd.fit },
+        { label: tr("menus.actualSize"), shortcut: sc("view.actualSize"), onSelect: cmd.actualSize },
         {
           kind: "submenu",
-          label: "Zoom to",
+          label: tr("menus.zoomTo"),
           items: ZOOM_PRESETS.map((pct) => ({
             label: `${pct}%`,
             checked: !ctx.zoomIsFit && ctx.zoomPercent === pct,
@@ -1238,72 +1269,87 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
           })),
         },
         {
-          label: "Navigator",
+          label: tr("menus.navigator"),
           checked: ws.panels.navigator.visible && !ws.focusMode,
           onSelect: () => cmd.togglePanel("navigator"),
         },
         sep,
-        { label: "Grid", shortcut: sc("view.grid"), checked: ctx.showGrid, onSelect: cmd.toggleGrid },
-        { label: "Snap to grid", checked: ctx.snap, onSelect: cmd.toggleSnap },
+        { label: tr("menus.proofSetup"), onSelect: cmd.proofSetup },
+        { label: tr("menus.proofColors"), shortcut: sc("view.proofColors"), checked: ws.color.proof, onSelect: cmd.toggleProof },
+        { label: tr("menus.gamutWarning"), shortcut: sc("view.gamutWarning"), checked: ws.color.gamutWarning, onSelect: cmd.toggleGamutWarning },
+        sep,
+        { label: tr("common.grid"), shortcut: sc("view.grid"), checked: ctx.showGrid, onSelect: cmd.toggleGrid },
+        { label: tr("menus.snapToGrid"), checked: ctx.snap, onSelect: cmd.toggleSnap },
         sep,
         ...guideToggleItems(ctx),
-        { kind: "submenu", label: "Guides", items: guideItems(ctx) },
-        { label: "Annotations", shortcut: sc("view.annotations"), checked: ctx.workspace.annotations.show, onSelect: cmd.toggleAnnotations },
-        { label: "Slices", checked: ctx.workspace.slices.show, onSelect: cmd.toggleSlices },
-        { kind: "submenu", label: "Clear annotations", items: annotationItems(ctx) },
+        { kind: "submenu", label: tr("common.guides"), items: guideItems(ctx) },
+        { label: tr("menus.annotations"), shortcut: sc("view.annotations"), checked: ctx.workspace.annotations.show, onSelect: cmd.toggleAnnotations },
+        { label: tr("common.slices"), checked: ctx.workspace.slices.show, onSelect: cmd.toggleSlices },
+        { kind: "submenu", label: tr("menus.clearAnnotations"), items: annotationItems(ctx) },
         {
           kind: "submenu",
-          label: "Ruler units",
+          label: tr("menus.rulerUnits"),
           items: [
-            { label: "Millimetres", checked: ctx.activeDesign.unit === "mm", onSelect: () => cmd.setRulerUnit("mm") },
-            { label: "Centimetres", checked: ctx.activeDesign.unit === "cm", onSelect: () => cmd.setRulerUnit("cm") },
+            { label: tr("common.millimetres"), checked: ctx.activeDesign.unit === "mm", onSelect: () => cmd.setRulerUnit("mm") },
+            { label: tr("common.centimetres"), checked: ctx.activeDesign.unit === "cm", onSelect: () => cmd.setRulerUnit("cm") },
           ],
         },
         sep,
-        { label: "Distraction-free mode", shortcut: sc("view.focus"), checked: ws.focusMode, onSelect: cmd.toggleFocus },
+        { label: tr("menus.distractionFreeMode"), shortcut: sc("view.focus"), checked: ws.focusMode, onSelect: cmd.toggleFocus },
       ],
     },
     {
-      label: "Window",
+      label: tr("menus.window"),
       items: [
-        { kind: "submenu", label: "Workspace", items: workspaceItems(ctx) },
+        { kind: "submenu", label: tr("common.workspace"), items: workspaceItems(ctx) },
         sep,
-        { kind: "heading", label: "Panels" },
+        { kind: "heading", label: tr("menus.panels") },
         ...(Object.keys(PANEL_TITLES) as PanelId[]).map((id) => ({
           label: PANEL_TITLES[id],
           checked: ws.panels[id].visible && !ws.focusMode,
           onSelect: () => cmd.togglePanel(id),
         })),
         sep,
-        { kind: "heading", label: "Bars" },
-        { label: "Tools", checked: ws.showToolbar, onSelect: () => cmd.toggleBar("showToolbar") },
-        { label: "Tool options", checked: ws.showOptionsBar, onSelect: () => cmd.toggleBar("showOptionsBar") },
-        { label: "Document tabs", checked: ws.showTabs, onSelect: () => cmd.toggleBar("showTabs") },
-        { label: "Status bar", checked: ws.showStatusBar, onSelect: () => cmd.toggleBar("showStatusBar") },
+        { kind: "heading", label: tr("menus.bars") },
+        { label: tr("common.tools"), checked: ws.showToolbar, onSelect: () => cmd.toggleBar("showToolbar") },
+        { label: tr("menus.toolOptions"), checked: ws.showOptionsBar, onSelect: () => cmd.toggleBar("showOptionsBar") },
+        { label: tr("menus.documentTabs"), checked: ws.showTabs, onSelect: () => cmd.toggleBar("showTabs") },
+        { label: tr("menus.statusBar"), checked: ws.showStatusBar, onSelect: () => cmd.toggleBar("showStatusBar") },
         sep,
-        { kind: "heading", label: "Layout" },
-        { kind: "submenu", label: "Tools", items: toolbarSideItems(ctx) },
-        { kind: "submenu", label: "Tool options that don't fit", items: optionsOverflowItems(ctx) },
+        { kind: "heading", label: tr("common.layout") },
+        { kind: "submenu", label: tr("common.tools"), items: toolbarSideItems(ctx) },
+        { kind: "submenu", label: tr("menus.toolOptionsThatDontFit"), items: optionsOverflowItems(ctx) },
         {
-          label: "Fold docks in narrow windows",
+          label: tr("menus.foldDocksInNarrowWindows"),
           checked: ws.autoCompact,
           onSelect: cmd.toggleAutoCompact,
         },
-        { label: "Distraction-free mode", shortcut: sc("view.focus"), checked: ws.focusMode, onSelect: cmd.toggleFocus },
+        { label: tr("menus.distractionFreeMode"), shortcut: sc("view.focus"), checked: ws.focusMode, onSelect: cmd.toggleFocus },
         sep,
-        // Resetting the panels is Workspace ▸ Reset “…” (above); the full reset, appearance and all, is in this dialog.
-        { label: "Appearance & workspace…", onSelect: cmd.appearance },
+        { kind: "submenu", label: tr("menus.theme"), items: themeItems(ctx) },
+        {
+          kind: "submenu",
+          label: tr("menus.language"),
+          items: [
+            { label: tr("menus.automaticLanguage", { language: LOCALES.find((l) => l.id === autoLocale())?.name ?? "English" }), checked: getLocaleChoice() === "auto", onSelect: () => cmd.setLanguage("auto") },
+            sep,
+            // Each language by its own name: that is how its readers look for it.
+            ...LOCALES.map((l) => ({ label: l.name, checked: getLocaleChoice() === l.id, onSelect: () => cmd.setLanguage(l.id) })),
+          ],
+        },
+        // Resetting the panels is Workspace ▸ Reset “…” (above); the full reset is in this dialog.
+        { label: tr("menus.appearanceWorkspace"), onSelect: cmd.appearance },
       ],
     },
     {
-      label: "Help",
+      label: tr("menus.help"),
       items: [
-        { label: "Keyboard shortcuts", shortcut: sc("help.shortcuts"), onSelect: cmd.shortcuts },
-        { label: "Reduce memory use…", onSelect: () => cmd.memory("tips") },
+        { label: tr("common.keyboardShortcuts"), shortcut: sc("help.shortcuts"), onSelect: cmd.shortcuts },
+        { label: tr("menus.reduceMemoryUse"), onSelect: () => cmd.memory("tips") },
         sep,
-        { kind: "heading", label: "Tools" },
+        { kind: "heading", label: tr("common.tools") },
         ...TOOLS.map((t) => ({
-          label: `${t.label} tool`,
+          label: tr("menus.labelTool", { label: t.label }),
           shortcut: toolShortcut(t.id),
           checked: ctx.tool === t.id,
           onSelect: () => cmd.setTool(t.id),
@@ -1321,7 +1367,7 @@ export const colorTagItems = (ctx: MenuContext): MenuEntry[] => {
     ? (ctx.activeDesign.elements.find((e) => e.id === id) ?? ctx.activeDesign.groups?.find((g) => g.id === id))?.colorTag
     : undefined;
   return [
-    { label: "No colour", checked: ctx.selectedCount === 1 && !one, onSelect: () => ctx.cmd.setColorTag(null) },
+    { label: tr("menus.noColour"), checked: ctx.selectedCount === 1 && !one, onSelect: () => ctx.cmd.setColorTag(null) },
     sep,
     ...COLOR_TAGS.map((c) => ({ label: c.label, checked: one === c.tag, onSelect: () => ctx.cmd.setColorTag(c.tag) })),
   ];
@@ -1335,49 +1381,49 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
   if (!multi && selected) {
     if (selected.type === "text") {
       typeItems.push(
-        { label: "Edit text…", onSelect: () => cmd.properties("text") },
-        { label: "Character…", onSelect: () => cmd.properties("character") },
-        { label: "Paragraph…", onSelect: () => cmd.properties("paragraph") },
+        { label: tr("menus.editText"), onSelect: () => cmd.properties("text") },
+        { label: tr("menus.character"), onSelect: () => cmd.properties("character") },
+        { label: tr("menus.paragraph"), onSelect: () => cmd.properties("paragraph") },
         sep
       );
     } else if (selected.type === "number") {
       typeItems.push(
-        { label: "Numbering…", onSelect: () => cmd.properties("numbering") },
-        { label: "Character…", onSelect: () => cmd.properties("character") },
+        { label: tr("menus.numbering"), onSelect: () => cmd.properties("numbering") },
+        { label: tr("menus.character"), onSelect: () => cmd.properties("character") },
         sep
       );
     } else if (selected.type === "shape") {
       typeItems.push(
-        { label: "Shape…", onSelect: () => cmd.properties("shape") },
-        { label: "Fill…", onSelect: () => cmd.properties("fill") },
-        { label: "Stroke…", onSelect: () => cmd.properties("border") },
+        { label: tr("menus.shape"), onSelect: () => cmd.properties("shape") },
+        { label: tr("common.fill2"), onSelect: () => cmd.properties("fill") },
+        { label: tr("menus.stroke"), onSelect: () => cmd.properties("border") },
         sep
       );
     } else if (selected.type === "image") {
-      typeItems.push({ kind: "submenu", label: "Image", items: imageItems(ctx) }, sep);
+      typeItems.push({ kind: "submenu", label: tr("common.image"), items: imageItems(ctx) }, sep);
     } else if (selected.type === "raster") {
       typeItems.push(...effectItems(ctx), sep, ...generativeLayerItems(ctx), sep);
     } else if (selected.type === "smart") {
       typeItems.push(
-        { label: "Edit Contents", onSelect: cmd.editContents },
-        { label: "New Smart Object via Copy", onSelect: cmd.smartObjectViaCopy },
-        { label: "Replace Contents…", onSelect: cmd.replaceContents },
-        { label: "Export Contents…", onSelect: cmd.exportContents },
+        { label: tr("menus.editContents"), onSelect: cmd.editContents },
+        { label: tr("menus.newSmartObjectViaCopy"), onSelect: cmd.smartObjectViaCopy },
+        { label: tr("menus.replaceContents"), onSelect: cmd.replaceContents },
+        { label: tr("menus.exportContents"), onSelect: cmd.exportContents },
         {
-          label: "Reset Transform",
+          label: tr("common.resetTransform"),
           onSelect: cmd.resetSmartTransform,
           disabled: !isSmartTransformed(selected, ctx.smartSource ?? null),
         },
-        { label: "Convert to Layers", onSelect: cmd.convertToLayers },
-        { label: "Rasterize Layer", onSelect: cmd.rasterize },
-        { kind: "submenu", label: "Filter", items: filterItems(ctx) },
+        { label: tr("common.convertToLayers"), onSelect: cmd.convertToLayers },
+        { label: tr("menus.rasterizeLayer"), onSelect: cmd.rasterize },
+        { kind: "submenu", label: tr("common.filter"), items: filterItems(ctx) },
         sep
       );
     } else if (selected.type === "adjustment") {
       typeItems.push(
-        { label: "Edit adjustment…", onSelect: () => cmd.properties("adjustment") },
+        { label: tr("menus.editAdjustment"), onSelect: () => cmd.properties("adjustment") },
         ...(isAdjustmentLayer(selected)
-          ? [{ label: "Clip to layer below", checked: !!selected.clip, onSelect: () => cmd.toggleClip() }]
+          ? [{ label: tr("menus.clipToLayerBelow"), checked: !!selected.clip, onSelect: () => cmd.toggleClip() }]
           : []),
         sep
       );
@@ -1386,58 +1432,58 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
     const fillLayer = selected.type === "adjustment" && !isAdjustmentLayer(selected);
     if (kindOfLayer === "text" || kindOfLayer === "number" || kindOfLayer === "shape" || fillLayer) {
       typeItems.push({
-        label: kindOfLayer === "shape" ? "Rasterize Shape" : fillLayer ? "Rasterize Fill" : "Rasterize Type",
+        label: kindOfLayer === "shape" ? tr("menus.rasterizeShape") : fillLayer ? tr("menus.rasterizeFill") : tr("menus.rasterizeType"),
         onSelect: cmd.rasterize,
       });
     }
     if (selected.type === "image" || selected.type === "raster") {
-      typeItems.push({ kind: "submenu", label: "Filter", items: filterItems(ctx) });
+      typeItems.push({ kind: "submenu", label: tr("common.filter"), items: filterItems(ctx) });
     }
     typeItems.push(
-      { label: "Blending options…", onSelect: () => cmd.blendingOptions() },
-      { kind: "submenu", label: "Layer mask", items: maskItems(ctx) },
-      { kind: "submenu", label: "Vector mask", items: vectorMaskItems(ctx) },
+      { label: tr("menus.blendingOptions"), onSelect: () => cmd.blendingOptions() },
+      { kind: "submenu", label: tr("menus.layerMask"), items: maskItems(ctx) },
+      { kind: "submenu", label: tr("menus.vectorMask"), items: vectorMaskItems(ctx) },
       sep
     );
   }
-  const visibleLabel = groupSelected ? "Show / hide group" : selected?.visible ? "Hide layer" : "Show layer";
+  const visibleLabel = groupSelected ? tr("menus.showHideGroup") : selected?.visible ? tr("menus.hideLayer") : tr("menus.showLayer");
   return [
-    ...(multi ? [{ kind: "heading" as const, label: `${selectedCount} items` }] : []),
+    ...(multi ? [{ kind: "heading" as const, label: tr("menus.selectedcountItems", { selectedCount }) }] : []),
     ...typeItems,
     ...(!multi
       ? [
           {
-            label: groupSelected ? "Group properties…" : "Layer properties…",
+            label: groupSelected ? tr("menus.groupProperties") : tr("menus.layerProperties"),
             onSelect: () => cmd.properties(groupSelected ? "group" : "layer"),
           },
         ]
       : []),
-    { label: "Duplicate", shortcut: sc("edit.duplicate"), onSelect: cmd.duplicate },
-    { label: "Delete", shortcut: sc("edit.delete"), onSelect: cmd.deleteSelection, danger: true },
+    { label: tr("common.duplicate"), shortcut: sc("edit.duplicate"), onSelect: cmd.duplicate },
+    { label: tr("common.delete"), shortcut: sc("edit.delete"), onSelect: cmd.deleteSelection, danger: true },
     ...(!multi ? [{ label: visibleLabel, onSelect: cmd.toggleVisible }] : []),
-    { kind: "submenu", label: "Colour", items: colorTagItems(ctx) },
+    { kind: "submenu", label: tr("common.colour"), items: colorTagItems(ctx) },
     sep,
-    { label: "Free Transform", shortcut: sc("edit.transform"), onSelect: () => cmd.transform("free") },
-    { kind: "submenu", label: "Transform", items: transformItems(ctx) },
+    { label: tr("common.freeTransform"), shortcut: sc("edit.transform"), onSelect: () => cmd.transform("free") },
+    { kind: "submenu", label: tr("common.transform"), items: transformItems(ctx) },
     ...(!multi && !groupSelected
       ? [
-          { label: "Puppet Warp", onSelect: () => cmd.filter("puppetWarp") },
-          { label: "Perspective Warp", onSelect: () => cmd.filter("perspectiveWarp") },
+          { label: tr("common.puppetWarp"), onSelect: () => cmd.filter("puppetWarp") },
+          { label: tr("common.perspectiveWarp"), onSelect: () => cmd.filter("perspectiveWarp") },
         ]
       : []),
     sep,
-    ...((ctx.shapeOps?.combinable ?? 0) >= 2 || ctx.shapeOps?.mergeable ? [{ kind: "submenu" as const, label: "Combine shapes", items: combineShapeItems(ctx) }] : []),
-    ...(ctx.shapeOps?.shapes ? [{ label: "Load as selection", onSelect: cmd.selectionFromShapes }] : []),
-    { label: "Group layers", shortcut: sc("layer.group"), onSelect: cmd.group },
-    ...(groupSelected ? [{ label: "Ungroup", shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup }] : []),
-    ...(selected?.type === "smart" && !multi ? [] : [{ label: "Convert to Smart Object", onSelect: cmd.convertToSmartObject }]),
-    { kind: "submenu" as const, label: "Linked layers", items: linkedItems(ctx) },
+    ...((ctx.shapeOps?.combinable ?? 0) >= 2 || ctx.shapeOps?.mergeable ? [{ kind: "submenu" as const, label: tr("common.combineShapes"), items: combineShapeItems(ctx) }] : []),
+    ...(ctx.shapeOps?.shapes ? [{ label: tr("menus.loadAsSelection"), onSelect: cmd.selectionFromShapes }] : []),
+    { label: tr("menus.groupLayers"), shortcut: sc("layer.group"), onSelect: cmd.group },
+    ...(groupSelected ? [{ label: tr("common.ungroup"), shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup }] : []),
+    ...(selected?.type === "smart" && !multi ? [] : [{ label: tr("common.convertToSmartObject"), onSelect: cmd.convertToSmartObject }]),
+    { kind: "submenu" as const, label: tr("menus.linkedLayers"), items: linkedItems(ctx) },
     sep,
-    { kind: "submenu", label: "Arrange", items: arrangeItems(ctx, false) },
+    { kind: "submenu", label: tr("common.arrange"), items: arrangeItems(ctx, false) },
     ...(multi
-      ? [{ kind: "submenu" as const, label: "Align selection", items: alignItems(ctx, false, false) }]
+      ? [{ kind: "submenu" as const, label: tr("menus.alignSelection"), items: alignItems(ctx, false, false) }]
       : []),
-    { kind: "submenu", label: "Align to label", items: alignItems(ctx, true, false) },
+    { kind: "submenu", label: tr("menus.alignToLabel"), items: alignItems(ctx, true, false) },
   ];
 };
 
@@ -1447,15 +1493,15 @@ const linkedItems = (ctx: MenuContext): MenuEntry[] => {
   const none = ctx.selectedCount === 0;
   const can = !!link?.otherDesigns;
   return [
-    { label: "Link with the same layer on other designs", onSelect: () => cmd.linkMatching(false), disabled: none || !can },
-    { label: "Link every layer with its match on other designs", onSelect: () => cmd.linkMatching(true), disabled: !can },
-    { label: "Unlink", onSelect: cmd.unlinkLayers, disabled: !link?.selectedLinked },
+    { label: tr("menus.linkWithTheSameLayerOn"), onSelect: () => cmd.linkMatching(false), disabled: none || !can },
+    { label: tr("menus.linkEveryLayerWithItsMatch"), onSelect: () => cmd.linkMatching(true), disabled: !can },
+    { label: tr("menus.unlink"), onSelect: cmd.unlinkLayers, disabled: !link?.selectedLinked },
     sep,
-    { label: "Next linked layer", shortcut: sc("layer.nextLinked"), onSelect: () => cmd.stepLinked(1), disabled: !link?.selectedLinked },
-    { label: "Previous linked layer", shortcut: sc("layer.prevLinked"), onSelect: () => cmd.stepLinked(-1), disabled: !link?.selectedLinked },
+    { label: tr("menus.nextLinkedLayer"), shortcut: sc("layer.nextLinked"), onSelect: () => cmd.stepLinked(1), disabled: !link?.selectedLinked },
+    { label: tr("menus.previousLinkedLayer"), shortcut: sc("layer.prevLinked"), onSelect: () => cmd.stepLinked(-1), disabled: !link?.selectedLinked },
     sep,
-    { label: "Sync edits to linked layers", checked: !!link?.sync, onSelect: () => cmd.setLinkSync({ sync: !link?.sync }) },
-    { label: "Sync position and size too", checked: !!link?.geometry, onSelect: () => cmd.setLinkSync({ geometry: !link?.geometry }), disabled: !link?.sync },
+    { label: tr("menus.syncEditsToLinkedLayers"), checked: !!link?.sync, onSelect: () => cmd.setLinkSync({ sync: !link?.sync }) },
+    { label: tr("menus.syncPositionAndSizeToo"), checked: !!link?.geometry, onSelect: () => cmd.setLinkSync({ geometry: !link?.geometry }), disabled: !link?.sync },
   ];
 };
 
@@ -1464,11 +1510,11 @@ export const buildEffectMenu = (
   actions: { toggle: () => void; duplicate: () => void; remove: () => void; open: () => void },
   enabled: boolean
 ): MenuEntry[] => [
-  { label: enabled ? "Turn effect off" : "Turn effect on", onSelect: actions.toggle },
-  { label: "Duplicate effect", onSelect: actions.duplicate },
-  { label: "Delete effect", onSelect: actions.remove, danger: true },
+  { label: enabled ? tr("menus.turnEffectOff") : tr("menus.turnEffectOn"), onSelect: actions.toggle },
+  { label: tr("menus.duplicateEffect"), onSelect: actions.duplicate },
+  { label: tr("menus.deleteEffect"), onSelect: actions.remove, danger: true },
   { kind: "separator" },
-  { label: "Edit in Properties…", onSelect: actions.open },
+  { label: tr("menus.editInProperties"), onSelect: actions.open },
 ];
 
 /** Right-click on empty canvas. */
@@ -1476,46 +1522,46 @@ export const buildCanvasMenu = (ctx: MenuContext): MenuEntry[] => {
   const { cmd } = ctx;
   const selectionMenu: MenuEntry[] = ctx.hasPixelSelection
     ? [
-        { label: "Deselect", onSelect: cmd.deselectPixels },
-        { label: "Select inverse", onSelect: cmd.inverse },
-        { label: "Select and Mask…", onSelect: cmd.selectAndMask },
-        { label: "Feather…", onSelect: () => cmd.modifySelection("feather") },
-        { label: "Layer via copy", onSelect: cmd.layerViaCopy },
-        { label: "Fill…", onSelect: () => cmd.fill() },
-        { label: "Content-Aware Fill…", onSelect: () => cmd.fill("content-aware") },
-        { label: "Define Pattern…", onSelect: cmd.definePattern },
-        { label: "Generative fill…", onSelect: cmd.generativeFill, disabled: !ctx.aiCan("inpaint") && !ctx.aiCan("remove") },
-        { label: "Remove", onSelect: cmd.generativeRemove, disabled: !ctx.aiCan("remove") && !ctx.aiCan("inpaint") },
+        { label: tr("common.deselect"), onSelect: cmd.deselectPixels },
+        { label: tr("menus.selectInverse"), onSelect: cmd.inverse },
+        { label: tr("common.selectAndMask"), onSelect: cmd.selectAndMask },
+        { label: tr("menus.feather"), onSelect: () => cmd.modifySelection("feather") },
+        { label: tr("common.layerViaCopy"), onSelect: cmd.layerViaCopy },
+        { label: tr("common.fill2"), onSelect: () => cmd.fill() },
+        { label: tr("menus.contentAwareFill"), onSelect: () => cmd.fill("content-aware") },
+        { label: tr("menus.definePattern"), onSelect: cmd.definePattern },
+        { label: tr("menus.generativeFill"), onSelect: cmd.generativeFill, disabled: !ctx.aiCan("inpaint") && !ctx.aiCan("remove") },
+        { label: tr("common.remove"), onSelect: cmd.generativeRemove, disabled: !ctx.aiCan("remove") && !ctx.aiCan("inpaint") },
         sep,
       ]
     : [];
   return [
     ...selectionMenu,
-    { label: "Place Embedded…", onSelect: cmd.placeEmbedded },
+    { label: tr("menus.placeEmbedded"), onSelect: cmd.placeEmbedded },
     {
       kind: "submenu",
-      label: "New layer",
+      label: tr("menus.newLayer"),
       items: [
-        { label: "Text", onSelect: () => cmd.addLayer("text") },
-        { label: "Serial number", onSelect: () => cmd.addLayer("number") },
-        { label: "Barcode or QR code", onSelect: () => cmd.addLayer("barcode") },
-        { label: "Shape", onSelect: () => cmd.addLayer("shape") },
-        { label: "Pixel layer", onSelect: cmd.newPixelLayer },
+        { label: tr("common.text"), onSelect: () => cmd.addLayer("text") },
+        { label: tr("common.serialNumber"), onSelect: () => cmd.addLayer("number") },
+        { label: tr("menus.barcodeOrQrCode"), onSelect: () => cmd.addLayer("barcode") },
+        { label: tr("common.shape"), onSelect: () => cmd.addLayer("shape") },
+        { label: tr("menus.pixelLayer"), onSelect: cmd.newPixelLayer },
       ],
     },
-    { kind: "submenu", label: "New fill or adjustment layer", items: fillOrAdjustmentItems(cmd) },
+    { kind: "submenu", label: tr("common.newFillOrAdjustmentLayer"), items: fillOrAdjustmentItems(cmd) },
     sep,
-    { label: "Select all layers", shortcut: sc("edit.selectAllLayers"), onSelect: cmd.selectAll },
-    { label: "Undo", shortcut: sc("edit.undo"), onSelect: cmd.undo, disabled: !ctx.canUndo },
+    { label: tr("common.selectAllLayers"), shortcut: sc("edit.selectAllLayers"), onSelect: cmd.selectAll },
+    { label: tr("common.undo"), shortcut: sc("edit.undo"), onSelect: cmd.undo, disabled: !ctx.canUndo },
     sep,
-    { label: "Fit on screen", shortcut: sc("view.fit"), onSelect: cmd.fit },
-    { label: "Actual size", shortcut: sc("view.actualSize"), onSelect: cmd.actualSize },
-    { label: "Grid", shortcut: sc("view.grid"), checked: ctx.showGrid, onSelect: cmd.toggleGrid },
-    { label: "Snap to grid", checked: ctx.snap, onSelect: cmd.toggleSnap },
-    { label: "Rulers", shortcut: sc("view.rulers"), checked: ctx.workspace.guides.showRulers, onSelect: cmd.toggleRulers },
-    { kind: "submenu", label: "Guides", items: [...guideToggleItems(ctx).slice(1), sep, ...guideItems(ctx)] },
+    { label: tr("menus.fitOnScreen"), shortcut: sc("view.fit"), onSelect: cmd.fit },
+    { label: tr("menus.actualSize"), shortcut: sc("view.actualSize"), onSelect: cmd.actualSize },
+    { label: tr("common.grid"), shortcut: sc("view.grid"), checked: ctx.showGrid, onSelect: cmd.toggleGrid },
+    { label: tr("menus.snapToGrid"), checked: ctx.snap, onSelect: cmd.toggleSnap },
+    { label: tr("common.rulers"), shortcut: sc("view.rulers"), checked: ctx.workspace.guides.showRulers, onSelect: cmd.toggleRulers },
+    { kind: "submenu", label: tr("common.guides"), items: [...guideToggleItems(ctx).slice(1), sep, ...guideItems(ctx)] },
     sep,
-    { label: "Label properties…", onSelect: () => cmd.properties("document") },
+    { label: tr("menus.labelProperties"), onSelect: () => cmd.properties("document") },
   ];
 };
 
@@ -1528,28 +1574,28 @@ export const buildToolMenu = (ctx: MenuContext, tool: ToolId, resetDefaults: () 
     return [
       {
         kind: "heading",
-        label: sc(`toolCycle.${family.id}`) ? `${family.label} · ${sc(`toolCycle.${family.id}`)} cycles` : family.label,
+        label: sc(`toolCycle.${family.id}`) ? tr("menus.labelShortcutCycles", { label: family.label, shortcut: sc(`toolCycle.${family.id}`) ?? "" }) : family.label,
       },
       ...family.tools.map((id) => {
         const t = TOOLS.find((x) => x.id === id);
         return { label: t?.label ?? id, shortcut: toolShortcut(id), checked: ctx.tool === id, onSelect: () => ctx.cmd.setTool(id) };
       }),
       sep,
-      { label: "Show tool options bar", checked: ctx.workspace.showOptionsBar, onSelect: () => ctx.cmd.toggleBar("showOptionsBar") },
+      { label: tr("menus.showToolOptionsBar"), checked: ctx.workspace.showOptionsBar, onSelect: () => ctx.cmd.toggleBar("showOptionsBar") },
     ];
   }
   return [
-    { kind: "heading", label: toolShortcut(tool) ? `${def?.label ?? ""} tool · ${toolShortcut(tool)}` : `${def?.label ?? ""} tool` },
-    { label: "Use this tool", onSelect: () => ctx.cmd.setTool(tool), checked: ctx.tool === tool },
-    ...(hasDefaults ? [{ label: "Reset tool defaults", onSelect: resetDefaults }] : []),
+    { kind: "heading", label: toolShortcut(tool) ? tr("menus.labelToolShortcut", { label: def?.label ?? "", shortcut: toolShortcut(tool) ?? "" }) : tr("menus.labelTool", { label: def?.label ?? "" }) },
+    { label: tr("menus.useThisTool"), onSelect: () => ctx.cmd.setTool(tool), checked: ctx.tool === tool },
+    ...(hasDefaults ? [{ label: tr("menus.resetToolDefaults"), onSelect: resetDefaults }] : []),
     sep,
-    { label: "Show tool options bar", checked: ctx.workspace.showOptionsBar, onSelect: () => ctx.cmd.toggleBar("showOptionsBar") },
-    { label: "Keyboard shortcuts…", onSelect: ctx.cmd.shortcuts },
+    { label: tr("menus.showToolOptionsBar"), checked: ctx.workspace.showOptionsBar, onSelect: () => ctx.cmd.toggleBar("showOptionsBar") },
+    { label: tr("menus.keyboardShortcuts"), onSelect: ctx.cmd.shortcuts },
   ];
 };
 
 /** Right-click on a layer's mask thumbnail. */
 export const buildMaskMenu = (ctx: MenuContext): MenuEntry[] => [
-  { kind: "heading", label: "Layer mask" },
-  ...maskItems(ctx).filter((item) => !("label" in item) || !["Reveal all", "Hide all"].includes(item.label)),
+  { kind: "heading", label: tr("menus.layerMask") },
+  ...maskItems(ctx).filter((item) => !("label" in item) || ![tr("menus.revealAll"), tr("menus.hideAll")].includes(item.label)),
 ];

@@ -5,6 +5,7 @@
  */
 import { useRef } from "react";
 import { clamp, DEG, hsl, RAD } from "./util";
+import { tr } from "../../i18n";
 
 export const ColorWheel = ({
   label,
@@ -44,11 +45,11 @@ export const ColorWheel = ({
       role="slider"
       tabIndex={0}
       data-own-keys=""
-      aria-label={`${label} color wheel`}
+      aria-label={tr("cameraRaw.colorWheel.labelColorWheel", { label })}
       aria-valuenow={saturation}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuetext={`Hue ${hue}°, saturation ${saturation}`}
+      aria-valuetext={tr("cameraRaw.colorWheel.hueHueSaturation", { hue, saturation })}
       className="relative shrink-0 cursor-crosshair touch-none self-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       style={{
         width: size,

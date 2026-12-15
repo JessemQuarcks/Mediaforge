@@ -3,6 +3,7 @@ import type { LabelElement } from "../types";
 import type { AiApi } from "../lib/ai/useAi";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
+import { tr } from "../i18n";
 
 const Action = ({
   icon,
@@ -95,7 +96,7 @@ const TaskBar = ({
           <span className="text-[11px] tabular-nums text-[var(--text-faint)]">{Math.round(pct * 100)}%</span>
         )}
         {job?.progress.message && <span className="max-w-[14rem] truncate text-[10.5px] text-[var(--text-faint)]">{job.progress.message}</span>}
-        {job && <Action label="Cancel" onClick={ai.cancel} />}
+        {job && <Action label={tr("common.cancel")} onClick={ai.cancel} />}
       </div>
     );
   } else if (hasSelection && prompting) {
@@ -110,20 +111,20 @@ const TaskBar = ({
       >
         <input
           autoFocus
-          aria-label="Generative fill prompt"
+          aria-label={tr("taskBar.generativeFillPrompt")}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setPrompting(false))}
-          placeholder="Describe what to add (optional)"
+          placeholder={tr("taskBar.describeWhatToAddOptional")}
           className="h-7 w-64 rounded-[6px] border border-[var(--border)] bg-[var(--surface-2)] px-2 text-[11.5px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
         />
         <button
           type="submit"
           className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-[var(--accent)] px-2.5 text-[11px] font-medium text-[var(--accent-text)] hover:brightness-110"
         >
-          <Icon name="sparkle" size={12} /> Generate
+          <Icon name="sparkle" size={12} /> {tr("taskBar.generate")}
         </button>
-        <Action label="Back" onClick={() => setPrompting(false)} />
+        <Action label={tr("taskBar.back")} onClick={() => setPrompting(false)} />
       </form>
     );
   } else if (hasSelection) {
@@ -133,33 +134,33 @@ const TaskBar = ({
         <Action
           primary
           icon="sparkle"
-          label="Generative fill"
+          label={tr("common.generativeFill")}
           onClick={() => setPrompting(true)}
           disabled={!canFill}
-          title={canFill ? "Fill the selection from a prompt" : "Needs the local AI server — see the Generative AI panel"}
+          title={canFill ? tr("taskBar.fillTheSelectionFromAPrompt") : tr("taskBar.needsTheLocalAiServerSee")}
         />
-        <Action icon="remove" label="Remove" onClick={onRemove} disabled={!canFill} title="Remove what is selected (AI, no prompt)" />
+        <Action icon="remove" label={tr("common.remove")} onClick={onRemove} disabled={!canFill} title={tr("taskBar.removeWhatIsSelectedAiNo")} />
         <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border)]" />
         {onContentAwareFill && (
-          <Action icon="paintBucket" label="Content-Aware Fill" onClick={onContentAwareFill} title="Rebuild the selection from its surroundings — no server needed" />
+          <Action icon="paintBucket" label={tr("taskBar.contentAwareFill")} onClick={onContentAwareFill} title={tr("taskBar.rebuildTheSelectionFromItsSurroundings")} />
         )}
-        {onFillDialog && <Action icon="paintBucket" label="Fill…" onClick={onFillDialog} title="Fill the selection with a colour, pattern or content (Shift+F5)" />}
+        {onFillDialog && <Action icon="paintBucket" label={tr("common.fill2")} onClick={onFillDialog} title={tr("taskBar.fillTheSelectionWithAColour")} />}
         {(onContentAwareFill || onFillDialog) && <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border)]" />}
-        <Action icon="refine" label="Select and Mask" onClick={onRefine} />
-        <Action icon="invertSelection" label="Invert" onClick={onInvert} />
-        <Action icon="mask" label="Mask" onClick={onMask} disabled={!selected} title="Add a layer mask from the selection" />
-        <Action icon="deselect" label="Deselect" onClick={onDeselect} />
+        <Action icon="refine" label={tr("common.selectAndMask2")} onClick={onRefine} />
+        <Action icon="invertSelection" label={tr("common.invert")} onClick={onInvert} />
+        <Action icon="mask" label={tr("taskBar.mask")} onClick={onMask} disabled={!selected} title={tr("taskBar.addALayerMaskFromThe")} />
+        <Action icon="deselect" label={tr("common.deselect")} onClick={onDeselect} />
       </>
     );
   } else if (pixelLayer) {
     const can = ai.can("subject");
     body = (
       <>
-        <Action icon="subject" label="Select subject" onClick={onSelectSubject} disabled={!can} />
-        <Action icon="mask" label="Remove background" onClick={onRemoveBackground} disabled={!can} />
-        <Action icon="sparkle" label="Generate similar" onClick={onSimilar} disabled={!ai.can("variations")} />
+        <Action icon="subject" label={tr("common.selectSubject")} onClick={onSelectSubject} disabled={!can} />
+        <Action icon="mask" label={tr("common.removeBackground")} onClick={onRemoveBackground} disabled={!can} />
+        <Action icon="sparkle" label={tr("common.generateSimilar")} onClick={onSimilar} disabled={!ai.can("variations")} />
         {pixelLayer.type === "image" && (
-          <Action icon="expand" label="Expand" onClick={onExpand} disabled={!ai.can("inpaint") && !ai.can("remove")} />
+          <Action icon="expand" label={tr("common.expand")} onClick={onExpand} disabled={!ai.can("inpaint") && !ai.can("remove")} />
         )}
       </>
     );
@@ -169,7 +170,7 @@ const TaskBar = ({
   return (
     <div
       role="toolbar"
-      aria-label="Contextual task bar"
+      aria-label={tr("taskBar.contextualTaskBar")}
       className="pointer-events-auto absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-2xl"
     >
       {body}

@@ -6,6 +6,7 @@
 import type { SpellLanguage } from "../../types";
 import type { SpellCore } from "./core";
 import { DICTIONARY_URLS } from "./dictionaries";
+import { tr } from "../../i18n";
 
 interface Pending {
   resolve: (value: unknown) => void;
@@ -47,7 +48,7 @@ const getWorker = (): Worker | null => {
     workersBroken = true;
     worker?.terminate();
     worker = null;
-    failAll("Spell check could not start its worker.");
+    failAll(tr("spelling.engine.spellCheckCouldNotStartIts"));
   };
   return worker;
 };

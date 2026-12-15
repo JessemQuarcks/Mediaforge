@@ -15,6 +15,7 @@ import { Icon } from "./icons";
 import { MenuList } from "./Menu";
 import type { MenuEntry } from "./Menu";
 import { Modal } from "./Dialogs";
+import { tr } from "../i18n";
 
 const inputClass =
   "h-8 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-[12px] text-[var(--text)] outline-none focus:border-[var(--accent)]";
@@ -22,10 +23,10 @@ const inputClass =
 /** Why a name can't be used, or null. `self` is the saved workspace being renamed, which may keep its name. */
 const nameProblem = (prefs: Pick<WorkspacePrefs, "workspaces">, name: string, self?: string): string | null => {
   const clean = cleanWorkspaceName(name);
-  if (!clean) return "Give the workspace a name.";
+  if (!clean) return tr("workspaceDialogs.giveTheWorkspaceAName");
   const { preset, saved } = findWorkspaceByName(prefs, clean);
   if (preset) return `“${preset.name}” is a built-in workspace — pick another name.`;
-  if (saved && self && saved.id !== self) return `There is already a workspace called “${saved.name}”.`;
+  if (saved && self && saved.id !== self) return tr("workspaceDialogs.thereIsAlreadyAWorkspaceCalled", { name: saved.name });
   return null;
 };
 
@@ -51,20 +52,19 @@ export const SaveWorkspaceDialog = ({
     onClose();
   };
   return (
-    <Modal title="New workspace" onClose={onClose} width="26rem">
+    <Modal title={tr("workspaceDialogs.newWorkspace")} onClose={onClose} width="26rem">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <p className="text-[11.5px] leading-relaxed text-[var(--text-dim)]">
-          Saves where every panel is right now — docked, floating, as icons or stacked as tabs — with the dock widths and which bars show. Tool
-          settings and designs aren't part of it.
+          {tr("workspaceDialogs.savesWhereEveryPanelIsRight")}
         </p>
         <label className="flex flex-col gap-1.5 text-[11px] font-medium text-[var(--text-dim)]">
-          Name
+          {tr("common.name")}
           <input
             autoFocus
             className={inputClass}
             value={name}
             maxLength={WORKSPACE_NAME_MAX}
-            placeholder="e.g. Packaging proofs"
+            placeholder={tr("workspaceDialogs.eGPackagingProofs")}
             aria-invalid={tried && !!problem}
             onChange={(e) => setName(e.target.value)}
           />
@@ -75,17 +75,17 @@ export const SaveWorkspaceDialog = ({
           </p>
         ) : full ? (
           <p role="alert" className="text-[11px] font-medium text-[var(--danger)]">
-            That's 30 saved workspaces, the most there can be. Delete one in Manage workspaces… first.
+            {tr("workspaceDialogs.thats30SavedWorkspacesTheMost")}
           </p>
         ) : replaces ? (
-          <p className="text-[11px] text-[var(--text-faint)]">This replaces the saved workspace “{replaces.name}”.</p>
+          <p className="text-[11px] text-[var(--text-faint)]">{tr("workspaceDialogs.thisReplacesTheSavedWorkspaceName", { name: replaces.name })}</p>
         ) : null}
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("common.cancel")}
           </Button>
           <Button variant="primary" type="submit">
-            {replaces ? "Replace" : "Save"}
+            {replaces ? tr("common.replace") : tr("common.save")}
           </Button>
         </div>
       </form>
@@ -112,12 +112,12 @@ export const ManageWorkspacesDialog = ({
     setEditing(null);
   };
   return (
-    <Modal title="Manage workspaces" onClose={onClose} width="28rem">
+    <Modal title={tr("workspaceDialogs.manageWorkspaces")} onClose={onClose} width="28rem">
       <div className="flex flex-col gap-3">
         {prefs.workspaces.length === 0 ? (
-          <p className="text-[11.5px] text-[var(--text-dim)]">No saved workspaces yet. Arrange the panels, then use Window ▸ Workspace ▸ New workspace….</p>
+          <p className="text-[11.5px] text-[var(--text-dim)]">{tr("workspaceDialogs.noSavedWorkspacesYetArrangeThe")}</p>
         ) : (
-          <ul aria-label="Saved workspaces" className="flex flex-col divide-y divide-[var(--border)] rounded-[var(--radius)] border border-[var(--border)]">
+          <ul aria-label={tr("workspaceDialogs.savedWorkspaces")} className="flex flex-col divide-y divide-[var(--border)] rounded-[var(--radius)] border border-[var(--border)]">
             {prefs.workspaces.map((w) => (
               <li key={w.id} className="flex items-center gap-2 px-2.5 py-1.5">
                 {editing?.id === w.id ? (
@@ -131,7 +131,7 @@ export const ManageWorkspacesDialog = ({
                     <div className="flex items-center gap-2">
                       <input
                         autoFocus
-                        aria-label={`New name for ${w.name}`}
+                        aria-label={tr("workspaceDialogs.newNameFor", { name: w.name })}
                         className={inputClass}
                         value={editing.name}
                         maxLength={WORKSPACE_NAME_MAX}
@@ -145,7 +145,7 @@ export const ManageWorkspacesDialog = ({
                         }}
                       />
                       <Button variant="primary" type="submit" disabled={!!problem}>
-                        Rename
+                        {tr("common.rename")}
                       </Button>
                     </div>
                     {problem && (
@@ -158,19 +158,19 @@ export const ManageWorkspacesDialog = ({
                   <>
                     <span className="min-w-0 flex-1 truncate text-[12px]">
                       {w.name}
-                      {w.id === prefs.activeWorkspace && <span className="ml-1.5 text-[10.5px] text-[var(--text-faint)]">· in use</span>}
+                      {w.id === prefs.activeWorkspace && <span className="ml-1.5 text-[10.5px] text-[var(--text-faint)]">{tr("workspaceDialogs.inUse")}</span>}
                     </span>
-                    <Button variant="ghost" onClick={() => setEditing({ id: w.id, name: w.name })} title={`Rename ${w.name}`}>
-                      Rename
+                    <Button variant="ghost" onClick={() => setEditing({ id: w.id, name: w.name })} title={tr("workspaceDialogs.renameName", { name: w.name })}>
+                      {tr("common.rename")}
                     </Button>
                     <Button
                       variant="ghost"
-                      title={`Delete ${w.name}`}
+                      title={tr("workspaceDialogs.deleteName", { name: w.name })}
                       onClick={() => {
-                        if (window.confirm(`Delete the workspace “${w.name}”? The panels on screen stay as they are.`)) onDelete(w.id);
+                        if (window.confirm(tr("workspaceDialogs.deleteTheWorkspaceNameThePanels", { name: w.name }))) onDelete(w.id);
                       }}
                     >
-                      Delete
+                      {tr("common.delete")}
                     </Button>
                   </>
                 )}
@@ -178,10 +178,10 @@ export const ManageWorkspacesDialog = ({
             ))}
           </ul>
         )}
-        <p className="text-[10.5px] text-[var(--text-faint)]">The built-in workspaces (Essentials, Retouching, Layout, Typography) can't be renamed or deleted.</p>
+        <p className="text-[10.5px] text-[var(--text-faint)]">{tr("workspaceDialogs.theBuiltInWorkspacesEssentialsRetouching")}</p>
         <div className="flex justify-end">
           <Button variant="ghost" onClick={onClose}>
-            Done
+            {tr("common.done")}
           </Button>
         </div>
       </div>
@@ -200,8 +200,8 @@ export const WorkspaceSwitcher = ({ prefs, items }: { prefs: WorkspacePrefs; ite
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Workspace: ${name}${changed ? " (changed)" : ""}`}
-        title={changed ? `Workspace: ${name} — the panels have been moved since it was picked. Reset it, or save the changes, from this menu.` : `Workspace: ${name}`}
+        aria-label={tr("workspaceDialogs.workspaceNameChanged", { name, changed })}
+        title={changed ? tr("workspaceDialogs.workspaceNameThePanelsHaveBeen", { name }) : tr("workspaceDialogs.workspaceName", { name })}
         onClick={() => setOpen((o) => !o)}
         className="flex h-7 max-w-[11rem] items-center gap-1.5 rounded-[5px] px-2 text-[11.5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
       >
@@ -218,7 +218,7 @@ export const WorkspaceSwitcher = ({ prefs, items }: { prefs: WorkspacePrefs; ite
         <>
           <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-full z-50 mt-1">
-            <MenuList label="Workspace" onClose={() => setOpen(false)} items={items} />
+            <MenuList label={tr("common.workspace")} onClose={() => setOpen(false)} items={items} />
           </div>
         </>
       )}

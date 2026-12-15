@@ -20,6 +20,7 @@ import {
 } from "./masks";
 import { applyAlphaMask, decodeToGray, decodeToRgba, encodePhoto, encodeRgbaPng, loadImage, makeCanvas, context2d, rgbaToCanvas } from "./selection/pixels";
 import { composeRgba } from "./selection/compose";
+import { tr } from "../i18n";
 
 export type AddMaskKind = "reveal-all" | "hide-all" | "reveal-selection" | "hide-selection";
 
@@ -115,7 +116,7 @@ export const layerViaCopy = async (
   const stub = { ...box, type: "image", rotation: 0 } as LabelElement;
   const m = selectionToMaskPixels(sel, stub);
   return {
-    name: ownPixels ? `${source.name} copy` : "Layer via copy",
+    name: ownPixels ? tr("layerOps.nameCopy", { name: source.name }) : tr("common.layerViaCopy"),
     src: encodePhoto(canvas),
     fit: "fill",
     ...box,

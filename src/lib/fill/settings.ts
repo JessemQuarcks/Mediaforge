@@ -8,6 +8,7 @@ import type { PatternKind, PatternSpec } from "../../types";
 import type { BlendMode } from "../brush";
 import { BLEND_MODES } from "../brush";
 import { DEFAULT_PATTERN, PATTERNS } from "../gradients";
+import { tr } from "../../i18n";
 
 /** What fills the area — Photoshop's Contents list. */
 export type FillContents =
@@ -21,14 +22,14 @@ export type FillContents =
   | "white";
 
 export const FILL_CONTENTS: { value: FillContents; label: string }[] = [
-  { value: "foreground", label: "Foreground colour" },
-  { value: "background", label: "Background colour" },
-  { value: "color", label: "Colour…" },
-  { value: "content-aware", label: "Content-Aware" },
-  { value: "pattern", label: "Pattern" },
-  { value: "black", label: "Black" },
-  { value: "gray", label: "50% Grey" },
-  { value: "white", label: "White" },
+  { value: "foreground", get label() { return tr("common.foregroundColour"); } },
+  { value: "background", get label() { return tr("common.backgroundColour"); } },
+  { value: "color", get label() { return tr("fill.settings.colour"); } },
+  { value: "content-aware", get label() { return tr("fill.settings.contentAware"); } },
+  { value: "pattern", get label() { return tr("common.pattern"); } },
+  { value: "black", get label() { return tr("common.black"); } },
+  { value: "gray", get label() { return tr("fill.settings.n50Grey"); } },
+  { value: "white", get label() { return tr("common.white"); } },
 ];
 
 /**
@@ -39,8 +40,8 @@ export type FillBlendMode = BlendMode | "behind" | "clear";
 
 export const FILL_BLEND_MODES: { value: FillBlendMode; label: string }[] = [
   BLEND_MODES[0],
-  { value: "behind", label: "Behind" },
-  { value: "clear", label: "Clear" },
+  { value: "behind", get label() { return tr("fill.settings.behind"); } },
+  { value: "clear", get label() { return tr("common.clear"); } },
   ...BLEND_MODES.slice(1),
 ];
 
@@ -48,12 +49,12 @@ export const FILL_BLEND_MODES: { value: FillBlendMode; label: string }[] = [
 export type PatternScript = "none" | "brick" | "cross-weave" | "symmetry" | "random" | "spiral";
 
 export const PATTERN_SCRIPTS: { value: PatternScript; label: string; hint: string }[] = [
-  { value: "none", label: "Tiled", hint: "Repeat the tile edge to edge" },
-  { value: "brick", label: "Brick fill", hint: "Every other row — or column — shifted by part of a tile" },
-  { value: "cross-weave", label: "Cross weave", hint: "Alternate tiles turned 90°, like a weave" },
-  { value: "symmetry", label: "Symmetry fill", hint: "Tiles mirrored in alternate rows and columns, so every edge meets its own reflection: no seams" },
-  { value: "random", label: "Random fill", hint: "Tiles scattered at random positions, sizes and angles" },
-  { value: "spiral", label: "Spiral", hint: "Tiles laid along a spiral from the middle of the area" },
+  { value: "none", get label() { return tr("fill.settings.tiled"); }, get hint() { return tr("fill.settings.repeatTheTileEdgeTo"); } },
+  { value: "brick", get label() { return tr("fill.settings.brickFill"); }, get hint() { return tr("fill.settings.everyOtherRowOrColumnShifted"); } },
+  { value: "cross-weave", get label() { return tr("fill.settings.crossWeave"); }, get hint() { return tr("fill.settings.alternateTilesTurned90LikeA"); } },
+  { value: "symmetry", get label() { return tr("fill.settings.symmetryFill"); }, get hint() { return tr("fill.settings.tilesMirroredInAlternateRowsAnd"); } },
+  { value: "random", get label() { return tr("fill.settings.randomFill"); }, get hint() { return tr("fill.settings.tilesScatteredAtRandomPositionsSizes"); } },
+  { value: "spiral", get label() { return tr("fill.settings.spiral"); }, get hint() { return tr("fill.settings.tilesLaidAlongASpiralFrom"); } },
 ];
 
 /** A pattern from the presets (drawn in two colours) or one defined from the picture. */
@@ -102,11 +103,11 @@ export const tilingOf = (s: FillPatternSettings): PatternTiling => {
 export type RotationAdaptation = "none" | "low" | "medium" | "high" | "full";
 
 export const ROTATION_ADAPTATIONS: { value: RotationAdaptation; label: string; degrees: number }[] = [
-  { value: "none", label: "None", degrees: 0 },
-  { value: "low", label: "Low", degrees: 15 },
-  { value: "medium", label: "Medium", degrees: 45 },
-  { value: "high", label: "High", degrees: 90 },
-  { value: "full", label: "Full", degrees: 180 },
+  { value: "none", get label() { return tr("common.none"); }, degrees: 0 },
+  { value: "low", get label() { return tr("fill.settings.low"); }, degrees: 15 },
+  { value: "medium", get label() { return tr("common.medium"); }, degrees: 45 },
+  { value: "high", get label() { return tr("fill.settings.high"); }, degrees: 90 },
+  { value: "full", get label() { return tr("common.full"); }, degrees: 180 },
 ];
 
 export interface ContentAwareSettings {

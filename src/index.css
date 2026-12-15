@@ -6,8 +6,10 @@
  * Editor chrome theme.
  *
  * Every chrome colour is a token, so re-theming is a change to these values
- * rather than an edit across every component. The accent is set at runtime
- * from the user's pick (see lib/theme.ts).
+ * rather than an edit across every component. The accent, the corner radius,
+ * a canvas shade and the measures of the standard controls are set at runtime
+ * from the user's appearance, with `data-` attributes on the root element
+ * for the choices that are a matter of kind (see lib/theme.ts).
  *
  * The LABEL ITSELF is never themed: it is print artwork on physical stock, so
  * it always renders with the design's own background and colours.
@@ -35,6 +37,8 @@
   --accent: #4f8ef7;
   --accent-soft: rgba(79, 142, 247, 0.16);
   --accent-text: #ffffff;
+  /* The accent as text or a thin line on a panel: adjusted, where it has to be, to read there. */
+  --accent-ink: var(--accent);
 
   /* Feedback */
   --danger: #f2555a;
@@ -42,6 +46,13 @@
   --ok: #3fb97f;
 
   --radius: 7px;
+
+  /* The standard controls (Appearance ▸ Components). */
+  --focus-width: 2px;
+  --check-size: 14px;
+  --check-radius: 4px;
+  --switch-radius: 999px;
+  --slider-track: 3px;
 
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
@@ -71,6 +82,36 @@
   --accent-text: #ffffff;
   --danger: #d6323a;
   --danger-soft: rgba(214, 50, 58, 0.1);
+}
+
+/* High contrast: white on black, every edge drawn, nothing told apart by a faint grey. */
+:root[data-contrast="more"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #000000;
+  --surface-2: #0f0f0f;
+  --surface-3: #2b2b2b;
+  --canvas-bg: #000000;
+  --border: #8c8c8c;
+  --border-strong: #ffffff;
+  --text: #ffffff;
+  --text-dim: #e6e6e6;
+  --text-faint: #c2c2c2;
+  --danger: #ff7a7f;
+  --danger-soft: rgba(255, 122, 127, 0.28);
+  --ok: #5fe3a1;
+}
+
+/* Density. Spacing and control sizes are in rem, text in pixels: compact packs
+   the same text into less room. */
+:root[data-density="compact"] {
+  font-size: 14px;
+}
+:root[data-density="compact"] .text-xs {
+  font-size: 12px;
+}
+:root[data-density="compact"] .text-sm {
+  font-size: 14px;
 }
 
 body {
@@ -110,9 +151,12 @@ body {
 
 /* A visible, consistent focus ring for keyboard users. */
 :where(button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-width) solid var(--accent);
   outline-offset: 1px;
   border-radius: 4px;
+}
+:root[data-contrast="more"] :where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline-offset: 2px;
 }
 
 /* Colour inputs render a chunky native frame; strip it back. */
@@ -176,6 +220,12 @@ input[type="number"] {
   background: transparent;
   color: var(--text);
 }
+/* Soft highlight: a tint of the accent under the row, its text left as it is. */
+:root[data-highlight="soft"] .menu-row:not([aria-disabled="true"]):is(:hover, :focus, [aria-expanded="true"]) {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .menu-check {
   display: inline-flex;
   width: 14px;
@@ -196,13 +246,8 @@ input[type="number"] {
 .canvas-viewport {
   background: var(--canvas-bg);
 }
-.canvas-viewport[data-backdrop="light"] {
-  background: #e4e7ec;
-}
-.canvas-viewport[data-backdrop="dark"] {
-  background: #0a0d11;
-}
-.canvas-viewport[data-backdrop="checker"] {
+/* A shade of the user's own replaces --canvas-bg at runtime; a checkerboard is drawn here. */
+:root[data-canvas="checker"] .canvas-viewport {
   background-color: #d9dce1;
   background-image: linear-gradient(45deg, #c4c8cf 25%, transparent 25%),
     linear-gradient(-45deg, #c4c8cf 25%, transparent 25%),
@@ -519,32 +564,219 @@ body.panel-dragging * {
   height: 16px;
   background: transparent;
   cursor: pointer;
+  --thumb-w: 12px;
+  --thumb-h: 12px;
+  --thumb-r: 50%;
+}
+:root[data-slider="square"] .range-input {
+  --thumb-r: 3px;
+}
+:root[data-slider="bar"] .range-input {
+  --thumb-w: 7px;
+  --thumb-h: 15px;
+  --thumb-r: 2px;
 }
 .range-input::-webkit-slider-runnable-track {
-  height: 3px;
+  height: var(--slider-track);
   border-radius: 99px;
   background: var(--surface-3);
 }
 .range-input::-moz-range-track {
-  height: 3px;
+  height: var(--slider-track);
   border-radius: 99px;
   background: var(--surface-3);
 }
 .range-input::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -4.5px;
-  border-radius: 50%;
+  box-sizing: border-box;
+  width: var(--thumb-w);
+  height: var(--thumb-h);
+  margin-top: calc((var(--slider-track) - var(--thumb-h)) / 2);
+  border-radius: var(--thumb-r);
   background: var(--accent);
   border: 2px solid var(--surface);
 }
 .range-input::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  box-sizing: border-box;
+  width: var(--thumb-w);
+  height: var(--thumb-h);
+  border-radius: var(--thumb-r);
   background: var(--accent);
   border: 2px solid var(--surface);
+}
+/* High contrast: the track is an outline, so it is seen on black. */
+:root[data-contrast="more"] .range-input::-webkit-slider-runnable-track {
+  box-shadow: 0 0 0 1px var(--border);
+}
+:root[data-contrast="more"] .range-input::-moz-range-track {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* ---------- Buttons ---------- */
+.ui-btn {
+  border-radius: var(--btn-radius, var(--radius));
+}
+.ui-btn-primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.ui-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+/* (:where keeps these as light as the classes they replace, so hover and focus styles still win.) */
+:where(:root[data-button="soft"]) .ui-btn-primary {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+:where(:root[data-button="outline"]) .ui-btn-primary {
+  border-color: var(--accent-ink);
+  background: transparent;
+  color: var(--accent-ink);
+}
+:where(:root[data-button="outline"]) .ui-btn-primary:hover:not(:disabled) {
+  background: var(--accent-soft);
+  filter: none;
+}
+/* High contrast: every button has an edge. */
+:where(:root[data-contrast="more"]) .ui-btn:not(.ui-btn-primary) {
+  border-color: var(--border);
+}
+
+/* ---------- Text fields and dropdowns ---------- */
+:where(:root[data-field="outline"]) .ui-field {
+  background-color: transparent;
+  border-color: var(--border-strong);
+}
+:where(:root[data-field="underline"]) .ui-field {
+  background-color: transparent;
+  border-color: var(--border-strong);
+  border-radius: 0;
+}
+:root[data-field="underline"] .ui-field {
+  border-top-color: transparent !important;
+  border-left-color: transparent !important;
+  border-right-color: transparent !important;
+}
+
+/* ---------- The chosen option of a segmented control ---------- */
+.ui-seg-on {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+:where(:root[data-highlight="soft"]) .ui-seg-on {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+
+/* ---------- Switches ---------- */
+.ui-switch-track {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 18px;
+  border-radius: var(--switch-radius);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+.ui-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: max(1px, calc(var(--switch-radius) - 2px));
+  background: var(--text-dim);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+.ui-switch-track[data-on="true"] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ui-switch-track[data-on="true"] > .ui-switch-knob {
+  transform: translateX(12px);
+  background: var(--accent-text);
+}
+
+/* ---------- Checkboxes and radio buttons ---------- */
+:where(input[type="checkbox"], input[type="radio"]) {
+  display: inline-grid;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  place-content: center;
+  width: var(--check-size);
+  height: var(--check-size);
+  margin: 0;
+  vertical-align: middle;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--check-radius);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+input[type="radio"] {
+  border-radius: 50%;
+}
+input[type="checkbox"]:hover:not(:disabled),
+input[type="radio"]:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+input[type="checkbox"]::before,
+input[type="radio"]::before {
+  content: "";
+  transform: scale(0);
+  transition: transform 90ms ease;
+  background: var(--accent-text);
+}
+/* The tick: a shape cut from a square of the tick's colour. */
+input[type="checkbox"]::before {
+  width: calc(var(--check-size) * 0.62);
+  height: calc(var(--check-size) * 0.62);
+  clip-path: polygon(13% 49%, 0 63%, 38% 100%, 100% 22%, 86% 9%, 37% 70%);
+}
+input[type="radio"]::before {
+  width: calc(var(--check-size) * 0.4);
+  height: calc(var(--check-size) * 0.4);
+  border-radius: 50%;
+}
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[type="checkbox"]:checked::before,
+input[type="radio"]:checked::before {
+  transform: scale(1);
+}
+/* Neither ticked nor not (some of what it stands for is): a bar. */
+input[type="checkbox"]:indeterminate {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[type="checkbox"]:indeterminate::before {
+  transform: scale(1);
+  height: 2px;
+  clip-path: none;
+}
+/* A radio button as a ring with the accent's dot in it. */
+:root[data-radio="dot"] input[type="radio"]:checked {
+  background: var(--surface-2);
+}
+:root[data-radio="dot"] input[type="radio"]:checked::before {
+  width: calc(var(--check-size) * 0.5);
+  height: calc(var(--check-size) * 0.5);
+  background: var(--accent);
 }
 
 /* The print sheet exists in the DOM at all times but is only shown on paper,

@@ -9,12 +9,13 @@ import { Button, ColorInput, NumberInput, Select, TextInput, Toggle } from "./co
 import type { SelectionMode } from "../lib/selection/mask";
 import type { BlendMode } from "../lib/brush";
 import { BLEND_MODES } from "../lib/brush";
+import { tr } from "../i18n";
 
 const Actions = ({ children }: { children: ReactNode }) => <div className="mt-4 flex justify-end gap-2">{children}</div>;
 
 const OkCancel = ({ onClose, ok = "OK" }: { onClose: () => void; ok?: string }) => (
   <Actions>
-    <Button onClick={onClose}>Cancel</Button>
+    <Button onClick={onClose}>{tr("common.cancel")}</Button>
     <Button type="submit" variant="primary">
       {ok}
     </Button>
@@ -42,7 +43,7 @@ export const MakeSelectionDialog = ({
   const [antiAlias, setAntiAlias] = useState(true);
   const [mode, setMode] = useState<SelectionMode>("new");
   return (
-    <Modal title="Make Selection" onClose={onClose} width="22rem">
+    <Modal title={tr("pathDialogs.makeSelection")} onClose={onClose} width="22rem">
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -51,17 +52,17 @@ export const MakeSelectionDialog = ({
           onClose();
         }}
       >
-        <NumberInput label="Feather radius" suffix="mm" value={feather} min={0} max={50} step={0.1} allowMin onChange={setFeather} />
-        <Toggle label="Anti-aliased" checked={antiAlias} onChange={setAntiAlias} />
+        <NumberInput label={tr("common.featherRadius")} suffix="mm" value={feather} min={0} max={50} step={0.1} allowMin onChange={setFeather} />
+        <Toggle label={tr("common.antiAliased")} checked={antiAlias} onChange={setAntiAlias} />
         {hasSelection && (
           <Select<SelectionMode>
-            label="Operation"
+            label={tr("pathDialogs.operation")}
             value={mode}
             options={[
-              { label: "New selection", value: "new" },
-              { label: "Add to selection", value: "add" },
-              { label: "Subtract from selection", value: "subtract" },
-              { label: "Intersect with selection", value: "intersect" },
+              { label: tr("pathDialogs.newSelection"), value: "new" },
+              { label: tr("pathDialogs.addToSelection"), value: "add" },
+              { label: tr("pathDialogs.subtractFromSelection"), value: "subtract" },
+              { label: tr("pathDialogs.intersectWithSelection"), value: "intersect" },
             ]}
             onChange={setMode}
           />
@@ -105,7 +106,7 @@ export const FillPathDialog = ({
   });
   const set = (patch: Partial<FillPathOptions>) => setO((v) => ({ ...v, ...patch }));
   return (
-    <Modal title="Fill Path" onClose={onClose} width="22rem">
+    <Modal title={tr("pathDialogs.fillPath")} onClose={onClose} width="22rem">
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -115,22 +116,22 @@ export const FillPathDialog = ({
         }}
       >
         <Select<FillContents>
-          label="Contents"
+          label={tr("pathDialogs.contents")}
           value={o.contents}
           options={[
-            { label: "Foreground colour", value: "foreground" },
-            { label: "Background colour", value: "background" },
-            { label: "Colour…", value: "color" },
-            { label: "White", value: "white" },
-            { label: "Black", value: "black" },
+            { label: tr("common.foregroundColour"), value: "foreground" },
+            { label: tr("common.backgroundColour"), value: "background" },
+            { label: tr("pathDialogs.colour"), value: "color" },
+            { label: tr("common.white"), value: "white" },
+            { label: tr("common.black"), value: "black" },
           ]}
           onChange={(contents) => set({ contents })}
         />
-        {o.contents === "color" && <ColorInput label="Colour" value={o.color} onChange={(color) => set({ color })} />}
-        <Select<BlendMode> label="Mode" value={o.blendMode} options={BLEND_MODES} onChange={(blendMode) => set({ blendMode })} />
-        <NumberInput label="Opacity" suffix="%" value={o.opacity} min={1} max={100} step={1} integer onChange={(opacity) => set({ opacity })} />
-        <NumberInput label="Feather radius" suffix="mm" value={o.feather} min={0} max={50} step={0.1} allowMin onChange={(feather) => set({ feather })} />
-        <Toggle label="Anti-aliased" checked={o.antiAlias} onChange={(antiAlias) => set({ antiAlias })} />
+        {o.contents === "color" && <ColorInput label={tr("common.colour")} value={o.color} onChange={(color) => set({ color })} />}
+        <Select<BlendMode> label={tr("common.mode")} value={o.blendMode} options={BLEND_MODES} onChange={(blendMode) => set({ blendMode })} />
+        <NumberInput label={tr("common.opacity")} suffix="%" value={o.opacity} min={1} max={100} step={1} integer onChange={(opacity) => set({ opacity })} />
+        <NumberInput label={tr("common.featherRadius")} suffix="mm" value={o.feather} min={0} max={50} step={0.1} allowMin onChange={(feather) => set({ feather })} />
+        <Toggle label={tr("common.antiAliased")} checked={o.antiAlias} onChange={(antiAlias) => set({ antiAlias })} />
         <OkCancel onClose={onClose} />
       </form>
     </Modal>
@@ -152,7 +153,7 @@ export const StrokePathDialog = ({
 }) => {
   const [o, setO] = useState<StrokePathOptions>({ tool: "brush", simulatePressure: false });
   return (
-    <Modal title="Stroke Path" onClose={onClose} width="22rem">
+    <Modal title={tr("pathDialogs.strokePath")} onClose={onClose} width="22rem">
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -162,21 +163,21 @@ export const StrokePathDialog = ({
         }}
       >
         <Select<StrokePathOptions["tool"]>
-          label="Tool"
+          label={tr("pathDialogs.tool")}
           value={o.tool}
           options={[
-            { label: "Brush", value: "brush" },
-            { label: "Eraser", value: "eraser" },
+            { label: tr("common.brush"), value: "brush" },
+            { label: tr("common.eraser"), value: "eraser" },
           ]}
           onChange={(tool) => setO((v) => ({ ...v, tool }))}
         />
         <Toggle
-          label="Simulate pressure (taper both ends)"
+          label={tr("pathDialogs.simulatePressureTaperBothEnds")}
           checked={o.simulatePressure}
           onChange={(simulatePressure) => setO((v) => ({ ...v, simulatePressure }))}
         />
         <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-          Uses the brush size, tip, colour and dynamics from the Brush tool options.
+          {tr("pathDialogs.usesTheBrushSizeTipColour")}
         </p>
         <OkCancel onClose={onClose} />
       </form>
@@ -188,7 +189,7 @@ export const StrokePathDialog = ({
 export const MakeWorkPathDialog = ({ onApply, onClose }: { onApply: (tolerance: number) => void; onClose: () => void }) => {
   const [tolerance, setTolerance] = useState(2);
   return (
-    <Modal title="Make Work Path" onClose={onClose} width="20rem">
+    <Modal title={tr("common.makeWorkPath")} onClose={onClose} width="20rem">
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -198,14 +199,14 @@ export const MakeWorkPathDialog = ({ onApply, onClose }: { onApply: (tolerance: 
         }}
       >
         <NumberInput
-          label="Tolerance"
+          label={tr("common.tolerance")}
           suffix="px"
           value={tolerance}
           min={0.5}
           max={10}
           step={0.5}
           onChange={setTolerance}
-          hint="Lower follows the selection more closely, with more anchors."
+          hint={tr("pathDialogs.lowerFollowsTheSelectionMoreClosely")}
         />
         <OkCancel onClose={onClose} />
       </form>
@@ -237,7 +238,7 @@ export const PathNameDialog = ({
           onClose();
         }}
       >
-        <TextInput label="Name" value={name} onChange={setName} />
+        <TextInput label={tr("common.name")} value={name} onChange={setName} />
         <OkCancel onClose={onClose} />
       </form>
     </Modal>

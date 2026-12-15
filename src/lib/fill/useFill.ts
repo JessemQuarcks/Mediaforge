@@ -41,6 +41,7 @@ import type { Bounds, Grid } from "./engine";
 import { runContentAware } from "./contentAwareRunner";
 import { isCancelled } from "../jobs";
 import { withActivity } from "../jobs/activity";
+import { tr } from "../../i18n";
 
 export interface FillDeps {
   design: LabelDesign;
@@ -179,32 +180,32 @@ export const useFill = (deps: FillDeps) => {
     }
     if (!plan) return null;
     // In a worker, with its progress — and Cancel — in the indicator.
-    const result = await withActivity("Content-Aware Fill", undefined, (io) => runContentAware(plan.input, io));
+    const result = await withActivity(tr("fill.useFill.contentAwareFill"), undefined, (io) => runContentAware(plan.input, io));
     return contentAwareToFill(result, plan, grid, cov);
   };
 
   /** Run one fill. Resolves true when something was painted. */
   const run = useCallback(
-    async (s: FillSettings, area: FillArea = { kind: "selection" }, label = "Fill"): Promise<boolean> => {
+    async (s: FillSettings, area: FillArea = { kind: "selection" }, label = tr("common.fill")): Promise<boolean> => {
       const d = latest.current;
       if (s.contents === "content-aware" && s.contentAware.engine === "ai") {
         if (area.kind === "path") {
-          d.notify("info", "The AI engine fills selections — load the path as a selection first (Ctrl+Enter).");
+          d.notify("info", tr("fill.useFill.theAiEngineFillsSelectionsLoad"));
           return false;
         }
         if (!d.sel.hasSelection) {
-          d.notify("info", "Select the area to fill first.");
+          d.notify("info", tr("fill.useFill.selectTheAreaToFillFirst"));
           return false;
         }
         if (!d.aiRemove) {
-          d.notify("error", "The AI engine needs the local AI server — see the Generative AI panel, or use the built-in engine.");
+          d.notify("error", tr("fill.useFill.theAiEngineNeedsTheLocal"));
           return false;
         }
         d.aiRemove();
         return true;
       }
       if (s.contents === "content-aware" && area.kind === "selection" && !d.sel.hasSelection) {
-        d.notify("info", "Content-Aware fills a selection: select what to replace first.");
+        d.notify("info", tr("fill.useFill.contentAwareFillsASelectionSelect"));
         return false;
       }
 
@@ -217,7 +218,7 @@ export const useFill = (deps: FillDeps) => {
       }
       if (!target) return false;
       if (s.contents === "content-aware" && target.kind === "mask") {
-        d.notify("info", "Content-Aware works on pixels, not masks. Click the layer thumbnail to paint pixels.");
+        d.notify("info", tr("fill.useFill.contentAwareWorksOnPixelsNot"));
         return false;
       }
 
@@ -226,12 +227,12 @@ export const useFill = (deps: FillDeps) => {
         const grid = gridOf(target);
         const base = s.newLayer ? blank(grid.width, grid.height) : await targetPixels(target);
         if (!base) {
-          d.notify("error", "Couldn't read this layer's pixels in this browser.");
+          d.notify("error", tr("fill.useFill.couldntReadThisLayersPixelsIn"));
           return false;
         }
         const cov = areaOf(target, area, grid);
         if (!coverageBounds(cov, grid.width, grid.height)) {
-          d.notify("info", "The area to fill doesn't touch this layer.");
+          d.notify("info", tr("fill.useFill.theAreaToFillDoesntTouch"));
           return false;
         }
         let fill: Rgba | null = null;
@@ -240,7 +241,7 @@ export const useFill = (deps: FillDeps) => {
         else if (s.contents === "pattern") {
           const tile = await resolveTile(s, grid);
           if (!tile) {
-            d.notify("error", "That pattern is no longer available — pick another.");
+            d.notify("error", tr("fill.useFill.thatPatternIsNoLongerAvailable"));
             return false;
           }
           fill = patternFill(grid, cov, tile, s.pattern);
@@ -248,21 +249,21 @@ export const useFill = (deps: FillDeps) => {
           const ownPixels = !s.newLayer && target.kind === "layer" && !!target.element.src;
           fill = await contentAware(s, base, grid, cov, ownPixels);
           if (!fill) {
-            d.notify("error", "Content-Aware Fill found nothing to sample here — try a wider sampling area.");
+            d.notify("error", tr("fill.useFill.contentAwareFillFoundNothingTo"));
             return false;
           }
         }
         if (!fill) return false;
         const src = applyFill({ target, base, cov, fill, settings: s });
-        const commit = () => d.commitPaint(target, src, s.contents === "content-aware" ? "Content-Aware Fill" : label);
+        const commit = () => d.commitPaint(target, src, s.contents === "content-aware" ? tr("fill.useFill.contentAwareFill") : label);
         // Recorded with the colour it used, so an action fills the same colour whatever the toolbar's are then.
         const recorded: FillSettings = solid && (s.contents === "foreground" || s.contents === "background") ? { ...s, contents: "color", color: solid } : s;
         if (d.asCommand && area.kind === "selection") d.asCommand({ type: "fill", settings: recorded }, commit);
         else commit();
         return true;
       } catch (e) {
-        if (isCancelled(e)) d.notify("info", "Content-Aware Fill cancelled.");
-        else d.notify("error", e instanceof Error ? e.message : "The fill failed.");
+        if (isCancelled(e)) d.notify("info", tr("fill.useFill.contentAwareFillCancelled"));
+        else d.notify("error", e instanceof Error ? e.message : tr("fill.useFill.theFillFailed"));
         return false;
       } finally {
         setBusy(null);
@@ -287,7 +288,7 @@ export const useFill = (deps: FillDeps) => {
       run(
         { ...latest.current.settings, contents, blendMode: "normal", opacity: 100, preserveTransparency, newLayer: false },
         { kind: "selection" },
-        contents === "foreground" ? "Fill with foreground" : "Fill with background"
+        contents === "foreground" ? tr("fill.useFill.fillWithForeground") : tr("fill.useFill.fillWithBackground")
       ),
     [run]
   );
@@ -305,7 +306,7 @@ export const useFill = (deps: FillDeps) => {
         const grid = gridOf(target);
         const base = await targetPixels(target);
         if (!base) {
-          d.notify("error", "Couldn't read this layer's pixels in this browser.");
+          d.notify("error", tr("fill.useFill.couldntReadThisLayersPixelsIn"));
           return false;
         }
         const opts = { tolerance: b.tolerance, contiguous: b.contiguous, antiAlias: b.antiAlias };
@@ -314,14 +315,14 @@ export const useFill = (deps: FillDeps) => {
           const size = d.sel.size;
           const label = await renderLabel({ x: 0, y: 0, width: d.design.width, height: d.design.height }, size.pxPerMm);
           if (!label) {
-            d.notify("error", "This browser can't read the label's pixels (a remote image may block it).");
+            d.notify("error", tr("fill.useFill.thisBrowserCantReadTheLabels"));
             return false;
           }
           cov = bucketCoverageFromLabel(target, label, label.width / d.design.width, at, opts);
         } else {
           const px = applyAffine(grid.toPx, at.x, at.y);
           if (px.x < 0 || px.y < 0 || px.x >= grid.width || px.y >= grid.height) {
-            d.notify("info", "Click inside the layer to fill — or turn on All layers.");
+            d.notify("info", tr("fill.useFill.clickInsideTheLayerToFill"));
             return false;
           }
           cov = bucketCoverage(base, px, opts);
@@ -332,7 +333,7 @@ export const useFill = (deps: FillDeps) => {
         if (b.source === "pattern") {
           const tile = await resolveTile(s, grid);
           if (!tile) {
-            d.notify("error", "That pattern is no longer available — pick another.");
+            d.notify("error", tr("fill.useFill.thatPatternIsNoLongerAvailable"));
             return false;
           }
           fill = patternFill(grid, cov, tile, s.pattern);
@@ -340,10 +341,10 @@ export const useFill = (deps: FillDeps) => {
           fill = solidFill(grid, d.colors.foreground);
         }
         if (!fill) return false;
-        d.commitPaint(target, applyFill({ target, base, cov, fill, settings: s }), "Paint Bucket");
+        d.commitPaint(target, applyFill({ target, base, cov, fill, settings: s }), tr("fill.useFill.paintBucket"));
         return true;
       } catch (e) {
-        d.notify("error", e instanceof Error ? e.message : "The Paint Bucket failed.");
+        d.notify("error", e instanceof Error ? e.message : tr("fill.useFill.thePaintBucketFailed"));
         return false;
       } finally {
         setBusy(null);
@@ -357,7 +358,7 @@ export const useFill = (deps: FillDeps) => {
   /** Say why the library refused, if it did. */
   const settled = useCallback((result: { ok: true } | { ok: false; reason: string; message: string }): boolean => {
     if (result.ok) return true;
-    latest.current.notify("error", result.reason === "storage" ? "Browser storage is full — delete some patterns first." : result.message);
+    latest.current.notify("error", result.reason === "storage" ? tr("fill.useFill.browserStorageIsFullDeleteSome") : result.message);
     return false;
   }, []);
 
@@ -375,7 +376,7 @@ export const useFill = (deps: FillDeps) => {
       const perMm = Math.min(300 / 25.4, CUSTOM_TILE_MAX_PX / Math.max(rect.width, rect.height));
       const rgba = await renderLabel(rect, perMm);
       if (!rgba) {
-        d.notify("error", "This browser can't read the label's pixels (a remote image may block it).");
+        d.notify("error", tr("fill.useFill.thisBrowserCantReadTheLabels"));
         return null;
       }
       if (sel) {
@@ -392,12 +393,12 @@ export const useFill = (deps: FillDeps) => {
         }
       }
       if (patternsRef.current.length >= MAX_CUSTOM_PATTERNS) {
-        d.notify("error", `The library holds at most ${MAX_CUSTOM_PATTERNS} patterns — delete some first (Edit ▸ Preset library…).`);
+        d.notify("error", tr("fill.useFill.theLibraryHoldsAtMostMaxcustompatterns", { maxCustomPatterns: MAX_CUSTOM_PATTERNS }));
         return null;
       }
       // Two patterns never share a name: the second "Dots" is "Dots (2)".
       const taken = new Set(patternsRef.current.map((p) => nameKey(p.name)));
-      const result = addPreset("pattern", uniqueName(name.trim() || `Pattern ${patternsRef.current.length + 1}`, taken), {
+      const result = addPreset("pattern", uniqueName(name.trim() || tr("fill.useFill.patternCount", { count: patternsRef.current.length + 1 }), taken), {
         src: encodeRgbaPng(rgba),
         widthMm: rect.width,
         heightMm: rect.height,
@@ -406,7 +407,7 @@ export const useFill = (deps: FillDeps) => {
       const pattern: CustomPattern = { id: patternIdOf(result.preset), name: result.preset.name, ...result.preset.data };
       // The new pattern is ready to use.
       d.setSettings({ pattern: { ...d.settings.pattern, pattern: { type: "custom", id: pattern.id } } });
-      d.notify("info", `Pattern "${pattern.name}" defined — pick Pattern in Edit ▸ Fill or the Paint Bucket.`);
+      d.notify("info", tr("fill.useFill.patternNameDefinedPickInEdit", { name: pattern.name }));
       return pattern;
     },
     [renderLabel, settled]

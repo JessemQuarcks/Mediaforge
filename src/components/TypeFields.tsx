@@ -11,6 +11,7 @@ import { TYPE_LIMITS } from "../lib/typography";
 import { Button, ColorInput, NumberInput, SegmentedControl, Select, Slider, Toggle } from "./controls";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
+import { tr } from "../i18n";
 
 /** How the type is set: in a box that wraps it, from a point, or along a path. */
 export type TypeMode = "paragraph" | "point" | "path";
@@ -60,19 +61,19 @@ export const CharacterFields = ({
 }) => (
   <>
     <Select
-      label="Font"
+      label={tr("typeFields.font")}
       value={t.fontFamily}
       options={
         fontOptions.some((o) => o.value === t.fontFamily)
           ? fontOptions
-          : [{ label: splitStack(t.fontFamily)[0] ?? "Custom", value: t.fontFamily }, ...fontOptions]
+          : [{ label: splitStack(t.fontFamily)[0] ?? tr("common.custom"), value: t.fontFamily }, ...fontOptions]
       }
       onChange={(fontFamily) => onChange({ fontFamily })}
     />
     <div className="grid grid-cols-2 gap-2">
-      <Select label="Weight" value={t.fontWeight} options={FONT_WEIGHTS} onChange={(fontWeight) => onChange({ fontWeight })} />
+      <Select label={tr("typeFields.weight")} value={t.fontWeight} options={FONT_WEIGHTS} onChange={(fontWeight) => onChange({ fontWeight })} />
       <NumberInput
-        label="Size"
+        label={tr("common.size")}
         suffix="pt"
         value={t.fontSize}
         min={0}
@@ -83,7 +84,7 @@ export const CharacterFields = ({
     </div>
     <div className="grid grid-cols-2 gap-2">
       <NumberInput
-        label="Line height"
+        label={tr("typeFields.lineHeight")}
         suffix="×"
         value={t.lineHeight}
         min={0}
@@ -92,7 +93,7 @@ export const CharacterFields = ({
         onChange={(lineHeight) => onChange({ lineHeight })}
       />
       <NumberInput
-        label="Tracking"
+        label={tr("typeFields.tracking")}
         suffix="pt"
         value={t.letterSpacing}
         min={TYPE_LIMITS.letterSpacing[0]}
@@ -102,40 +103,40 @@ export const CharacterFields = ({
         onChange={(letterSpacing) => onChange({ letterSpacing })}
       />
     </div>
-    <ButtonRow label="Style">
+    <ButtonRow label={tr("common.style")}>
       <RowButton
-        label="Bold"
+        label={tr("typeFields.bold")}
         pressed={t.fontWeight >= BOLD_FROM}
         onClick={() => onChange({ fontWeight: t.fontWeight >= BOLD_FROM ? 400 : 700 })}
       >
         <span className="font-bold">B</span>
       </RowButton>
-      <RowButton label="Italic" pressed={t.italic} onClick={() => onChange({ italic: !t.italic })}>
+      <RowButton label={tr("typeFields.italic")} pressed={t.italic} onClick={() => onChange({ italic: !t.italic })}>
         <span className="font-serif italic">I</span>
       </RowButton>
-      <RowButton label="Underline" pressed={t.underline} onClick={() => onChange({ underline: !t.underline })}>
+      <RowButton label={tr("typeFields.underline")} pressed={t.underline} onClick={() => onChange({ underline: !t.underline })}>
         <span className="underline">U</span>
       </RowButton>
-      <RowButton label="Strikethrough" pressed={!!t.strikethrough} onClick={() => onChange({ strikethrough: !t.strikethrough })}>
+      <RowButton label={tr("typeFields.strikethrough")} pressed={!!t.strikethrough} onClick={() => onChange({ strikethrough: !t.strikethrough })}>
         <span className="line-through">S</span>
       </RowButton>
       <RowButton
-        label="All caps"
+        label={tr("typeFields.allCaps")}
         pressed={t.textTransform === "uppercase"}
         onClick={() => onChange({ textTransform: t.textTransform === "uppercase" ? "none" : "uppercase" })}
       >
         <span>TT</span>
       </RowButton>
-      <RowButton label="Small caps" pressed={!!t.smallCaps} onClick={() => onChange({ smallCaps: !t.smallCaps })}>
+      <RowButton label={tr("typeFields.smallCaps")} pressed={!!t.smallCaps} onClick={() => onChange({ smallCaps: !t.smallCaps })}>
         <span>
           T<span className="text-[9px]">T</span>
         </span>
       </RowButton>
     </ButtonRow>
-    <ColorInput label="Text colour" value={t.color} onChange={(color) => onChange({ color })} />
+    <ColorInput label={tr("typeFields.textColour")} value={t.color} onChange={(color) => onChange({ color })} />
     <div className="grid grid-cols-2 gap-2">
       <NumberInput
-        label="Baseline shift"
+        label={tr("typeFields.baselineShift")}
         suffix="pt"
         value={t.baselineShift ?? 0}
         min={TYPE_LIMITS.baselineShift[0]}
@@ -145,13 +146,13 @@ export const CharacterFields = ({
         onChange={(baselineShift) => onChange({ baselineShift })}
       />
       <Select
-        label="Capitalisation"
+        label={tr("typeFields.capitalisation")}
         value={t.textTransform}
         options={[
-          { label: "As typed", value: "none" as const },
-          { label: "UPPERCASE", value: "uppercase" as const },
-          { label: "lowercase", value: "lowercase" as const },
-          { label: "Capitalise", value: "capitalize" as const },
+          { label: tr("typeFields.asTyped"), value: "none" as const },
+          { label: tr("typeFields.uppercase"), value: "uppercase" as const },
+          { label: tr("typeFields.lowercase"), value: "lowercase" as const },
+          { label: tr("typeFields.capitalise"), value: "capitalize" as const },
         ]}
         onChange={(textTransform) => onChange({ textTransform })}
       />
@@ -160,10 +161,10 @@ export const CharacterFields = ({
 );
 
 const ALIGNS: { value: TextAlign; label: string; icon: IconName }[] = [
-  { value: "left", label: "Align left", icon: "textLeft" },
-  { value: "center", label: "Centre", icon: "textCenter" },
-  { value: "right", label: "Align right", icon: "textRight" },
-  { value: "justify", label: "Justify", icon: "textJustify" },
+  { value: "left", get label() { return tr("typeFields.alignLeft"); }, icon: "textLeft" },
+  { value: "center", get label() { return tr("typeFields.centre"); }, icon: "textCenter" },
+  { value: "right", get label() { return tr("typeFields.alignRight"); }, icon: "textRight" },
+  { value: "justify", get label() { return tr("typeFields.justify"); }, icon: "textJustify" },
 ];
 
 export const ParagraphFields = ({
@@ -192,7 +193,7 @@ export const ParagraphFields = ({
   };
   return (
     <>
-      <ButtonRow label="Align">
+      <ButtonRow label={tr("common.align")}>
         {/* Type on a path has nothing to justify against. */}
         {ALIGNS.filter((a) => mode !== "path" || a.value !== "justify").map((a) => (
           <RowButton key={a.value} label={a.label} pressed={t.align === a.value} onClick={() => onChange({ align: a.value })}>
@@ -202,31 +203,30 @@ export const ParagraphFields = ({
       </ButtonRow>
       {mode === "paragraph" && (
         <SegmentedControl
-          label="Vertical align"
+          label={tr("typeFields.verticalAlign")}
           value={t.verticalAlign}
           options={[
-            { label: "Top", value: "top" as const },
-            { label: "Middle", value: "middle" as const },
-            { label: "Bottom", value: "bottom" as const },
+            { label: tr("common.top"), value: "top" as const },
+            { label: tr("typeFields.middle"), value: "middle" as const },
+            { label: tr("common.bottom"), value: "bottom" as const },
           ]}
           onChange={(verticalAlign) => onChange({ verticalAlign })}
         />
       )}
       {mode === "path" ? (
         <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-          Type on a path is one line, so indents and paragraph spacing don&rsquo;t apply. Align sets which way it
-          grows from its position on the path.
+          {tr("typeFields.typeOnAPathIsOne")}
         </p>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
-            {amount("Indent left", "indentLeft")}
-            {amount("Indent right", "indentRight")}
+            {amount(tr("typeFields.indentLeft"), "indentLeft")}
+            {amount(tr("typeFields.indentRight"), "indentRight")}
           </div>
-          {amount("First line indent", "indentFirst")}
+          {amount(tr("typeFields.firstLineIndent"), "indentFirst")}
           <div className="grid grid-cols-2 gap-2">
-            {amount("Space before", "spaceBefore")}
-            {amount("Space after", "spaceAfter")}
+            {amount(tr("typeFields.spaceBefore"), "spaceBefore")}
+            {amount(tr("typeFields.spaceAfter"), "spaceAfter")}
           </div>
         </>
       )}
@@ -250,7 +250,7 @@ export const PathTypeFields = ({
 }) => (
   <>
     <Slider
-      label="Position on path"
+      label={tr("typeFields.positionOnPath")}
       suffix="%"
       min={0}
       max={100}
@@ -259,12 +259,12 @@ export const PathTypeFields = ({
       resetTo={DEFAULT_OFFSET[align]}
       onChange={(offset) => onChange({ offset: offset === DEFAULT_OFFSET[align] ? undefined : offset })}
     />
-    <Toggle label="Flip to the other side" checked={!!textPath.flip} onChange={(flip) => onChange({ flip: flip || undefined })} />
+    <Toggle label={tr("typeFields.flipToTheOtherSide")} checked={!!textPath.flip} onChange={(flip) => onChange({ flip: flip || undefined })} />
     <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-      The path belongs to this layer. Reshape it with the Direct Selection or Pen tools and the type follows.
+      {tr("typeFields.thePathBelongsToThisLayer")}
     </p>
-    <Button onClick={onRelease} title="Take the type off its path: it becomes ordinary point text">
-      Release from path
+    <Button onClick={onRelease} title={tr("typeFields.takeTheTypeOffItsPath")}>
+      {tr("typeFields.releaseFromPath")}
     </Button>
   </>
 );

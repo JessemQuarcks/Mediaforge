@@ -6,10 +6,11 @@ import { useId, useState } from "react";
 import type { DropShadowStyle, GlobalLight, GlowFill, GlowTechnique, InnerGlowStyle, InnerShadowStyle, OuterGlowStyle } from "../types";
 import { GradientEditor } from "./GradientEditor";
 import { Amount, AngleDial, Check, Choice, ContourPicker, Fieldset, ModeAndColor, PxAmount, rowLabel, StyleDefaults } from "./styleControls";
+import { tr } from "../i18n";
 
 const TECHNIQUES: { label: string; value: GlowTechnique }[] = [
-  { label: "Softer", value: "softer" },
-  { label: "Precise", value: "precise" },
+  { get label() { return tr("innerEffectPages.softer"); }, value: "softer" },
+  { get label() { return tr("innerEffectPages.precise"); }, value: "precise" },
 ];
 
 /* -------------------------------------------------------------------------
@@ -56,37 +57,37 @@ const ShadowStructure = ({
   globalLight: GlobalLight;
   spread: "Spread" | "Choke";
 }) => (
-  <Fieldset legend="Structure">
+  <Fieldset legend={tr("common.structure")}>
     <ModeAndColor
       mode={shadow.blendMode}
       color={shadow.color}
-      colorLabel="Shadow colour"
+      colorLabel={tr("innerEffectPages.shadowColour")}
       onMode={(blendMode) => set({ blendMode })}
       onColor={(color) => set({ color })}
     />
-    <Amount label="Opacity" value={shadow.opacity} min={0} max={100} suffix="%" onChange={(opacity) => set({ opacity })} />
+    <Amount label={tr("common.opacity")} value={shadow.opacity} min={0} max={100} suffix="%" onChange={(opacity) => set({ opacity })} />
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1">
-        <Amount label="Angle" value={angle} min={-180} max={180} suffix="°" onChange={setAngle} />
+        <Amount label={tr("common.angle")} value={angle} min={-180} max={180} suffix="°" onChange={setAngle} />
       </div>
       <AngleDial angle={angle} onChange={setAngle} />
     </div>
     <div className="flex flex-col gap-1 pl-[6rem]">
       <Check
-        label="Use Global Light"
+        label={tr("innerEffectPages.useGlobalLight")}
         checked={shadow.useGlobalLight}
         // Switching it off keeps the angle where it was, now as this layer's own.
         onChange={(useGlobalLight) => set(useGlobalLight ? { useGlobalLight } : { useGlobalLight, angle: globalLight.angle })}
       />
       {shadow.useGlobalLight && (
         <span className="text-[11px] leading-snug text-[var(--text-faint)]">
-          This angle is shared by every layer in the design that uses global light.
+          {tr("innerEffectPages.thisAngleIsSharedByEvery")}
         </span>
       )}
     </div>
-    <PxAmount label="Distance" mm={shadow.distance} min={0} max={250} onChange={(distance) => set({ distance })} />
+    <PxAmount label={tr("common.distance")} mm={shadow.distance} min={0} max={250} onChange={(distance) => set({ distance })} />
     <Amount label={spread} value={shadow.spread} min={0} max={100} suffix="%" onChange={(s) => set({ spread: s })} />
-    <PxAmount label="Size" mm={shadow.size} min={0} max={250} onChange={(size) => set({ size })} />
+    <PxAmount label={tr("common.size")} mm={shadow.size} min={0} max={250} onChange={(size) => set({ size })} />
   </Fieldset>
 );
 
@@ -99,18 +100,18 @@ export const InnerShadowPage = (props: InnerShadowPageProps) => {
     <div className="flex flex-col gap-3">
       <ShadowStructure shadow={shadow} set={set} angle={angle} setAngle={setAngle} globalLight={globalLight} spread="Choke" />
 
-      <Fieldset legend="Quality">
+      <Fieldset legend={tr("common.quality")}>
         <ContourPicker
-          label="Contour"
+          label={tr("innerEffectPages.contour")}
           value={shadow.contour}
           onChange={(contour) => set({ contour })}
           antiAliased={shadow.antiAliased}
           onAntiAliased={(antiAliased) => set({ antiAliased })}
         />
-        <Amount label="Noise" value={shadow.noise} min={0} max={100} suffix="%" onChange={(noise) => set({ noise })} />
+        <Amount label={tr("common.noise")} value={shadow.noise} min={0} max={100} suffix="%" onChange={(noise) => set({ noise })} />
       </Fieldset>
 
-      <StyleDefaults styleKey="innerShadow" name="Inner Shadow" value={shadow} onChange={onChange} note={note} onNote={setNote} />
+      <StyleDefaults styleKey="innerShadow" name={tr("innerEffectPages.innerShadow")} value={shadow} onChange={onChange} note={note} onNote={setNote} />
     </div>
   );
 };
@@ -124,26 +125,26 @@ export const DropShadowPage = (props: DropShadowPageProps) => {
     <div className="flex flex-col gap-3">
       <ShadowStructure shadow={shadow} set={set} angle={angle} setAngle={setAngle} globalLight={globalLight} spread="Spread" />
 
-      <Fieldset legend="Quality">
+      <Fieldset legend={tr("common.quality")}>
         <ContourPicker
-          label="Contour"
+          label={tr("innerEffectPages.contour")}
           value={shadow.contour}
           onChange={(contour) => set({ contour })}
           antiAliased={shadow.antiAliased}
           onAntiAliased={(antiAliased) => set({ antiAliased })}
         />
-        <Amount label="Noise" value={shadow.noise} min={0} max={100} suffix="%" onChange={(noise) => set({ noise })} />
+        <Amount label={tr("common.noise")} value={shadow.noise} min={0} max={100} suffix="%" onChange={(noise) => set({ noise })} />
         <div className="flex flex-col gap-1 pl-[6rem]">
-          <Check label="Layer Knocks Out Drop Shadow" checked={shadow.layerKnocksOut} onChange={(layerKnocksOut) => set({ layerKnocksOut })} />
+          <Check label={tr("innerEffectPages.layerKnocksOutDropShadow")} checked={shadow.layerKnocksOut} onChange={(layerKnocksOut) => set({ layerKnocksOut })} />
           <span className="text-[11px] leading-snug text-[var(--text-faint)]">
             {shadow.layerKnocksOut
-              ? "The shadow stays hidden behind the layer, even where its fill is faded."
-              : "The shadow shows through wherever the layer's fill is faded or see-through."}
+              ? tr("innerEffectPages.theShadowStaysHiddenBehindThe")
+              : tr("innerEffectPages.theShadowShowsThroughWhereverThe")}
           </span>
         </div>
       </Fieldset>
 
-      <StyleDefaults styleKey="dropShadow" name="Drop Shadow" value={shadow} onChange={onChange} note={note} onNote={setNote} />
+      <StyleDefaults styleKey="dropShadow" name={tr("innerEffectPages.dropShadow")} value={shadow} onChange={onChange} note={note} onNote={setNote} />
     </div>
   );
 };
@@ -153,8 +154,8 @@ export const DropShadowPage = (props: DropShadowPageProps) => {
  * ---------------------------------------------------------------------- */
 
 const GLOW_FILLS: { label: string; value: GlowFill }[] = [
-  { label: "Color", value: "color" },
-  { label: "Gradient", value: "gradient" },
+  { get label() { return tr("common.color"); }, value: "color" },
+  { get label() { return tr("common.gradient"); }, value: "gradient" },
 ];
 
 /** The rows the two glows share. An inner glow also has a Source, and calls Spread "Choke". */
@@ -172,22 +173,21 @@ const GlowFields = ({
 }) => {
   const sourceId = useId();
   const fillId = useId();
-  const strongest = source === undefined ? "the layer's edge" : source === "center" ? "the centre" : "the edge";
   return (
     <>
-      <Fieldset legend="Structure">
+      <Fieldset legend={tr("common.structure")}>
         <ModeAndColor
           mode={glow.blendMode}
           color={glow.color}
-          colorLabel="Glow colour"
+          colorLabel={tr("innerEffectPages.glowColour")}
           onMode={(blendMode) => set({ blendMode })}
           onColor={(color) => set({ color, fill: "color" })}
         />
-        <Amount label="Opacity" value={glow.opacity} min={0} max={100} suffix="%" onChange={(opacity) => set({ opacity })} />
-        <Amount label="Noise" value={glow.noise} min={0} max={100} suffix="%" onChange={(noise) => set({ noise })} />
+        <Amount label={tr("common.opacity")} value={glow.opacity} min={0} max={100} suffix="%" onChange={(opacity) => set({ opacity })} />
+        <Amount label={tr("common.noise")} value={glow.noise} min={0} max={100} suffix="%" onChange={(noise) => set({ noise })} />
         <div className="flex items-center gap-2">
           <span id={fillId} className={rowLabel}>
-            Fill
+            {tr("common.fill")}
           </span>
           <div role="radiogroup" aria-labelledby={fillId} className="flex items-center gap-4">
             {GLOW_FILLS.map((f) => (
@@ -200,52 +200,52 @@ const GlowFields = ({
         </div>
         {glow.fill === "gradient" && (
           <>
-            <GradientEditor label="Glow gradient" gradient={glow.gradient} onChange={(gradient) => set({ gradient })} />
+            <GradientEditor label={tr("innerEffectPages.glowGradient")} gradient={glow.gradient} onChange={(gradient) => set({ gradient })} />
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-              The left of the gradient is where the glow is strongest ({strongest}); the right is where it has faded.
+              {tr("innerEffectPages.theLeftOfTheGradientIs", { source: source ?? "layer" })}
             </p>
           </>
         )}
       </Fieldset>
 
-      <Fieldset legend="Elements">
-        <Choice label="Technique" value={glow.technique} options={TECHNIQUES} onChange={(technique) => set({ technique })} />
+      <Fieldset legend={tr("innerEffectPages.elements")}>
+        <Choice label={tr("innerEffectPages.technique")} value={glow.technique} options={TECHNIQUES} onChange={(technique) => set({ technique })} />
         <p className="-mt-1 pl-[6rem] text-[11px] leading-snug text-[var(--text-faint)]">
           {glow.technique === "precise"
-            ? "Measures the true distance from the edge, keeping sharp corners."
-            : "Blurs the edge for a smooth glow that rounds off corners."}
+            ? tr("innerEffectPages.measuresTheTrueDistanceFromEdge")
+            : tr("innerEffectPages.blursTheEdgeForASmooth")}
         </p>
         {source !== undefined && (
           <div className="flex items-center gap-2">
             <span id={sourceId} className={rowLabel}>
-              Source
+              {tr("common.source")}
             </span>
             <div role="radiogroup" aria-labelledby={sourceId} className="flex items-center gap-4">
               {(["center", "edge"] as const).map((src) => (
                 <label key={src} className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text)]">
                   <input type="radio" name={sourceId} checked={source === src} onChange={() => onSource?.(src)} />
-                  {src === "center" ? "Center" : "Edge"}
+                  {src === "center" ? tr("common.center") : tr("innerEffectPages.edge")}
                 </label>
               ))}
             </div>
           </div>
         )}
-        <Amount label={source === undefined ? "Spread" : "Choke"} value={glow.spread} min={0} max={100} suffix="%" onChange={(spread) => set({ spread })} />
-        <PxAmount label="Size" mm={glow.size} min={0} max={250} onChange={(size) => set({ size })} />
+        <Amount label={source === undefined ? tr("innerEffectPages.spread") : tr("innerEffectPages.choke")} value={glow.spread} min={0} max={100} suffix="%" onChange={(spread) => set({ spread })} />
+        <PxAmount label={tr("common.size")} mm={glow.size} min={0} max={250} onChange={(size) => set({ size })} />
       </Fieldset>
 
-      <Fieldset legend="Quality">
+      <Fieldset legend={tr("common.quality")}>
         <ContourPicker
-          label="Contour"
+          label={tr("innerEffectPages.contour")}
           value={glow.contour}
           onChange={(contour) => set({ contour })}
           antiAliased={glow.antiAliased}
           onAntiAliased={(antiAliased) => set({ antiAliased })}
         />
-        <Amount label="Range" value={glow.range} min={1} max={100} suffix="%" onChange={(range) => set({ range })} />
-        <Amount label="Jitter" value={glow.jitter} min={0} max={100} suffix="%" onChange={(jitter) => set({ jitter })} />
+        <Amount label={tr("common.range")} value={glow.range} min={1} max={100} suffix="%" onChange={(range) => set({ range })} />
+        <Amount label={tr("innerEffectPages.jitter")} value={glow.jitter} min={0} max={100} suffix="%" onChange={(jitter) => set({ jitter })} />
         {glow.jitter > 0 && glow.fill !== "gradient" && (
-          <p className="-mt-1 pl-[6rem] text-[11px] leading-snug text-[var(--text-faint)]">Jitter scatters a gradient's colours, so it shows with a gradient fill.</p>
+          <p className="-mt-1 pl-[6rem] text-[11px] leading-snug text-[var(--text-faint)]">{tr("innerEffectPages.jitterScattersAGradientsColoursSo")}</p>
         )}
       </Fieldset>
     </>
@@ -266,7 +266,7 @@ export const InnerGlowPage = ({ glow, onChange }: InnerGlowPageProps) => {
   return (
     <div className="flex flex-col gap-3">
       <GlowFields glow={glow} set={set} source={glow.source} onSource={(source) => set({ source })} />
-      <StyleDefaults styleKey="innerGlow" name="Inner Glow" value={glow} onChange={onChange} note={note} onNote={setNote} />
+      <StyleDefaults styleKey="innerGlow" name={tr("innerEffectPages.innerGlow")} value={glow} onChange={onChange} note={note} onNote={setNote} />
     </div>
   );
 };
@@ -285,7 +285,7 @@ export const OuterGlowPage = ({ glow, onChange }: OuterGlowPageProps) => {
   return (
     <div className="flex flex-col gap-3">
       <GlowFields glow={glow} set={set} />
-      <StyleDefaults styleKey="outerGlow" name="Outer Glow" value={glow} onChange={onChange} note={note} onNote={setNote} />
+      <StyleDefaults styleKey="outerGlow" name={tr("innerEffectPages.outerGlow")} value={glow} onChange={onChange} note={note} onNote={setNote} />
     </div>
   );
 };

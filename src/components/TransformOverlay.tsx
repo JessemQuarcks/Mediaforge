@@ -16,6 +16,7 @@ import type { Pt, Quad } from "../lib/transform";
 import { apply, FLAT_GRID, invert, layerPoint, localToLabel, quadCenter, sub } from "../lib/transform";
 import { track } from "../lib/track";
 import { rotatesOutside } from "../lib/transformGestures";
+import { tr } from "../i18n";
 
 /**
  * The Free Transform frame on the canvas: its outline, eight handles, a
@@ -175,7 +176,7 @@ const TransformOverlay = ({ session, preview, px, pointToMm, onChange, interacti
   const rotateAt = { x: top.x + (away.x / awayLen) * 22, y: top.y + (away.y / awayLen) * 22 };
 
   return (
-    <div role="group" aria-label="Free transform" data-transform-mode={mode} className="pointer-events-none absolute inset-0">
+    <div role="group" aria-label={tr("transformOverlay.freeTransform")} data-transform-mode={mode} className="pointer-events-none absolute inset-0">
       <svg aria-hidden="true" className="absolute left-0 top-0 overflow-visible" width="1" height="1">
         {warpEl ? (
           <>
@@ -234,7 +235,7 @@ const TransformOverlay = ({ session, preview, px, pointToMm, onChange, interacti
                 key={k}
                 role="button"
                 tabIndex={-1}
-                aria-label={`Warp point ${k + 1}`}
+                aria-label={tr("transformOverlay.warpPointK", { k: k + 1 })}
                 onPointerDown={(e) => startWarpPoint(e, k)}
                 className={`warp-handle ${live} absolute ${onCorner ? "warp-handle-corner" : ""}`}
                 style={{ left: p.x, top: p.y, cursor: "move" }}
@@ -248,7 +249,7 @@ const TransformOverlay = ({ session, preview, px, pointToMm, onChange, interacti
                 key={h.key}
                 role="button"
                 tabIndex={-1}
-                aria-label={`Transform handle (${h.key})`}
+                aria-label={tr("transformOverlay.transformHandleKey", { key: h.key })}
                 data-handle={h.key}
                 onPointerDown={(e) => startHandle(e, h.hx, h.hy)}
                 className={`transform-handle ${live} absolute`}
@@ -265,7 +266,7 @@ const TransformOverlay = ({ session, preview, px, pointToMm, onChange, interacti
         <div
           role="button"
           tabIndex={-1}
-          aria-label="Rotate"
+          aria-label={tr("common.rotate")}
           onPointerDown={startRotate}
           className={`transform-rotate-handle ${live} absolute`}
           style={{ left: rotateAt.x, top: rotateAt.y, cursor: ROTATE_CURSOR }}

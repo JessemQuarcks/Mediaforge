@@ -8,6 +8,7 @@
  * channel crosstalk — survive this well; hue-specific twists are smoothed.
  */
 import type { CustomLook } from "../types";
+import { tr } from "../i18n";
 
 export interface CubeTable {
   size: number;
@@ -43,9 +44,9 @@ export const parseCube = (text: string): CubeTable => {
       if (v.length === 3 && v.every(Number.isFinite)) data.push(v);
     }
   }
-  if (!Number.isInteger(size) || size < 2 || size > 256) throw new Error("Not a valid .cube file: missing or bad LUT size.");
+  if (!Number.isInteger(size) || size < 2 || size > 256) throw new Error(tr("lut.notAValidCubeFileMissing"));
   const expected = oneD ? size : size ** 3;
-  if (data.length !== expected) throw new Error(`Not a valid .cube file: expected ${expected} entries, found ${data.length}.`);
+  if (data.length !== expected) throw new Error(tr("lut.notAValidCubeFileExpected", { expected, count: data.length }));
   return { size, data, domainMin, domainMax, title, oneD };
 };
 
@@ -83,7 +84,7 @@ export const fitCube = (cube: CubeTable, name?: string): CustomLook => {
         return Math.min(Math.max(a + (b - a) * (p - j), 0), 1);
       })
     ) as [number[], number[], number[]];
-    return { name: name ?? cube.title ?? "Custom look", matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], curves };
+    return { name: name ?? cube.title ?? tr("lut.customLook"), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], curves };
   }
   const n = cube.size;
   const inputs: number[][] = [];
@@ -128,5 +129,5 @@ export const fitCube = (cube: CubeTable, name?: string): CustomLook => {
     }
     return curve.map((v) => Math.min(Math.max(v, 0), 1));
   }) as [number[], number[], number[]];
-  return { name: name ?? cube.title ?? "Custom look", matrix: matrix.map((v) => Math.round(v * 1e5) / 1e5), curves: curves.map((c) => c.map((v) => Math.round(v * 1e4) / 1e4)) as [number[], number[], number[]] };
+  return { name: name ?? cube.title ?? tr("lut.customLook"), matrix: matrix.map((v) => Math.round(v * 1e5) / 1e5), curves: curves.map((c) => c.map((v) => Math.round(v * 1e4) / 1e4)) as [number[], number[], number[]] };
 };

@@ -19,6 +19,7 @@ import esDic from "@dictionaries/dictionary-es/index.dic?url";
 import nlAff from "@dictionaries/dictionary-nl/index.aff?url";
 import nlDic from "@dictionaries/dictionary-nl/index.dic?url";
 import type { SpellLanguage } from "../../types";
+import { tr } from "../../i18n";
 
 export interface DictionaryUrls {
   aff: string;
@@ -40,7 +41,7 @@ export interface DictionaryText {
 
 const text = async (url: string): Promise<string> => {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`The dictionary file could not be loaded (${res.status}).`);
+  if (!res.ok) throw new Error(tr("spelling.dictionaries.theDictionaryFileCouldNotBe", { status: res.status }));
   return res.text();
 };
 

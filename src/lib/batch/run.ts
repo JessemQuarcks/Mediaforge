@@ -14,6 +14,7 @@ import { formatFor, planNames } from "./plan";
 import type { Processor } from "./process";
 import type { BatchItem, BatchRun } from "./store";
 import { countsOf, getBatchRun, isBatchRunning, setBatchRun, updateBatchItem } from "./store";
+import { tr } from "../../i18n";
 
 export interface BatchRequest {
   files: File[];
@@ -61,7 +62,7 @@ export const plannedNames = (files: File[], settings: BatchSettings, canWebp = t
  * it went; never rejects for a picture's sake. Only one runs at a time.
  */
 export const startBatch = async (req: BatchRequest): Promise<BatchRun> => {
-  if (isBatchRunning()) throw new Error("A batch is already running.");
+  if (isBatchRunning()) throw new Error(tr("batch.run.aBatchIsAlreadyRunning"));
   const { files, settings, action, destination } = req;
   const canWebp = req.canWebp ?? true;
   const formats = files.map((f) => formatFor(f, settings.format, canWebp));
@@ -85,13 +86,13 @@ export const startBatch = async (req: BatchRequest): Promise<BatchRun> => {
     () => controller.abort()
   );
 
-  const activity = startActivity("Batch", { detail: `${files.length} ${files.length === 1 ? "picture" : "pictures"}`, cancel: () => controller.abort() });
+  const activity = startActivity(tr("batch.run.batch"), { detail: tr("batch.run.countPicturePictures", { count: files.length }), cancel: () => controller.abort() });
   if (typeof window !== "undefined") window.addEventListener("beforeunload", leaving);
 
   const one = async (index: number) => {
     const file = files[index];
     const began = Date.now();
-    updateBatchItem(id, index, { status: "working", stage: "Starting" });
+    updateBatchItem(id, index, { status: "working", stage: tr("batch.run.starting") });
     // This picture's own stop: the batch's Cancel, or the clock running out on it alone.
     const own = new AbortController();
     const onCancel = () => own.abort();
@@ -118,16 +119,16 @@ export const startBatch = async (req: BatchRequest): Promise<BatchRun> => {
         new Promise<never>((_, reject) => own.signal.addEventListener("abort", () => reject(new DOMException("Cancelled", "AbortError")), { once: true })),
       ]);
       if (own.signal.aborted) throw new DOMException("Cancelled", "AbortError");
-      updateBatchItem(id, index, { stage: "Saving" });
+      updateBatchItem(id, index, { stage: tr("batch.run.saving") });
       const saved = await destination.write(names[index], out.blob, settings.onExists);
       const ms = Date.now() - began;
-      if (saved === null) updateBatchItem(id, index, { status: "skipped", stage: undefined, error: `“${names[index]}” is already in the folder.`, ms });
+      if (saved === null) updateBatchItem(id, index, { status: "skipped", stage: undefined, error: tr("batch.run.namesIsAlreadyInTheFolder", { names: names[index] }), ms });
       else updateBatchItem(id, index, { status: "done", stage: undefined, output: saved, width: out.width, height: out.height, bytes: out.blob.size, ms });
     } catch (error) {
       const ms = Date.now() - began;
-      if (timedOut) updateBatchItem(id, index, { status: "failed", stage: undefined, error: `Gave up after ${Math.round(timeoutMs / 60_000)} minutes: the picture never finished.`, ms });
+      if (timedOut) updateBatchItem(id, index, { status: "failed", stage: undefined, error: tr("batch.run.gaveUpAfterTimeoutmsMinutesThe", { timeoutMs: Math.round(timeoutMs / 60_000) }), ms });
       else if (isAbort(error) || controller.signal.aborted) updateBatchItem(id, index, { status: "cancelled", stage: undefined, ms });
-      else updateBatchItem(id, index, { status: "failed", stage: undefined, error: error instanceof Error && error.message ? error.message : "Something went wrong with this picture.", ms });
+      else updateBatchItem(id, index, { status: "failed", stage: undefined, error: error instanceof Error && error.message ? error.message : tr("batch.run.somethingWentWrongWithThisPicture"), ms });
     } finally {
       clearTimeout(clock);
       controller.signal.removeEventListener("abort", onCancel);

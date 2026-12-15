@@ -53,6 +53,8 @@ import { FILL_BLEND_MODES, PATTERN_SCRIPTS } from "../lib/fill/settings";
 import type { CustomPattern } from "../lib/fill/patterns";
 import { pickCustomPattern } from "../lib/fill/patterns";
 import { PATTERNS } from "../lib/gradients";
+import { tr } from "../i18n";
+import { numberText } from "../i18n/format";
 
 
 /** A named figure in a tool's readout. */
@@ -193,8 +195,8 @@ const ShapeOps = ({ ops }: { ops: ShapeOpsProps }) => {
       {(many || ops.mergeable) && (
         <>
           <BarDivider />
-          <span role="group" aria-label="Combine shapes" className="flex shrink-0 items-center gap-0.5">
-            <span className="pr-0.5 text-[11px] text-[var(--text-faint)]">{many ? `Combine ${ops.combinable}:` : "Components:"}</span>
+          <span role="group" aria-label={tr("common.combineShapes")} className="flex shrink-0 items-center gap-0.5">
+            <span className="pr-0.5 text-[11px] text-[var(--text-faint)]">{many ? tr("optionsBar.combineCombinable", { combinable: ops.combinable }) : tr("optionsBar.components")}</span>
             {many &&
               COMBINE_OPS.map((o) => (
                 <ToolButton key={o.op} size="sm" title={`${o.label}: ${o.hint}`} onClick={() => ops.onCombine(o.op)}>
@@ -202,8 +204,8 @@ const ShapeOps = ({ ops }: { ops: ShapeOpsProps }) => {
                 </ToolButton>
               ))}
             {!many && ops.mergeable && (
-              <Button onClick={ops.onMerge} title="Merge this layer's components, with their operations, into one outline">
-                Merge components
+              <Button onClick={ops.onMerge} title={tr("optionsBar.mergeThisLayersComponentsWithTheir")}>
+                {tr("optionsBar.mergeComponents")}
               </Button>
             )}
           </span>
@@ -212,11 +214,11 @@ const ShapeOps = ({ ops }: { ops: ShapeOpsProps }) => {
       {(ops.shapes > 0 || ops.hasSelection) && (
         <>
           <BarDivider />
-          <Button onClick={ops.onToSelection} disabled={!ops.shapes} title="Load the selected shape layers' area as a selection">
-            To selection
+          <Button onClick={ops.onToSelection} disabled={!ops.shapes} title={tr("optionsBar.loadTheSelectedShapeLayersArea")}>
+            {tr("optionsBar.toSelection")}
           </Button>
-          <Button onClick={ops.onFromSelection} disabled={!ops.hasSelection} title="Trace the selection as a new shape layer">
-            From selection
+          <Button onClick={ops.onFromSelection} disabled={!ops.hasSelection} title={tr("optionsBar.traceTheSelectionAsANew")}>
+            {tr("optionsBar.fromSelection")}
           </Button>
         </>
       )}
@@ -253,25 +255,25 @@ const InlineText = ({
 };
 
 const ALIGN_BUTTONS: { value: TextAlign; icon: "alignLeft" | "alignHCenter" | "alignRight"; label: string }[] = [
-  { value: "left", icon: "alignLeft", label: "Align text left" },
-  { value: "center", icon: "alignHCenter", label: "Centre text" },
-  { value: "right", icon: "alignRight", label: "Align text right" },
+  { value: "left", icon: "alignLeft", get label() { return tr("optionsBar.alignTextLeft"); } },
+  { value: "center", icon: "alignHCenter", get label() { return tr("optionsBar.centreText"); } },
+  { value: "right", icon: "alignRight", get label() { return tr("optionsBar.alignTextRight"); } },
 ];
 
 /** Who the options bar is editing: the selected layer, or the tool's defaults. */
 const Target = ({ name }: { name: string | null }) => (
   <span
     className="max-w-[10rem] truncate rounded-[4px] bg-[var(--surface-2)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-faint)]"
-    title={name ? `Editing ${name}` : "Settings for new layers"}
+    title={name ? tr("optionsBar.editingName", { name }) : tr("optionsBar.settingsForNewLayers")}
   >
-    {name ? `Editing: ${name}` : "New layers"}
+    {name ? tr("optionsBar.editingName2", { name }) : tr("optionsBar.newLayers")}
   </span>
 );
 
 const MoreButton = ({
   onClick,
-  label = "More…",
-  title = "Open every setting in the Properties panel",
+  label = tr("optionsBar.more"),
+  title = tr("optionsBar.openEverySettingInTheProperties"),
 }: {
   onClick: () => void;
   label?: string;
@@ -329,13 +331,13 @@ const OptionsBar = ({
 
   /** New / Add / Subtract / Intersect, with Photoshop's modifier keys in the tooltips. */
   const modeButtons = (
-    <span role="group" aria-label="Selection mode" className="flex items-center gap-0.5">
+    <span role="group" aria-label={tr("optionsBar.selectionMode")} className="flex items-center gap-0.5">
       {(
         [
-          ["new", "▢", "New selection"],
-          ["add", "+", "Add to selection (hold Shift)"],
-          ["subtract", "−", "Subtract from selection (hold Alt)"],
-          ["intersect", "∩", "Intersect with selection (hold Shift+Alt)"],
+          ["new", "▢", tr("optionsBar.newSelection")],
+          ["add", "+", tr("optionsBar.addToSelectionHoldShift")],
+          ["subtract", "−", tr("optionsBar.subtractFromSelectionHoldAlt")],
+          ["intersect", "∩", tr("optionsBar.intersectWithSelectionHoldShiftAlt")],
         ] as [SelectionMode, string, string][]
       ).map(([mode, glyph, title]) => (
         <ToolButton key={mode} size="sm" title={title} pressed={sel.mode === mode} onClick={() => setSel({ mode })}>
@@ -348,7 +350,7 @@ const OptionsBar = ({
   );
 
   const sampleAll = (
-    <Toggle label="Sample all layers" checked={sel.sampleAll} onChange={(sampleAll) => setSel({ sampleAll })} />
+    <Toggle label={tr("common.sampleAllLayers")} checked={sel.sampleAll} onChange={(sampleAll) => setSel({ sampleAll })} />
   );
 
   /** Select subject + Select and Mask, at the end of every selection tool's bar. */
@@ -358,12 +360,12 @@ const OptionsBar = ({
       <Button
         onClick={select.onSelectSubject}
         disabled={!select.canSubject || !!select.busy}
-        title={select.canSubject ? "AI: select the main subject (Select ▸ Subject)" : "Needs the local AI server — see the Generative AI panel"}
+        title={select.canSubject ? tr("optionsBar.aiSelectTheMainSubjectSelect") : tr("optionsBar.needsTheLocalAiServerSee")}
       >
-        <Icon name="subject" size={12} /> Select subject
+        <Icon name="subject" size={12} /> {tr("common.selectSubject")}
       </Button>
-      <Button onClick={select.onSelectAndMask} disabled={!select.hasSelection} title="Refine edges, hair and feathering (Ctrl+Alt+R)">
-        <Icon name="refine" size={12} /> Select and Mask…
+      <Button onClick={select.onSelectAndMask} disabled={!select.hasSelection} title={tr("optionsBar.refineEdgesHairAndFeatheringCtrl")}>
+        <Icon name="refine" size={12} /> {tr("common.selectAndMask")}
       </Button>
       {select.busy && (
         <span role="status" className="flex items-center gap-1 text-[11px] text-[var(--text-dim)]">
@@ -378,12 +380,12 @@ const OptionsBar = ({
       case "move":
         return (
           <>
-            <span title="On: clicking the canvas selects the layer under the pointer. Off: the selected layers stay selected and drag from anywhere — Ctrl-click or right-click to pick a layer.">
-              <Toggle label="Auto-select" checked={moveTool.autoSelect} onChange={(autoSelect) => onMoveTool({ autoSelect })} />
+            <span title={tr("optionsBar.onClickingTheCanvasSelectsLayer")}>
+              <Toggle label={tr("optionsBar.autoSelect")} checked={moveTool.autoSelect} onChange={(autoSelect) => onMoveTool({ autoSelect })} />
             </span>
             <span
               role="group"
-              aria-label="Auto-select target"
+              aria-label={tr("optionsBar.autoSelectTarget")}
               className={`flex h-6 gap-0.5 rounded-[5px] border border-[var(--border)] bg-[var(--surface-2)] p-0.5 ${
                 moveTool.autoSelect ? "" : "opacity-40"
               }`}
@@ -394,7 +396,7 @@ const OptionsBar = ({
                   type="button"
                   aria-pressed={moveTool.autoSelectTarget === m}
                   disabled={!moveTool.autoSelect}
-                  title={m === "layer" ? "Clicks select the layer itself" : "Clicks select the layer's whole group"}
+                  title={m === "layer" ? tr("optionsBar.clicksSelectTheLayerItself") : tr("optionsBar.clicksSelectTheLayersWholeGroup")}
                   onClick={() => onMoveTool({ autoSelectTarget: m })}
                   className={`rounded-[4px] px-1.5 text-[10.5px] font-medium capitalize disabled:cursor-not-allowed ${
                     moveTool.autoSelectTarget === m
@@ -402,14 +404,14 @@ const OptionsBar = ({
                       : "text-[var(--text-dim)] hover:text-[var(--text)]"
                   }`}
                 >
-                  {m}
+                  {m === "layer" ? tr("optionsBar.layer") : tr("optionsBar.group")}
                 </button>
               ))}
             </span>
             <BarDivider />
-            <span title="Outline and handles around the selected layers. Free Transform (Ctrl+T) always shows its own.">
+            <span title={tr("optionsBar.outlineAndHandlesAroundTheSelected")}>
               <Toggle
-                label="Show transform controls"
+                label={tr("optionsBar.showTransformControls")}
                 checked={moveTool.showTransformControls}
                 onChange={(showTransformControls) => onMoveTool({ showTransformControls })}
               />
@@ -418,9 +420,9 @@ const OptionsBar = ({
               variant="ghost"
               onClick={onFreeTransform}
               disabled={selectedCount === 0}
-              title="Scale, rotate, skew, distort, perspective and warp the selection (Ctrl+T, or Ctrl+Alt+T in browsers that keep Ctrl+T)"
+              title={tr("optionsBar.scaleRotateSkewDistortPerspectiveAnd")}
             >
-              Free transform
+              {tr("optionsBar.freeTransform")}
             </Button>
             <BarDivider />
             <AlignControls {...align} count={selectedCount} />
@@ -428,7 +430,7 @@ const OptionsBar = ({
               <>
                 <BarDivider />
                 <MoreButton
-                  label="Properties…"
+                  label={tr("optionsBar.properties")}
                   onClick={() => onOpenProperties(selected.type === "text" ? "text" : "layer")}
                 />
               </>
@@ -442,31 +444,31 @@ const OptionsBar = ({
           <>
             {tool === "zoom" && (
               <>
-                <ToolButton size="sm" title="Zoom in (click)" pressed={!zoom.zoomOut} onClick={() => zoom.onZoomOutChange(false)}>
+                <ToolButton size="sm" title={tr("optionsBar.zoomInClick")} pressed={!zoom.zoomOut} onClick={() => zoom.onZoomOutChange(false)}>
                   <Icon name="zoom" />
                 </ToolButton>
-                <ToolButton size="sm" title="Zoom out (Alt-click)" pressed={zoom.zoomOut} onClick={() => zoom.onZoomOutChange(true)}>
+                <ToolButton size="sm" title={tr("optionsBar.zoomOutAltClick")} pressed={zoom.zoomOut} onClick={() => zoom.onZoomOutChange(true)}>
                   <Icon name="zoomOut" />
                 </ToolButton>
                 <BarDivider />
               </>
             )}
-            <ToolButton size="sm" title="Zoom out (−)" onClick={() => zoom.onStep(-1)}>
+            <ToolButton size="sm" title={tr("common.zoomOut2")} onClick={() => zoom.onStep(-1)}>
               <Icon name="zoomOut" />
             </ToolButton>
             <ZoomField
               scale={zoom.scale}
               onZoom={zoom.onZoom}
               onStep={zoom.onStep}
-              label="Zoom percentage"
+              label={tr("optionsBar.zoomPercentage")}
               className="!h-6 border-[var(--border)] bg-[var(--surface-2)]"
             />
-            <ToolButton size="sm" title="Zoom in (+)" onClick={() => zoom.onStep(1)}>
+            <ToolButton size="sm" title={tr("common.zoomIn2")} onClick={() => zoom.onStep(1)}>
               <Icon name="zoom" />
             </ToolButton>
             <BarDivider />
-            <Button variant={zoom.isFit ? "primary" : "default"} onClick={zoom.onFit} title="Fit on screen (Ctrl+0)">
-              Fit screen
+            <Button variant={zoom.isFit ? "primary" : "default"} onClick={zoom.onFit} title={tr("common.fitOnScreenCtrl0")}>
+              {tr("optionsBar.fitScreen")}
             </Button>
             {ZOOM_PRESETS.map((pct) => {
               const on = !zoom.isFit && Math.round(zoom.scale * 100) === pct;
@@ -475,7 +477,7 @@ const OptionsBar = ({
                   key={pct}
                   variant={on ? "primary" : "default"}
                   onClick={pct === 100 ? zoom.onActual : () => zoom.onZoom(pct / 100)}
-                  title={pct === 100 ? "Actual size (Ctrl+1)" : `Zoom to ${pct}%`}
+                  title={pct === 100 ? tr("optionsBar.actualSizeCtrl1") : tr("optionsBar.zoomToPct", { pct })}
                 >
                   {pct}%
                 </Button>
@@ -497,19 +499,19 @@ const OptionsBar = ({
           <>
             <Target name={el?.name ?? null} />
             <InlineSelect
-              label="Font"
+              label={tr("optionsBar.font")}
               hideLabel
               width="9.5rem"
               value={t.fontFamily}
               options={
                 fontOptions.some((o) => o.value === t.fontFamily)
                   ? fontOptions
-                  : [{ label: "Custom font", value: t.fontFamily }, ...fontOptions]
+                  : [{ label: tr("optionsBar.customFont"), value: t.fontFamily }, ...fontOptions]
               }
               onChange={(fontFamily) => set({ fontFamily })}
             />
             <InlineSelect
-              label="Weight"
+              label={tr("optionsBar.weight")}
               hideLabel
               width="6.5rem"
               value={t.fontWeight}
@@ -517,7 +519,7 @@ const OptionsBar = ({
               onChange={(fontWeight) => set({ fontWeight })}
             />
             <InlineNumber
-              label="Size"
+              label={tr("common.size")}
               suffix="pt"
               value={t.fontSize}
               min={0.5}
@@ -525,7 +527,7 @@ const OptionsBar = ({
               step={0.5}
               onChange={(fontSize) => set({ fontSize })}
             />
-            <InlineColor label="Colour" value={t.color} onChange={(color) => set({ color })} />
+            <InlineColor label={tr("common.colour")} value={t.color} onChange={(color) => set({ color })} />
             <BarDivider />
             {ALIGN_BUTTONS.map((b) => (
               <ToolButton
@@ -540,8 +542,8 @@ const OptionsBar = ({
             ))}
             <BarDivider />
             <MoreButton
-              label="Character…"
-              title="Open the Character panel: spacing, styles, colour and paragraph settings"
+              label={tr("optionsBar.character")}
+              title={tr("optionsBar.openTheCharacterPanelSpacingStyles")}
               onClick={onShowCharacterPanel}
             />
           </>
@@ -553,14 +555,14 @@ const OptionsBar = ({
         return (
           <>
             <InlineSelect
-              label="Kind"
+              label={tr("common.kind")}
               width="7rem"
               value={kind}
               options={SYMBOLOGIES.map((s) => ({ label: s.label, value: s.id }))}
               onChange={(symbology) => onToolDefaults("barcode", { symbology })}
             />
             <span className="text-[11px] text-[var(--text-dim)]">
-              Click the label to drop a {symbologyDef(kind).label}, or drag to set its size. Its value, quiet zone and what it is tied to are in Properties.
+              {tr("optionsBar.clickTheLabelToDropA", { label: symbologyDef(kind).label })}
             </span>
           </>
         );
@@ -577,14 +579,14 @@ const OptionsBar = ({
           <>
             <Target name={el?.name ?? null} />
             <InlineText
-              label="Prefix"
+              label={tr("common.prefix")}
               value={prefix}
               onChange={(v) =>
                 el ? onElementChange(el.id, { prefix: v.slice(0, 40) }) : onToolDefaults("number", { prefix: v.slice(0, 40) })
               }
             />
             <InlineNumber
-              label="Digits"
+              label={tr("optionsBar.digits")}
               value={padTo}
               min={0}
               max={12}
@@ -592,7 +594,7 @@ const OptionsBar = ({
               onChange={(v) => (el ? onElementChange(el.id, { padTo: v }) : onToolDefaults("number", { padTo: v }))}
             />
             <InlineNumber
-              label="Size"
+              label={tr("common.size")}
               suffix="pt"
               value={fontSize}
               min={0.5}
@@ -605,7 +607,7 @@ const OptionsBar = ({
               }
             />
             <InlineColor
-              label="Colour"
+              label={tr("common.colour")}
               value={color}
               onChange={(v) =>
                 el
@@ -640,7 +642,7 @@ const OptionsBar = ({
           <>
             <Target name={el?.name ?? null} />
             <span className="relative">
-              <Button onClick={() => setShapeMenu((m) => !m)} title="Choose a shape (Shift+U cycles)">
+              <Button onClick={() => setShapeMenu((m) => !m)} title={tr("optionsBar.chooseAShapeShiftUCycles")}>
                 <Icon name={SHAPE_ICONS[kind]} size={13} /> {shapeDef(kind).label} ▾
               </Button>
               {shapeMenu && (
@@ -648,7 +650,7 @@ const OptionsBar = ({
                   <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setShapeMenu(false)} />
                   <div className="absolute left-0 top-full z-50 mt-1">
                     <MenuList
-                      label="Shapes"
+                      label={tr("common.shapes")}
                       onClose={() => setShapeMenu(false)}
                       items={SHAPES.map((sh) => ({
                         label: sh.label,
@@ -662,7 +664,7 @@ const OptionsBar = ({
             </span>
             {(kind === "polygon" || kind === "star") && (
               <InlineNumber
-                label={kind === "star" ? "Points" : "Sides"}
+                label={kind === "star" ? tr("optionsBar.points") : tr("optionsBar.sides")}
                 value={sides}
                 min={3}
                 max={64}
@@ -673,26 +675,26 @@ const OptionsBar = ({
               />
             )}
             <BarDivider />
-            <Toggle label="No fill" checked={fill === "none"} onChange={(on) => setFill(on ? "none" : "#e5e7eb")} />
-            {fill !== "none" && <InlineColor label="Fill" value={fill} onChange={setFill} />}
+            <Toggle label={tr("optionsBar.noFill")} checked={fill === "none"} onChange={(on) => setFill(on ? "none" : "#e5e7eb")} />
+            {fill !== "none" && <InlineColor label={tr("common.fill")} value={fill} onChange={setFill} />}
             <BarDivider />
             <InlineSelect<BorderStyle>
-              label="Stroke"
+              label={tr("common.stroke")}
               width="5.5rem"
               value={border.style}
               options={[
-                { label: "None", value: "none" },
-                { label: "Solid", value: "solid" },
-                { label: "Dashed", value: "dashed" },
-                { label: "Dotted", value: "dotted" },
-                { label: "Double", value: "double" },
+                { label: tr("common.none"), value: "none" },
+                { label: tr("common.solid"), value: "solid" },
+                { label: tr("common.dashed"), value: "dashed" },
+                { label: tr("common.dotted"), value: "dotted" },
+                { label: tr("common.double"), value: "double" },
               ]}
               onChange={(style) => setBorder({ style, width: style !== "none" && border.width <= 0 ? 0.3 : border.width })}
             />
             {border.style !== "none" && (
               <>
                 <InlineNumber
-                  label="Width"
+                  label={tr("common.width")}
                   suffix="mm"
                   value={border.width}
                   min={0}
@@ -700,11 +702,11 @@ const OptionsBar = ({
                   step={0.1}
                   onChange={(width) => setBorder({ width })}
                 />
-                <InlineColor label="Stroke colour" value={border.color} onChange={(color) => setBorder({ color })} />
+                <InlineColor label={tr("common.strokeColour")} value={border.color} onChange={(color) => setBorder({ color })} />
               </>
             )}
             <InlineNumber
-              label="Corners"
+              label={tr("optionsBar.corners")}
               suffix="mm"
               value={border.radius}
               min={0}
@@ -728,8 +730,8 @@ const OptionsBar = ({
                   size="sm"
                   title={
                     el.lockAspect
-                      ? "Width and height are linked: they scale together. Click to unlink"
-                      : "Link width and height so they scale together"
+                      ? tr("optionsBar.widthAndHeightAreLinkedThey")
+                      : tr("optionsBar.linkWidthAndHeightSoThey")
                   }
                   pressed={!!el.lockAspect}
                   onClick={() => onElementChange(el.id, { lockAspect: el.lockAspect ? undefined : true })}
@@ -761,7 +763,7 @@ const OptionsBar = ({
         return (
           <>
             <span className="relative">
-              <Button onClick={() => setPresetMenu((m) => !m)} title="Brush presets">
+              <Button onClick={() => setPresetMenu((m) => !m)} title={tr("optionsBar.brushPresets")}>
                 <span
                   aria-hidden="true"
                   className="inline-block rounded-full border border-[var(--border-strong)]"
@@ -771,14 +773,14 @@ const OptionsBar = ({
                     background: `radial-gradient(circle, ${tool === "brush" ? brush.color : "#888"} ${brush.hardness * 0.7}%, transparent 72%)`,
                   }}
                 />
-                Presets ▾
+                {tr("optionsBar.presets")}
               </Button>
               {presetMenu && (
                 <>
                   <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setPresetMenu(false)} />
                   <div className="absolute left-0 top-full z-50 mt-1">
                     <MenuList
-                      label="Brush presets"
+                      label={tr("optionsBar.brushPresets")}
                       onClose={() => setPresetMenu(false)}
                       items={[
                         ...BRUSH_PRESETS.map((p) => ({ label: p.label, onSelect: () => setBrush(p.settings) })),
@@ -791,12 +793,12 @@ const OptionsBar = ({
                 </>
               )}
             </span>
-            <InlineNumber label="Size" suffix="px" value={brush.size} min={BRUSH_MIN} max={BRUSH_MAX} integer onChange={(size) => setBrush({ size })} />
-            <InlineNumber label="Hardness" suffix="%" value={brush.hardness} min={0} max={100} integer onChange={(hardness) => setBrush({ hardness })} />
+            <InlineNumber label={tr("common.size")} suffix="px" value={brush.size} min={BRUSH_MIN} max={BRUSH_MAX} integer onChange={(size) => setBrush({ size })} />
+            <InlineNumber label={tr("common.hardness")} suffix="%" value={brush.hardness} min={0} max={100} integer onChange={(hardness) => setBrush({ hardness })} />
             <BarDivider />
             {tool === "brush" && (
               <InlineSelect
-                label="Mode"
+                label={tr("common.mode")}
                 width="7rem"
                 value={brush.blendMode}
                 options={BLEND_MODES}
@@ -806,7 +808,7 @@ const OptionsBar = ({
             {tool === "spot-heal" && <HealOptions heal={toolDefaults.heal} onChange={(patch) => onToolDefaults("heal", patch)} />}
             {tool === "clone-stamp" && (
               <InlineSelect
-                label="Mode"
+                label={tr("common.mode")}
                 width="7rem"
                 value={toolDefaults.clone.mode}
                 options={BLEND_MODES}
@@ -814,21 +816,21 @@ const OptionsBar = ({
               />
             )}
             {tool === "spot-heal" && <BarDivider />}
-            <InlineNumber label="Opacity" suffix="%" value={brush.opacity} min={1} max={100} integer onChange={(opacity) => setBrush({ opacity })} />
-            <InlineNumber label="Flow" suffix="%" value={brush.flow} min={1} max={100} integer onChange={(flow) => setBrush({ flow })} />
-            <ToolButton size="sm" title="Airbrush build-up" pressed={brush.airbrush} onClick={() => setBrush({ airbrush: !brush.airbrush })}>
+            <InlineNumber label={tr("common.opacity")} suffix="%" value={brush.opacity} min={1} max={100} integer onChange={(opacity) => setBrush({ opacity })} />
+            <InlineNumber label={tr("common.flow")} suffix="%" value={brush.flow} min={1} max={100} integer onChange={(flow) => setBrush({ flow })} />
+            <ToolButton size="sm" title={tr("optionsBar.airbrushBuildUp")} pressed={brush.airbrush} onClick={() => setBrush({ airbrush: !brush.airbrush })}>
               <Icon name="drop" size={13} />
             </ToolButton>
-            <InlineNumber label="Smoothing" suffix="%" value={brush.smoothing} min={0} max={100} integer onChange={(smoothing) => setBrush({ smoothing })} />
+            <InlineNumber label={tr("optionsBar.smoothing")} suffix="%" value={brush.smoothing} min={0} max={100} integer onChange={(smoothing) => setBrush({ smoothing })} />
             <ToolButton
               size="sm"
-              title="Pressure controls size (pen tablets)"
+              title={tr("optionsBar.pressureControlsSizePenTablets")}
               pressed={brush.sizeControl === "pressure"}
               onClick={() => setBrush({ sizeControl: brush.sizeControl === "pressure" ? "off" : "pressure" })}
             >
               <Icon name="brush" size={13} />
             </ToolButton>
-            {tool === "brush" && <InlineColor label="Colour" value={brush.color} onChange={(color) => setBrush({ color })} />}
+            {tool === "brush" && <InlineColor label={tr("common.colour")} value={brush.color} onChange={(color) => setBrush({ color })} />}
             {tool === "clone-stamp" && (
               <>
                 <BarDivider />
@@ -836,7 +838,7 @@ const OptionsBar = ({
               </>
             )}
             <BarDivider />
-            <MoreButton label={retouching ? "Brush tip…" : "Brush settings…"} onClick={onShowBrushPanel} />
+            <MoreButton label={retouching ? tr("optionsBar.brushTip") : tr("optionsBar.brushSettings")} onClick={onShowBrushPanel} />
           </>
         );
       }
@@ -852,21 +854,21 @@ const OptionsBar = ({
         return (
           <>
             <InlineSelect<"foreground" | "pattern">
-              label="Fill"
+              label={tr("common.fill")}
               width="7.5rem"
               value={b.source}
               options={[
-                { label: "Foreground", value: "foreground" },
-                { label: "Pattern", value: "pattern" },
+                { label: tr("common.foreground"), value: "foreground" },
+                { label: tr("common.pattern"), value: "pattern" },
               ]}
               onChange={(source) => setBucket({ source })}
             />
             {b.source === "foreground" ? (
-              <InlineColor label="Colour" value={brush.color} onChange={(color) => setBrush({ color })} />
+              <InlineColor label={tr("common.colour")} value={brush.color} onChange={(color) => setBrush({ color })} />
             ) : (
               <>
                 <InlineSelect<string>
-                  label="Pattern"
+                  label={tr("common.pattern")}
                   hideLabel
                   width="8.5rem"
                   value={patternValue}
@@ -882,7 +884,7 @@ const OptionsBar = ({
                   }}
                 />
                 <InlineSelect
-                  label="Script"
+                  label={tr("optionsBar.script")}
                   hideLabel
                   width="7rem"
                   value={fillSettings.pattern.script}
@@ -892,15 +894,15 @@ const OptionsBar = ({
               </>
             )}
             <BarDivider />
-            <InlineSelect label="Mode" width="7rem" value={fillSettings.blendMode} options={FILL_BLEND_MODES} onChange={(blendMode) => setFill({ blendMode })} />
-            <InlineNumber label="Opacity" suffix="%" value={fillSettings.opacity} min={1} max={100} integer onChange={(opacity) => setFill({ opacity })} />
-            <InlineNumber label="Tolerance" value={b.tolerance} min={0} max={255} integer onChange={(tolerance) => setBucket({ tolerance })} />
-            <Toggle label="Anti-alias" checked={b.antiAlias} onChange={(antiAlias) => setBucket({ antiAlias })} />
-            <Toggle label="Contiguous" checked={b.contiguous} onChange={(contiguous) => setBucket({ contiguous })} />
-            <Toggle label="All layers" checked={b.sampleAll} onChange={(sampleAll) => setBucket({ sampleAll })} />
+            <InlineSelect label={tr("common.mode")} width="7rem" value={fillSettings.blendMode} options={FILL_BLEND_MODES} onChange={(blendMode) => setFill({ blendMode })} />
+            <InlineNumber label={tr("common.opacity")} suffix="%" value={fillSettings.opacity} min={1} max={100} integer onChange={(opacity) => setFill({ opacity })} />
+            <InlineNumber label={tr("common.tolerance")} value={b.tolerance} min={0} max={255} integer onChange={(tolerance) => setBucket({ tolerance })} />
+            <Toggle label={tr("optionsBar.antiAlias")} checked={b.antiAlias} onChange={(antiAlias) => setBucket({ antiAlias })} />
+            <Toggle label={tr("optionsBar.contiguous")} checked={b.contiguous} onChange={(contiguous) => setBucket({ contiguous })} />
+            <Toggle label={tr("common.allLayers")} checked={b.sampleAll} onChange={(sampleAll) => setBucket({ sampleAll })} />
             <ToolButton
               size="sm"
-              title="Preserve transparency: only recolour pixels that already have paint"
+              title={tr("optionsBar.preserveTransparencyOnlyRecolourPixelsThat")}
               pressed={fillSettings.preserveTransparency}
               onClick={() => setFill({ preserveTransparency: !fillSettings.preserveTransparency })}
             >
@@ -908,8 +910,8 @@ const OptionsBar = ({
             </ToolButton>
             <BarDivider />
             {fill && (
-              <Button variant="ghost" onClick={fill.onOpenDialog} title="Edit ▸ Fill… (Shift+F5): every fill, with the same settings">
-                <Icon name="sliders" size={12} /> Fill…
+              <Button variant="ghost" onClick={fill.onOpenDialog} title={tr("optionsBar.editFillShiftF5EveryFill")}>
+                <Icon name="sliders" size={12} /> {tr("common.fill2")}
               </Button>
             )}
             {fill?.busy && (
@@ -929,8 +931,8 @@ const OptionsBar = ({
           <>
             {modeButtons}
             <BarDivider />
-            <InlineNumber label="Feather" suffix="mm" value={sel.feather} min={0} max={50} step={0.1} onChange={(feather) => setSel({ feather })} />
-            <Toggle label="Anti-alias" checked={sel.antiAlias} onChange={(antiAlias) => setSel({ antiAlias })} />
+            <InlineNumber label={tr("common.feather")} suffix="mm" value={sel.feather} min={0} max={50} step={0.1} onChange={(feather) => setSel({ feather })} />
+            <Toggle label={tr("optionsBar.antiAlias")} checked={sel.antiAlias} onChange={(antiAlias) => setSel({ antiAlias })} />
             {selectionActions}
           </>
         );
@@ -940,9 +942,9 @@ const OptionsBar = ({
           <>
             {modeButtons}
             <BarDivider />
-            <InlineNumber label="Tolerance" value={sel.tolerance} min={0} max={255} integer onChange={(tolerance) => setSel({ tolerance })} />
-            <Toggle label="Anti-alias" checked={sel.antiAlias} onChange={(antiAlias) => setSel({ antiAlias })} />
-            <Toggle label="Contiguous" checked={sel.contiguous} onChange={(contiguous) => setSel({ contiguous })} />
+            <InlineNumber label={tr("common.tolerance")} value={sel.tolerance} min={0} max={255} integer onChange={(tolerance) => setSel({ tolerance })} />
+            <Toggle label={tr("optionsBar.antiAlias")} checked={sel.antiAlias} onChange={(antiAlias) => setSel({ antiAlias })} />
+            <Toggle label={tr("optionsBar.contiguous")} checked={sel.contiguous} onChange={(contiguous) => setSel({ contiguous })} />
             {sampleAll}
             {selectionActions}
           </>
@@ -953,10 +955,10 @@ const OptionsBar = ({
           <>
             {modeButtons}
             <BarDivider />
-            <InlineNumber label="Size" suffix="mm" value={sel.size} min={0.2} max={100} step={0.5} onChange={(size) => setSel({ size })} />
-            <Toggle label="AI assist" checked={sel.aiAssist} onChange={(aiAssist) => setSel({ aiAssist })} />
+            <InlineNumber label={tr("common.size")} suffix="mm" value={sel.size} min={0.2} max={100} step={0.5} onChange={(size) => setSel({ size })} />
+            <Toggle label={tr("optionsBar.aiAssist")} checked={sel.aiAssist} onChange={(aiAssist) => setSel({ aiAssist })} />
             {(!sel.aiAssist || !select.canSegment) && (
-              <InlineNumber label="Tolerance" value={sel.tolerance} min={0} max={255} integer onChange={(tolerance) => setSel({ tolerance })} />
+              <InlineNumber label={tr("common.tolerance")} value={sel.tolerance} min={0} max={255} integer onChange={(tolerance) => setSel({ tolerance })} />
             )}
             {sampleAll}
             {selectionActions}
@@ -969,7 +971,7 @@ const OptionsBar = ({
             {modeButtons}
             <BarDivider />
             <span className="text-[11px] text-[var(--text-dim)]">
-              {select.canSegment ? "Click an object, or drag a box around it" : "Needs the local AI server (Generative AI panel)"}
+              {select.canSegment ? tr("optionsBar.clickAnObjectOrDragA") : tr("optionsBar.needsTheLocalAiServerGenerative")}
             </span>
             {sampleAll}
             {selectionActions}
@@ -980,7 +982,7 @@ const OptionsBar = ({
         return (
           <>
             <InlineNumber
-              label="Size"
+              label={tr("common.size")}
               suffix="mm"
               value={sel.removeSize}
               min={0.2}
@@ -989,7 +991,7 @@ const OptionsBar = ({
               onChange={(removeSize) => setSel({ removeSize })}
             />
             <span className="text-[11px] text-[var(--text-dim)]">
-              Paint over what to remove — each stroke becomes its own layer you can hide or delete.
+              {tr("optionsBar.paintOverWhatToRemoveEach")}
             </span>
           </>
         );
@@ -1016,19 +1018,19 @@ const OptionsBar = ({
         const r = line ? measureReadout(line) : null;
         return (
           <>
-            <span role="status" aria-label="Measurement" className="flex items-center gap-3 whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
+            <span role="status" aria-label={tr("optionsBar.measurement")} className="flex items-center gap-3 whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
               {!r ? (
-                "Drag on the canvas to measure"
+                tr("optionsBar.dragOnTheCanvasToMeasure")
               ) : r.length2 !== undefined ? (
                 <>
                   <Readout label="L1" value={formatLength(r.length, unit)} />
                   <Readout label="L2" value={formatLength(r.length2, unit)} />
-                  <Readout label="Angle" value={formatAngle(r.between ?? 0)} />
+                  <Readout label={tr("common.angle")} value={formatAngle(r.between ?? 0)} />
                 </>
               ) : (
                 <>
                   <Readout label="L" value={formatLength(r.length, unit)} />
-                  <Readout label="Angle" value={formatAngle(r.angle)} />
+                  <Readout label={tr("common.angle")} value={formatAngle(r.angle)} />
                   <Readout label="W" value={formatLength(r.width, unit)} />
                   <Readout label="H" value={formatLength(r.height, unit)} />
                 </>
@@ -1038,15 +1040,15 @@ const OptionsBar = ({
             <Button
               onClick={() => line && annotations.onRemove({ kind: "measure", id: line.id })}
               disabled={!line}
-              title="Remove this measurement (Delete)"
+              title={tr("optionsBar.removeThisMeasurementDelete")}
             >
-              Remove
+              {tr("common.remove")}
             </Button>
-            <Button onClick={() => annotations.onClear("measure")} disabled={data.measures.length === 0} title="Remove every measurement">
-              Clear all
+            <Button onClick={() => annotations.onClear("measure")} disabled={data.measures.length === 0} title={tr("optionsBar.removeEveryMeasurement")}>
+              {tr("optionsBar.clearAll")}
             </Button>
             {line && !line.c && (
-              <span className="whitespace-nowrap text-[11px] text-[var(--text-faint)]">Alt-drag off an end for the angle between two lines</span>
+              <span className="whitespace-nowrap text-[11px] text-[var(--text-faint)]">{tr("optionsBar.altDragOffAnEndFor")}</span>
             )}
           </>
         );
@@ -1058,19 +1060,19 @@ const OptionsBar = ({
         const marker = picked?.kind === "count" ? data.counts.findIndex((c) => c.id === picked.id) : -1;
         return (
           <>
-            <span role="status" aria-label="Count" className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
-              <Readout label="Count" value={String(data.counts.length)} />
+            <span role="status" aria-label={tr("common.count")} className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
+              <Readout label={tr("common.count")} value={String(data.counts.length)} />
             </span>
             <BarDivider />
             <Button
               onClick={() => marker >= 0 && annotations.onRemove({ kind: "count", id: data.counts[marker].id })}
               disabled={marker < 0}
-              title="Remove the picked marker; the rest renumber (Delete, or Alt-click a marker)"
+              title={tr("optionsBar.removeThePickedMarkerRestRenumber")}
             >
-              {marker >= 0 ? `Remove marker ${marker + 1}` : "Remove marker"}
+              {marker >= 0 ? tr("optionsBar.removeMarker", { marker: marker + 1 }) : tr("optionsBar.removeMarker2")}
             </Button>
-            <Button onClick={() => annotations.onClear("count")} disabled={data.counts.length === 0} title="Remove every marker and start the count again">
-              Clear
+            <Button onClick={() => annotations.onClear("count")} disabled={data.counts.length === 0} title={tr("optionsBar.removeEveryMarkerAndStartThe")}>
+              {tr("common.clear")}
             </Button>
           </>
         );
@@ -1082,17 +1084,17 @@ const OptionsBar = ({
         const note = picked?.kind === "note" ? data.notes.find((n) => n.id === picked.id) : undefined;
         return (
           <>
-            <span role="status" aria-label="Notes" className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
-              <Readout label="Notes" value={String(data.notes.length)} />
+            <span role="status" aria-label={tr("optionsBar.notes")} className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]">
+              <Readout label={tr("optionsBar.notes")} value={String(data.notes.length)} />
             </span>
             <BarDivider />
-            <Button onClick={() => note && annotations.onRemove({ kind: "note", id: note.id })} disabled={!note} title="Delete the picked note (Delete)">
-              Delete note
+            <Button onClick={() => note && annotations.onRemove({ kind: "note", id: note.id })} disabled={!note} title={tr("optionsBar.deleteThePickedNote")}>
+              {tr("optionsBar.deleteNote")}
             </Button>
-            <Button onClick={() => annotations.onClear("note")} disabled={data.notes.length === 0} title="Delete every note">
-              Clear all
+            <Button onClick={() => annotations.onClear("note")} disabled={data.notes.length === 0} title={tr("optionsBar.deleteEveryNote")}>
+              {tr("optionsBar.clearAll")}
             </Button>
-            <span className="whitespace-nowrap text-[11px] text-[var(--text-faint)]">Click to pin a note · click a pin to read or edit it</span>
+            <span className="whitespace-nowrap text-[11px] text-[var(--text-faint)]">{tr("optionsBar.clickToPinANoteClick")}</span>
           </>
         );
       }
@@ -1105,7 +1107,7 @@ const OptionsBar = ({
           const locked = s.ratio !== "free";
           return (
             <>
-              <InlineSelect label="Ratio" width="8.5rem" value={s.ratio} options={CANVAS_CROP_RATIOS} onChange={(ratio) => c.onSettings({ ratio, swapped: false })} />
+              <InlineSelect label={tr("optionsBar.ratio")} width="8.5rem" value={s.ratio} options={CANVAS_CROP_RATIOS} onChange={(ratio) => c.onSettings({ ratio, swapped: false })} />
               {s.ratio === "custom" && (
                 <>
                   <InlineNumber label="W" value={s.customWidth} min={0.01} max={10000} step={0.5} onChange={(customWidth) => c.onSettings({ customWidth })} />
@@ -1114,7 +1116,7 @@ const OptionsBar = ({
               )}
               <ToolButton
                 size="sm"
-                title="Swap width and height"
+                title={tr("optionsBar.swapWidthAndHeight")}
                 pressed={locked && s.swapped}
                 disabled={!locked || s.ratio === "1:1"}
                 onClick={() => c.onSettings({ swapped: !s.swapped })}
@@ -1125,7 +1127,7 @@ const OptionsBar = ({
               <button
                 type="button"
                 aria-pressed={c.straighten}
-                title="Draw a line along something that should be level or upright — the picture turns to match and the crop re-fits (or Ctrl-drag on the canvas)"
+                title={tr("optionsBar.drawALineAlongSomethingThat")}
                 onClick={() => c.onStraighten(!c.straighten)}
                 className={`flex h-6 shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[11px] font-medium transition-colors ${
                   c.straighten
@@ -1134,33 +1136,33 @@ const OptionsBar = ({
                 }`}
               >
                 <Icon name="straighten" size={13} />
-                Straighten
+                {tr("optionsBar.straighten")}
               </button>
-              <InlineNumber label="Angle" suffix="°" value={c.angle} min={-MAX_STRAIGHTEN} max={MAX_STRAIGHTEN} step={0.1} onChange={c.onAngle} />
+              <InlineNumber label={tr("common.angle")} suffix="°" value={c.angle} min={-MAX_STRAIGHTEN} max={MAX_STRAIGHTEN} step={0.1} onChange={c.onAngle} />
               <BarDivider />
-              <Toggle label="Delete cropped pixels" checked={s.deletePixels} onChange={(deletePixels) => c.onSettings({ deletePixels })} />
+              <Toggle label={tr("optionsBar.deleteCroppedPixels")} checked={s.deletePixels} onChange={(deletePixels) => c.onSettings({ deletePixels })} />
               <BarDivider />
-              <span className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]" title="The size the label will be">
-                {round(fromMm(c.box.width, c.unit), 2)} × {round(fromMm(c.box.height, c.unit), 2)} {c.unit}
+              <span className="whitespace-nowrap text-[11px] tabular-nums text-[var(--text-dim)]" title={tr("optionsBar.theSizeTheLabelWillBe")}>
+                {numberText(round(fromMm(c.box.width, c.unit), 2))} × {numberText(round(fromMm(c.box.height, c.unit), 2))} {c.unit}
               </span>
-              <Button onClick={c.onReset} disabled={!c.changed && !c.straighten} title="Put the box back round the whole label, level (Esc)">
-                Reset
+              <Button onClick={c.onReset} disabled={!c.changed && !c.straighten} title={tr("optionsBar.putTheBoxBackRoundWhole")}>
+                {tr("common.reset")}
               </Button>
-              <Button variant="primary" onClick={c.onApply} disabled={!c.changed || c.busy} title="Crop the canvas (Enter)">
-                <Icon name="check" size={12} /> {c.busy ? "Cropping…" : "Apply"}
+              <Button variant="primary" onClick={c.onApply} disabled={!c.changed || c.busy} title={tr("optionsBar.cropTheCanvasEnter")}>
+                <Icon name="check" size={12} /> {c.busy ? tr("optionsBar.cropping") : tr("common.apply")}
               </Button>
               {c.hidden && !c.changed && (
-                <Button onClick={c.onRevealAll} title="Grow the label to show everything hidden past its edges">
-                  Reveal all
+                <Button onClick={c.onRevealAll} title={tr("optionsBar.growTheLabelToShowEverything")}>
+                  {tr("optionsBar.revealAll")}
                 </Button>
               )}
               {image && (
                 <>
                   <BarDivider />
-                  <Button onClick={crop.onLayer} title={`Crop the image layer "${image.name}" instead of the canvas`}>
-                    Crop this image
+                  <Button onClick={crop.onLayer} title={tr("optionsBar.cropTheImageLayerNameInstead", { name: image.name })}>
+                    {tr("optionsBar.cropThisImage")}
                   </Button>
-                  {isCropped(image.crop) && <Button onClick={crop.onClear}>Clear crop</Button>}
+                  {isCropped(image.crop) && <Button onClick={crop.onClear}>{tr("common.clearCrop")}</Button>}
                 </>
               )}
             </>
@@ -1169,21 +1171,21 @@ const OptionsBar = ({
         return (
           <>
             <InlineSelect
-              label="Ratio"
+              label={tr("optionsBar.ratio")}
               width="6rem"
               value={crop.ratioKey}
               options={CROP_RATIOS}
               onChange={crop.onRatio}
             />
-            <Button onClick={crop.onReset} title="Show the whole image again">
-              Reset
+            <Button onClick={crop.onReset} title={tr("optionsBar.showTheWholeImageAgain")}>
+              {tr("common.reset")}
             </Button>
             <BarDivider />
-            <Button onClick={crop.onCancel} title="Discard this crop (Esc)">
-              <Icon name="close" size={12} /> Cancel
+            <Button onClick={crop.onCancel} title={tr("optionsBar.discardThisCropEsc")}>
+              <Icon name="close" size={12} /> {tr("common.cancel")}
             </Button>
-            <Button variant="primary" onClick={crop.onApply} title="Apply the crop (Enter)">
-              <Icon name="check" size={12} /> Apply
+            <Button variant="primary" onClick={crop.onApply} title={tr("optionsBar.applyTheCropEnter")}>
+              <Icon name="check" size={12} /> {tr("common.apply")}
             </Button>
           </>
         );
@@ -1196,7 +1198,7 @@ const OptionsBar = ({
   return (
     <div
       role="toolbar"
-      aria-label={`${toolName} tool options`}
+      aria-label={tr("optionsBar.toolnameToolOptions", { toolName })}
       data-overflow={overflow}
       onContextMenu={(e) => {
         // Right-click on the bar itself (not on one of its controls): how it lays out.
@@ -1209,7 +1211,7 @@ const OptionsBar = ({
       }`}
     >
       {/* Every control stays reachable however narrow the window: the row wraps, or scrolls. */}
-      <OverflowStrip mode={overflow} label="tool options">
+      <OverflowStrip mode={overflow} label={tr("optionsBar.toolOptions")}>
         <span className="flex shrink-0 items-center gap-1.5 pr-1 text-[11px] font-semibold text-[var(--text)]">
           {toolName}
           {toolKey && (
@@ -1224,8 +1226,8 @@ const OptionsBar = ({
       </OverflowStrip>
       {/* Kept beside the first row, never wrapped away from it. */}
       <div className={`flex h-7 shrink-0 items-center gap-3 pl-1 ${overflow === "wrap" ? "self-start" : ""}`}>
-        <Toggle label="Grid" checked={view.grid} onChange={view.onGrid} />
-        <Toggle label="Snap" checked={view.snap} onChange={view.onSnap} />
+        <Toggle label={tr("common.grid")} checked={view.grid} onChange={view.onGrid} />
+        <Toggle label={tr("optionsBar.snap")} checked={view.snap} onChange={view.onSnap} />
       </div>
     </div>
   );

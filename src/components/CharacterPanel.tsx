@@ -2,6 +2,7 @@ import type { TextPath, Typography } from "../types";
 import { Section } from "./controls";
 import type { TypeMode } from "./TypeFields";
 import { CharacterFields, ParagraphFields, PathTypeFields } from "./TypeFields";
+import { tr, trRich } from "../i18n";
 
 export interface CharacterPanelProps {
   /** The typography being edited: the selected type layers', or the Type tool's defaults. */
@@ -27,25 +28,25 @@ const CharacterPanel = ({ typography, target, mode, fontOptions, onChange, textP
   <div data-character-panel="">
     <p role="status" className="border-b border-[var(--border)] px-3.5 py-2 text-[11px] leading-snug text-[var(--text-faint)]">
       {target.kind === "defaults" ? (
-        "No type layer selected: these style the next text you place."
+        tr("characterPanel.noTypeLayerSelectedTheseStyle")
       ) : target.count > 1 ? (
         <>
-          Editing <strong className="font-semibold text-[var(--text-dim)]">{target.count} type layers</strong> together.
+          {trRich("characterPanel.editingCountTypeLayersTogether", { count: target.count }, { strong: (c) => <strong className="font-semibold text-[var(--text-dim)]">{c}</strong> })}
         </>
       ) : (
         <>
-          Editing <strong className="font-semibold text-[var(--text-dim)]">{target.name}</strong>.
+          {trRich("characterPanel.editingName", { name: target.name }, { strong: (c) => <strong className="font-semibold text-[var(--text-dim)]">{c}</strong> })}
         </>
       )}
     </p>
-    <Section title="Character">
+    <Section title={tr("common.character")}>
       <CharacterFields typography={typography} fontOptions={fontOptions} onChange={onChange} />
     </Section>
-    <Section title="Paragraph">
+    <Section title={tr("common.paragraph")}>
       <ParagraphFields typography={typography} mode={mode} onChange={onChange} />
     </Section>
     {textPath && (
-      <Section title="Type on path">
+      <Section title={tr("characterPanel.typeOnPath")}>
         <PathTypeFields textPath={textPath} align={typography.align} onChange={onPathChange} onRelease={onReleasePath} />
       </Section>
     )}

@@ -42,6 +42,7 @@ import { BarDivider, Button } from "./controls";
 import { BarCheck, WarpStageView, ZoomSelect } from "./warp/stage";
 import type { WarpWorkspaceProps } from "./warp/useWarpStage";
 import { cancelFrame, isTyping, nextFrame, useWarpStage, warpView } from "./warp/useWarpStage";
+import { tr } from "../i18n";
 
 export type PerspectiveWarpProps = WarpWorkspaceProps<PerspectiveWarpSettings>;
 
@@ -477,71 +478,71 @@ export const PerspectiveWarp = ({ settings: initial, target, sample, sampleScale
     return pair(join.from) || pair(join.to);
   };
   const hint = !s.quads.length
-    ? "Layout: drag on the picture to draw a plane, then drag its corners onto the corners of a face — a wall, a side of a box."
+    ? tr("perspectiveWarp.layoutDragOnThePictureTo")
     : !warping
-      ? "Layout: drag the corners onto a face's corners · draw another plane and bring its edge to this one's to join them · W: warp"
-      : "Warp: drag the corners to change the perspective · Shift-click an edge to straighten it · Enter commits · Esc cancels";
+      ? tr("perspectiveWarp.layoutDragTheCornersOntoA")
+      : tr("perspectiveWarp.warpDragTheCornersToChange");
   const step2 = (active: boolean) =>
     `rounded-[var(--radius)] border px-2.5 py-1 text-[11px] font-medium ${active ? "border-transparent bg-[var(--accent)] text-[var(--accent-text)]" : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)]"}`;
 
   return (
-    <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Perspective Warp" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={tr("common.perspectiveWarp")} tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">
-        <h2 className="text-[13px] font-semibold">Perspective Warp</h2>
+        <h2 className="text-[13px] font-semibold">{tr("common.perspectiveWarp")}</h2>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-faint)]">{target}</span>
-        <Button variant="ghost" onClick={() => step("undo")} disabled={!history.current.undo.length} title={`Undo (${mod}Z)`}>
-          Undo
+        <Button variant="ghost" onClick={() => step("undo")} disabled={!history.current.undo.length} title={tr("perspectiveWarp.undoModZ", { mod })}>
+          {tr("common.undo")}
         </Button>
-        <Button variant="ghost" onClick={() => step("redo")} disabled={!history.current.redo.length} title={`Redo (${mod}Shift+Z)`}>
-          Redo
+        <Button variant="ghost" onClick={() => step("redo")} disabled={!history.current.redo.length} title={tr("perspectiveWarp.redoModShiftZ", { mod })}>
+          {tr("common.redo")}
         </Button>
-        {backdrop && <BarCheck label="Show Backdrop" checked={showBackdrop} onChange={setShowBackdrop} title="Show the design's other layers behind this one" />}
+        {backdrop && <BarCheck label={tr("common.showBackdrop")} checked={showBackdrop} onChange={setShowBackdrop} title={tr("perspectiveWarp.showTheDesignsOtherLayersBehind")} />}
         <ZoomSelect stage={stage} />
-        <Button onClick={onCancel} title="Cancel Perspective Warp (Esc)">
-          Cancel
+        <Button onClick={onCancel} title={tr("perspectiveWarp.cancelPerspectiveWarpEsc")}>
+          {tr("common.cancel")}
         </Button>
-        <Button variant="primary" onClick={finish} title="Commit Perspective Warp (Enter)">
+        <Button variant="primary" onClick={finish} title={tr("perspectiveWarp.commitPerspectiveWarpEnter")}>
           OK
         </Button>
       </header>
-      <div role="toolbar" aria-label="Perspective Warp options" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-1.5">
-        <span role="group" aria-label="Step" className="flex items-center gap-1">
-          <button type="button" aria-pressed={!warping} className={step2(!warping)} onClick={() => setPhase("layout")} title="Layout (L): draw the planes of the picture">
-            Layout
+      <div role="toolbar" aria-label={tr("perspectiveWarp.perspectiveWarpOptions")} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-1.5">
+        <span role="group" aria-label={tr("perspectiveWarp.step")} className="flex items-center gap-1">
+          <button type="button" aria-pressed={!warping} className={step2(!warping)} onClick={() => setPhase("layout")} title={tr("perspectiveWarp.layoutLDrawThePlanesOf")}>
+            {tr("common.layout")}
           </button>
-          <button type="button" aria-pressed={warping} className={step2(warping)} onClick={() => setPhase("warp")} title="Warp (W): drag the planes' corners to change the perspective">
-            Warp
+          <button type="button" aria-pressed={warping} className={step2(warping)} onClick={() => setPhase("warp")} title={tr("perspectiveWarp.warpWDragThePlanesCorners")}>
+            {tr("common.warp")}
           </button>
         </span>
         <BarDivider />
-        <span role="group" aria-label="Straighten" className="flex items-center gap-1">
-          <Button variant="ghost" disabled={!warping} onClick={() => autoStraighten("v")} title="Automatically straighten near vertical lines">
-            <StraightenIcon kind="v" /> Vertical
+        <span role="group" aria-label={tr("perspectiveWarp.straighten")} className="flex items-center gap-1">
+          <Button variant="ghost" disabled={!warping} onClick={() => autoStraighten("v")} title={tr("perspectiveWarp.automaticallyStraightenNearVerticalLines")}>
+            <StraightenIcon kind="v" /> {tr("common.vertical")}
           </Button>
-          <Button variant="ghost" disabled={!warping} onClick={() => autoStraighten("h")} title="Automatically level near horizontal lines">
-            <StraightenIcon kind="h" /> Horizontal
+          <Button variant="ghost" disabled={!warping} onClick={() => autoStraighten("h")} title={tr("perspectiveWarp.automaticallyLevelNearHorizontalLines")}>
+            <StraightenIcon kind="h" /> {tr("common.horizontal")}
           </Button>
-          <Button variant="ghost" disabled={!warping} onClick={() => autoStraighten("both")} title="Auto warp to horizontal and vertical">
-            <StraightenIcon kind="both" /> Both
+          <Button variant="ghost" disabled={!warping} onClick={() => autoStraighten("both")} title={tr("perspectiveWarp.autoWarpToHorizontalAndVertical")}>
+            <StraightenIcon kind="both" /> {tr("perspectiveWarp.both")}
           </Button>
         </span>
         <BarDivider />
-        <BarCheck label="Show Grid" checked={s.showGrid} onChange={toggleGrid} title="Show the planes' grids (H)" />
+        <BarCheck label={tr("perspectiveWarp.showGrid")} checked={s.showGrid} onChange={toggleGrid} title={tr("perspectiveWarp.showThePlanesGridsH")} />
         <span className="flex-1" />
         {warping ? (
-          <Button variant="ghost" disabled={!warped && !s.locks.length} onClick={removeWarp} title="Remove Warp: every corner back where the layout put it">
-            Remove Warp
+          <Button variant="ghost" disabled={!warped && !s.locks.length} onClick={removeWarp} title={tr("perspectiveWarp.removeWarpEveryCornerBackWhere")}>
+            {tr("perspectiveWarp.removeWarp")}
           </Button>
         ) : (
-          <Button variant="ghost" disabled={plane === null} onClick={deletePlane} title="Delete the selected plane (Delete)">
-            Delete Plane
+          <Button variant="ghost" disabled={plane === null} onClick={deletePlane} title={tr("perspectiveWarp.deleteTheSelectedPlane")}>
+            {tr("perspectiveWarp.deletePlane")}
           </Button>
         )}
       </div>
       <div className="flex min-h-0 flex-1">
         <WarpStageView
           stage={stage}
-          label="Perspective Warp preview"
+          label={tr("perspectiveWarp.perspectiveWarpPreview")}
           cursor={warping ? "default" : "crosshair"}
           status={status || hint}
           onPointerDown={onPointerDown}
@@ -587,7 +588,7 @@ export const PerspectiveWarp = ({ settings: initial, target, sample, sampleScale
                     <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={color} strokeWidth={wide ? 3 : 1.6} strokeLinecap="round" />
                     <line
                       role="button"
-                      aria-label={`Edge ${i + 1}`}
+                      aria-label={tr("perspectiveWarp.edgeI", { i: i + 1 })}
                       aria-pressed={warping ? locked(a, b) : undefined}
                       x1={p.x}
                       y1={p.y}
@@ -598,7 +599,7 @@ export const PerspectiveWarp = ({ settings: initial, target, sample, sampleScale
                       style={{ pointerEvents: warping && !dragging ? "stroke" : "none", cursor: "pointer" }}
                       onPointerDown={(e) => onEdgeDown(e, a, b)}
                     >
-                      <title>{locked(a, b) ? "Shift-click to free this edge" : "Shift-click to straighten this edge"}</title>
+                      <title>{locked(a, b) ? tr("perspectiveWarp.shiftClickToFreeThisEdge") : tr("perspectiveWarp.shiftClickToStraightenThisEdge")}</title>
                     </line>
                   </g>
                 );
@@ -612,7 +613,7 @@ export const PerspectiveWarp = ({ settings: initial, target, sample, sampleScale
               <div
                 key={i}
                 role="button"
-                aria-label={`Corner ${i + 1}`}
+                aria-label={tr("perspectiveWarp.cornerI", { i: i + 1 })}
                 aria-pressed={on}
                 onPointerDown={(e) => onCornerDown(e, i)}
                 className="absolute rounded-full"

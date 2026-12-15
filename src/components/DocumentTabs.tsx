@@ -4,6 +4,7 @@ import type { MenuEntry } from "./Menu";
 import { MenuList } from "./Menu";
 import { Icon } from "./icons";
 import { colorModeTag } from "../lib/colorMode";
+import { tr } from "../i18n";
 
 /**
  * Open designs as tabs. Closing a tab only hides the design from the strip —
@@ -28,7 +29,7 @@ const DocumentTabs = ({
   return (
     <div
       role="tablist"
-      aria-label="Open designs"
+      aria-label={tr("documentTabs.openDesigns")}
       className="flex h-8 shrink-0 items-end gap-px overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] px-1.5"
     >
       {tabs.map((design) => {
@@ -50,7 +51,7 @@ const DocumentTabs = ({
               type="button"
               role="tab"
               aria-selected={active}
-              title={`${design.name} · ${design.width}×${design.height}mm${design.colorMode ? ` · ${colorModeTag(design.colorMode)}` : ""}`}
+              title={tr("documentTabs.nameWidthHeightMmColormode", { name: design.name, width: design.width, height: design.height, colorMode: design.colorMode ? colorModeTag(design.colorMode) : "", colorMode2: !!(design.colorMode) })}
               onClick={() => onSelect(design.id)}
               className="min-w-0 truncate py-1 text-left"
             >
@@ -65,8 +66,8 @@ const DocumentTabs = ({
             {closable && (
               <button
                 type="button"
-                aria-label={`Close ${design.name} tab`}
-                title="Close tab (the design stays saved)"
+                aria-label={tr("documentTabs.closeNameTab", { name: design.name })}
+                title={tr("documentTabs.closeTabTheDesignStaysSaved")}
                 onClick={() => onClose(design.id)}
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-[var(--text-faint)] transition hover:bg-[var(--surface-3)] hover:text-[var(--text)] ${
                   active ? "opacity-70" : "opacity-0 group-hover:opacity-70"
@@ -81,10 +82,10 @@ const DocumentTabs = ({
       <div className="relative mb-0.5 ml-0.5 shrink-0">
         <button
           type="button"
-          aria-label="New or open design"
+          aria-label={tr("documentTabs.newOrOpenDesign")}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          title="New or open a design"
+          title={tr("documentTabs.newOrOpenADesign")}
           onClick={() => setMenuOpen((o) => !o)}
           className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
         >
@@ -94,7 +95,7 @@ const DocumentTabs = ({
           <>
             <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
             <div className="fixed z-50 mt-1">
-              <MenuList items={newMenu} label="New or open design" onClose={() => setMenuOpen(false)} />
+              <MenuList items={newMenu} label={tr("documentTabs.newOrOpenDesign")} onClose={() => setMenuOpen(false)} />
             </div>
           </>
         )}

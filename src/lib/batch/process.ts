@@ -19,11 +19,14 @@ import { context2d, loadImage, makeCanvas, rgbaToCanvas } from "../selection/pix
 import { ensureSmartRenders, rasterizeDesign } from "../smartRender";
 import { newId } from "../units";
 import type { OutFormat, PxSize, ResizeSettings } from "./plan";
+import { WORKING_SPACE_NAME, srgbProfile } from "../color/srgbProfile";
+import { withProfile } from "../export/files";
 import { filterOnlyStack, keepsAlpha, MAX_OUTPUT_PX, outFormatInfo, stemOf, targetSize } from "./plan";
 import type { FilterSettings } from "../../types";
 import { filterLabel, newSeed } from "../filters";
 import type { BatchDoc } from "./player";
 import { playAction } from "./player";
+import { tr } from "../../i18n";
 
 export interface ProcessInput {
   file: File;
@@ -47,7 +50,7 @@ export interface ProcessOutput {
 /** A picture, start to finish. Rejects with the reason in words; an abort rejects with an AbortError. */
 export type Processor = (input: ProcessInput) => Promise<ProcessOutput>;
 
-const UNREADABLE = "The file couldn’t be opened as a picture — it may be damaged, or not a format this browser reads.";
+const UNREADABLE = () => tr("batch.process.theFileCouldntBeOpenedAs");
 
 const check = (signal: AbortSignal) => {
   if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
@@ -79,16 +82,17 @@ const encodeCanvas = (canvas: HTMLCanvasElement, format: OutFormat, quality: num
     try {
       canvas.toBlob(
         (blob) => {
-          if (!blob) reject(new Error("The picture is too large for the browser to write. Resize it smaller."));
+          if (!blob) reject(new Error(tr("batch.process.thePictureIsTooLargeFor")));
           // A browser that cannot write a format quietly writes PNG instead.
-          else if (blob.type !== mime) reject(new Error(`This browser cannot write ${label} files.`));
-          else resolve(blob);
+          else if (blob.type !== mime) reject(new Error(tr("batch.process.thisBrowserCannotWriteLabelFiles", { label })));
+          // Tagged with the working space, as every picture the editor writes is.
+          else blob.arrayBuffer().then((buffer) => resolve(new Blob([withProfile(new Uint8Array(buffer), mime, srgbProfile(), WORKING_SPACE_NAME) as BlobPart], { type: mime })), reject);
         },
         mime,
         format === "png" ? undefined : quality / 100
       );
     } catch (error) {
-      reject(error instanceof Error ? error : new Error("The picture couldn’t be written."));
+      reject(error instanceof Error ? error : new Error(tr("batch.process.thePictureCouldntBeWritten")));
     }
   });
 
@@ -96,7 +100,7 @@ const encodeCanvas = (canvas: HTMLCanvasElement, format: OutFormat, quality: num
 const writeCanvas = async (source: CanvasImageSource, size: PxSize, format: OutFormat, quality: number): Promise<ProcessOutput> => {
   const canvas = makeCanvas(size.width, size.height);
   const ctx = context2d(canvas);
-  if (!ctx) throw new Error("The browser couldn’t make a picture this large. Resize it smaller.");
+  if (!ctx) throw new Error(tr("batch.process.theBrowserCouldntMakeAPicture"));
   if (!keepsAlpha(format)) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, size.width, size.height);
@@ -117,7 +121,7 @@ const openHere = async (file: File): Promise<{ image: HTMLImageElement; size: Px
   const image = await loadImage(url);
   if (!image || !image.naturalWidth || !image.naturalHeight) {
     URL.revokeObjectURL(url);
-    throw new Error(UNREADABLE);
+    throw new Error(UNREADABLE());
   }
   return { image, size: { width: image.naturalWidth, height: image.naturalHeight }, close: () => URL.revokeObjectURL(url) };
 };
@@ -134,7 +138,7 @@ const inWorker = (input: ProcessInput, filters?: FilterSettings[]) => {
 /** Convert, resize and compress, with nothing played on the picture. */
 const convertOnly = async (input: ProcessInput): Promise<ProcessOutput> => {
   const { file, format, quality, resize, signal, onStage } = input;
-  onStage?.("Converting");
+  onStage?.(tr("batch.process.converting"));
   const done = await inWorker(input);
   if (done) return done;
   check(signal);
@@ -165,7 +169,7 @@ const measure = async (file: File): Promise<PxSize> => {
 
 /** Play the action on the picture and draw what it made. */
 const withAction = async ({ file, format, quality, resize, action, signal, onStage }: ProcessInput & { action: ActionDef }): Promise<ProcessOutput> => {
-  onStage?.("Opening");
+  onStage?.(tr("batch.process.opening"));
   const size = await measure(file);
   check(signal);
   // Embedded in the document, as a placed picture is: the rasteriser and the workers both read it from there.
@@ -173,15 +177,15 @@ const withAction = async ({ file, format, quality, resize, action, signal, onSta
   check(signal);
   const played = await playAction(imageDoc(stemOf(file.name), src, size), action, {
     signal,
-    onStep: (index, total, label) => onStage?.(`Step ${index + 1} of ${total}: ${label}`),
+    onStep: (index, total, label) => onStage?.(tr("batch.process.stepIndexOfTotalLabel", { index: index + 1, total, label })),
   });
   check(signal);
 
-  onStage?.("Drawing");
+  onStage?.(tr("batch.process.drawing"));
   const { design } = played;
   const out = targetSize(docPixels(design), resize);
   if (out.width > MAX_OUTPUT_PX || out.height > MAX_OUTPUT_PX || out.width * out.height > MAX_AREA_PX) {
-    throw new Error(`At ${out.width} × ${out.height} px this picture is more than the browser can draw in one piece. Resize it smaller.`);
+    throw new Error(tr("batch.process.atWidthHeightPxThisPicture", { width: out.width, height: out.height }));
   }
   // Type an action added wraps differently before its font has loaded.
   if (design.elements.some((e) => e.type === "text" || e.type === "number")) await waitForDesignFonts(design);
@@ -189,11 +193,11 @@ const withAction = async ({ file, format, quality, resize, action, signal, onSta
   await ensureSmartRenders(design, 1);
   check(signal);
   const px = await rasterizeDesign(design, { width: out.width, height: out.height, number: 1 });
-  if (!px) throw new Error("This browser couldn’t draw the result as a picture.");
+  if (!px) throw new Error(tr("batch.process.thisBrowserCouldntDrawTheResult"));
   check(signal);
   const canvas = rgbaToCanvas(px);
   const ctx = canvas ? context2d(canvas) : null;
-  if (!canvas || !ctx) throw new Error("This browser couldn’t draw the result as a picture.");
+  if (!canvas || !ctx) throw new Error(tr("batch.process.thisBrowserCouldntDrawTheResult"));
   try {
     if (!keepsAlpha(format)) {
       // White goes in behind what is drawn, on the same canvas: no second copy of a big picture.
@@ -214,7 +218,7 @@ export const processImage: Processor = async (input) => {
     // Nothing but filters: no document is needed, and a worker does it all.
     const filters = filterOnlyStack(input.action);
     if (filters) {
-      input.onStage?.(filters.length === 1 ? filterLabel(filters[0]) : `${filters.length} filters`);
+      input.onStage?.(filters.length === 1 ? filterLabel(filters[0]) : tr("batch.process.countFilters", { count: filters.length }));
       const done = await inWorker(input, filters);
       if (done) return done;
       check(input.signal);
@@ -222,6 +226,6 @@ export const processImage: Processor = async (input) => {
     return await withAction({ ...input, action: input.action });
   } catch (error) {
     if (isAbort(error) || input.signal.aborted) throw new DOMException("Cancelled", "AbortError");
-    throw error instanceof Error && error.message ? error : new Error("Something went wrong with this picture.");
+    throw error instanceof Error && error.message ? error : new Error(tr("batch.process.somethingWentWrongWithThisPicture"));
   }
 };

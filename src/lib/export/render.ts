@@ -22,12 +22,18 @@ import { annotationsOf } from "../annotations/model";
 import { drawAnnotations } from "../annotations/draw";
 import { findSource, isSmartObject, usesNumber } from "../smartObjects";
 import { barcodeUsesNumber } from "../barcode";
-import { pdfParts, withJpegDpi, withPngDpi, zipParts } from "./files";
+import { INTENT_LABELS } from "../color/condition";
+import type { ProofTable } from "../color/proof";
+import { proofPixels, proofTable, separatePixels } from "../color/proof";
+import { WORKING_SPACE_NAME, srgbProfile } from "../color/srgbProfile";
+import type { PdfColor } from "./files";
+import { pdfParts, withJpegDpi, withPngDpi, withProfile, zipParts } from "./files";
 import type { ExportJob, ExportSettings, Sample } from "./plan";
 import {
   cropToSelection,
   exportNames,
   exportSize,
+  exportsCmyk,
   extrapolateBytes,
   formatInfo,
   guessBytes,
@@ -44,6 +50,7 @@ import {
   sizeProblem,
   slicePieces,
 } from "./plan";
+import { tr } from "../../i18n";
 
 /** Something the user can act on: shown as it is. */
 export class ExportError extends Error {}
@@ -80,20 +87,20 @@ const pixels = async (design: LabelDesign, number: number, width: number, height
   // Filtered smart objects are pictures of their own: they have to exist first.
   await ensureSmartRenders(design, number);
   const px = await rasterizeDesign(design, { width, height, number });
-  if (!px) throw new ExportError("This browser could not draw the design as a picture.");
+  if (!px) throw new ExportError(tr("export.render.thisBrowserCouldNotDrawThe"));
   return px;
 };
 
 const toCanvas = (img: Rgba): HTMLCanvasElement => {
   const canvas = rgbaToCanvas(img);
-  if (!canvas) throw new ExportError("This browser could not draw the design as a picture.");
+  if (!canvas) throw new ExportError(tr("export.render.thisBrowserCouldNotDrawThe"));
   return canvas;
 };
 
 const blank = (width: number, height: number, white: boolean) => {
   const canvas = makeCanvas(width, height);
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new ExportError("The browser could not make a picture this large. Try a lower resolution.");
+  if (!ctx) throw new ExportError(tr("export.render.theBrowserCouldNotMakeA"));
   if (white) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -210,7 +217,7 @@ const draw = async (job: ExportJob, settings: ExportSettings, pxPerMm: number, p
   if (settings.source === "slices") {
     // The whole label is drawn once (and kept in the store), and each slice cut from it.
     const piece = slicePieces(design, pxPerMm)[page];
-    if (!piece) throw new ExportError("This design has no slices. Draw some with the Slice tool first.");
+    if (!piece) throw new ExportError(tr("export.render.thisDesignHasNoSlicesDraw"));
     const whole = await labelPicture(design, job.number, width, height, opts.store);
     const { canvas, ctx } = blank(piece.width, piece.height, false);
     ctx.drawImage(whole, -piece.x, -piece.y);
@@ -234,17 +241,17 @@ const draw = async (job: ExportJob, settings: ExportSettings, pxPerMm: number, p
     const kind = selectionKind(job);
     if (kind === "pixels" && job.selection) {
       const rect = selectionRectPx(job.selection, pxPerMm, width, height);
-      if (!rect) throw new ExportError("Nothing is selected.");
+      if (!rect) throw new ExportError(tr("export.render.nothingIsSelected"));
       const whole = await pixels(design, job.number, width, height);
       check(opts.signal);
       picture = toCanvas(cropToSelection(whole, job.selection, rect, pxPerMm));
     } else if (kind === "layers") {
       const alone = await pixels(layersOnly(design, job.layerIds), job.number, width, height);
       const box = opaqueBounds(alone);
-      if (!box) throw new ExportError("The selected layers draw nothing on their own, so there is nothing to export.");
+      if (!box) throw new ExportError(tr("export.render.theSelectedLayersDrawNothingOn"));
       picture = toCanvas(cropRgba(alone, box.x, box.y, box.x + box.width, box.y + box.height));
     } else {
-      throw new ExportError("Nothing is selected.");
+      throw new ExportError(tr("export.render.nothingIsSelected"));
     }
   }
   check(opts.signal);
@@ -258,7 +265,46 @@ const draw = async (job: ExportJob, settings: ExportSettings, pxPerMm: number, p
 /** How the pixels are stored: a PDF's pages are JPEG. */
 const pixelMime = (settings: ExportSettings) => (settings.format === "pdf" ? "image/jpeg" : formatInfo(settings.format).mime);
 
-const encode = async (canvas: HTMLCanvasElement, settings: ExportSettings): Promise<Blob> => {
+/** Rows converted and compressed at a time: a 64-megapixel page never sits in memory as CMYK. */
+const SEPARATION_BAND = 2_000_000;
+
+/**
+ * A picture as process colour: every pixel through the print condition's
+ * table, the C M Y K bytes compressed (zlib, lossless) as a PDF stores them.
+ */
+const encodeCmyk = async (canvas: HTMLCanvasElement, table: ProofTable, signal?: AbortSignal): Promise<Blob> => {
+  const ctx = context2d(canvas);
+  if (!ctx || typeof CompressionStream === "undefined") throw new ExportError(tr("export.render.thisBrowserCannotWriteACmyk"));
+  const stream = new CompressionStream("deflate");
+  const compressed = new Response(stream.readable).blob();
+  const writer = stream.writable.getWriter();
+  const rows = Math.max(1, Math.floor(SEPARATION_BAND / canvas.width));
+  try {
+    for (let y = 0; y < canvas.height; y += rows) {
+      check(signal);
+      const band = ctx.getImageData(0, y, canvas.width, Math.min(rows, canvas.height - y));
+      await writer.write(separatePixels(band.data, table) as BufferSource);
+    }
+    await writer.close();
+  } catch (error) {
+    void writer.abort().catch(() => undefined);
+    void compressed.catch(() => undefined);
+    if (isAbort(error) || error instanceof ExportError) throw error;
+    throw new ExportError(tr("export.render.theBrowserCouldNotConvertA"));
+  }
+  return compressed;
+};
+
+/** The table a CMYK export separates with: the proof's rendering, without its paper simulation (that is for the screen). */
+const separation = async (job: ExportJob, settings: ExportSettings): Promise<ProofTable | null> => {
+  if (!exportsCmyk(job, settings) || !job.color) return null;
+  const table = await proofTable(job.color.condition, { ...job.color.settings, paper: false });
+  if (!table) throw new ExportError(tr("export.render.thePrintConditionsColourTableCould"));
+  return table;
+};
+
+const encode = async (canvas: HTMLCanvasElement, settings: ExportSettings, cmyk: ProofTable | null = null, signal?: AbortSignal): Promise<Blob> => {
+  if (cmyk) return encodeCmyk(canvas, cmyk, signal);
   const mime = pixelMime(settings);
   const blob = await new Promise<Blob | null>((resolve) => {
     try {
@@ -267,20 +313,52 @@ const encode = async (canvas: HTMLCanvasElement, settings: ExportSettings): Prom
       resolve(null);
     }
   });
-  if (!blob) throw new ExportError("The browser could not write a picture this large. Try a lower resolution.");
+  if (!blob) throw new ExportError(tr("export.render.theBrowserCouldNotWriteA"));
   // A browser that cannot write a format quietly writes PNG instead.
-  if (blob.type !== mime) throw new ExportError(`This browser cannot write ${formatInfo(settings.format).label} files.`);
+  if (blob.type !== mime) throw new ExportError(tr("export.render.thisBrowserCannotWriteLabelFiles", { label: formatInfo(settings.format).label }));
   return blob;
+};
+
+/** What a CMYK export looks like, for the dialog's preview: the picture proofed, as a PNG. */
+const proofedPreview = async (canvas: HTMLCanvasElement, table: ProofTable): Promise<Blob | null> => {
+  const ctx = context2d(canvas);
+  if (!ctx) return null;
+  const copy = makeCanvas(canvas.width, canvas.height);
+  const out = context2d(copy);
+  if (!out) return null;
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  proofPixels(data.data, table, { proof: true, gamut: false, warning: [0, 0, 0] });
+  out.putImageData(data, 0, 0);
+  return new Promise<Blob | null>((resolve) => copy.toBlob(resolve, "image/png"));
 };
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
-/** The picture file as saved: with its resolution written inside where the format has a place for it. */
-const withDpi = async (blob: Blob, settings: ExportSettings): Promise<Uint8Array> => {
-  const bytes = await bytesOf(blob);
-  if (settings.format === "png") return withPngDpi(bytes, settings.dpi);
-  if (settings.format === "jpeg") return withJpegDpi(bytes, settings.dpi);
-  return bytes;
+/**
+ * The picture file as saved: with its resolution written inside where the
+ * format has a place for it, and the working space's profile, so the file
+ * says what its colours are instead of leaving every program to guess.
+ */
+const finished = async (blob: Blob, settings: ExportSettings): Promise<Uint8Array> => {
+  let bytes = await bytesOf(blob);
+  if (settings.format === "png") bytes = withPngDpi(bytes, settings.dpi);
+  if (settings.format === "jpeg") bytes = withJpegDpi(bytes, settings.dpi);
+  return settings.profile ? withProfile(bytes, formatInfo(settings.format).mime, srgbProfile(), WORKING_SPACE_NAME) : bytes;
+};
+
+/** What a PDF says about its colours: the working space's profile, or the press's and the printing it is made for. */
+const pdfColor = (settings: ExportSettings, cmyk: ProofTable | null): PdfColor => {
+  if (!cmyk) return settings.profile ? { profile: srgbProfile() } : {};
+  const { condition, settings: rendering } = cmyk;
+  return {
+    profile: settings.profile ? condition.profile : undefined,
+    condition: {
+      identifier: condition.registered ?? condition.name,
+      info:
+        tr("export.render.nameIntentlabelsWithBlackPointCompensation", { name: condition.name, intentLabels: INTENT_LABELS[rendering.intent], blackPoint: rendering.blackPoint, isBuiltin: condition.kind === "builtin" }),
+      registered: !!condition.registered,
+    },
+  };
 };
 
 /* -------------------------------------------------------------------------
@@ -319,9 +397,17 @@ export const estimateExport = async (job: ExportJob, settings: ExportSettings, s
   const size = exportSize(job, settings);
   if (!size) return null;
   const count = settings.source === "sheet" ? sheetLabels(job.design, job.print).length : 1;
-  const extra = settings.format === "pdf" ? pdfOverhead(size.pages) : 0;
+  const process = exportsCmyk(job, settings);
+  // What the colour profile adds: once to a PDF, to every picture otherwise.
+  const colorBytes = process
+    ? (settings.profile ? job.color?.condition.profile?.length ?? 0 : 0) + 380
+    : settings.profile
+      ? srgbProfile().length + 80
+      : 0;
+  const extra = settings.format === "pdf" ? pdfOverhead(size.pages) + colorBytes : colorBytes * size.pages;
   const guess = (): Estimate => ({
-    bytes: guessBytes(settings.format, settings.quality, size.width * size.height) * size.pages + extra,
+    // Flat process colour compresses well; a photograph hardly at all.
+    bytes: (process ? Math.round(size.width * size.height * 0.8) : guessBytes(settings.format, settings.quality, size.width * size.height)) * size.pages + extra,
     measured: false,
     width: size.width,
     height: size.height,
@@ -332,13 +418,16 @@ export const estimateExport = async (job: ExportJob, settings: ExportSettings, s
     const k = pxPerMmAt(settings.dpi);
     const scale = Math.min(1, SAMPLE_PX / Math.max(size.renderWidth, size.renderHeight));
     const opts: DrawOptions = { store: sampleStore, signal };
+    const cmyk = await separation(job, settings);
     const big = await draw(job, settings, k * scale, 0, opts);
-    const bigBlob = await encode(big.canvas, settings);
+    const bigBlob = await encode(big.canvas, settings, cmyk, signal);
+    // The compressed inks are no picture a browser can show: the preview is the proof.
+    const shown = cmyk ? await proofedPreview(big.canvas, cmyk) : bigBlob;
     const bigSample: Sample = { pixels: big.canvas.width * big.canvas.height, bytes: bigBlob.size };
     let smallSample: Sample | null = null;
     if (scale < 1) {
       const small = await draw(job, settings, (k * scale) / 2, 0, opts);
-      smallSample = { pixels: small.canvas.width * small.canvas.height, bytes: (await encode(small.canvas, settings)).size };
+      smallSample = { pixels: small.canvas.width * small.canvas.height, bytes: (await encode(small.canvas, settings, cmyk, signal)).size };
     }
     check(signal);
     // What was drawn, at full size: for selected layers this is where the trimmed size comes from.
@@ -354,7 +443,7 @@ export const estimateExport = async (job: ExportJob, settings: ExportSettings, s
         measured: true,
         width: first.width,
         height: first.height,
-        preview: URL.createObjectURL(bigBlob),
+        preview: shown ? URL.createObjectURL(shown) : null,
       };
     }
     const perImage = scale === 1 ? bigBlob.size : extrapolateBytes(bigSample, smallSample, width * height);
@@ -364,7 +453,7 @@ export const estimateExport = async (job: ExportJob, settings: ExportSettings, s
       measured: true,
       width,
       height,
-      preview: URL.createObjectURL(bigBlob),
+      preview: shown ? URL.createObjectURL(shown) : null,
     };
   } catch (error) {
     if (isAbort(error) || error instanceof ExportError) throw error;
@@ -394,16 +483,19 @@ export const runExport = async (
   { signal, onProgress }: { signal?: AbortSignal; onProgress?: (progress: ExportProgress) => void } = {}
 ): Promise<ExportResult> => {
   const size = exportSize(job, settings);
-  if (!size) throw new ExportError("Nothing is selected.");
+  if (!size) throw new ExportError(tr("export.render.nothingIsSelected"));
   const problem = sizeProblem(job, settings, size);
   if (problem) throw new ExportError(problem);
   const sheet = settings.source === "sheet";
   const sliced = settings.source === "slices";
   const total = sheet ? sheetLabels(job.design, job.print).length : sliced ? size.pages : 1;
-  if (total === 0) throw new ExportError("The print run has no labels.");
+  if (total === 0) throw new ExportError(tr("export.render.thePrintRunHasNoLabels"));
 
   // As for printing: text drawn before its font loads wraps differently.
   await waitForDesignFonts(job.design);
+  check(signal);
+
+  const cmyk = await separation(job, settings);
   check(signal);
 
   const k = pxPerMmAt(settings.dpi);
@@ -418,7 +510,7 @@ export const runExport = async (
   const images: { blob: Blob; width: number; height: number }[] = [];
   for (let page = 0; page < size.pages; page += 1) {
     const { canvas } = await draw(job, settings, k, page, opts);
-    images.push({ blob: await encode(canvas, settings), width: canvas.width, height: canvas.height });
+    images.push({ blob: await encode(canvas, settings, cmyk, signal), width: canvas.width, height: canvas.height });
     // Give the pixels back now rather than whenever the canvas is collected.
     if (sheet || sliced) canvas.width = canvas.height = 0;
     if (sliced) onProgress?.({ done: (done += 1), total });
@@ -430,21 +522,22 @@ export const runExport = async (
   if (settings.format === "pdf") {
     const parts = pdfParts(
       images.map((image) => ({
-        jpeg: image.blob,
+        ...(cmyk ? { cmyk: image.blob } : { jpeg: image.blob }),
         width: image.width,
         height: image.height,
         // A sheet's page is the paper exactly; anything else is its pixels at this resolution.
         widthMm: sheet ? size.widthMm : image.width / k,
         heightMm: sheet ? size.heightMm : image.height / k,
-      }))
+      })),
+      pdfColor(settings, cmyk)
     );
     blob = new Blob(parts as BlobPart[], { type: "application/pdf" });
   } else if (images.length > 1) {
     const entries = [];
-    for (let i = 0; i < images.length; i += 1) entries.push({ name: names.pages[i], data: await withDpi(images[i].blob, settings) });
+    for (let i = 0; i < images.length; i += 1) entries.push({ name: names.pages[i], data: await finished(images[i].blob, settings) });
     blob = new Blob(zipParts(entries) as BlobPart[], { type: "application/zip" });
   } else {
-    blob = new Blob([(await withDpi(images[0].blob, settings)) as BlobPart], { type: formatInfo(settings.format).mime });
+    blob = new Blob([(await finished(images[0].blob, settings)) as BlobPart], { type: formatInfo(settings.format).mime });
   }
   if (!sheet && !sliced) onProgress?.({ done: 1, total: 1 });
   return { blob, filename: names.file, pages: images.length };

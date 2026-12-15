@@ -8,6 +8,7 @@ import type { SelectionMode } from "../lib/selection/mask";
 import { context2d } from "../lib/selection/pixels";
 import type { Pt } from "../lib/selection/shapes";
 import type { ColorRangeSession, Eyedropper, RefineView } from "../lib/selection/useSelection";
+import { tr } from "../i18n";
 
 type Patch = Parameters<NonNullable<ColorRangePanelProps["onChange"]>>[0];
 
@@ -32,24 +33,24 @@ export interface ColorRangePanelProps {
 }
 
 const VIEWS: { value: RefineView; label: string }[] = [
-  { value: "overlay", label: "Quick Mask" },
-  { value: "bw", label: "Grayscale" },
-  { value: "black", label: "Black matte" },
-  { value: "white", label: "White matte" },
-  { value: "ants", label: "None (marching ants)" },
+  { value: "overlay", get label() { return tr("colorRangePanel.quickMask"); } },
+  { value: "bw", get label() { return tr("colorRangePanel.grayscale"); } },
+  { value: "black", get label() { return tr("colorRangePanel.blackMatte"); } },
+  { value: "white", get label() { return tr("colorRangePanel.whiteMatte"); } },
+  { value: "ants", get label() { return tr("colorRangePanel.noneMarchingAnts"); } },
 ];
 
 const EYEDROPPERS: { value: Eyedropper; label: string; icon: IconName; hint: string }[] = [
-  { value: "sample", label: "Pick a colour", icon: "eyedropper", hint: "Click to pick the colour to select" },
-  { value: "add", label: "Add colours", icon: "eyedropperAdd", hint: "Click or drag to add colours (or Shift-click with any)" },
-  { value: "subtract", label: "Subtract colours", icon: "eyedropperSubtract", hint: "Click or drag to take colours out (or Alt-click with any)" },
+  { value: "sample", get label() { return tr("colorRangePanel.pickAColour"); }, icon: "eyedropper", get hint() { return tr("colorRangePanel.clickToPickTheColourSelect"); } },
+  { value: "add", get label() { return tr("colorRangePanel.addColours"); }, icon: "eyedropperAdd", get hint() { return tr("colorRangePanel.clickOrDragToAddColours"); } },
+  { value: "subtract", get label() { return tr("colorRangePanel.subtractColours"); }, icon: "eyedropperSubtract", get hint() { return tr("colorRangePanel.clickOrDragToTakeColours"); } },
 ];
 
 const COMBINE: { value: SelectionMode; label: string }[] = [
-  { value: "new", label: "New" },
-  { value: "add", label: "Add" },
-  { value: "subtract", label: "Subtract" },
-  { value: "intersect", label: "Intersect" },
+  { value: "new", get label() { return tr("colorRangePanel.new"); } },
+  { value: "add", get label() { return tr("common.add"); } },
+  { value: "subtract", get label() { return tr("colorRangePanel.subtract"); } },
+  { value: "intersect", get label() { return tr("common.intersect"); } },
 ];
 
 const selectClass =
@@ -101,7 +102,7 @@ const Thumbnail = ({
       width={preview.width}
       height={preview.height}
       role="img"
-      aria-label={showImage ? "The picture being read" : "Preview of the selection: white is selected"}
+      aria-label={showImage ? tr("colorRangePanel.thePictureBeingRead") : tr("colorRangePanel.previewOfTheSelectionWhiteIs")}
       data-testid="color-range-thumbnail"
       className="block w-full rounded-[var(--radius)] border border-[var(--border)] bg-black"
       style={{ aspectRatio: `${preview.width} / ${preview.height}`, cursor: "crosshair", touchAction: "none" }}
@@ -139,18 +140,18 @@ export const ColorRangePanel = ({ session, labelMm, sampleAll, onChange, onSampl
   return (
     <section
       role="dialog"
-      aria-label="Color Range"
+      aria-label={tr("common.colorRange")}
       className="absolute right-3 top-3 z-40 flex max-h-[calc(100%-1.5rem)] w-72 flex-col overflow-hidden rounded-[calc(var(--radius)+2px)] border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
     >
       <header className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">
         <Icon name="colorRange" size={13} />
-        <h2 className="text-[12px] font-semibold">Color Range</h2>
-        <span className="ml-auto text-[10.5px] text-[var(--text-faint)]">{sampleAll ? "All layers" : "Selected layer"}</span>
+        <h2 className="text-[12px] font-semibold">{tr("common.colorRange")}</h2>
+        <span className="ml-auto text-[10.5px] text-[var(--text-faint)]">{sampleAll ? tr("common.allLayers") : tr("colorRangePanel.selectedLayer")}</span>
       </header>
 
       <div className="flex flex-col gap-3 overflow-y-auto p-3">
         <label className="flex flex-col gap-1 text-[11px] font-medium text-[var(--text-dim)]">
-          Select
+          {tr("common.select")}
           <select value={s.kind} onChange={(e) => patch({ settings: { kind: e.target.value as ColorRangeKind } })} className={selectClass}>
             {COLOR_RANGE_KINDS.map((k) => (
               <option key={k.value} value={k.value}>
@@ -161,7 +162,7 @@ export const ColorRangePanel = ({ session, labelMm, sampleAll, onChange, onSampl
         </label>
 
         <div className="flex items-center gap-1.5">
-          <div role="radiogroup" aria-label="Eyedropper" className="flex gap-0.5 rounded-[var(--radius)] bg-[var(--surface-2)] p-0.5">
+          <div role="radiogroup" aria-label={tr("colorRangePanel.eyedropper")} className="flex gap-0.5 rounded-[var(--radius)] bg-[var(--surface-2)] p-0.5">
             {EYEDROPPERS.map((t) => (
               <button
                 key={t.value}
@@ -180,7 +181,7 @@ export const ColorRangePanel = ({ session, labelMm, sampleAll, onChange, onSampl
             ))}
           </div>
           <select
-            aria-label="Sample size"
+            aria-label={tr("colorRangePanel.sampleSize")}
             value={session.sampleSize}
             onChange={(e) => patch({ sampleSize: Number(e.target.value) as SampleSize })}
             className={`${selectClass} min-w-0 flex-1`}
@@ -197,18 +198,18 @@ export const ColorRangePanel = ({ session, labelMm, sampleAll, onChange, onSampl
           <div className="flex flex-col gap-1.5">
             {s.samples.length === 0 ? (
               <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-                Click the canvas (or the preview below) to pick a colour. Shift-click adds more, Alt-click takes a colour out; drag to collect several.
+                {tr("colorRangePanel.clickTheCanvasOrPreviewBelow")}
               </p>
             ) : (
-              <ul aria-label="Sampled colours" className="flex flex-wrap gap-1">
+              <ul aria-label={tr("colorRangePanel.sampledColours")} className="flex flex-wrap gap-1">
                 {s.samples.map((x, i) => {
                   const hex = toHex(x.rgb);
                   return (
                     <li key={`${i}-${hex}`}>
                       <button
                         type="button"
-                        aria-label={`Remove ${x.subtract ? "subtracted" : "sampled"} colour ${hex}`}
-                        title={`${x.subtract ? "Taken out" : "Selected"}: ${hex} — click to remove`}
+                        aria-label={tr("colorRangePanel.removeSubtractedColourHexSampled", { subtract: x.subtract, hex })}
+                        title={tr("colorRangePanel.takenOutHexClickToRemove", { subtract: x.subtract, hex })}
                         onClick={() => onRemoveSample(i)}
                         className="group relative flex h-6 w-6 items-center justify-center rounded-[5px] border border-[var(--border-strong)]"
                         style={{ background: hex }}
@@ -233,46 +234,46 @@ export const ColorRangePanel = ({ session, labelMm, sampleAll, onChange, onSampl
           </div>
         ) : (
           <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-            {isHueKind(s.kind)
-              ? "Selects by hue, more strongly the more colourful a pixel is: greys are left out."
-              : tone
-                ? "Selects by brightness. Shadows run up to the first level, highlights from the second, midtones between."
-                : "Selects the colours of skin, light to dark."}{" "}
-            Clicking the canvas switches back to sampled colours.
+            {tr("colorRangePanel.selectsByHueMoreStronglyThe", { tone: isHueKind(s.kind) ? "" : tone, kind: isHueKind(s.kind) })}
           </p>
         )}
 
         {sampled && (
           <>
-            <Slider label="Tolerance" value={s.tolerance} min={0} max={100} step={1} resetTo={10} onChange={(tolerance) => patch({ settings: { tolerance } })} />
-            <Slider label="Fuzziness" value={s.fuzziness} min={0} max={200} step={1} resetTo={40} onChange={(fuzziness) => patch({ settings: { fuzziness } })} />
-            <Toggle label="Localized color clusters" checked={s.localized} onChange={(localized) => patch({ settings: { localized } })} />
-            {s.localized && <Slider label="Range" value={s.range} min={1} max={100} step={1} suffix="%" resetTo={30} onChange={(range) => patch({ settings: { range } })} />}
+            <Slider label={tr("common.tolerance")} value={s.tolerance} min={0} max={100} step={1} resetTo={10} onChange={(tolerance) => patch({ settings: { tolerance } })} />
+            <Slider label={tr("colorRangePanel.fuzziness")} value={s.fuzziness} min={0} max={200} step={1} resetTo={40} onChange={(fuzziness) => patch({ settings: { fuzziness } })} />
+            <Toggle label={tr("colorRangePanel.localizedColorClusters")} checked={s.localized} onChange={(localized) => patch({ settings: { localized } })} />
+            {s.localized && <Slider label={tr("common.range")} value={s.range} min={1} max={100} step={1} suffix="%" resetTo={30} onChange={(range) => patch({ settings: { range } })} />}
           </>
         )}
         {tone && (
           <>
-            <Slider label="Shadows up to" value={s.shadows} min={0} max={255} step={1} resetTo={65} onChange={(shadows) => patch({ settings: { shadows } })} />
-            <Slider label="Highlights from" value={s.highlights} min={0} max={255} step={1} resetTo={190} onChange={(highlights) => patch({ settings: { highlights } })} />
+            <Slider label={tr("colorRangePanel.shadowsUpTo")} value={s.shadows} min={0} max={255} step={1} resetTo={65} onChange={(shadows) => patch({ settings: { shadows } })} />
+            <Slider label={tr("colorRangePanel.highlightsFrom")} value={s.highlights} min={0} max={255} step={1} resetTo={190} onChange={(highlights) => patch({ settings: { highlights } })} />
           </>
         )}
         {(tone || s.kind === "skin") && (
-          <Slider label="Fuzziness" value={s.fuzziness} min={0} max={200} step={1} resetTo={40} onChange={(fuzziness) => patch({ settings: { fuzziness } })} />
+          <Slider label={tr("colorRangePanel.fuzziness")} value={s.fuzziness} min={0} max={200} step={1} resetTo={40} onChange={(fuzziness) => patch({ settings: { fuzziness } })} />
         )}
-        <Toggle label="Invert" checked={s.invert} onChange={(invert) => patch({ settings: { invert } })} />
+        <Toggle label={tr("common.invert")} checked={s.invert} onChange={(invert) => patch({ settings: { invert } })} />
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <h3 className={heading}>Preview</h3>
-            <div role="radiogroup" aria-label="Preview shows" className="flex gap-0.5 text-[10.5px]">
-              {(["Selection", "Image"] as const).map((label) => (
+            <h3 className={heading}>{tr("common.preview")}</h3>
+            <div role="radiogroup" aria-label={tr("colorRangePanel.previewShows")} className="flex gap-0.5 text-[10.5px]">
+              {(
+                [
+                  ["selection", tr("colorRangePanel.selection")],
+                  ["image", tr("colorRangePanel.image")],
+                ] as const
+              ).map(([which, label]) => (
                 <button
-                  key={label}
+                  key={which}
                   type="button"
                   role="radio"
-                  aria-checked={showImage === (label === "Image")}
-                  onClick={() => setShowImage(label === "Image")}
-                  className={`rounded-[4px] px-1.5 py-0.5 ${showImage === (label === "Image") ? "bg-[var(--surface-3)] text-[var(--text)]" : "text-[var(--text-faint)] hover:text-[var(--text)]"}`}
+                  aria-checked={showImage === (which === "image")}
+                  onClick={() => setShowImage(which === "image")}
+                  className={`rounded-[4px] px-1.5 py-0.5 ${showImage === (which === "image") ? "bg-[var(--surface-3)] text-[var(--text)]" : "text-[var(--text-faint)] hover:text-[var(--text)]"}`}
                 >
                   {label}
                 </button>
@@ -280,13 +281,13 @@ export const ColorRangePanel = ({ session, labelMm, sampleAll, onChange, onSampl
             </div>
           </div>
           <Thumbnail session={session} showImage={showImage} labelMm={labelMm} onSample={onSample} />
-          <p role="status" aria-label="Selected share" className="text-[10.5px] tabular-nums text-[var(--text-faint)]">
-            {sampled && !hasPicks ? "Nothing picked yet." : `${coverage} % of the label selected${session.base && session.combine !== "new" ? " (with the selection there was)" : ""}.`}
+          <p role="status" aria-label={tr("colorRangePanel.selectedShare")} className="text-[10.5px] tabular-nums text-[var(--text-faint)]">
+            {sampled && !hasPicks ? tr("colorRangePanel.nothingPickedYet") : tr("colorRangePanel.coverageOfTheLabelSelectedWith", { coverage, base: !!(session.base && session.combine !== "new") })}
           </p>
         </div>
 
         <label className="flex flex-col gap-1 text-[11px] font-medium text-[var(--text-dim)]">
-          Selection preview on the canvas
+          {tr("colorRangePanel.selectionPreviewOnTheCanvas")}
           <select value={session.view} onChange={(e) => patch({ view: e.target.value as RefineView })} className={selectClass}>
             {VIEWS.map((v) => (
               <option key={v.value} value={v.value}>
@@ -296,13 +297,13 @@ export const ColorRangePanel = ({ session, labelMm, sampleAll, onChange, onSampl
           </select>
         </label>
         {(session.view === "overlay" || session.view === "black" || session.view === "white") && (
-          <Slider label="Opacity" value={session.opacity} min={0} max={100} suffix="%" resetTo={50} onChange={(opacity) => patch({ opacity })} />
+          <Slider label={tr("common.opacity")} value={session.opacity} min={0} max={100} suffix="%" resetTo={50} onChange={(opacity) => patch({ opacity })} />
         )}
 
         {session.base && (
           <div className="flex flex-col gap-1">
-            <h3 className={heading}>With the current selection</h3>
-            <div role="radiogroup" aria-label="With the current selection" className="grid grid-cols-4 gap-0.5 rounded-[var(--radius)] bg-[var(--surface-2)] p-0.5">
+            <h3 className={heading}>{tr("colorRangePanel.withTheCurrentSelection")}</h3>
+            <div role="radiogroup" aria-label={tr("colorRangePanel.withTheCurrentSelection")} className="grid grid-cols-4 gap-0.5 rounded-[var(--radius)] bg-[var(--surface-2)] p-0.5">
               {COMBINE.map((m) => (
                 <button
                   key={m.value}
@@ -326,15 +327,15 @@ export const ColorRangePanel = ({ session, labelMm, sampleAll, onChange, onSampl
         <Button
           variant="ghost"
           onClick={() => patch({ settings: { samples: [], tolerance: 10, fuzziness: 40, localized: false, range: 30, invert: false } })}
-          title="Forget the picked colours and put the sliders back"
+          title={tr("colorRangePanel.forgetThePickedColoursAndPut")}
         >
-          Reset
+          {tr("common.reset")}
         </Button>
         <span className="flex-1" />
-        <Button onClick={onCancel} title="Leave the selection as it was (Esc)">
-          Cancel
+        <Button onClick={onCancel} title={tr("colorRangePanel.leaveTheSelectionAsItWas")}>
+          {tr("common.cancel")}
         </Button>
-        <Button variant="primary" onClick={onOk} title="Make this the selection (Enter)">
+        <Button variant="primary" onClick={onOk} title={tr("colorRangePanel.makeThisTheSelectionEnter")}>
           OK
         </Button>
       </footer>

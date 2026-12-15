@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 /**
  * Reading a spreadsheet saved as CSV: quoted cells (with the separator, line
  * breaks and doubled quotes inside them), any of the separators spreadsheets
@@ -123,7 +124,7 @@ const readBytes = (file: Blob): Promise<ArrayBuffer> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as ArrayBuffer);
-    reader.onerror = () => reject(new Error("That file could not be read."));
+    reader.onerror = () => reject(new Error(tr("csv.thatFileCouldNotBeRead")));
     reader.readAsArrayBuffer(file);
   });
 
@@ -132,10 +133,10 @@ const SPREADSHEET = /\.(xlsx?|xlsm|ods|numbers)$/i;
 /** Reads a dropped or chosen file. Rejects with a message fit to show as it is. */
 export const readCsvFile = async (file: File, maxRows = Infinity): Promise<string[][]> => {
   if (SPREADSHEET.test(file.name)) {
-    throw new Error("That is a spreadsheet workbook. Save it as CSV (File ▸ Save As ▸ CSV) and load that instead.");
+    throw new Error(tr("csv.thatIsASpreadsheetWorkbookSave"));
   }
-  if (file.size > MAX_CSV_BYTES) throw new Error("That file is larger than 5 MB — too big for a sheet of labels.");
+  if (file.size > MAX_CSV_BYTES) throw new Error(tr("csv.thatFileIsLargerThan5"));
   const rows = parseCsv(decodeText(await readBytes(file)), maxRows);
-  if (!rows.length) throw new Error("That file has no rows in it.");
+  if (!rows.length) throw new Error(tr("csv.thatFileHasNoRowsIn"));
   return rows;
 };

@@ -28,6 +28,7 @@ import { BarDivider, Button, InlineNumber, InlineSelect } from "./controls";
 import { BarCheck, WarpStageView, ZoomSelect } from "./warp/stage";
 import type { WarpWorkspaceProps } from "./warp/useWarpStage";
 import { cancelFrame, isTyping, nextFrame, useWarpStage, warpView } from "./warp/useWarpStage";
+import { tr } from "../i18n";
 
 export type PuppetWarpProps = WarpWorkspaceProps<PuppetWarpSettings>;
 
@@ -615,80 +616,80 @@ export const PuppetWarp = ({ settings: initial, target, sample, sampleScale = 1,
   const hint = !geoRef.current
     ? ""
     : !pins.length
-      ? "Click the picture to drop pins on the parts to move and the parts to hold still, then drag a pin."
+      ? tr("puppetWarp.clickThePictureToDropPins")
       : one
-        ? "Drag the pin to bend the picture · Alt-drag around it to turn it · Alt-click deletes it · Shift-click selects more"
-        : "Drag a pin to bend the picture · click to add more · Shift-click selects several · Enter commits · Esc cancels";
+        ? tr("puppetWarp.dragThePinToBendPicture")
+        : tr("puppetWarp.dragAPinToBendThe");
 
   return (
-    <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Puppet Warp" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={tr("common.puppetWarp")} tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">
-        <h2 className="text-[13px] font-semibold">Puppet Warp</h2>
+        <h2 className="text-[13px] font-semibold">{tr("common.puppetWarp")}</h2>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-faint)]">{target}</span>
-        <Button variant="ghost" onClick={() => step("undo")} disabled={!history.current.undo.length} title={`Undo (${mod}Z)`}>
-          Undo
+        <Button variant="ghost" onClick={() => step("undo")} disabled={!history.current.undo.length} title={tr("puppetWarp.undoModZ", { mod })}>
+          {tr("common.undo")}
         </Button>
-        <Button variant="ghost" onClick={() => step("redo")} disabled={!history.current.redo.length} title={`Redo (${mod}Shift+Z)`}>
-          Redo
+        <Button variant="ghost" onClick={() => step("redo")} disabled={!history.current.redo.length} title={tr("puppetWarp.redoModShiftZ", { mod })}>
+          {tr("common.redo")}
         </Button>
-        {backdrop && <BarCheck label="Show Backdrop" checked={showBackdrop} onChange={setShowBackdrop} title="Show the design's other layers behind this one" />}
+        {backdrop && <BarCheck label={tr("common.showBackdrop")} checked={showBackdrop} onChange={setShowBackdrop} title={tr("puppetWarp.showTheDesignsOtherLayersBehind")} />}
         <ZoomSelect stage={stage} />
-        <Button onClick={onCancel} title="Cancel Puppet Warp (Esc)">
-          Cancel
+        <Button onClick={onCancel} title={tr("puppetWarp.cancelPuppetWarpEsc")}>
+          {tr("common.cancel")}
         </Button>
-        <Button variant="primary" onClick={finish} title="Commit Puppet Warp (Enter)">
+        <Button variant="primary" onClick={finish} title={tr("puppetWarp.commitPuppetWarpEnter")}>
           OK
         </Button>
       </header>
-      <div role="toolbar" aria-label="Puppet Warp options" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-1.5">
+      <div role="toolbar" aria-label={tr("puppetWarp.puppetWarpOptions")} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-1.5">
         <span title={PUPPET_MODES.find((m) => m.value === mode)?.description}>
-          <InlineSelect<PuppetMode> label="Mode" value={mode} options={PUPPET_MODES.map(({ value, label }) => ({ value, label }))} onChange={setMode} />
+          <InlineSelect<PuppetMode> label={tr("common.mode")} value={mode} options={PUPPET_MODES.map(({ value, label }) => ({ value, label }))} onChange={setMode} />
         </span>
-        <span title="How closely the mesh's points are spaced: more points bend more finely, and take longer">
-          <InlineSelect<PuppetDensity> label="Density" value={density} options={PUPPET_DENSITIES.map(({ value, label }) => ({ value, label }))} onChange={(d) => remesh({ density: d })} />
+        <span title={tr("puppetWarp.howCloselyTheMeshsPointsAre")}>
+          <InlineSelect<PuppetDensity> label={tr("common.density")} value={density} options={PUPPET_DENSITIES.map(({ value, label }) => ({ value, label }))} onChange={(d) => remesh({ density: d })} />
         </span>
-        <span title="How far the mesh reaches past the edge of what is drawn on the layer">
-          <InlineNumber label="Expansion" value={expansion} min={PUPPET_LIMITS.expansion.min} max={PUPPET_LIMITS.expansion.max} integer suffix="px" width="4.2rem" onChange={(v) => remesh({ expansion: v })} />
+        <span title={tr("puppetWarp.howFarTheMeshReachesPast")}>
+          <InlineNumber label={tr("puppetWarp.expansion")} value={expansion} min={PUPPET_LIMITS.expansion.min} max={PUPPET_LIMITS.expansion.max} integer suffix="px" width="4.2rem" onChange={(v) => remesh({ expansion: v })} />
         </span>
-        <BarCheck label="Show Mesh" checked={showMesh} onChange={setShowMesh} title={`Show the mesh over the picture (${mod}H)`} />
+        <BarCheck label={tr("puppetWarp.showMesh")} checked={showMesh} onChange={setShowMesh} title={tr("puppetWarp.showTheMeshOverPictureMod", { mod })} />
         <BarDivider />
-        <span role="group" aria-label="Pin Depth" className="flex items-center gap-1 text-[11px] text-[var(--text-faint)]">
-          Pin Depth
-          <Button variant="ghost" disabled={!chosen.length} onClick={() => setDepth(1)} title="Set pin forward: where the mesh folds over itself, the part by this pin comes nearer the top">
-            Forward
+        <span role="group" aria-label={tr("puppetWarp.pinDepth")} className="flex items-center gap-1 text-[11px] text-[var(--text-faint)]">
+          {tr("puppetWarp.pinDepth")}
+          <Button variant="ghost" disabled={!chosen.length} onClick={() => setDepth(1)} title={tr("puppetWarp.setPinForwardWhereTheMesh")}>
+            {tr("puppetWarp.forward")}
           </Button>
-          <Button variant="ghost" disabled={!chosen.length} onClick={() => setDepth(-1)} title="Set pin backward: where the mesh folds over itself, the part by this pin goes further under">
-            Backward
+          <Button variant="ghost" disabled={!chosen.length} onClick={() => setDepth(-1)} title={tr("puppetWarp.setPinBackwardWhereTheMesh")}>
+            {tr("puppetWarp.backward")}
           </Button>
           {one && <span className="tabular-nums">{one.depth > 0 ? `+${one.depth}` : one.depth}</span>}
         </span>
         <BarDivider />
-        <span title="Auto: the mesh turns about the pin as the picture bends. Fixed: it is held at the angle (Alt-drag around a selected pin sets it).">
+        <span title={tr("puppetWarp.autoTheMeshTurnsAboutPin")}>
           <InlineSelect<"auto" | "fixed" | "mixed">
-            label="Rotate"
+            label={tr("common.rotate")}
             value={rotate}
             options={[
-              { value: "auto", label: "Auto" },
-              { value: "fixed", label: "Fixed" },
+              { value: "auto", label: tr("common.auto") },
+              { value: "fixed", label: tr("puppetWarp.fixed") },
               ...(rotate === "mixed" ? [{ value: "mixed" as const, label: "—" }] : []),
             ]}
             onChange={(r) => r !== "mixed" && chosen.length > 0 && setRotate(r)}
           />
         </span>
         {one ? (
-          <InlineNumber key={one.id} label="Angle" value={angleOf(one)} min={-180} max={180} step={1} suffix="°" width="4.2rem" onChange={(a) => setRotate("fixed", a)} />
+          <InlineNumber key={one.id} label={tr("common.angle")} value={angleOf(one)} min={-180} max={180} step={1} suffix="°" width="4.2rem" onChange={(a) => setRotate("fixed", a)} />
         ) : (
-          <span className="text-[11px] text-[var(--text-faint)]">{chosen.length ? `${chosen.length} pins selected` : "No pin selected"}</span>
+          <span className="text-[11px] text-[var(--text-faint)]">{chosen.length ? tr("puppetWarp.countPinsSelected", { count: chosen.length }) : tr("puppetWarp.noPinSelected")}</span>
         )}
         <span className="flex-1" />
-        <Button variant="ghost" disabled={!pins.length} onClick={removeAll} title="Remove all pins: the picture goes back to how it was">
-          Remove All Pins
+        <Button variant="ghost" disabled={!pins.length} onClick={removeAll} title={tr("puppetWarp.removeAllPinsThePictureGoes")}>
+          {tr("puppetWarp.removeAllPins")}
         </Button>
       </div>
       <div className="flex min-h-0 flex-1">
         <WarpStageView
           stage={stage}
-          label="Puppet Warp preview"
+          label={tr("puppetWarp.puppetWarpPreview")}
           cursor="crosshair"
           status={status || hint}
           onPointerDown={onPointerDown}
@@ -713,11 +714,11 @@ export const PuppetWarp = ({ settings: initial, target, sample, sampleScale = 1,
                   {on && altDown && !stage.spaceDown && (
                     <div
                       role="slider"
-                      aria-label={`Rotate pin ${i + 1}`}
+                      aria-label={tr("puppetWarp.rotatePinI", { i: i + 1 })}
                       aria-valuemin={-180}
                       aria-valuemax={180}
                       aria-valuenow={angleOf(pin)}
-                      title="Drag to turn the mesh about this pin"
+                      title={tr("puppetWarp.dragToTurnTheMeshAbout")}
                       onPointerDown={(e) => onRingDown(e, pin)}
                       className="absolute rounded-full"
                       style={{ left: at.x - 30, top: at.y - 30, width: 60, height: 60, cursor: "alias", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.95), 0 0 0 1px rgba(0,0,0,.7)" }}
@@ -731,10 +732,10 @@ export const PuppetWarp = ({ settings: initial, target, sample, sampleScale = 1,
                   )}
                   <div
                     role="button"
-                    aria-label={`Pin ${i + 1}`}
+                    aria-label={tr("puppetWarp.pinI", { i: i + 1 })}
                     aria-pressed={on}
                     data-pin={pin.id}
-                    title={altDown ? "Click to delete this pin" : pin.rotate === "fixed" ? `Pin held at ${pin.angle}°` : undefined}
+                    title={altDown ? tr("puppetWarp.clickToDeleteThisPin") : pin.rotate === "fixed" ? tr("puppetWarp.pinHeldAtAngle", { angle: pin.angle }) : undefined}
                     onPointerDown={(e) => onPinDown(e, pin)}
                     className="absolute flex items-center justify-center rounded-full"
                     style={{

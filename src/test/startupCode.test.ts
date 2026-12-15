@@ -95,6 +95,7 @@ describe("what loads at startup", () => {
     "components/AdjustmentEditor.tsx",
     "components/ExportDialog.tsx",
     "components/AutosaveDialog.tsx",
+    "components/AppearanceDialog.tsx",
   ])("leaves the dialog %s to load on demand", (file) => {
     expect(existsSync(resolve(SRC, file))).toBe(true);
     expect(chainTo(file)).toBe("");

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { formatZoomPercent, parseZoomPercent } from "../lib/zoom";
+import { tr } from "../i18n";
 
 /**
  * The zoom as a percentage that can be typed over: click it, type "150" (the
@@ -11,7 +12,7 @@ const ZoomField = ({
   scale,
   onZoom,
   onStep,
-  label = "Zoom",
+  label = tr("common.zoom"),
   className = "",
 }: {
   scale: number;
@@ -53,7 +54,7 @@ const ZoomField = ({
       spellCheck={false}
       aria-label={label}
       aria-invalid={invalid || undefined}
-      title="Zoom: type a percentage and press Enter (↑ ↓ step)"
+      title={tr("zoomField.zoomTypeAPercentageAndPress")}
       value={draft}
       onChange={(e) => {
         setDraft(e.target.value);

@@ -11,6 +11,7 @@ import type {
 import { newId } from "./units";
 import { rasterPixelSize } from "./raster";
 import { newBarcodeFields, symbologyDef } from "./barcode";
+import { tr } from "../i18n";
 
 export const DEFAULT_TYPOGRAPHY: Typography = {
   fontFamily: "Arial, Helvetica, sans-serif",
@@ -73,15 +74,15 @@ export const createElement = (
       return {
         ...base,
         type: "text",
-        name: "Text",
-        text: "New text",
+        name: tr("common.text"),
+        text: tr("defaults.newText"),
         typography: typography({ align: "center", verticalAlign: "middle" }),
       };
     case "number":
       return {
         ...base,
         type: "number",
-        name: "Serial number",
+        name: tr("common.serialNumber"),
         width: Math.min(20, design.width * 0.3),
         height: Math.min(6, design.height * 0.2),
         prefix: "",
@@ -115,7 +116,7 @@ export const createElement = (
       return {
         ...base,
         type: "image",
-        name: "Image",
+        name: tr("common.image"),
         height: Math.min(30, design.height * 0.5),
         src: "",
         fit: "contain",
@@ -124,7 +125,7 @@ export const createElement = (
       return {
         ...base,
         type: "shape",
-        name: "Shape",
+        name: tr("common.shape"),
         fill: "#e5e7eb",
         border: { ...NO_BORDER },
       };
@@ -133,7 +134,7 @@ export const createElement = (
       return {
         ...base,
         type: "raster",
-        name: "Layer",
+        name: tr("common.layer"),
         x: 0,
         y: 0,
         width: design.width,
@@ -146,7 +147,7 @@ export const createElement = (
       return {
         ...base,
         type: "adjustment",
-        name: "Adjustment",
+        name: tr("defaults.adjustment"),
         x: 0,
         y: 0,
         width: design.width,
@@ -156,11 +157,11 @@ export const createElement = (
     case "smart":
       // Smart objects are made from layers (Convert to Smart Object), never
       // drawn from nothing; this is an empty placeholder for completeness.
-      return { ...base, type: "smart", name: "Smart Object", sourceId: "" };
+      return { ...base, type: "smart", name: tr("common.smartObject"), sourceId: "" };
   }
 };
 
-export const createBlankDesign = (name = "Untitled label"): LabelDesign => ({
+export const createBlankDesign = (name = tr("defaults.untitledLabel")): LabelDesign => ({
   id: newId(),
   name,
   width: 120,
@@ -172,7 +173,7 @@ export const createBlankDesign = (name = "Untitled label"): LabelDesign => ({
     {
       id: newId(),
       type: "number",
-      name: "Serial number",
+      name: tr("common.serialNumber"),
       x: 96,
       y: 80,
       width: 18,
@@ -201,7 +202,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
   const GREEN = "#1b4d2e";
   const RED = "#e02b1d";
   const BROWN = "#8c6f52";
-  const SCRIPT = "'Brush Script MT', 'Segoe Script', cursive";
+  const SCRIPT = tr("defaults.brushScriptMtSegoeCursive");
   const SANS = "'Segoe UI', Tahoma, sans-serif";
 
   // Distributes over the union so each variant keeps its own fields; a plain
@@ -212,7 +213,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
 
   return {
     id: newId(),
-    name: "Organic Lime Juice (recreated)",
+    name: tr("defaults.organicLimeJuiceRecreated"),
     width: 120,
     height: 90,
     unit: "mm",
@@ -221,7 +222,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
     elements: [
       el({
         type: "shape",
-        name: "Lower info band",
+        name: tr("defaults.lowerInfoBand"),
         x: 0,
         y: 60.5,
         width: 120,
@@ -233,14 +234,14 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "text",
-        name: "Tagline (arched)",
+        name: tr("defaults.taglineArched"),
         x: 3,
         y: 6,
         width: 62,
         height: 11,
         rotation: -12,
         visible: true,
-        text: "Fresh Pressed Organic Juice!",
+        text: tr("defaults.freshPressedOrganicJuice"),
         typography: typography({
           fontFamily: SCRIPT,
           fontSize: 17,
@@ -251,7 +252,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "image",
-        name: "Product photo",
+        name: tr("defaults.productPhoto"),
         x: 32,
         y: 11,
         width: 56,
@@ -263,7 +264,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "image",
-        name: "Brand logo",
+        name: tr("defaults.brandLogo"),
         x: 96,
         y: 1.5,
         width: 22,
@@ -275,14 +276,14 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "text",
-        name: "Keep Frozen",
+        name: tr("defaults.keepFrozen"),
         x: 86,
         y: 31,
         width: 32,
         height: 8,
         rotation: 0,
         visible: true,
-        text: "Keep Frozen",
+        text: tr("defaults.keepFrozen"),
         typography: typography({
           fontFamily: SANS,
           fontSize: 14,
@@ -294,14 +295,14 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "text",
-        name: "Product name",
+        name: tr("defaults.productName"),
         x: 10,
         y: 45,
         width: 100,
         height: 11,
         rotation: 0,
         visible: true,
-        text: "Organic Lime Juice",
+        text: tr("defaults.organicLimeJuice"),
         typography: typography({
           fontFamily: SANS,
           fontSize: 26,
@@ -313,14 +314,14 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "text",
-        name: "Sub-tagline",
+        name: tr("defaults.subTagline"),
         x: 10,
         y: 55,
         width: 100,
         height: 6.5,
         rotation: 0,
         visible: true,
-        text: "Organic Produce for Healthy Life",
+        text: tr("defaults.organicProduceForHealthyLife"),
         typography: typography({
           fontFamily: SCRIPT,
           fontSize: 15,
@@ -331,14 +332,14 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "text",
-        name: "Producer",
+        name: tr("defaults.producer"),
         x: 3,
         y: 62,
         width: 56,
         height: 6,
         rotation: 0,
         visible: true,
-        text: "Product of Quin Organics",
+        text: tr("defaults.productOfQuinOrganics"),
         typography: typography({
           fontFamily: SCRIPT,
           fontSize: 16,
@@ -348,7 +349,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "text",
-        name: "Contact block",
+        name: tr("defaults.contactBlock"),
         x: 3,
         y: 68,
         width: 60,
@@ -356,6 +357,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
         rotation: 0,
         visible: true,
         text: [
+          // i18n-ignore: a template's own contact lines
           "P. O. Box TF 313, Trade Fair, Accra.",
           "✉ quarcoo.initiatives@gmail.com",
           "🌐 www.quinorganics.com",
@@ -371,14 +373,14 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "text",
-        name: "Certification codes",
+        name: tr("defaults.certificationCodes"),
         x: 68,
         y: 61,
         width: 32,
         height: 10,
         rotation: 0,
         visible: true,
-        text: "FDB/DK 13-164\nCU 819577",
+        text: tr("defaults.fdbDk13164Cu819577"),
         typography: typography({
           fontFamily: "Georgia, 'Times New Roman', serif",
           fontSize: 10,
@@ -388,7 +390,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "image",
-        name: "Certification logos",
+        name: tr("defaults.certificationLogos"),
         x: 86,
         y: 66,
         width: 31,
@@ -400,14 +402,14 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "text",
-        name: "Origin & lot",
+        name: tr("defaults.originLot"),
         x: 68,
         y: 78,
         width: 50,
         height: 11,
         rotation: 0,
         visible: true,
-        text: "GH-BIO-149\nNon-EU Agriculture\nLot No: QIHPW-007OLIJ-27226\nBB: 10/2028",
+        text: tr("defaults.ghBio149NonEuAgriculture"),
         typography: typography({
           fontFamily: SANS,
           fontSize: 7.5,
@@ -417,7 +419,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
       }),
       el({
         type: "number",
-        name: "Serial number",
+        name: tr("common.serialNumber"),
         x: 98,
         y: 83,
         width: 18,
@@ -443,7 +445,7 @@ export const createLimeJuicePreset = (): LabelDesign => {
 /** Reproduces the app's original behaviour: a pre-made image plus a number. */
 export const createImageOverlayPreset = (
   src = "Lime Juice Label - Redo 2026.jpg",
-  name = "Pre-made image + number",
+  name = tr("defaults.preMadeImageNumber"),
   fit: ImageFit = "fill"
 ): LabelDesign => ({
   id: newId(),
@@ -457,7 +459,7 @@ export const createImageOverlayPreset = (
     {
       id: newId(),
       type: "image",
-      name: "Label artwork",
+      name: tr("defaults.labelArtwork"),
       x: 0,
       y: 0,
       width: 120,
@@ -470,7 +472,7 @@ export const createImageOverlayPreset = (
     {
       id: newId(),
       type: "number",
-      name: "Serial number",
+      name: tr("common.serialNumber"),
       x: 98,
       y: 83,
       width: 18,
@@ -500,21 +502,20 @@ export interface Preset {
 export const PRESETS: Preset[] = [
   {
     key: "lime-juice",
-    label: "Organic Lime Juice (recreated)",
-    description:
-      "120 × 90 mm recreation of the existing lime juice artwork, fully editable.",
+    get label() { return tr("defaults.organicLimeJuiceRecreated"); },
+    get description() { return tr("defaults.n12090MmRecreationOfThe"); },
     create: createLimeJuicePreset,
   },
   {
     key: "image-overlay",
-    label: "Pre-made image + number",
-    description: "The classic behaviour: existing artwork with a number on top.",
+    get label() { return tr("defaults.preMadeImageNumber"); },
+    get description() { return tr("defaults.theClassicBehaviourExistingArtworkWith"); },
     create: () => createImageOverlayPreset(),
   },
   {
     key: "blank",
-    label: "Blank 120 × 90 mm",
-    description: "An empty bordered label with just a serial number.",
+    get label() { return tr("defaults.blank12090Mm"); },
+    get description() { return tr("defaults.anEmptyBorderedLabelWithJust"); },
     create: () => createBlankDesign(),
   },
 ];

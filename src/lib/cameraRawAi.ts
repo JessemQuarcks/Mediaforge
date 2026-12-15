@@ -9,13 +9,14 @@ import type { CameraRawAi, CameraRawAiRequest } from "./filters/cameraRaw";
 import type { Pixels } from "./filters";
 import { decodeToGray, encodeRgbaPng } from "./selection/pixels";
 import { SKY_PROMPT } from "./selection/useSelection";
+import { tr } from "../i18n";
 
 const LABELS: Record<CameraRawAiRequest["kind"], string> = {
-  subject: "Camera Raw: Select subject",
-  background: "Camera Raw: Select background",
-  sky: "Camera Raw: Select sky",
-  people: "Camera Raw: Select people",
-  objects: "Camera Raw: Select object",
+  get subject() { return tr("cameraRawAi.cameraRawSelectSubject"); },
+  get background() { return tr("cameraRawAi.cameraRawSelectBackground"); },
+  get sky() { return tr("cameraRawAi.cameraRawSelectSky"); },
+  get people() { return tr("cameraRawAi.cameraRawSelectPeople"); },
+  get objects() { return tr("cameraRawAi.cameraRawSelectObject"); },
 };
 
 const capabilityOf = (kind: CameraRawAiRequest["kind"]) =>
@@ -52,7 +53,7 @@ export const cameraRawMask = async (ai: AiApi, req: CameraRawAiRequest, img: Pix
   }
   if (out.found === false) return null;
   const gray = await decodeToGray(out.mask, img.width, img.height);
-  if (!gray) throw new Error("The AI server returned a mask this browser could not read.");
+  if (!gray) throw new Error(tr("cameraRawAi.theAiServerReturnedAMask"));
   if (req.kind === "background") for (let i = 0; i < gray.length; i += 1) gray[i] = 255 - gray[i];
   return gray;
 };
@@ -61,7 +62,7 @@ export const cameraRawMask = async (ai: AiApi, req: CameraRawAiRequest, img: Pix
 export const cameraRawAi = (ai: AiApi): CameraRawAi => ({
   available: ai.status === "online" && (["subject", "segment_text", "segment"] as const).some((c) => ai.can(c)),
   mask: (req, img) => {
-    if (!ai.can(capabilityOf(req.kind))) return Promise.reject(new Error(`No AI model for ${LABELS[req.kind].replace("Camera Raw: ", "")} is installed — see the AI panel.`));
+    if (!ai.can(capabilityOf(req.kind))) return Promise.reject(new Error(tr("cameraRawAi.noAiModelForWhatIsInstalled", { what: LABELS[req.kind].replace("Camera Raw: ", "") })));
     return cameraRawMask(ai, req, img);
   },
 });

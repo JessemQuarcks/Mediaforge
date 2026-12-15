@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 /**
  * QR Code (ISO/IEC 18004, model 2) encoder: text in, a square grid of dark
  * and light modules out. Versions 1–40, all four error-correction levels,
@@ -8,10 +9,10 @@
 export type QrErrorLevel = "L" | "M" | "Q" | "H";
 
 export const QR_ERROR_LEVELS: { value: QrErrorLevel; label: string }[] = [
-  { value: "L", label: "Low (7%)" },
-  { value: "M", label: "Medium (15%)" },
-  { value: "Q", label: "Quartile (25%)" },
-  { value: "H", label: "High (30%)" },
+  { value: "L", get label() { return tr("barcode.qr.low7"); } },
+  { value: "M", get label() { return tr("barcode.qr.medium15"); } },
+  { value: "Q", get label() { return tr("barcode.qr.quartile25"); } },
+  { value: "H", get label() { return tr("barcode.qr.high30"); } },
 ];
 
 export interface QrCode {

@@ -6,14 +6,15 @@
  */
 import type { BlendMode } from "../brush";
 import { BLEND_MODES } from "../brush";
+import { tr } from "../../i18n";
 
 /** Which pixels a retouching tool reads. */
 export type RetouchSample = "current" | "below" | "all";
 
 export const RETOUCH_SAMPLES: { value: RetouchSample; label: string }[] = [
-  { value: "current", label: "Current layer" },
-  { value: "below", label: "Current & below" },
-  { value: "all", label: "All layers" },
+  { value: "current", get label() { return tr("retouch.settings.currentLayer"); } },
+  { value: "below", get label() { return tr("retouch.settings.currentBelow"); } },
+  { value: "all", get label() { return tr("common.allLayers"); } },
 ];
 
 export interface CloneSettings {
@@ -78,9 +79,9 @@ export const DEFAULT_CLONE: CloneSettings = {
 export type HealType = "content-aware" | "texture" | "proximity";
 
 export const HEAL_TYPES: { value: HealType; label: string; hint: string }[] = [
-  { value: "content-aware", label: "Content-aware", hint: "Rebuilds the area from nearby detail, keeping edges and texture running through it" },
-  { value: "texture", label: "Create texture", hint: "Weaves a texture from the pixels around the area" },
-  { value: "proximity", label: "Proximity match", hint: "Copies the nearby patch whose surroundings best match the area's" },
+  { value: "content-aware", get label() { return tr("retouch.settings.contentAware"); }, get hint() { return tr("retouch.settings.rebuildsTheAreaFromNearbyDetail"); } },
+  { value: "texture", get label() { return tr("retouch.settings.createTexture"); }, get hint() { return tr("retouch.settings.weavesATextureFromThePixels"); } },
+  { value: "proximity", get label() { return tr("retouch.settings.proximityMatch"); }, get hint() { return tr("retouch.settings.copiesTheNearbyPatchWhoseSurroundings"); } },
 ];
 
 /** Spot Healing modes. Replace keeps the source's grain and noise whatever the Diffusion. */
@@ -89,9 +90,14 @@ export type HealMode = "normal" | "replace" | "multiply" | "screen" | "darken" |
 const blendLabel = (v: BlendMode) => BLEND_MODES.find((b) => b.value === v)?.label ?? v;
 
 export const HEAL_MODES: { value: HealMode; label: string }[] = [
-  { value: "normal", label: "Normal" },
-  { value: "replace", label: "Replace" },
-  ...(["multiply", "screen", "darken", "lighten", "color", "luminosity"] as const).map((value) => ({ value, label: blendLabel(value) })),
+  { value: "normal", get label() { return tr("common.normal"); } },
+  { value: "replace", get label() { return tr("common.replace"); } },
+  ...(["multiply", "screen", "darken", "lighten", "color", "luminosity"] as const).map((value) => ({
+    value,
+    get label() {
+      return blendLabel(value);
+    },
+  })),
 ];
 
 export const DIFFUSION_MIN = 1;

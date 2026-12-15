@@ -1,5 +1,6 @@
 import type { EffectKind, LabelElement, LayerEffect } from "../types";
 import { newId } from "./units";
+import { tr } from "../i18n";
 
 export interface EffectDef {
   kind: EffectKind;
@@ -16,16 +17,16 @@ export interface EffectDef {
 }
 
 export const EFFECT_DEFS: EffectDef[] = [
-  { kind: "brightness", label: "Brightness", min: 0, max: 300, step: 1, suffix: "%", initial: 120, neutral: 100 },
-  { kind: "contrast", label: "Contrast", min: 0, max: 300, step: 1, suffix: "%", initial: 120, neutral: 100 },
-  { kind: "saturation", label: "Saturation", min: 0, max: 300, step: 1, suffix: "%", initial: 140, neutral: 100 },
-  { kind: "hue", label: "Hue shift", min: -180, max: 180, step: 1, suffix: "°", initial: 30, neutral: 0 },
-  { kind: "grayscale", label: "Greyscale", min: 0, max: 100, step: 1, suffix: "%", initial: 100, neutral: 0 },
-  { kind: "sepia", label: "Sepia", min: 0, max: 100, step: 1, suffix: "%", initial: 80, neutral: 0 },
-  { kind: "invert", label: "Invert", min: 0, max: 100, step: 1, suffix: "%", initial: 100, neutral: 0 },
-  { kind: "blur", label: "Blur", min: 0, max: 5, step: 0.05, suffix: "mm", initial: 0.3, neutral: 0 },
-  { kind: "dropShadow", label: "Drop shadow", min: 0, max: 100, step: 1, suffix: "%", initial: 60, neutral: 0 },
-  { kind: "glow", label: "Outer glow", min: 0, max: 100, step: 1, suffix: "%", initial: 80, neutral: 0 },
+  { kind: "brightness", get label() { return tr("common.brightness"); }, min: 0, max: 300, step: 1, suffix: "%", initial: 120, neutral: 100 },
+  { kind: "contrast", get label() { return tr("common.contrast"); }, min: 0, max: 300, step: 1, suffix: "%", initial: 120, neutral: 100 },
+  { kind: "saturation", get label() { return tr("common.saturation"); }, min: 0, max: 300, step: 1, suffix: "%", initial: 140, neutral: 100 },
+  { kind: "hue", get label() { return tr("effects.hueShift"); }, min: -180, max: 180, step: 1, suffix: "°", initial: 30, neutral: 0 },
+  { kind: "grayscale", get label() { return tr("effects.greyscale"); }, min: 0, max: 100, step: 1, suffix: "%", initial: 100, neutral: 0 },
+  { kind: "sepia", get label() { return tr("common.sepia"); }, min: 0, max: 100, step: 1, suffix: "%", initial: 80, neutral: 0 },
+  { kind: "invert", get label() { return tr("common.invert"); }, min: 0, max: 100, step: 1, suffix: "%", initial: 100, neutral: 0 },
+  { kind: "blur", get label() { return tr("common.blur"); }, min: 0, max: 5, step: 0.05, suffix: "mm", initial: 0.3, neutral: 0 },
+  { kind: "dropShadow", get label() { return tr("effects.dropShadow"); }, min: 0, max: 100, step: 1, suffix: "%", initial: 60, neutral: 0 },
+  { kind: "glow", get label() { return tr("effects.outerGlow"); }, min: 0, max: 100, step: 1, suffix: "%", initial: 80, neutral: 0 },
 ];
 
 export const effectDef = (kind: EffectKind): EffectDef =>
@@ -98,11 +99,11 @@ export interface EffectPreset {
 
 /** One-click looks; applying one adds its effects to the stack. */
 export const EFFECT_PRESETS: EffectPreset[] = [
-  { key: "bw", label: "Black & white", effects: [["grayscale", 100], ["contrast", 110]] },
-  { key: "sepia", label: "Sepia", effects: [["sepia", 80], ["contrast", 105]] },
-  { key: "vivid", label: "Vivid", effects: [["saturation", 150], ["contrast", 115]] },
-  { key: "muted", label: "Muted", effects: [["saturation", 60], ["brightness", 105]] },
-  { key: "invert", label: "Invert colours", effects: [["invert", 100]] },
+  { key: "bw", get label() { return tr("common.blackWhite2"); }, effects: [["grayscale", 100], ["contrast", 110]] },
+  { key: "sepia", get label() { return tr("common.sepia"); }, effects: [["sepia", 80], ["contrast", 105]] },
+  { key: "vivid", get label() { return tr("effects.vivid"); }, effects: [["saturation", 150], ["contrast", 115]] },
+  { key: "muted", get label() { return tr("effects.muted"); }, effects: [["saturation", 60], ["brightness", 105]] },
+  { key: "invert", get label() { return tr("effects.invertColours"); }, effects: [["invert", 100]] },
 ];
 
 export const presetEffects = (key: string): LayerEffect[] =>

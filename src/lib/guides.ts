@@ -1,6 +1,7 @@
 import type { Guide } from "../types";
 import { asBoolean, asEnum, asNumber, isRecord } from "./sanitize";
 import { newId, round } from "./units";
+import { tr } from "../i18n";
 
 export type GuideOrientation = Guide["orientation"];
 
@@ -33,14 +34,14 @@ export const DEFAULT_GUIDE_PREFS: GuidePrefs = {
 
 /** Guide colours offered by name, as in Photoshop's Guides preferences. */
 export const GUIDE_COLORS: { label: string; value: string }[] = [
-  { label: "Cyan", value: "#00c8ff" },
-  { label: "Light blue", value: "#4a8cff" },
-  { label: "Light red", value: "#ff4f4f" },
-  { label: "Green", value: "#2fd65a" },
-  { label: "Magenta", value: "#ff3ad8" },
-  { label: "Yellow", value: "#ffd400" },
-  { label: "Orange", value: "#ff8a1f" },
-  { label: "Black", value: "#000000" },
+  { get label() { return tr("common.cyan"); }, value: "#00c8ff" },
+  { get label() { return tr("guides.lightBlue"); }, value: "#4a8cff" },
+  { get label() { return tr("guides.lightRed"); }, value: "#ff4f4f" },
+  { get label() { return tr("common.green"); }, value: "#2fd65a" },
+  { get label() { return tr("common.magenta"); }, value: "#ff3ad8" },
+  { get label() { return tr("common.yellow"); }, value: "#ffd400" },
+  { get label() { return tr("common.orange"); }, value: "#ff8a1f" },
+  { get label() { return tr("common.black"); }, value: "#000000" },
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -138,9 +139,9 @@ export const DEFAULT_GUIDE_LAYOUT: GuideLayout = {
 
 /** Ready-made layouts for the New Guide Layout dialog. */
 export const GUIDE_LAYOUT_PRESETS: { label: string; layout: GuideLayout }[] = [
-  { label: "Default", layout: DEFAULT_GUIDE_LAYOUT },
+  { get label() { return tr("common.default"); }, layout: DEFAULT_GUIDE_LAYOUT },
   {
-    label: "Centre lines",
+    get label() { return tr("guides.centreLines"); },
     layout: {
       ...DEFAULT_GUIDE_LAYOUT,
       columns: { enabled: true, count: 2, size: 0, gutter: 0 },
@@ -148,7 +149,7 @@ export const GUIDE_LAYOUT_PRESETS: { label: string; layout: GuideLayout }[] = [
     },
   },
   {
-    label: "Thirds",
+    get label() { return tr("guides.thirds"); },
     layout: {
       ...DEFAULT_GUIDE_LAYOUT,
       columns: { enabled: true, count: 3, size: 0, gutter: 0 },
@@ -156,7 +157,7 @@ export const GUIDE_LAYOUT_PRESETS: { label: string; layout: GuideLayout }[] = [
     },
   },
   {
-    label: "3 mm safe margin",
+    get label() { return tr("guides.n3MmSafeMargin"); },
     layout: {
       ...DEFAULT_GUIDE_LAYOUT,
       columns: { enabled: false, count: 1, size: 0, gutter: 0 },
@@ -164,7 +165,7 @@ export const GUIDE_LAYOUT_PRESETS: { label: string; layout: GuideLayout }[] = [
     },
   },
   {
-    label: "4 columns, 4 mm gutter",
+    get label() { return tr("guides.n4ColumnsMmGutter"); },
     layout: {
       ...DEFAULT_GUIDE_LAYOUT,
       columns: { enabled: true, count: 4, size: 0, gutter: 4 },
@@ -172,7 +173,7 @@ export const GUIDE_LAYOUT_PRESETS: { label: string; layout: GuideLayout }[] = [
     },
   },
   {
-    label: "12 column grid",
+    get label() { return tr("guides.n12ColumnGrid"); },
     layout: {
       ...DEFAULT_GUIDE_LAYOUT,
       columns: { enabled: true, count: 12, size: 0, gutter: 2 },

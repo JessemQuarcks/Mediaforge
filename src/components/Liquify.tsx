@@ -45,6 +45,7 @@ import { applyDab, applyStroke, combineFreeze, composeFields, faceField, maskOnG
 import { normalizeLiquifyMeshFile } from "../lib/liquifyStorage";
 import { Button, ColorInput, Select, Slider } from "./controls";
 import { FaceOverlay } from "./liquify/FaceOverlay";
+import { tr, trRich } from "../i18n";
 
 /** A face a detector found: a box, and the features if it knows them (fractions of the picture). */
 export interface DetectedFace {
@@ -796,7 +797,7 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
 
   const loadMesh = (m: Pick<LiquifySettings, "mesh" | "freeze" | "faces"> | null, what: string) => {
     const f = fieldRef.current;
-    if (!m || !f) return setStatus(`${what}: nothing to load.`);
+    if (!m || !f) return setStatus(tr("liquify.whatNothingToLoad", { what }));
     const mesh = unpackMesh(m.mesh);
     checkpoint();
     const size = mesh ?? f;
@@ -814,7 +815,7 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
     try {
       const m = normalizeLiquifyMeshFile(JSON.parse(await file.text()));
       if (!m) return setStatus("That file isn't a Liquify mesh saved from here.");
-      loadMesh(m, "Load Mesh");
+      loadMesh(m, tr("liquify.loadMesh"));
     } catch {
       setStatus("That file isn't a Liquify mesh saved from here.");
     }
@@ -972,28 +973,28 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
   const pictureOpacity = !view.showImage ? 0 : backdropShown && view.backdropMode === "blend" ? 1 - view.backdropOpacity / 100 : 1;
 
   return (
-    <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Liquify" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={tr("liquify.liquify")} tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">
         <h2 className="text-[13px] font-semibold">
-          Liquify <span className="font-normal text-[var(--text-dim)]">({def.label})</span>
+          {trRich("liquify.liquifyLabel", { label: def.label }, { span: (c) => <span className="font-normal text-[var(--text-dim)]">{c}</span> })}
         </h2>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-faint)]">{target}</span>
-        <Button variant="ghost" onClick={() => step("undo")} disabled={!history.current.undo.length} title={`Undo (${mod}Z)`}>
-          Undo
+        <Button variant="ghost" onClick={() => step("undo")} disabled={!history.current.undo.length} title={tr("liquify.undoModZ", { mod })}>
+          {tr("common.undo")}
         </Button>
-        <Button variant="ghost" onClick={() => step("redo")} disabled={!history.current.redo.length} title={`Redo (${mod}Shift+Z)`}>
-          Redo
+        <Button variant="ghost" onClick={() => step("redo")} disabled={!history.current.redo.length} title={tr("liquify.redoModShiftZ", { mod })}>
+          {tr("common.redo")}
         </Button>
-        <Check label="Preview (P)" checked={preview} onChange={setPreview} />
+        <Check label={tr("common.previewP")} checked={preview} onChange={setPreview} />
         <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-          Zoom
+          {tr("common.zoom")}
           <select
-            aria-label="Zoom"
+            aria-label={tr("common.zoom")}
             value={zoom === "fit" ? "fit" : String(zoom)}
             onChange={(e) => setZoom(e.target.value === "fit" ? "fit" : Number(e.target.value))}
             className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-[11px]"
           >
-            <option value="fit">Fit in View</option>
+            <option value="fit">{tr("common.fitInView")}</option>
             {ZOOM_STEPS.map((z) => (
               <option key={z} value={z}>
                 {z * 100} %
@@ -1002,14 +1003,14 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
           </select>
           <span className="tabular-nums text-[var(--text-faint)]">{zoomPct} %</span>
         </label>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel}>{tr("common.cancel")}</Button>
         <Button variant="primary" onClick={() => okRef.current()}>
           OK
         </Button>
       </header>
       <div className="flex min-h-0 flex-1">
         {/* ---------- tools ---------- */}
-        <div role="toolbar" aria-label="Liquify tools" aria-orientation="vertical" className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r border-[var(--border)] bg-[var(--surface)] py-2">
+        <div role="toolbar" aria-label={tr("liquify.liquifyTools")} aria-orientation="vertical" className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r border-[var(--border)] bg-[var(--surface)] py-2">
           {LIQUIFY_TOOLS.map((t) => (
             <button
               key={t.tool}
@@ -1032,7 +1033,7 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
               <div
                 ref={frameRef}
                 role="img"
-                aria-label="Liquify preview"
+                aria-label={tr("liquify.liquifyPreview")}
                 className="relative shrink-0 touch-none select-none shadow-xl"
                 style={{ width: layout.dw, height: layout.dh, ...CHECKER, cursor: shownTool === "hand" ? "grab" : shownTool === "zoom" ? "zoom-in" : shownTool === "face" ? "default" : "none" }}
                 onPointerDown={onPointerDown}
@@ -1113,23 +1114,23 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                 )}
               </div>
             ) : (
-              <p className="px-6 text-center text-[11px] text-[var(--text-faint)]">Loading the layer… (or its pixels can't be read in this browser)</p>
+              <p className="px-6 text-center text-[11px] text-[var(--text-faint)]">{tr("liquify.loadingTheLayerOrItsPixels")}</p>
             )}
           </div>
           <div role="status" className="pointer-events-none sticky bottom-2 left-3 self-end text-[10.5px] text-[var(--text-faint)]">
-            {sample && !base ? "Preparing the layer…" : status || def.description}
+            {sample && !base ? tr("common.preparingTheLayer") : status || def.description}
           </div>
         </div>
 
         {/* ---------- properties ---------- */}
-        <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-[var(--border)] bg-[var(--surface)]" aria-label="Liquify properties">
-          <Panel title="Brush Tool Options">
-            <Slider label="Size" value={brush.size} min={1} max={2000} suffix=" px" resetTo={100} onChange={(size) => setBrush({ size: Math.round(size) })} />
+        <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-[var(--border)] bg-[var(--surface)]" aria-label={tr("liquify.liquifyProperties")}>
+          <Panel title={tr("liquify.brushToolOptions")}>
+            <Slider label={tr("common.size")} value={brush.size} min={1} max={2000} suffix=" px" resetTo={100} onChange={(size) => setBrush({ size: Math.round(size) })} />
             <label className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-dim)]">
-              Exact size (1–15000 px)
+              {tr("liquify.exactSize115000Px")}
               <input
                 type="number"
-                aria-label="Brush size in pixels"
+                aria-label={tr("liquify.brushSizeInPixels")}
                 min={LIQUIFY_LIMITS.size.min}
                 max={LIQUIFY_LIMITS.size.max}
                 value={brush.size}
@@ -1137,36 +1138,36 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                 className="w-20 rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-right text-[11px] tabular-nums"
               />
             </label>
-            <Slider label="Density" value={brush.density} min={0} max={100} resetTo={50} onChange={(density) => setBrush({ density: Math.round(density) })} />
-            <Slider label="Pressure" value={brush.pressure} min={1} max={100} resetTo={100} onChange={(pressure) => setBrush({ pressure: Math.round(pressure) })} />
-            <Slider label="Rate" value={brush.rate} min={0} max={100} resetTo={80} onChange={(rate) => setBrush({ rate: Math.round(rate) })} />
-            <Check label="Stylus Pressure" checked={brush.stylusPressure} onChange={(stylusPressure) => setBrush({ stylusPressure })} title="A pen's pressure scales the brush's Pressure" />
-            <Check label="Pin Edges" checked={brush.pinEdges} onChange={(pinEdges) => setBrush({ pinEdges })} title="The layer's edges stay put, so warping near them never pulls in transparency" />
+            <Slider label={tr("common.density")} value={brush.density} min={0} max={100} resetTo={50} onChange={(density) => setBrush({ density: Math.round(density) })} />
+            <Slider label={tr("liquify.pressure")} value={brush.pressure} min={1} max={100} resetTo={100} onChange={(pressure) => setBrush({ pressure: Math.round(pressure) })} />
+            <Slider label={tr("liquify.rate")} value={brush.rate} min={0} max={100} resetTo={80} onChange={(rate) => setBrush({ rate: Math.round(rate) })} />
+            <Check label={tr("liquify.stylusPressure")} checked={brush.stylusPressure} onChange={(stylusPressure) => setBrush({ stylusPressure })} title={tr("liquify.aPensPressureScalesTheBrushs")} />
+            <Check label={tr("liquify.pinEdges")} checked={brush.pinEdges} onChange={(pinEdges) => setBrush({ pinEdges })} title={tr("liquify.theLayersEdgesStayPutSo")} />
           </Panel>
 
-          <Panel title="Face-Aware Liquify">
+          <Panel title={tr("liquify.faceAwareLiquify")}>
             <div className="flex flex-wrap gap-1">
               {(detector || detectFaces) && (
-                <Button onClick={() => void runDetection()} disabled={detecting || !base || faces.length >= LIQUIFY_FACE_MAX} title={detector ? "Look for faces in the picture" : "Look for faces with the AI server"}>
-                  {detecting ? "Looking…" : "Detect faces"}
+                <Button onClick={() => void runDetection()} disabled={detecting || !base || faces.length >= LIQUIFY_FACE_MAX} title={detector ? tr("liquify.lookForFacesInThePicture") : tr("liquify.lookForFacesWithTheAi")}>
+                  {detecting ? tr("liquify.looking") : tr("liquify.detectFaces")}
                 </Button>
               )}
-              <Button onClick={addFaceByHand} disabled={!base || faces.length >= LIQUIFY_FACE_MAX} title="Put a face outline on the picture to place by hand">
-                Add face
+              <Button onClick={addFaceByHand} disabled={!base || faces.length >= LIQUIFY_FACE_MAX} title={tr("liquify.putAFaceOutlineOnThe")}>
+                {tr("liquify.addFace")}
               </Button>
             </div>
             {faces.length === 0 ? (
               <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
                 {detector || detectFaces
-                  ? "No faces yet. Detect them, or add one and put its outline and dots on the face."
-                  : "This browser can't find faces by itself and the AI server isn't running: add a face and put its outline and dots on the eyes, nose and mouth."}
+                  ? tr("liquify.noFacesYetDetectThemOr")
+                  : tr("liquify.thisBrowserCantFindFacesBy")}
               </p>
             ) : (
               <>
                 <Select
-                  label="Select Face"
+                  label={tr("liquify.selectFace")}
                   value={selFace?.id ?? faces[0].id}
-                  options={faces.map((f, i) => ({ value: f.id, label: `Face #${i + 1}${faceAdjusted(f) ? " •" : ""}` }))}
+                  options={faces.map((f, i) => ({ value: f.id, label: tr("liquify.faceI", { i: i + 1, f: faceAdjusted(f) }) }))}
                   onChange={(id) => setFaceId(id)}
                 />
                 <div className="flex flex-wrap gap-1">
@@ -1179,7 +1180,7 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                       patchFace(selFace.id, (f) => ({ ...f, adjust: defaultFaceAdjust() }));
                     }}
                   >
-                    Reset
+                    {tr("common.reset")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -1190,7 +1191,7 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                       commit();
                     }}
                   >
-                    All
+                    {tr("common.all")}
                   </Button>
                   <Button
                     variant="danger"
@@ -1204,11 +1205,11 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                       commit();
                     }}
                   >
-                    Remove face
+                    {tr("liquify.removeFace")}
                   </Button>
                 </div>
-                <Check label="Place features (drag the outline and dots)" checked={placing} onChange={(v) => (setPlacing(v), v && setTool("face"))} title="With the Face tool: move, size and turn the outline, and put the dots on the eyes, nose and mouth" />
-                <Check label="Link the two eyes" checked={linked} onChange={setLinked} />
+                <Check label={tr("liquify.placeFeaturesDragTheOutlineAnd")} checked={placing} onChange={(v) => (setPlacing(v), v && setTool("face"))} title={tr("liquify.withTheFaceToolMoveSize")} />
+                <Check label={tr("liquify.linkTheTwoEyes")} checked={linked} onChange={setLinked} />
                 {selFace &&
                   FACE_GROUPS.map((g) => (
                     <div key={g.group} role="group" aria-label={g.label} className="flex flex-col gap-2 border-t border-[var(--border)] pt-2">
@@ -1216,8 +1217,8 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                       {g.controls.map((c) =>
                         c.pair && !linked ? (
                           <div key={c.key} className="flex flex-col gap-2">
-                            <Slider label={`${c.label} (left)`} value={selFace.adjust[c.key]} min={-100} max={100} resetTo={0} onChange={(v) => setAdjust([c.key], v)} />
-                            <Slider label={`${c.label} (right)`} value={selFace.adjust[c.pair]} min={-100} max={100} resetTo={0} onChange={(v) => setAdjust([c.pair as keyof LiquifyFaceAdjust], v)} />
+                            <Slider label={tr("liquify.labelLeft", { label: c.label })} value={selFace.adjust[c.key]} min={-100} max={100} resetTo={0} onChange={(v) => setAdjust([c.key], v)} />
+                            <Slider label={tr("liquify.labelRight", { label: c.label })} value={selFace.adjust[c.pair]} min={-100} max={100} resetTo={0} onChange={(v) => setAdjust([c.pair as keyof LiquifyFaceAdjust], v)} />
                           </div>
                         ) : (
                           <Slider key={c.key} label={c.label} value={selFace.adjust[c.key]} min={-100} max={100} resetTo={0} onChange={(v) => setAdjust(c.pair ? [c.key, c.pair] : [c.key], v)} />
@@ -1229,13 +1230,13 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
             )}
           </Panel>
 
-          <Panel title="Load Mesh Options" defaultOpen={false}>
+          <Panel title={tr("liquify.loadMeshOptions")} defaultOpen={false}>
             <input
               ref={fileRef}
               type="file"
               accept="application/json,.json"
               hidden
-              aria-label="Load a Liquify mesh file"
+              aria-label={tr("liquify.loadALiquifyMeshFile")}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
@@ -1244,37 +1245,37 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
             />
             <div className="flex flex-wrap gap-1">
               <Button onClick={() => fileRef.current?.click()} disabled={!fieldRef.current}>
-                Load Mesh…
+                {tr("liquify.loadMesh2")}
               </Button>
-              <Button onClick={() => loadMesh(last, "Load Last Mesh")} disabled={!last || !fieldRef.current} title="The mesh of the last Liquify you applied">
-                Load Last Mesh
+              <Button onClick={() => loadMesh(last, tr("liquify.loadLastMesh"))} disabled={!last || !fieldRef.current} title={tr("liquify.theMeshOfTheLastLiquify")}>
+                {tr("liquify.loadLastMesh")}
               </Button>
               <Button onClick={saveMesh} disabled={!anyWarp && !anyFrozen && !faces.length}>
-                Save Mesh…
+                {tr("liquify.saveMesh")}
               </Button>
             </div>
-            <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">A mesh fits any layer: it is stretched to the layer it is loaded on.</p>
+            <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">{tr("liquify.aMeshFitsAnyLayerIt")}</p>
           </Panel>
 
-          <Panel title="Mask Options" defaultOpen={false}>
+          <Panel title={tr("liquify.maskOptions")} defaultOpen={false}>
             <Select
-              label="From"
+              label={tr("liquify.from")}
               value={maskSource}
               options={[
-                { value: "transparency", label: "Transparency" },
-                { value: "selection", label: maskSources?.selection ? "Selection" : "Selection (none)" },
-                { value: "layerMask", label: maskSources?.layerMask ? "Layer Mask" : "Layer Mask (none)" },
+                { value: "transparency", label: tr("liquify.transparency") },
+                { value: "selection", label: maskSources?.selection ? tr("common.selection") : tr("liquify.selectionNone") },
+                { value: "layerMask", label: maskSources?.layerMask ? tr("liquify.layerMask") : tr("liquify.layerMaskNone") },
               ]}
               onChange={setMaskSource}
             />
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Combine with the freeze mask">
+            <div className="flex flex-wrap gap-1" role="group" aria-label={tr("liquify.combineWithTheFreezeMask")}>
               {(
                 [
-                  ["replace", "Replace", "The frozen area becomes the source"],
-                  ["add", "Add", "Freeze the source as well"],
-                  ["subtract", "Subtract", "Thaw the source"],
-                  ["intersect", "Intersect", "Keep frozen only what is also in the source"],
-                  ["invert", "Invert", "Flip the frozen area inside the source"],
+                  ["replace", tr("liquify.replace"), tr("liquify.theFrozenAreaBecomesTheSource")],
+                  ["add", tr("liquify.add"), tr("liquify.freezeTheSourceAsWell")],
+                  ["subtract", tr("liquify.subtract"), tr("liquify.thawTheSource")],
+                  ["intersect", tr("liquify.intersect"), tr("liquify.keepFrozenOnlyWhatIsAlso")],
+                  ["invert", tr("liquify.invert"), tr("liquify.flipTheFrozenAreaInsideSource")],
                 ] as const
               ).map(([op, label, hint]) => (
                 <Button key={op} onClick={() => maskFrom(op)} disabled={!sourceOk} title={hint}>
@@ -1284,69 +1285,69 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
             </div>
             <div className="flex flex-wrap gap-1">
               <Button onClick={() => freezeRef.current && setFreeze(new Float32Array(freezeRef.current.length))} disabled={!anyFrozen}>
-                None
+                {tr("common.none")}
               </Button>
               <Button onClick={() => freezeRef.current && setFreeze(new Float32Array(freezeRef.current.length).fill(1))} disabled={!freezeRef.current}>
-                Mask All
+                {tr("liquify.maskAll")}
               </Button>
               <Button onClick={() => freezeRef.current && setFreeze(freezeRef.current.map((v) => 1 - v))} disabled={!freezeRef.current}>
-                Invert All
+                {tr("liquify.invertAll")}
               </Button>
             </div>
           </Panel>
 
-          <Panel title="View Options" defaultOpen={false}>
-            <Check label="Show Image" checked={view.showImage} onChange={(showImage) => setView({ showImage })} />
-            <Check label="Show Face Overlay" checked={view.showFaces} onChange={(showFaces) => setView({ showFaces })} />
-            <Check label="Show Mesh" checked={view.showMesh} onChange={(showMesh) => setView({ showMesh })} />
+          <Panel title={tr("liquify.viewOptions")} defaultOpen={false}>
+            <Check label={tr("liquify.showImage")} checked={view.showImage} onChange={(showImage) => setView({ showImage })} />
+            <Check label={tr("liquify.showFaceOverlay")} checked={view.showFaces} onChange={(showFaces) => setView({ showFaces })} />
+            <Check label={tr("liquify.showMesh")} checked={view.showMesh} onChange={(showMesh) => setView({ showMesh })} />
             {view.showMesh && (
               <>
                 <Select<MeshDensity>
-                  label="Mesh Size"
+                  label={tr("liquify.meshSize")}
                   value={view.meshSize}
                   options={[
-                    { value: "small", label: "Small" },
-                    { value: "medium", label: "Medium" },
-                    { value: "large", label: "Large" },
+                    { value: "small", label: tr("common.small") },
+                    { value: "medium", label: tr("common.medium") },
+                    { value: "large", label: tr("common.large") },
                   ]}
                   onChange={(meshSize) => setView({ meshSize })}
                 />
-                <ColorInput label="Mesh Color" value={view.meshColor} onChange={(meshColor) => /^#[0-9a-f]{6}$/i.test(meshColor) && setView({ meshColor })} />
+                <ColorInput label={tr("liquify.meshColor")} value={view.meshColor} onChange={(meshColor) => /^#[0-9a-f]{6}$/i.test(meshColor) && setView({ meshColor })} />
               </>
             )}
-            <Check label="Show Mask" checked={view.showMask} onChange={(showMask) => setView({ showMask })} />
-            {view.showMask && <ColorInput label="Mask Color" value={view.maskColor} onChange={(maskColor) => /^#[0-9a-f]{6}$/i.test(maskColor) && setView({ maskColor })} />}
+            <Check label={tr("liquify.showMask")} checked={view.showMask} onChange={(showMask) => setView({ showMask })} />
+            {view.showMask && <ColorInput label={tr("liquify.maskColor")} value={view.maskColor} onChange={(maskColor) => /^#[0-9a-f]{6}$/i.test(maskColor) && setView({ maskColor })} />}
             <Check
-              label="Show Backdrop"
+              label={tr("common.showBackdrop")}
               checked={view.showBackdrop && !!backdrop}
               disabled={!backdrop}
               onChange={(showBackdrop) => setView({ showBackdrop })}
-              title={backdrop ? "The design's other layers, to judge the warp against" : "Not for a layer that is turned, flipped or warped on the canvas, or an image fitted inside its frame"}
+              title={backdrop ? tr("liquify.theDesignsOtherLayersToJudge") : tr("liquify.notForALayerThatIs")}
             />
             {view.showBackdrop && backdrop && (
               <>
-                <Select label="Use" value={view.backdropUse} options={[{ value: "all", label: "All Layers" }, ...backdrop.layers.map((l) => ({ value: l.id, label: l.name }))]} onChange={(backdropUse) => setView({ backdropUse })} />
+                <Select label={tr("common.use")} value={view.backdropUse} options={[{ value: "all", label: tr("liquify.allLayers") }, ...backdrop.layers.map((l) => ({ value: l.id, label: l.name }))]} onChange={(backdropUse) => setView({ backdropUse })} />
                 <Select<BackdropMode>
-                  label="Mode"
+                  label={tr("common.mode")}
                   value={view.backdropMode}
                   options={[
-                    { value: "front", label: "In Front" },
-                    { value: "behind", label: "Behind" },
-                    { value: "blend", label: "Blend" },
+                    { value: "front", label: tr("liquify.inFront") },
+                    { value: "behind", label: tr("liquify.behind") },
+                    { value: "blend", label: tr("liquify.blend") },
                   ]}
                   onChange={(backdropMode) => setView({ backdropMode })}
                 />
-                <Slider label="Opacity" value={view.backdropOpacity} min={0} max={100} suffix=" %" resetTo={50} onChange={(backdropOpacity) => setView({ backdropOpacity: Math.round(backdropOpacity) })} />
-                {!backdropOk && <p className="text-[10.5px] text-[var(--text-faint)]">The other layers can't be drawn in this browser.</p>}
+                <Slider label={tr("common.opacity")} value={view.backdropOpacity} min={0} max={100} suffix=" %" resetTo={50} onChange={(backdropOpacity) => setView({ backdropOpacity: Math.round(backdropOpacity) })} />
+                {!backdropOk && <p className="text-[10.5px] text-[var(--text-faint)]">{tr("liquify.theOtherLayersCantBeDrawn")}</p>}
               </>
             )}
           </Panel>
 
-          <Panel title="Brush Reconstruct Options">
+          <Panel title={tr("liquify.brushReconstructOptions")}>
             {reconstructing ? (
-              <div role="group" aria-label="Revert Reconstruction" className="flex flex-col gap-2">
+              <div role="group" aria-label={tr("liquify.revertReconstruction")} className="flex flex-col gap-2">
                 <Slider
-                  label="Amount"
+                  label={tr("common.amount")}
                   value={reconstructing.amount}
                   min={0}
                   max={100}
@@ -1355,7 +1356,7 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                     reconstructTo(100 - amount, reconstructing.from);
                   }}
                 />
-                <p className="text-[10.5px] text-[var(--text-faint)]">100 keeps the distortion as it is, 0 takes all of it away (frozen areas stay).</p>
+                <p className="text-[10.5px] text-[var(--text-faint)]">{tr("liquify.n100KeepsTheDistortionAsIt")}</p>
                 <div className="flex gap-1">
                   <Button
                     variant="primary"
@@ -1364,7 +1365,7 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                       commit();
                     }}
                   >
-                    Apply
+                    {tr("common.apply")}
                   </Button>
                   <Button
                     onClick={() => {
@@ -1374,7 +1375,7 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                       redrawAll();
                     }}
                   >
-                    Cancel
+                    {tr("common.cancel")}
                   </Button>
                 </div>
               </div>
@@ -1389,16 +1390,16 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
                     setReconstructing({ amount: 100, from: cloneField(f) });
                   }}
                 >
-                  Reconstruct…
+                  {tr("liquify.reconstruct")}
                 </Button>
-                <Button onClick={restoreAll} disabled={!anyWarp} title="Take every brush distortion away, frozen areas too">
-                  Restore All
+                <Button onClick={restoreAll} disabled={!anyWarp} title={tr("liquify.takeEveryBrushDistortionAwayFrozen")}>
+                  {tr("liquify.restoreAll")}
                 </Button>
               </div>
             )}
           </Panel>
           <p className="px-3 py-2 text-[10px] leading-relaxed text-[var(--text-faint)]">
-            Alt: a tool's opposite · Shift-click: straight stroke · [ ] brush size · Space: hand · {mod}Z undo · P preview · Enter OK · Esc cancel
+            {tr("liquify.altAToolsOppositeShiftClick", { mod })}
           </p>
         </aside>
       </div>

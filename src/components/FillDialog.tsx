@@ -19,6 +19,8 @@ import type { CustomPattern, PatternTile } from "../lib/fill/patterns";
 import { pickCustomPattern, presetTile, renderPattern, sameTiling } from "../lib/fill/patterns";
 import type { Rgba } from "../lib/fill/blend";
 import { decodeToRgba, encodeRgbaPng } from "../lib/selection/pixels";
+import { tr } from "../i18n";
+import { fixed } from "../i18n/format";
 
 export interface PathFillExtras {
   /** mm */
@@ -107,12 +109,12 @@ const PatternPreview = ({ settings, custom }: { settings: FillPatternSettings; c
     return encodeRgbaPng(img);
   }, [settings, ref, custom, customImg]);
   if (!url) {
-    return <span className="text-[10.5px] text-[var(--text-faint)]">{src && !decoded ? "Drawing the preview…" : "This browser can't draw a preview of the tile."}</span>;
+    return <span className="text-[10.5px] text-[var(--text-faint)]">{src && !decoded ? tr("fillDialog.drawingThePreview") : tr("fillDialog.thisBrowserCantDrawAPreview")}</span>;
   }
   return (
     <img
       src={url}
-      alt="Pattern preview"
+      alt={tr("fillDialog.patternPreview")}
       width={PREVIEW_W}
       height={PREVIEW_H}
       className="checker-bg rounded-[4px] border border-[var(--border)]"
@@ -154,7 +156,7 @@ const PatternPicker = ({
   return (
     <div className="flex items-start gap-2">
       <span id={id} className={`${rowLabel} pt-1.5`}>
-        Pattern
+        {tr("common.pattern")}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div role="radiogroup" aria-labelledby={id} className="grid grid-cols-8 gap-1">
@@ -182,8 +184,8 @@ const PatternPicker = ({
                 type="button"
                 role="radio"
                 aria-checked={on}
-                aria-label={`Defined pattern: ${p.name}`}
-                title={`${p.name} · ${p.widthMm.toFixed(1)} × ${p.heightMm.toFixed(1)} mm${p.tiling ? " · has a saved tiling" : ""}`}
+                aria-label={tr("fillDialog.definedPatternName", { name: p.name })}
+                title={tr("fillDialog.nameWidthmmHeightmmMmHasA", { name: p.name, widthMm: fixed(p.widthMm, 1), heightMm: fixed(p.heightMm, 1), tiling: !!(p.tiling) })}
                 onClick={() => {
                   setRenaming(null);
                   onPickCustom(p.id);
@@ -200,7 +202,7 @@ const PatternPicker = ({
               <div className="flex items-center gap-1.5">
                 <input
                   autoFocus
-                  aria-label="Pattern name"
+                  aria-label={tr("fillDialog.patternName")}
                   value={renaming}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => setRenaming(e.target.value)}
@@ -217,22 +219,22 @@ const PatternPicker = ({
                   className="min-w-0 flex-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 text-[11.5px] text-[var(--text)] outline-none focus:border-[var(--accent)]"
                 />
                 <button type="button" className="hover:underline" onClick={() => onRename(chosenCustom.id, renaming) && setRenaming(null)}>
-                  Save name
+                  {tr("fillDialog.saveName")}
                 </button>
                 <button type="button" className="hover:underline" onClick={() => setRenaming(null)}>
-                  Cancel
+                  {tr("common.cancel")}
                 </button>
               </div>
             ) : (
               <div className="flex items-center gap-2">
                 <span className="truncate" data-testid="chosen-pattern">
-                  {chosenCustom.name} · {chosenCustom.widthMm.toFixed(1)} × {chosenCustom.heightMm.toFixed(1)} mm
+                  {tr("fillDialog.nameWidthmmHeightmmMm", { name: chosenCustom.name, widthMm: fixed(chosenCustom.widthMm, 1), heightMm: fixed(chosenCustom.heightMm, 1) })}
                 </span>
                 <button type="button" className="hover:underline" onClick={() => setRenaming(chosenCustom.name)}>
-                  Rename
+                  {tr("common.rename")}
                 </button>
                 <button type="button" className="text-[var(--danger,#dc2626)] hover:underline" onClick={() => onDelete(chosenCustom.id)}>
-                  Delete pattern
+                  {tr("fillDialog.deletePattern")}
                 </button>
               </div>
             )}
@@ -244,29 +246,29 @@ const PatternPicker = ({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span data-testid="saved-tiling" className="text-[10.5px] text-[var(--text-faint)]">
                     {!saved
-                      ? "No tiling saved with this pattern yet."
+                      ? tr("fillDialog.noTilingSavedWithThisPattern")
                       : upToDate
-                        ? "These are the settings saved with this pattern."
-                        : "Changed from the tiling saved with this pattern."}
+                        ? tr("fillDialog.theseAreTheSettingsSavedWith")
+                        : tr("fillDialog.changedFromTheTilingSavedWith")}
                   </span>
                   {!upToDate && (
                     <button
                       type="button"
                       className="hover:underline"
-                      title="Keep the layout, scale, angle, offsets and edges below with the pattern: picking it later — here or in the Paint Bucket — lays it out the same way"
+                      title={tr("fillDialog.keepTheLayoutScaleAngleOffsets")}
                       onClick={() => onSaveTiling(chosenCustom.id, now)}
                     >
-                      {saved ? "Update saved tiling" : "Save tiling with pattern"}
+                      {saved ? tr("fillDialog.updateSavedTiling") : tr("fillDialog.saveTilingWithPattern")}
                     </button>
                   )}
                   {saved && !upToDate && (
                     <button type="button" className="hover:underline" onClick={() => onPickCustom(chosenCustom.id)}>
-                      Use saved
+                      {tr("fillDialog.useSaved")}
                     </button>
                   )}
                   {saved && (
                     <button type="button" className="hover:underline" onClick={() => onSaveTiling(chosenCustom.id, null)}>
-                      Forget
+                      {tr("fillDialog.forget")}
                     </button>
                   )}
                 </div>
@@ -278,10 +280,10 @@ const PatternPicker = ({
           <button
             type="button"
             className="self-start text-[10.5px] text-[var(--text-dim)] hover:underline"
-            title="Open the preset library on its patterns: rename, group, delete, export a set, import sets. Closes this window without filling."
+            title={tr("fillDialog.openThePresetLibraryOnIts")}
             onClick={onOpenLibrary}
           >
-            Manage patterns…
+            {tr("fillDialog.managePatterns")}
           </button>
         )}
       </div>
@@ -290,7 +292,7 @@ const PatternPicker = ({
 };
 
 const FillDialog = ({
-  title = "Fill",
+  title = tr("common.fill"),
   initial,
   colors,
   patterns,
@@ -322,7 +324,7 @@ const FillDialog = ({
   const aiEngine = contentAware && s.contentAware.engine === "ai";
   const scattered = s.pattern.script === "random" || s.pattern.script === "spiral";
   const chosenPattern = ref.type === "custom" ? patterns.find((p) => p.id === ref.id) : undefined;
-  const blocked = contentAware && !path && !hasSelection ? "Content-Aware replaces a selection — select what to replace first." : aiEngine && path ? "The AI engine fills selections, not paths." : null;
+  const blocked = contentAware && !path && !hasSelection ? tr("fillDialog.contentAwareReplacesASelectionSelect") : aiEngine && path ? tr("fillDialog.theAiEngineFillsSelectionsNot") : null;
 
   return (
     <Modal title={title} onClose={onClose} width="30rem">
@@ -336,18 +338,17 @@ const FillDialog = ({
         }}
       >
         <p className="text-[11px] text-[var(--text-faint)]">
-          Fills {targetLabel}
-          {maskTarget ? " — in greys: white reveals, black hides." : "."}
+          {tr("fillDialog.fillsTargetlabelInGreysWhiteReveals", { targetLabel, maskTarget })}
         </p>
 
-        <Fieldset legend="Contents">
+        <Fieldset legend={tr("fillDialog.contents")}>
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
-              <Choice<FillContents> label="Contents" value={s.contents} options={FILL_CONTENTS} onChange={(contents) => set({ contents })} />
+              <Choice<FillContents> label={tr("fillDialog.contents")} value={s.contents} options={FILL_CONTENTS} onChange={(contents) => set({ contents })} />
             </div>
             {solid && (
               <span
-                aria-label={`Fill colour ${solid}`}
+                aria-label={tr("fillDialog.fillColourSolid", { solid })}
                 role="img"
                 className="h-7 w-9 shrink-0 rounded-[4px] border border-[var(--border-strong)]"
                 style={{ background: solid }}
@@ -356,20 +357,20 @@ const FillDialog = ({
           </div>
           {s.contents === "color" && (
             <div className="flex items-center gap-2">
-              <span className={rowLabel}>Colour</span>
-              <Swatch label="Fill colour" value={s.color} onChange={(color) => set({ color })} />
+              <span className={rowLabel}>{tr("common.colour")}</span>
+              <Swatch label={tr("fillDialog.fillColour")} value={s.color} onChange={(color) => set({ color })} />
               <span className="text-[11px] tabular-nums text-[var(--text-faint)]">{s.color}</span>
             </div>
           )}
           {(s.contents === "foreground" || s.contents === "background") && (
             <p className="pl-[6rem] text-[10.5px] text-[var(--text-faint)]">
-              The toolbar's {s.contents} colour. Alt+Backspace fills with the foreground, Ctrl+Backspace with the background.
+              {tr("fillDialog.theToolbarsContentsColourAltBackspace", { contents: s.contents })}
             </p>
           )}
         </Fieldset>
 
         {s.contents === "pattern" && (
-          <Fieldset legend="Pattern options">
+          <Fieldset legend={tr("fillDialog.patternOptions")}>
             <PatternPicker
               settings={s.pattern}
               patterns={patterns}
@@ -386,85 +387,84 @@ const FillDialog = ({
             {spec && (
               <>
                 <div className="flex items-center gap-2">
-                  <span className={rowLabel}>Colours</span>
-                  <Swatch label="Pattern colour" value={spec.foreground} onChange={(foreground) => setSpec({ foreground })} />
-                  {spec.background !== "none" && <Swatch label="Ground colour" value={spec.background} onChange={(background) => setSpec({ background })} />}
-                  <Check label="Transparent ground" checked={spec.background === "none"} onChange={(on) => setSpec({ background: on ? "none" : "#ffffff" })} />
+                  <span className={rowLabel}>{tr("common.colours")}</span>
+                  <Swatch label={tr("common.patternColour")} value={spec.foreground} onChange={(foreground) => setSpec({ foreground })} />
+                  {spec.background !== "none" && <Swatch label={tr("common.groundColour")} value={spec.background} onChange={(background) => setSpec({ background })} />}
+                  <Check label={tr("common.transparentGround")} checked={spec.background === "none"} onChange={(on) => setSpec({ background: on ? "none" : "#ffffff" })} />
                 </div>
                 <div className="pl-[6rem]">
-                  <NumberInput label="Tile size" suffix="mm" value={spec.scale} min={0.2} max={100} step={0.1} onChange={(scale) => setSpec({ scale })} />
+                  <NumberInput label={tr("fillDialog.tileSize")} suffix="mm" value={spec.scale} min={0.2} max={100} step={0.1} onChange={(scale) => setSpec({ scale })} />
                 </div>
               </>
             )}
-            <Choice<PatternScript> label="Script" value={s.pattern.script} options={PATTERN_SCRIPTS} onChange={(script) => setPattern({ script })} />
+            <Choice<PatternScript> label={tr("fillDialog.script")} value={s.pattern.script} options={PATTERN_SCRIPTS} onChange={(script) => setPattern({ script })} />
             <p className="pl-[6rem] text-[10.5px] text-[var(--text-faint)]">{PATTERN_SCRIPTS.find((x) => x.value === s.pattern.script)?.hint}</p>
-            <Amount label="Pattern scale" shown="Scale" value={s.pattern.scale} min={10} max={1000} suffix="%" onChange={(scale) => setPattern({ scale })} />
-            <Amount label="Pattern angle" shown="Angle" value={s.pattern.angle} min={-180} max={180} suffix="°" onChange={(angle) => setPattern({ angle })} />
+            <Amount label={tr("fillDialog.patternScale")} shown={tr("common.scale")} value={s.pattern.scale} min={10} max={1000} suffix="%" onChange={(scale) => setPattern({ scale })} />
+            <Amount label={tr("fillDialog.patternAngle")} shown={tr("common.angle")} value={s.pattern.angle} min={-180} max={180} suffix="°" onChange={(angle) => setPattern({ angle })} />
             {!scattered && (
               <>
-                <Amount label="Offset across" shown="Offset X" value={s.pattern.offsetX} min={-100} max={100} suffix="%" onChange={(offsetX) => setPattern({ offsetX })} />
-                <Amount label="Offset down" shown="Offset Y" value={s.pattern.offsetY} min={-100} max={100} suffix="%" onChange={(offsetY) => setPattern({ offsetY })} />
+                <Amount label={tr("fillDialog.offsetAcross")} shown={tr("common.offsetX")} value={s.pattern.offsetX} min={-100} max={100} suffix="%" onChange={(offsetX) => setPattern({ offsetX })} />
+                <Amount label={tr("fillDialog.offsetDown")} shown={tr("common.offsetY")} value={s.pattern.offsetY} min={-100} max={100} suffix="%" onChange={(offsetY) => setPattern({ offsetY })} />
                 <p className="pl-[6rem] text-[10.5px] text-[var(--text-faint)]">
-                  Where the tiling starts, in tiles: 50% moves the pattern half a tile right or down. Tiles are counted from the label's corner, so fills on
-                  different layers line up.
+                  {tr("fillDialog.whereTheTilingStartsInTiles")}
                 </p>
               </>
             )}
             {s.pattern.script === "brick" && (
               <>
                 <Choice<ShiftAxis>
-                  label="Shift"
+                  label={tr("fillDialog.shift")}
                   value={s.pattern.shiftAxis}
                   options={[
-                    { label: "Every other row", value: "rows" },
-                    { label: "Every other column", value: "columns" },
+                    { label: tr("fillDialog.everyOtherRow"), value: "rows" },
+                    { label: tr("fillDialog.everyOtherColumn"), value: "columns" },
                   ]}
                   onChange={(shiftAxis) => setPattern({ shiftAxis })}
                 />
-                <Amount label="Shift amount" shown="By" value={s.pattern.shift} min={0} max={100} suffix="%" onChange={(shift) => setPattern({ shift })} />
+                <Amount label={tr("fillDialog.shiftAmount")} shown={tr("fillDialog.by")} value={s.pattern.shift} min={0} max={100} suffix="%" onChange={(shift) => setPattern({ shift })} />
               </>
             )}
             {!scattered && !spec && (
               <>
-                <Amount label="Seamless edges" shown="Seamless" value={s.pattern.seamless} min={0} max={50} suffix="%" onChange={(seamless) => setPattern({ seamless })} />
+                <Amount label={tr("fillDialog.seamlessEdges")} shown={tr("fillDialog.seamless")} value={s.pattern.seamless} min={0} max={50} suffix="%" onChange={(seamless) => setPattern({ seamless })} />
                 <p className="pl-[6rem] text-[10.5px] text-[var(--text-faint)]">
                   {s.pattern.seamless > 0
-                    ? "Each tile fades into its neighbours over this much of its width and height; the tiles overlap by that much, so they sit closer."
-                    : "0% leaves the tile's edges as they are. Raise it to fade each tile into its neighbours — or pick Symmetry fill to mirror them."}
+                    ? tr("fillDialog.eachTileFadesIntoItsNeighbours")
+                    : tr("fillDialog.n0LeavesTheTilesEdgesAs")}
                 </p>
               </>
             )}
             {scattered && (
               <>
-                <Amount label={s.pattern.script === "spiral" ? "Spacing" : "Density"} value={s.pattern.density} min={1} max={200} suffix="%" onChange={(density) => setPattern({ density })} />
-                <Amount label="Variation" value={s.pattern.variation} min={0} max={100} suffix="%" onChange={(variation) => setPattern({ variation })} />
+                <Amount label={s.pattern.script === "spiral" ? tr("fillDialog.spacing") : tr("common.density")} value={s.pattern.density} min={1} max={200} suffix="%" onChange={(density) => setPattern({ density })} />
+                <Amount label={tr("common.variation")} value={s.pattern.variation} min={0} max={100} suffix="%" onChange={(variation) => setPattern({ variation })} />
                 <div className="pl-[6rem]">
-                  <Button onClick={() => setPattern({ seed: (s.pattern.seed * 48271 + 11) % 2147483647 })} title="Lay the tiles out differently">
-                    Shuffle layout
+                  <Button onClick={() => setPattern({ seed: (s.pattern.seed * 48271 + 11) % 2147483647 })} title={tr("fillDialog.layTheTilesOutDifferently")}>
+                    {tr("fillDialog.shuffleLayout")}
                   </Button>
                 </div>
               </>
             )}
             <div className="flex items-start gap-2">
-              <span className={rowLabel}>Preview</span>
+              <span className={rowLabel}>{tr("common.preview")}</span>
               {spec || chosenPattern ? (
                 <PatternPreview settings={s.pattern} custom={chosenPattern} />
               ) : (
-                <span className="text-[10.5px] text-[var(--text-faint)]">That pattern is no longer in the library — pick another.</span>
+                <span className="text-[10.5px] text-[var(--text-faint)]">{tr("fillDialog.thatPatternIsNoLongerIn")}</span>
               )}
             </div>
             <div className="flex items-center gap-2 border-t border-[var(--border)] pt-2">
-              <span className={rowLabel}>New pattern</span>
+              <span className={rowLabel}>{tr("fillDialog.newPattern")}</span>
               <input
-                aria-label="New pattern name"
-                placeholder={hasSelection ? "Name (from the selection)" : "Name (from the whole label)"}
+                aria-label={tr("fillDialog.newPatternName")}
+                placeholder={hasSelection ? tr("fillDialog.nameFromTheSelection") : tr("fillDialog.nameFromTheWholeLabel")}
                 value={patternName}
                 onChange={(e) => setPatternName(e.target.value)}
                 className="min-w-0 flex-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 text-[11.5px] text-[var(--text)] outline-none focus:border-[var(--accent)]"
               />
               <Button
                 disabled={defining}
-                title="Edit ▸ Define Pattern: what is visible in the selection becomes a tile"
+                title={tr("fillDialog.editDefinePatternWhatIsVisible")}
                 onClick={async () => {
                   setDefining(true);
                   const made = await onDefinePattern(patternName);
@@ -475,72 +475,72 @@ const FillDialog = ({
                   }
                 }}
               >
-                Define
+                {tr("fillDialog.define")}
               </Button>
             </div>
           </Fieldset>
         )}
 
         {contentAware && (
-          <Fieldset legend="Content-Aware options">
+          <Fieldset legend={tr("fillDialog.contentAwareOptions")}>
             <Choice<ContentAwareSettings["engine"]>
-              label="Engine"
+              label={tr("fillDialog.engine")}
               value={s.contentAware.engine}
               options={[
-                { label: "Built-in (patch synthesis)", value: "builtin" },
-                { label: canAi ? "AI model (local server)" : "AI model — server not running", value: "ai" },
+                { label: tr("fillDialog.builtInPatchSynthesis"), value: "builtin" },
+                { label: canAi ? tr("fillDialog.aiModelLocalServer") : tr("fillDialog.aiModelServerNotRunning"), value: "ai" },
               ]}
               onChange={(engine) => setCa({ engine })}
             />
             {aiEngine ? (
               <p className="pl-[6rem] text-[10.5px] text-[var(--text-faint)]">
                 {canAi
-                  ? "The removal model rebuilds the selection; the result lands on a new layer you can hide or delete."
-                  : "Start the local AI server (Generative AI panel), or use the built-in engine."}
+                  ? tr("fillDialog.theRemovalModelRebuildsTheSelection")
+                  : tr("fillDialog.startTheLocalAiServerGenerative")}
               </p>
             ) : (
               <>
                 <Check
-                  label="Colour adaptation"
-                  title="Let patches shift in brightness and colour to blend in with their surroundings"
+                  label={tr("fillDialog.colourAdaptation")}
+                  title={tr("fillDialog.letPatchesShiftInBrightnessAnd")}
                   checked={s.contentAware.colorAdaptation}
                   onChange={(colorAdaptation) => setCa({ colorAdaptation })}
                 />
                 <Choice
-                  label="Rotation adaptation"
+                  label={tr("fillDialog.rotationAdaptation")}
                   value={s.contentAware.rotationAdaptation}
                   options={ROTATION_ADAPTATIONS.map((r) => ({ label: r.degrees ? `${r.label} (±${r.degrees}°)` : r.label, value: r.value }))}
                   onChange={(rotationAdaptation) => setCa({ rotationAdaptation })}
                 />
                 <div className="flex flex-wrap gap-x-4 gap-y-1 pl-[6rem]">
-                  <Check label="Scale" title="Let patches be resized to match patterns of other sizes" checked={s.contentAware.scale} onChange={(scale) => setCa({ scale })} />
-                  <Check label="Mirror" title="Let patches be flipped, for symmetrical subjects" checked={s.contentAware.mirror} onChange={(mirror) => setCa({ mirror })} />
+                  <Check label={tr("common.scale")} title={tr("fillDialog.letPatchesBeResizedToMatch")} checked={s.contentAware.scale} onChange={(scale) => setCa({ scale })} />
+                  <Check label={tr("fillDialog.mirror")} title={tr("fillDialog.letPatchesBeFlippedForSymmetrical")} checked={s.contentAware.mirror} onChange={(mirror) => setCa({ mirror })} />
                   <Check
-                    label="Sample all layers"
-                    title="Learn from everything visible; off, only from the target layer's own pixels"
+                    label={tr("common.sampleAllLayers")}
+                    title={tr("fillDialog.learnFromEverythingVisibleOffOnly")}
                     checked={s.contentAware.sampleAll}
                     onChange={(sampleAll) => setCa({ sampleAll })}
                   />
                 </div>
                 <Choice
-                  label="Sampling area"
+                  label={tr("fillDialog.samplingArea")}
                   value={s.contentAware.sampling}
                   options={[
-                    { label: "Around the selection", value: "auto" },
-                    { label: "Whole label", value: "whole" },
+                    { label: tr("fillDialog.aroundTheSelection"), value: "auto" },
+                    { label: tr("fillDialog.wholeLabel"), value: "whole" },
                   ]}
                   onChange={(sampling) => setCa({ sampling })}
                 />
                 {s.contentAware.sampling === "auto" && (
-                  <Amount label="Sampling margin" shown="Margin" value={s.contentAware.samplingMargin} min={1} max={200} suffix="mm" onChange={(samplingMargin) => setCa({ samplingMargin })} />
+                  <Amount label={tr("fillDialog.samplingMargin")} shown={tr("fillDialog.margin")} value={s.contentAware.samplingMargin} min={1} max={200} suffix="mm" onChange={(samplingMargin) => setCa({ samplingMargin })} />
                 )}
                 <Choice
-                  label="Quality"
+                  label={tr("common.quality")}
                   value={s.contentAware.quality}
                   options={[
-                    { label: "Fast", value: "fast" },
-                    { label: "Normal", value: "normal" },
-                    { label: "Best (slower)", value: "best" },
+                    { label: tr("fillDialog.fast"), value: "fast" },
+                    { label: tr("common.normal"), value: "normal" },
+                    { label: tr("fillDialog.bestSlower"), value: "best" },
                   ]}
                   onChange={(quality) => setCa({ quality })}
                 />
@@ -550,30 +550,30 @@ const FillDialog = ({
         )}
 
         {!aiEngine && (
-          <Fieldset legend="Blending">
-            <Choice<FillBlendMode> label="Mode" value={s.blendMode} options={FILL_BLEND_MODES} onChange={(blendMode) => set({ blendMode })} />
-            <Amount label="Opacity" value={s.opacity} min={1} max={100} suffix="%" onChange={(opacity) => set({ opacity })} />
+          <Fieldset legend={tr("common.blending")}>
+            <Choice<FillBlendMode> label={tr("common.mode")} value={s.blendMode} options={FILL_BLEND_MODES} onChange={(blendMode) => set({ blendMode })} />
+            <Amount label={tr("common.opacity")} value={s.opacity} min={1} max={100} suffix="%" onChange={(opacity) => set({ opacity })} />
             <div className="flex flex-wrap gap-x-4 gap-y-1 pl-[6rem]">
               <Check
-                label="Preserve transparency"
-                title={maskTarget ? "Masks have no transparency" : "Only change pixels that already have paint"}
+                label={tr("fillDialog.preserveTransparency")}
+                title={maskTarget ? tr("fillDialog.masksHaveNoTransparency") : tr("fillDialog.onlyChangePixelsThatAlreadyHave")}
                 checked={!maskTarget && s.preserveTransparency}
                 onChange={(preserveTransparency) => set({ preserveTransparency })}
               />
               {!maskTarget && (
-                <Check label="Fill on a new layer" title="Keep the fill separate, on a new pixel layer" checked={s.newLayer} onChange={(newLayer) => set({ newLayer })} />
+                <Check label={tr("fillDialog.fillOnANewLayer")} title={tr("fillDialog.keepTheFillSeparateOnA")} checked={s.newLayer} onChange={(newLayer) => set({ newLayer })} />
               )}
             </div>
           </Fieldset>
         )}
 
         {path && !aiEngine && (
-          <Fieldset legend="Rendering">
+          <Fieldset legend={tr("fillDialog.rendering")}>
             <div className="pl-[6rem]">
-              <NumberInput label="Feather radius" suffix="mm" value={extras.featherMm} min={0} max={50} step={0.1} allowMin onChange={(featherMm) => setExtras((x) => ({ ...x, featherMm }))} />
+              <NumberInput label={tr("common.featherRadius")} suffix="mm" value={extras.featherMm} min={0} max={50} step={0.1} allowMin onChange={(featherMm) => setExtras((x) => ({ ...x, featherMm }))} />
             </div>
             <div className="pl-[6rem]">
-              <Check label="Anti-aliased" checked={extras.antiAlias} onChange={(antiAlias) => setExtras((x) => ({ ...x, antiAlias }))} />
+              <Check label={tr("common.antiAliased")} checked={extras.antiAlias} onChange={(antiAlias) => setExtras((x) => ({ ...x, antiAlias }))} />
             </div>
           </Fieldset>
         )}
@@ -584,7 +584,7 @@ const FillDialog = ({
           </p>
         )}
         <div className="mt-1 flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{tr("common.cancel")}</Button>
           <Button type="submit" variant="primary" disabled={!!blocked}>
             OK
           </Button>
@@ -609,9 +609,9 @@ export const DefinePatternDialog = ({
   onDefine: (name: string) => void;
   onClose: () => void;
 }) => {
-  const [name, setName] = useState(`Pattern ${count + 1}`);
+  const [name, setName] = useState(tr("fillDialog.patternCount", { count: count + 1 }));
   return (
-    <Modal title="Define Pattern" onClose={onClose} width="24rem">
+    <Modal title={tr("fillDialog.definePattern")} onClose={onClose} width="24rem">
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -622,11 +622,11 @@ export const DefinePatternDialog = ({
       >
         <p className="text-[11px] text-[var(--text-faint)]">
           {hasSelection
-            ? "What is visible inside the selection becomes a pattern tile; outside its shape the tile is transparent."
-            : "Nothing is selected, so the whole label becomes the tile. Select an area first for a smaller tile."}
+            ? tr("fillDialog.whatIsVisibleInsideTheSelection")
+            : tr("fillDialog.nothingIsSelectedSoTheWhole")}
         </p>
         <label className="flex flex-col gap-1 text-[11px] font-medium text-[var(--text-dim)]">
-          Name
+          {tr("common.name")}
           <input
             autoFocus
             value={name}
@@ -635,7 +635,7 @@ export const DefinePatternDialog = ({
           />
         </label>
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{tr("common.cancel")}</Button>
           <Button type="submit" variant="primary">
             OK
           </Button>

@@ -13,13 +13,14 @@
  */
 import type { PageStore } from "./pager";
 import { normalizeEndpoint } from "../ai/http";
+import { tr } from "../../i18n";
 
 export const BROWSER_DISK = "browser";
 
 export class ScratchFullError extends Error {
-  constructor(message = "The scratch disk is full.") {
+  constructor(message = tr("scratch.store.theScratchDiskIsFull")) {
     super(message);
-    this.name = "ScratchFullError";
+    this.name = tr("scratch.store.scratchfullerror");
   }
 }
 
@@ -154,7 +155,7 @@ export class BrowserDisk implements DiskBackend {
   async get(key: string) {
     const db = await this.open();
     const row = (await request(db.transaction(BLOBS).objectStore(BLOBS).get(key))) as { text: string } | undefined;
-    if (!row) throw new Error("That undo step is no longer in browser storage.");
+    if (!row) throw new Error(tr("scratch.store.thatUndoStepIsNoLonger"));
     return row.text;
   }
 
@@ -212,14 +213,13 @@ export interface ServerSystem {
 const errorMessage = async (res: Response) => {
   try {
     const body = (await res.json()) as { error?: { message?: string } };
-    return body.error?.message ?? `AI server error (${res.status}).`;
+    return body.error?.message ?? tr("scratch.store.aiServerErrorStatus", { status: res.status });
   } catch {
-    return `AI server error (${res.status}).`;
+    return tr("scratch.store.aiServerErrorStatus", { status: res.status });
   }
 };
 
-const OLD_SERVER =
-  "This AI server has no memory or scratch-disk support. Update ai-server/ and restart it to use drives on this computer.";
+const OLD_SERVER = () => tr("scratch.store.thisAiServerHasNoMemory");
 
 /** The AI server's memory and scratch-disk endpoints. */
 export class ServerScratchApi {
@@ -248,10 +248,10 @@ export class ServerScratchApi {
     try {
       body = await this.json<T>(path, init);
     } catch (e) {
-      if (e instanceof Error && /not found/i.test(e.message)) throw new Error(OLD_SERVER);
+      if (e instanceof Error && /not found/i.test(e.message)) throw new Error(OLD_SERVER());
       throw e;
     }
-    if (!body || typeof body !== "object" || !valid(body)) throw new Error(OLD_SERVER);
+    if (!body || typeof body !== "object" || !valid(body)) throw new Error(OLD_SERVER());
     return body;
   }
 
@@ -362,7 +362,7 @@ export class ScratchStore implements PageStore {
   async get(ref: string): Promise<string> {
     const at = this.where.get(ref);
     const disk = at && this.readers.get(at.disk);
-    if (!at || !disk) throw new Error("That undo step is no longer on a scratch disk.");
+    if (!at || !disk) throw new Error(tr("scratch.store.thatUndoStepIsNoLonger2"));
     return disk.get(ref);
   }
 

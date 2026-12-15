@@ -11,23 +11,24 @@ import { GradientEditor } from "./GradientEditor";
 import { Button, IconButton, inputClass } from "./controls";
 import { Icon } from "./icons";
 import { Amount, Check, Choice, Fieldset, ModeChoice, rowLabel } from "./styleControls";
+import { tr } from "../i18n";
 
 const toPx = (mm: number) => Math.round(mm * PX_PER_MM);
 const toMm = (px: number) => px / PX_PER_MM;
 
 const POSITIONS: { label: string; value: StrokePosition }[] = [
-  { label: "Outside", value: "outside" },
-  { label: "Inside", value: "inside" },
-  { label: "Center", value: "center" },
+  { get label() { return tr("strokePage.outside"); }, value: "outside" },
+  { get label() { return tr("strokePage.inside"); }, value: "inside" },
+  { get label() { return tr("common.center"); }, value: "center" },
 ];
 const FILLS: { label: string; value: StrokeFill }[] = [
-  { label: "Color", value: "color" },
-  { label: "Gradient", value: "gradient" },
+  { get label() { return tr("common.color"); }, value: "color" },
+  { get label() { return tr("common.gradient"); }, value: "gradient" },
 ];
 const GRADIENT_STYLES: { label: string; value: StrokeStyle["style"] }[] = [
-  { label: "Linear", value: "linear" },
-  { label: "Radial", value: "radial" },
-  { label: "Reflected", value: "reflected" },
+  { get label() { return tr("common.linear"); }, value: "linear" },
+  { get label() { return tr("common.radial"); }, value: "radial" },
+  { get label() { return tr("common.reflected"); }, value: "reflected" },
 ];
 
 /** The settings that make up a stroke's look — everything but whether it is on. */
@@ -140,28 +141,28 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
 
   return (
     <div className="flex flex-col gap-3">
-      <Fieldset legend="Strokes">
-        <div className="flex items-center gap-0.5" role="toolbar" aria-label="Stroke list" aria-controls={listId}>
-          <IconButton title="Add a stroke" onClick={add} disabled={strokes.length >= MAX_STROKES}>
+      <Fieldset legend={tr("common.strokes")}>
+        <div className="flex items-center gap-0.5" role="toolbar" aria-label={tr("strokePage.strokeList")} aria-controls={listId}>
+          <IconButton title={tr("strokePage.addAStroke")} onClick={add} disabled={strokes.length >= MAX_STROKES}>
             <Icon name="plus" size={13} />
           </IconButton>
-          <IconButton title="Duplicate selected strokes" onClick={() => change(duplicateStrokes(strokes, sel))} disabled={!sel.length || strokes.length + sel.length > MAX_STROKES}>
+          <IconButton title={tr("strokePage.duplicateSelectedStrokes")} onClick={() => change(duplicateStrokes(strokes, sel))} disabled={!sel.length || strokes.length + sel.length > MAX_STROKES}>
             <Icon name="copy" size={13} />
           </IconButton>
-          <IconButton title="Delete selected strokes" danger onClick={() => change(deleteStrokes(strokes, sel))} disabled={!sel.length}>
+          <IconButton title={tr("strokePage.deleteSelectedStrokes")} danger onClick={() => change(deleteStrokes(strokes, sel))} disabled={!sel.length}>
             <Icon name="trash" size={13} />
           </IconButton>
           <span aria-hidden="true" className="mx-1 h-4 w-px bg-[var(--border)]" />
-          <IconButton title="Bring to front" onClick={() => move("front")} disabled={!can("front")}>
+          <IconButton title={tr("common.bringToFront")} onClick={() => move("front")} disabled={!can("front")}>
             <span className="text-[13px] leading-none">⤒</span>
           </IconButton>
-          <IconButton title="Bring forward" onClick={() => move("forward")} disabled={!can("forward")}>
+          <IconButton title={tr("common.bringForward")} onClick={() => move("forward")} disabled={!can("forward")}>
             <Icon name="up" size={13} />
           </IconButton>
-          <IconButton title="Send backward" onClick={() => move("backward")} disabled={!can("backward")}>
+          <IconButton title={tr("common.sendBackward")} onClick={() => move("backward")} disabled={!can("backward")}>
             <Icon name="down" size={13} />
           </IconButton>
-          <IconButton title="Send to back" onClick={() => move("back")} disabled={!can("back")}>
+          <IconButton title={tr("common.sendToBack")} onClick={() => move("back")} disabled={!can("back")}>
             <span className="text-[13px] leading-none">⤓</span>
           </IconButton>
           <span className="ml-auto text-[10.5px] text-[var(--text-faint)]">
@@ -173,7 +174,7 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
           <div
             id={listId}
             role="listbox"
-            aria-label="Strokes"
+            aria-label={tr("common.strokes")}
             aria-multiselectable="true"
             tabIndex={0}
             onKeyDown={onListKey}
@@ -188,7 +189,7 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
                   key={i}
                   role="option"
                   aria-selected={on}
-                  aria-label={`Stroke ${i + 1}`}
+                  aria-label={tr("strokePage.strokeI", { i: i + 1 })}
                   draggable
                   onDragStart={(e) => startDrag(i, e)}
                   onDragOver={(e) => overRow(i, e)}
@@ -207,7 +208,7 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
                   </span>
                   <input
                     type="checkbox"
-                    aria-label={`Stroke ${i + 1} on`}
+                    aria-label={tr("strokePage.strokeIOn", { i: i + 1 })}
                     checked={st.enabled}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => change({ strokes: patchStrokes(strokes, [i], { enabled: e.target.checked }), selected: sel })}
@@ -217,18 +218,17 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
                     className="h-3.5 w-5 shrink-0 rounded-[2px] border border-[var(--border-strong)]"
                     style={{ background: st.fill === "gradient" ? gradientPreviewCss(st.gradient) : st.color }}
                   />
-                  <span className="font-medium">Stroke {i + 1}</span>
+                  <span className="font-medium">{tr("strokePage.strokeI", { i: i + 1 })}</span>
                   <span className={`min-w-0 truncate ${on ? "" : "text-[var(--text-faint)]"}`}>{strokeSummary(st, PX_PER_MM)}</span>
                 </div>
               );
             })}
           </div>
         ) : (
-          <p className="text-[11px] text-[var(--text-faint)]">No strokes yet. Add one with +.</p>
+          <p className="text-[11px] text-[var(--text-faint)]">{tr("strokePage.noStrokesYetAddOneWith")}</p>
         )}
         <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-          The top stroke is painted over the ones below. Drag strokes to reorder them; Ctrl-click (⌘-click) or Shift-click to select
-          several and move them together. Ctrl+↑/↓ moves the selection, with Shift to the front or back.
+          {tr("strokePage.theTopStrokeIsPaintedOver")}
         </p>
       </Fieldset>
 
@@ -236,24 +236,24 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
         <>
           {sel.length > 1 && (
             <p role="note" className="text-[11px] text-[var(--text-dim)]">
-              Showing Stroke {sel[0] + 1}. Changes apply to all {sel.length} selected strokes.
+              {tr("strokePage.showingStrokeSelChangesApplyTo", { sel: sel[0] + 1, count: sel.length })}
             </p>
           )}
-          <Fieldset legend="Structure">
-            <Amount label="Size" value={toPx(s.size)} min={1} max={250} suffix="px" onChange={(v) => patch({ size: toMm(v) })} />
-            <Choice label="Position" value={s.position} options={POSITIONS} onChange={(position) => patch({ position })} />
+          <Fieldset legend={tr("common.structure")}>
+            <Amount label={tr("common.size")} value={toPx(s.size)} min={1} max={250} suffix="px" onChange={(v) => patch({ size: toMm(v) })} />
+            <Choice label={tr("strokePage.position")} value={s.position} options={POSITIONS} onChange={(position) => patch({ position })} />
             <ModeChoice value={s.blendMode} onChange={(blendMode) => patch({ blendMode })} />
-            <Amount label="Opacity" value={s.opacity} min={0} max={100} suffix="%" onChange={(opacity) => patch({ opacity })} />
+            <Amount label={tr("common.opacity")} value={s.opacity} min={0} max={100} suffix="%" onChange={(opacity) => patch({ opacity })} />
           </Fieldset>
 
-          <Fieldset legend="Fill">
-            <Choice label="Fill type" value={s.fill} options={FILLS} onChange={(fill) => patch({ fill })} />
+          <Fieldset legend={tr("common.fill")}>
+            <Choice label={tr("strokePage.fillType")} value={s.fill} options={FILLS} onChange={(fill) => patch({ fill })} />
             {s.fill === "color" ? (
               <div className="flex items-center gap-2">
-                <span className={rowLabel}>Color</span>
+                <span className={rowLabel}>{tr("common.color")}</span>
                 <input
                   type="color"
-                  aria-label="Stroke colour"
+                  aria-label={tr("common.strokeColour")}
                   value={s.color}
                   onChange={(e) => patch({ color: e.target.value })}
                   className="h-7 w-12 shrink-0 cursor-pointer rounded-[4px] border border-[var(--border-strong)] bg-transparent p-0.5"
@@ -262,31 +262,31 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
             ) : (
               <>
                 <GradientEditor gradient={s.gradient} onChange={(gradient) => patch({ gradient })} />
-                <Choice label="Style" value={s.style} options={GRADIENT_STYLES} onChange={(style) => patch({ style })} />
+                <Choice label={tr("common.style")} value={s.style} options={GRADIENT_STYLES} onChange={(style) => patch({ style })} />
                 {s.style !== "radial" && (
-                  <Amount label="Angle" value={s.angle} min={-180} max={180} suffix="°" onChange={(angle) => patch({ angle })} />
+                  <Amount label={tr("common.angle")} value={s.angle} min={-180} max={180} suffix="°" onChange={(angle) => patch({ angle })} />
                 )}
-                <Amount label="Scale" value={s.scale} min={10} max={150} suffix="%" onChange={(scale) => patch({ scale })} />
+                <Amount label={tr("common.scale")} value={s.scale} min={10} max={150} suffix="%" onChange={(scale) => patch({ scale })} />
                 <div className="pl-[6rem]">
-                  <Check label="Reverse" checked={s.reverse} onChange={(reverse) => patch({ reverse })} />
+                  <Check label={tr("common.reverse")} checked={s.reverse} onChange={(reverse) => patch({ reverse })} />
                 </div>
               </>
             )}
           </Fieldset>
 
-          <Fieldset legend="Presets">
+          <Fieldset legend={tr("common.presets")}>
             <div className="flex items-center gap-2">
               <label htmlFor={`${listId}-preset`} className={rowLabel}>
-                Saved
+                {tr("strokePage.saved")}
               </label>
               <select
                 id={`${listId}-preset`}
-                aria-label="Stroke preset"
+                aria-label={tr("strokePage.strokePreset")}
                 value={presetPick}
                 onChange={(e) => setPresetPick(e.target.value)}
                 className={`${inputClass} min-w-0 flex-1 cursor-pointer py-1`}
               >
-                <option value="">{presets.length ? "Choose a preset…" : "No presets saved"}</option>
+                <option value="">{presets.length ? tr("strokePage.chooseAPreset") : tr("strokePage.noPresetsSaved")}</option>
                 {presets.map((p) => (
                   <option key={p.name} value={p.name}>
                     {p.name}
@@ -295,7 +295,7 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
               </select>
               <Button
                 disabled={!presetPick}
-                title="Give the selected strokes this preset's settings"
+                title={tr("strokePage.giveTheSelectedStrokesThisPresets")}
                 onClick={() => {
                   const p = presets.find((x) => x.name === presetPick);
                   if (!p) return;
@@ -303,10 +303,10 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
                   setNote(`Applied "${p.name}".`);
                 }}
               >
-                Apply
+                {tr("common.apply")}
               </Button>
               <IconButton
-                title="Delete preset"
+                title={tr("strokePage.deletePreset")}
                 danger
                 disabled={!presetPick}
                 onClick={() => {
@@ -334,43 +334,43 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
               }}
             >
               <label htmlFor={`${listId}-name`} className={rowLabel}>
-                New preset
+                {tr("strokePage.newPreset")}
               </label>
               <input
                 id={`${listId}-name`}
-                aria-label="Preset name"
+                aria-label={tr("common.presetName")}
                 data-enter-local=""
                 value={presetName}
                 maxLength={60}
-                placeholder={`Stroke ${sel[0] + 1}'s settings`}
+                placeholder={tr("strokePage.strokeSelSSettings", { sel: sel[0] + 1 })}
                 onChange={(e) => setPresetName(e.target.value)}
                 className={`${inputClass} min-w-0 flex-1 py-1`}
               />
-              <Button type="submit" title={`Save Stroke ${sel[0] + 1}'s settings under this name`}>
-                Save Preset
+              <Button type="submit" title={tr("strokePage.saveStrokeSelSSettingsUnder", { sel: sel[0] + 1 })}>
+                {tr("strokePage.savePreset")}
               </Button>
             </form>
           </Fieldset>
 
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              title={`Start every new stroke from Stroke ${sel[0] + 1}'s settings`}
+              title={tr("strokePage.startEveryNewStrokeFromStroke", { sel: sel[0] + 1 })}
               onClick={() => setNote(saveStyleDefault("stroke", s) ? "Saved as the default." : "Could not save the default in this browser.")}
             >
-              Make Default
+              {tr("strokePage.makeDefault")}
             </Button>
             <Button
-              title="Put the selected strokes back to the default settings"
+              title={tr("strokePage.putTheSelectedStrokesBackTo")}
               onClick={() => {
                 patch(settingsOf(preferredStyle("stroke")));
                 setNote("Reset to the default.");
               }}
             >
-              Reset to Default
+              {tr("strokePage.resetToDefault")}
             </Button>
             <button
               type="button"
-              title="Forget your saved default and go back to the built-in settings"
+              title={tr("strokePage.forgetYourSavedDefaultAndGo")}
               className="text-[11px] text-[var(--text-faint)] underline-offset-2 hover:text-[var(--text)] hover:underline"
               onClick={() => {
                 saveStyleDefault("stroke", defaultStyle("stroke"));
@@ -378,7 +378,7 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
                 setNote("Back to the built-in settings.");
               }}
             >
-              Factory settings
+              {tr("strokePage.factorySettings")}
             </button>
           </div>
         </>

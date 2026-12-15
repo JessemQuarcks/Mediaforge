@@ -8,6 +8,7 @@ import type { CameraRawCurvePoint } from "../../types";
 import type { CameraRawHistogram } from "../../lib/filters/cameraRawRender";
 import { HistogramPaths } from "./Histogram";
 import { clamp, curveTable } from "./util";
+import { tr } from "../../i18n";
 
 const SIZE = 220;
 const toPx = (v: number) => (v / 255) * SIZE;
@@ -137,8 +138,8 @@ export const PointCurveEditor = ({
             strokeWidth={1.4}
             tabIndex={0}
             role="slider"
-            aria-label={`${label} point ${i + 1}`}
-            aria-valuetext={`input ${q.x}, output ${q.y}`}
+            aria-label={tr("cameraRaw.curveEditor.labelPointI", { label, i: i + 1 })}
+            aria-valuetext={tr("cameraRaw.curveEditor.inputXOutputY", { x: q.x, y: q.y })}
             aria-valuenow={q.y}
             aria-valuemin={0}
             aria-valuemax={255}
@@ -158,10 +159,10 @@ export const PointCurveEditor = ({
         ))}
       </svg>
       <div className="flex justify-between text-[10px] tabular-nums text-[var(--text-faint)]">
-        <span>{sel !== null && pts[sel] ? `Input ${pts[sel].x} · Output ${pts[sel].y}` : "Click to add a point; drag one off to remove it"}</span>
+        <span>{sel !== null && pts[sel] ? tr("cameraRaw.curveEditor.inputXOutputY2", { x: pts[sel].x, y: pts[sel].y }) : tr("cameraRaw.curveEditor.clickToAddAPointDrag")}</span>
         {sel !== null && sel > 0 && sel < pts.length - 1 && (
           <button type="button" className="text-[var(--text-dim)] hover:text-[var(--text)]" onClick={() => remove(sel)}>
-            Delete point
+            {tr("cameraRaw.curveEditor.deletePoint")}
           </button>
         )}
       </div>
@@ -197,7 +198,7 @@ export const ParametricGraph = ({
   };
   return (
     <div className="flex flex-col gap-1 self-center" style={{ width: SIZE }}>
-      <svg width={SIZE} height={SIZE * 0.7} viewBox={`0 ${SIZE * 0.3} ${SIZE} ${SIZE * 0.7}`} className="rounded bg-[#151515]" aria-label="Parametric curve" role="img">
+      <svg width={SIZE} height={SIZE * 0.7} viewBox={`0 ${SIZE * 0.3} ${SIZE} ${SIZE * 0.7}`} className="rounded bg-[#151515]" aria-label={tr("cameraRaw.curveEditor.parametricCurve")} role="img">
         <HistogramPaths hist={hist} width={SIZE} height={SIZE} lumOnly />
         <Grid />
         {splits.map((v, i) => (

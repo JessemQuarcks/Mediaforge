@@ -130,6 +130,7 @@ describe("the options bar", () => {
     render(<App />);
     await menu("Window", "Appearance & workspace…");
     const dialog = await screen.findByRole("dialog", { name: /Appearance/ });
+    await userEvent.click(within(dialog).getByRole("tab", { name: "Workspace" }));
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Tool options that don't fit" })).getByRole("button", { name: "Scroll" }));
     await userEvent.click(within(within(dialog).getByRole("group", { name: "Tools" })).getByRole("button", { name: "Right" }));
     expect(optionsBar()).toHaveAttribute("data-overflow", "scroll");

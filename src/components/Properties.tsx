@@ -49,6 +49,7 @@ import { isAdjustmentLayer } from "../lib/adjustments";
 import type { Histogram } from "../lib/histogram";
 import type { EffectsEditorProps } from "./EffectsEditor";
 import { hasDistort, hasWarp } from "../lib/transform";
+import { tr, trRich } from "../i18n";
 
 /* -------------------------------------------------------------------------
  * Shared field groups
@@ -87,13 +88,13 @@ export const SizeInput = ({
 );
 
 const BORDER_STYLE_OPTIONS = [
-  { label: "None", value: "none" },
-  { label: "Solid", value: "solid" },
-  { label: "Dashed", value: "dashed" },
-  { label: "Dotted", value: "dotted" },
-  { label: "Double", value: "double" },
-  { label: "Groove", value: "groove" },
-  { label: "Ridge", value: "ridge" },
+  { get label() { return tr("common.none"); }, value: "none" },
+  { get label() { return tr("common.solid"); }, value: "solid" },
+  { get label() { return tr("common.dashed"); }, value: "dashed" },
+  { get label() { return tr("common.dotted"); }, value: "dotted" },
+  { get label() { return tr("common.double"); }, value: "double" },
+  { get label() { return tr("properties.groove"); }, value: "groove" },
+  { get label() { return tr("properties.ridge"); }, value: "ridge" },
 ] as const;
 
 const BorderEditor = ({
@@ -107,7 +108,7 @@ const BorderEditor = ({
 }) => (
   <>
     <Select
-      label="Border style"
+      label={tr("properties.borderStyle")}
       value={border.style}
       options={BORDER_STYLE_OPTIONS.map((o) => ({ ...o }))}
       onChange={(style) => onChange({ style })}
@@ -116,14 +117,14 @@ const BorderEditor = ({
       <>
         <div className="grid grid-cols-2 gap-2">
           <SizeInput
-            label="Thickness"
+            label={tr("properties.thickness")}
             mmValue={border.width}
             unit={unit}
             allowMin
             onChange={(width) => onChange({ width })}
           />
           <SizeInput
-            label="Radius"
+            label={tr("common.radius")}
             mmValue={border.radius}
             unit={unit}
             allowMin
@@ -131,7 +132,7 @@ const BorderEditor = ({
           />
         </div>
         <ColorInput
-          label="Border colour"
+          label={tr("properties.borderColour")}
           value={border.color}
           onChange={(color) => onChange({ color })}
         />
@@ -196,14 +197,14 @@ export const FillInput = ({ value, onChange }: { value: string; onChange: (fill:
   return (
     <div className="flex flex-col gap-2">
       <Toggle
-        label="No fill (transparent)"
+        label={tr("properties.noFillTransparent")}
         checked={none}
         onChange={(on) => onChange(on ? "none" : "#e5e7eb")}
       />
-      {!none && <ColorInput label="Fill colour" value={value} onChange={onChange} />}
+      {!none && <ColorInput label={tr("properties.fillColour")} value={value} onChange={onChange} />}
       {none && (
         <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-          The shape is see-through; its stroke still shows. Add one under Stroke.
+          {tr("properties.theShapeIsSeeThroughIts")}
         </p>
       )}
     </div>
@@ -273,7 +274,7 @@ const Properties = ({
   const custom = design.fonts ?? [];
   const fontOptions = [
     ...custom.map((font) => ({
-      label: `${font.family} (uploaded)`,
+      label: tr("properties.familyUploaded", { family: font.family }),
       value: `"${font.family}", sans-serif`,
     })),
     ...FONT_OPTIONS,
@@ -308,30 +309,30 @@ const Properties = ({
           return (
             <Group>
               <TextInput
-                label="Design name"
+                label={tr("properties.designName")}
                 value={design.name}
                 onChange={(name) => onDesignChange({ name })}
               />
               <div className="grid grid-cols-2 gap-2">
                 <SizeInput
-                  label="Width"
+                  label={tr("common.width")}
                   mmValue={design.width}
                   unit={unit}
                   onChange={(width) => onDesignChange({ width })}
                 />
                 <SizeInput
-                  label="Height"
+                  label={tr("common.height")}
                   mmValue={design.height}
                   unit={unit}
                   onChange={(height) => onDesignChange({ height })}
                 />
               </div>
               <SegmentedControl
-                label="Unit"
+                label={tr("properties.unit")}
                 value={unit}
                 options={[
-                  { label: "Millimetres", value: "mm" as const },
-                  { label: "Centimetres", value: "cm" as const },
+                  { label: tr("common.millimetres"), value: "mm" as const },
+                  { label: tr("common.centimetres"), value: "cm" as const },
                 ]}
                 onChange={(next) => onDesignChange({ unit: next })}
               />
@@ -340,7 +341,7 @@ const Properties = ({
         case "background":
           return (
             <ColorInput
-              label="Background"
+              label={tr("common.background")}
               value={design.background}
               onChange={(background) => onDesignChange({ background })}
             />
@@ -362,25 +363,24 @@ const Properties = ({
       return (
         <Group>
           <TextInput
-            label="Group name"
+            label={tr("properties.groupName")}
             value={selectedGroup.name}
             onChange={(name) => onGroupChange(selectedGroup.id, { name })}
           />
           <Toggle
-            label="Visible"
+            label={tr("properties.visible")}
             checked={selectedGroup.visible}
             onChange={(visible) => onGroupChange(selectedGroup.id, { visible })}
           />
           <p className="text-[11px] leading-snug text-[var(--text-dim)]">
-            {groupMemberCount} layer{groupMemberCount === 1 ? "" : "s"} inside. Moving, aligning,
-            scaling, hiding, duplicating and deleting act on the whole group.
+            {tr("properties.groupmembercountLayerInsideMovingAligning", { groupMemberCount })}
           </p>
           <div className="grid grid-cols-2 gap-1.5">
-            <Button onClick={() => onUngroup(selectedGroup.id)}>Ungroup</Button>
-            <Button onClick={() => onDuplicateGroup(selectedGroup.id)}>Duplicate</Button>
+            <Button onClick={() => onUngroup(selectedGroup.id)}>{tr("common.ungroup")}</Button>
+            <Button onClick={() => onDuplicateGroup(selectedGroup.id)}>{tr("common.duplicate")}</Button>
           </div>
           <Button variant="danger" onClick={() => onDeleteGroup(selectedGroup.id)}>
-            Delete group and contents
+            {tr("properties.deleteGroupAndContents")}
           </Button>
         </Group>
       );
@@ -391,20 +391,19 @@ const Properties = ({
         <Group>
           {kind === "multi" && (
             <p className="text-[11px] text-[var(--text-dim)]">
-              <strong className="text-[var(--text)]">{selectedCount} layers</strong> selected.
-              Shift-click a layer to add or remove it.
+              {trRich("properties.selectedcountLayersSelectedShiftClickA", { selectedCount }, { strong: (c) => <strong className="text-[var(--text)]">{c}</strong> })}
             </p>
           )}
           <AlignControls {...align} count={selectedCount} layout="panel" />
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-medium text-[var(--text-dim)]">Stacking order</span>
+            <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("properties.stackingOrder")}</span>
             <div className="grid grid-cols-2 gap-1.5">
-              <Button onClick={() => onArrange("front")}>Bring to front</Button>
-              <Button onClick={() => onArrange("back")}>Send to back</Button>
+              <Button onClick={() => onArrange("front")}>{tr("common.bringToFront")}</Button>
+              <Button onClick={() => onArrange("back")}>{tr("common.sendToBack")}</Button>
               {(selected || selectedGroup) && kind !== "multi" && (
                 <>
-                  <Button onClick={() => onReorderElement((selected ?? selectedGroup)!.id, 1)}>Forward</Button>
-                  <Button onClick={() => onReorderElement((selected ?? selectedGroup)!.id, -1)}>Backward</Button>
+                  <Button onClick={() => onReorderElement((selected ?? selectedGroup)!.id, 1)}>{tr("properties.forward")}</Button>
+                  <Button onClick={() => onReorderElement((selected ?? selectedGroup)!.id, -1)}>{tr("properties.backward")}</Button>
                 </>
               )}
             </div>
@@ -419,7 +418,7 @@ const Properties = ({
       return (
         <Group>
           <TextInput
-            label="Name"
+            label={tr("common.name")}
             value={selected.name}
             onChange={(name) => onElementChange(selected.id, { name })}
           />
@@ -441,26 +440,26 @@ const Properties = ({
               onChange={(y) => onElementChange(selected.id, { y })}
             />
             <SizeInput
-              label="Width"
+              label={tr("common.width")}
               mmValue={selected.width}
               unit={unit}
               onChange={(width) => onElementChange(selected.id, linkedSize(selected, { width }, MAX_SIZE_MM))}
             />
             <SizeInput
-              label="Height"
+              label={tr("common.height")}
               mmValue={selected.height}
               unit={unit}
               onChange={(height) => onElementChange(selected.id, linkedSize(selected, { height }, MAX_SIZE_MM))}
             />
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[var(--text-dim)]">Link width &amp; height</span>
+            <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("properties.linkWidthHeight")}</span>
             <ToolButton
               size="sm"
               title={
                 selected.lockAspect
-                  ? "Width and height are linked: they scale together. Click to unlink"
-                  : "Link width and height so they scale together"
+                  ? tr("properties.widthAndHeightAreLinkedThey")
+                  : tr("properties.linkWidthAndHeightSoThey")
               }
               pressed={!!selected.lockAspect}
               onClick={() => onElementChange(selected.id, { lockAspect: selected.lockAspect ? undefined : true })}
@@ -469,7 +468,7 @@ const Properties = ({
             </ToolButton>
           </div>
           <NumberInput
-            label="Rotation"
+            label={tr("common.rotation")}
             suffix="°"
             value={selected.rotation}
             min={-360}
@@ -480,11 +479,11 @@ const Properties = ({
           />
           {selected.type !== "image" && selected.type !== "adjustment" && (
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-[var(--text-dim)]">Flip</span>
+              <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("properties.flip")}</span>
               <div className="flex gap-1">
                 <ToolButton
                   size="sm"
-                  title="Flip layer horizontally"
+                  title={tr("properties.flipLayerHorizontally")}
                   pressed={!!selected.flipX}
                   onClick={() => onElementChange(selected.id, { flipX: selected.flipX ? undefined : true })}
                 >
@@ -492,7 +491,7 @@ const Properties = ({
                 </ToolButton>
                 <ToolButton
                   size="sm"
-                  title="Flip layer vertically"
+                  title={tr("properties.flipLayerVertically")}
                   pressed={!!selected.flipY}
                   onClick={() => onElementChange(selected.id, { flipY: selected.flipY ? undefined : true })}
                 >
@@ -505,18 +504,18 @@ const Properties = ({
             <Button
               full
               onClick={() => onElementChange(selected.id, { distort: undefined, warp: undefined })}
-              title="Remove skew, distortion, perspective and warp; keep size, rotation and flips"
+              title={tr("properties.removeSkewDistortionPerspectiveAndWarp")}
             >
-              Clear skew, distort &amp; warp
+              {tr("properties.clearSkewDistortWarp")}
             </Button>
           )}
           <Toggle
-            label="Visible"
+            label={tr("properties.visible")}
             checked={selected.visible}
             onChange={(visible) => onElementChange(selected.id, { visible })}
           />
           <Slider
-            label="Layer opacity"
+            label={tr("properties.layerOpacity")}
             value={selected.opacity ?? 100}
             min={0}
             max={100}
@@ -555,9 +554,9 @@ const Properties = ({
       return (
         <div ref={contentRef} className="flex flex-col gap-3">
           <TextArea
-            label="Content"
+            label={tr("properties.content")}
             value={selected.text}
-            hint="Line breaks are preserved."
+            hint={tr("properties.lineBreaksArePreserved")}
             onChange={(text) => onElementChange(selected.id, { text })}
             spellCheck={spelling ? false : undefined}
             lang={spelling?.language}
@@ -567,13 +566,13 @@ const Properties = ({
               type="button"
               onClick={() => spelling.onReview(selected.id)}
               className="-mt-1.5 self-start text-[11px] text-[var(--danger)] hover:underline"
-              title="Open the Spelling panel on this layer's words"
+              title={tr("properties.openTheSpellingPanelOnThis")}
             >
-              {spelling.count(selected.id)} {spelling.count(selected.id) === 1 ? "word" : "words"} to check →
+              {tr("properties.idWordToCheckWords", { id: spelling.count(selected.id) })}
             </button>
           )}
           {selected.textPath ? (
-            <Group title="Type on path">
+            <Group title={tr("properties.typeOnPath")}>
               <PathTypeFields
                 textPath={selected.textPath}
                 align={selected.typography.align}
@@ -583,11 +582,11 @@ const Properties = ({
             </Group>
           ) : (
           <SegmentedControl
-            label="Text box"
+            label={tr("properties.textBox")}
             value={selected.textMode === "point" ? ("point" as const) : ("paragraph" as const)}
             options={[
-              { label: "Point", value: "point" as const, title: "No box: the text runs as long as it likes and only breaks where you press Enter" },
-              { label: "Paragraph", value: "paragraph" as const, title: "The text wraps inside a box you can resize" },
+              { label: tr("properties.point"), value: "point" as const, title: tr("properties.noBoxTheTextRunsAs") },
+              { label: tr("common.paragraph"), value: "paragraph" as const, title: tr("properties.theTextWrapsInsideABox") },
             ]}
             onChange={(mode) =>
               onElementChange(selected.id, { textMode: mode === "point" ? "point" : undefined } as Partial<LabelElement>)
@@ -614,26 +613,26 @@ const Properties = ({
         <Group>
           <div className="grid grid-cols-2 gap-2">
             <TextInput
-              label="Prefix"
+              label={tr("common.prefix")}
               value={selected.prefix}
               placeholder="GH"
               onChange={(prefix) => onElementChange(selected.id, { prefix })}
             />
             <TextInput
-              label="Suffix"
+              label={tr("properties.suffix")}
               value={selected.suffix}
               onChange={(suffix) => onElementChange(selected.id, { suffix })}
             />
           </div>
           <NumberInput
-            label="Pad to digits"
+            label={tr("properties.padToDigits")}
             value={selected.padTo}
             min={0}
             max={12}
             step={1}
             integer
             allowMin
-            hint="3 renders label 7 as 007."
+            hint={tr("properties.n3RendersLabel7As007")}
             onChange={(padTo) => onElementChange(selected.id, { padTo })}
           />
         </Group>
@@ -647,35 +646,35 @@ const Properties = ({
           <div className="flex gap-1.5">
             <Button full onClick={() => onReplaceImage(selected.id)}>
               <Icon name="image" size={13} />
-              {selected.src ? "Replace image…" : "Choose image…"}
+              {selected.src ? tr("properties.replaceImage") : tr("properties.chooseImage")}
             </Button>
           </div>
           <SegmentedControl
-            label="Fit"
+            label={tr("common.fit")}
             value={selected.fit}
             options={[
-              { label: "Contain", value: "contain" as const, title: "Show the whole image" },
-              { label: "Cover", value: "cover" as const, title: "Fill the box, cropping" },
-              { label: "Stretch", value: "fill" as const, title: "Stretch to the box" },
+              { label: tr("properties.contain"), value: "contain" as const, title: tr("properties.showTheWholeImage") },
+              { label: tr("properties.cover"), value: "cover" as const, title: tr("properties.fillTheBoxCropping") },
+              { label: tr("properties.stretch"), value: "fill" as const, title: tr("properties.stretchToTheBox") },
             ]}
             onChange={(fit) => onElementChange(selected.id, { fit })}
           />
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-medium text-[var(--text-dim)]">Crop</span>
+            <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("common.crop")}</span>
             <div className="grid grid-cols-2 gap-1.5">
               <Button disabled={!selected.src} onClick={() => onStartCrop(selected.id)}>
-                <Icon name="crop" size={13} /> Crop (C)
+                <Icon name="crop" size={13} /> {tr("properties.cropC")}
               </Button>
               <Button disabled={!cropped} onClick={() => onClearCrop(selected.id)}>
-                Clear crop
+                {tr("common.clearCrop")}
               </Button>
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-medium text-[var(--text-dim)]">Flip</span>
+            <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("properties.flip")}</span>
             <div className="flex gap-1">
               <ToolButton
-                title="Flip horizontal"
+                title={tr("common.flipHorizontal")}
                 pressed={!!selected.flipX}
                 onClick={() =>
                   onElementChange(selected.id, { flipX: !selected.flipX } as Partial<LabelElement>)
@@ -684,7 +683,7 @@ const Properties = ({
                 <Icon name="flipH" />
               </ToolButton>
               <ToolButton
-                title="Flip vertical"
+                title={tr("common.flipVertical")}
                 pressed={!!selected.flipY}
                 onClick={() =>
                   onElementChange(selected.id, { flipY: !selected.flipY } as Partial<LabelElement>)
@@ -694,12 +693,12 @@ const Properties = ({
               </ToolButton>
             </div>
           </div>
-          <Disclosure label="Image source">
+          <Disclosure label={tr("properties.imageSource")}>
             <TextInput
-              label="Source"
+              label={tr("common.source")}
               value={selected.src.startsWith("data:") ? "(embedded image)" : selected.src}
-              placeholder="my-artwork.jpg"
-              hint="A file in /public or a URL. Placed and dropped images are embedded in the design."
+              placeholder={tr("properties.myArtworkJpg")}
+              hint={tr("properties.aFileInPublicOrA")}
               onChange={(src) => {
                 if (src !== "(embedded image)") onElementChange(selected.id, { src });
               }}
@@ -748,8 +747,8 @@ const Properties = ({
         return (
           <Group>
             <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-medium text-[var(--text-dim)]">Shape</span>
-              <div role="group" aria-label="Shape" className="grid grid-cols-7 gap-1">
+              <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("common.shape")}</span>
+              <div role="group" aria-label={tr("common.shape")} className="grid grid-cols-7 gap-1">
                 {SHAPES.map((sh) => (
                   <ToolButton
                     key={sh.kind}
@@ -765,7 +764,7 @@ const Properties = ({
             </div>
             {(current === "polygon" || current === "star") && (
               <NumberInput
-                label={current === "star" ? "Points" : "Sides"}
+                label={current === "star" ? tr("properties.points") : tr("properties.sides")}
                 value={selected.sides ?? (current === "star" ? 5 : DEFAULT_SIDES)}
                 min={3}
                 max={64}
@@ -777,7 +776,7 @@ const Properties = ({
             )}
             {(current === "star" || current === "burst") && (
               <Slider
-                label="Inner radius"
+                label={tr("properties.innerRadius")}
                 value={selected.innerRadius ?? DEFAULT_INNER_RADIUS}
                 min={5}
                 max={95}
@@ -825,10 +824,10 @@ const Properties = ({
           <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-[var(--text)]">
             {selected.name}
           </span>
-          <ToolButton size="sm" title="Duplicate layer (Ctrl+D)" onClick={() => onDuplicateElement(selected.id)}>
+          <ToolButton size="sm" title={tr("properties.duplicateLayerCtrlD")} onClick={() => onDuplicateElement(selected.id)}>
             <Icon name="copy" size={13} />
           </ToolButton>
-          <ToolButton size="sm" title="Delete layer (Del)" onClick={() => onDeleteElement(selected.id)}>
+          <ToolButton size="sm" title={tr("properties.deleteLayerDel")} onClick={() => onDeleteElement(selected.id)}>
             <Icon name="trash" size={13} />
           </ToolButton>
         </div>
@@ -841,8 +840,7 @@ const Properties = ({
         >
           <span aria-hidden="true">⚠</span>
           <span>
-            <strong className="font-semibold">{missingFamily}</strong> is not installed here — this
-            text prints in a substitute with different widths.
+            {trRich("properties.missingfamilyIsNotInstalledHereThis", { missingFamily }, { strong: (c) => <strong className="font-semibold">{c}</strong> })}
           </span>
         </p>
       )}
@@ -850,7 +848,7 @@ const Properties = ({
       {categories.length > 1 && (
         <div
           role="tablist"
-          aria-label="Property categories"
+          aria-label={tr("properties.propertyCategories")}
           className="flex gap-0.5 overflow-x-auto border-b border-[var(--border)] px-2 py-1.5"
         >
           {categories.map((c) => (

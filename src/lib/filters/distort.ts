@@ -15,6 +15,7 @@ import type { DisplaceMapImage, DisplaceMapMode, DisplacePreset, DistortEdge, Po
 import type { Pixels } from "./noise";
 import { prng } from "./noise";
 import { reportProgress } from "../jobs/progress";
+import { tr } from "../../i18n";
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const mod = (v: number, n: number) => ((v % n) + n) % n;
@@ -519,9 +520,9 @@ interface MapGrid {
 }
 
 export const DISPLACE_PRESETS: { preset: DisplacePreset; label: string; description: string }[] = [
-  { preset: "clouds", label: "Clouds", description: "Soft, uneven swirls, as through old glass or over water." },
-  { preset: "streaks", label: "Streaks", description: "Rows slide sideways by differing amounts: a torn, windblown look." },
-  { preset: "blocks", label: "Blocks", description: "A grid of squares, each moved its own way: glass bricks." },
+  { preset: "clouds", get label() { return tr("filters.distort.clouds"); }, get description() { return tr("filters.distort.softUnevenSwirlsAsThroughOld"); } },
+  { preset: "streaks", get label() { return tr("filters.distort.streaks"); }, get description() { return tr("filters.distort.rowsSlideSidewaysByDifferingAmounts"); } },
+  { preset: "blocks", get label() { return tr("filters.distort.blocks"); }, get description() { return tr("filters.distort.aGridOfSquaresEachMoved"); } },
 ];
 
 const PRESET_SIZE = 64;

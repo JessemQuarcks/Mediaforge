@@ -18,25 +18,26 @@ import { GradientEditor, PatternEditor } from "./GradientEditor";
 import type { AutoMethod, Histogram } from "../lib/histogram";
 import { autoBrightnessContrast, autoCurves, autoLevels, equalizeLut } from "../lib/histogram";
 import { fitCube, parseCube } from "../lib/lut";
+import { tr } from "../i18n";
 
 type Channel = "rgb" | "red" | "green" | "blue";
 const CHANNELS: { label: string; value: Channel }[] = [
   { label: "RGB", value: "rgb" },
-  { label: "Red", value: "red" },
-  { label: "Green", value: "green" },
-  { label: "Blue", value: "blue" },
+  { get label() { return tr("common.red"); }, value: "red" },
+  { get label() { return tr("common.green"); }, value: "green" },
+  { get label() { return tr("common.blue"); }, value: "blue" },
 ];
 const CHANNEL_STROKE: Record<Channel, string> = { rgb: "var(--text)", red: "#e5484d", green: "#30a46c", blue: "#3e63dd" };
 
 const CURVE_PRESETS: { label: string; points: CurvePoint[] }[] = [
-  { label: "Linear", points: CURVE_IDENTITY },
-  { label: "Medium contrast", points: [[0, 0], [64, 52], [192, 204], [255, 255]] },
-  { label: "Strong contrast", points: [[0, 0], [64, 38], [192, 218], [255, 255]] },
-  { label: "Lighter", points: [[0, 0], [128, 160], [255, 255]] },
-  { label: "Darker", points: [[0, 0], [128, 96], [255, 255]] },
-  { label: "Negative", points: [[0, 255], [255, 0]] },
-  { label: "Cross process", points: [[0, 0], [64, 40], [192, 225], [255, 255]] },
-  { label: "Faded", points: [[0, 30], [128, 132], [255, 230]] },
+  { get label() { return tr("common.linear"); }, points: CURVE_IDENTITY },
+  { get label() { return tr("adjustmentEditor.mediumContrast"); }, points: [[0, 0], [64, 52], [192, 204], [255, 255]] },
+  { get label() { return tr("adjustmentEditor.strongContrast"); }, points: [[0, 0], [64, 38], [192, 218], [255, 255]] },
+  { get label() { return tr("adjustmentEditor.lighter"); }, points: [[0, 0], [128, 160], [255, 255]] },
+  { get label() { return tr("adjustmentEditor.darker"); }, points: [[0, 0], [128, 96], [255, 255]] },
+  { get label() { return tr("adjustmentEditor.negative"); }, points: [[0, 255], [255, 0]] },
+  { get label() { return tr("adjustmentEditor.crossProcess"); }, points: [[0, 0], [64, 40], [192, 225], [255, 255]] },
+  { get label() { return tr("adjustmentEditor.faded"); }, points: [[0, 30], [128, 132], [255, 230]] },
 ];
 
 /**
@@ -73,7 +74,7 @@ const CurveGraph = ({ points, channel, onChange }: { points: CurvePoint[]; chann
       ref={svg}
       viewBox="-4 -4 263 263"
       role="img"
-      aria-label={`${channel} curve`}
+      aria-label={tr("adjustmentEditor.channelCurve", { channel })}
       className="aspect-square w-full cursor-crosshair rounded-[4px] border border-[var(--border)] bg-[var(--surface-2)] touch-none"
       onPointerDown={(e) => {
         if (e.target !== e.currentTarget && (e.target as Element).tagName === "circle") return;
@@ -122,25 +123,25 @@ const CurveGraph = ({ points, channel, onChange }: { points: CurvePoint[]; chann
 const LevelsFields = ({ value, onChange }: { value: LevelsChannel; onChange: (v: LevelsChannel) => void }) => (
   <>
     <div className="grid grid-cols-3 gap-2">
-      <NumberInput label="Input black" value={value.inBlack} min={0} max={value.inWhite - 2} step={1} integer allowMin onChange={(inBlack) => onChange({ ...value, inBlack })} />
-      <NumberInput label="Gamma" value={value.gamma} min={0.1} max={9.99} step={0.01} allowMin onChange={(gamma) => onChange({ ...value, gamma })} />
-      <NumberInput label="Input white" value={value.inWhite} min={value.inBlack + 2} max={255} step={1} integer allowMin onChange={(inWhite) => onChange({ ...value, inWhite })} />
+      <NumberInput label={tr("adjustmentEditor.inputBlack")} value={value.inBlack} min={0} max={value.inWhite - 2} step={1} integer allowMin onChange={(inBlack) => onChange({ ...value, inBlack })} />
+      <NumberInput label={tr("adjustmentEditor.gamma")} value={value.gamma} min={0.1} max={9.99} step={0.01} allowMin onChange={(gamma) => onChange({ ...value, gamma })} />
+      <NumberInput label={tr("adjustmentEditor.inputWhite")} value={value.inWhite} min={value.inBlack + 2} max={255} step={1} integer allowMin onChange={(inWhite) => onChange({ ...value, inWhite })} />
     </div>
-    <Slider label="Shadows input" value={value.inBlack} min={0} max={253} resetTo={0} onChange={(inBlack) => onChange({ ...value, inBlack: Math.min(inBlack, value.inWhite - 2) })} />
-    <Slider label="Midtones (gamma)" value={value.gamma} min={0.1} max={9.99} step={0.01} resetTo={1} onChange={(gamma) => onChange({ ...value, gamma })} />
-    <Slider label="Highlights input" value={value.inWhite} min={2} max={255} resetTo={255} onChange={(inWhite) => onChange({ ...value, inWhite: Math.max(inWhite, value.inBlack + 2) })} />
+    <Slider label={tr("adjustmentEditor.shadowsInput")} value={value.inBlack} min={0} max={253} resetTo={0} onChange={(inBlack) => onChange({ ...value, inBlack: Math.min(inBlack, value.inWhite - 2) })} />
+    <Slider label={tr("adjustmentEditor.midtonesGamma")} value={value.gamma} min={0.1} max={9.99} step={0.01} resetTo={1} onChange={(gamma) => onChange({ ...value, gamma })} />
+    <Slider label={tr("adjustmentEditor.highlightsInput")} value={value.inWhite} min={2} max={255} resetTo={255} onChange={(inWhite) => onChange({ ...value, inWhite: Math.max(inWhite, value.inBlack + 2) })} />
     <div className="grid grid-cols-2 gap-2">
-      <Slider label="Output black" value={value.outBlack} min={0} max={255} resetTo={0} onChange={(outBlack) => onChange({ ...value, outBlack })} />
-      <Slider label="Output white" value={value.outWhite} min={0} max={255} resetTo={255} onChange={(outWhite) => onChange({ ...value, outWhite })} />
+      <Slider label={tr("adjustmentEditor.outputBlack")} value={value.outBlack} min={0} max={255} resetTo={0} onChange={(outBlack) => onChange({ ...value, outBlack })} />
+      <Slider label={tr("adjustmentEditor.outputWhite")} value={value.outWhite} min={0} max={255} resetTo={255} onChange={(outWhite) => onChange({ ...value, outWhite })} />
     </div>
   </>
 );
 
 const BalanceSliders = ({ value, onChange }: { value: ColorBalanceTone; onChange: (v: ColorBalanceTone) => void }) => {
   const names: [string, string][] = [
-    ["Cyan", "Red"],
-    ["Magenta", "Green"],
-    ["Yellow", "Blue"],
+    [tr("common.cyan"), tr("common.red")],
+    [tr("common.magenta"), tr("common.green")],
+    [tr("common.yellow"), tr("common.blue")],
   ];
   return (
     <>
@@ -161,10 +162,11 @@ const BalanceSliders = ({ value, onChange }: { value: ColorBalanceTone; onChange
 
 const MixerSliders = ({ row, onChange }: { row: MixerRow; onChange: (r: MixerRow) => void }) => (
   <>
+    {/* i18n-ignore: the names are the sliders' keys; what they show is below */}
     {(["Red", "Green", "Blue", "Constant"] as const).map((name, i) => (
       <Slider
         key={name}
-        label={name}
+        label={[tr("common.red"), tr("common.green"), tr("common.blue"), tr("adjustmentEditor.constant")][i]}
         value={row[i]}
         min={-200}
         max={200}
@@ -173,7 +175,7 @@ const MixerSliders = ({ row, onChange }: { row: MixerRow; onChange: (r: MixerRow
         onChange={(v) => onChange(row.map((x, j) => (j === i ? v : x)) as MixerRow)}
       />
     ))}
-    <p className="text-[11px] text-[var(--text-faint)]">Total: {row[0] + row[1] + row[2]}%</p>
+    <p className="text-[11px] text-[var(--text-faint)]">{tr("adjustmentEditor.totalRow", { row: row[0] + row[1] + row[2] })}</p>
   </>
 );
 
@@ -187,11 +189,11 @@ export interface AdjustmentEditorProps {
 }
 
 const HDR_PRESETS: { label: string; value: Partial<Extract<Adjustment, { kind: "hdrToning" }>> }[] = [
-  { label: "Default", value: { detail: 30, radius: 4, exposure: 0, gamma: 1, shadow: 0, highlight: 0, vibrance: 0, saturation: 20 } },
-  { label: "Photorealistic", value: { detail: 30, radius: 6, exposure: 0, gamma: 1, shadow: 20, highlight: 20, vibrance: 15, saturation: 10 } },
-  { label: "Surrealistic", value: { detail: 90, radius: 3, exposure: 0, gamma: 0.8, shadow: 40, highlight: 40, vibrance: 40, saturation: 30 } },
-  { label: "Monochromatic artistic", value: { detail: 70, radius: 4, exposure: 0, gamma: 1, shadow: 30, highlight: 30, vibrance: 0, saturation: -100 } },
-  { label: "Flat", value: { detail: 10, radius: 8, exposure: 0, gamma: 1.2, shadow: 50, highlight: 50, vibrance: -20, saturation: -10 } },
+  { get label() { return tr("common.default"); }, value: { detail: 30, radius: 4, exposure: 0, gamma: 1, shadow: 0, highlight: 0, vibrance: 0, saturation: 20 } },
+  { get label() { return tr("adjustmentEditor.photorealistic"); }, value: { detail: 30, radius: 6, exposure: 0, gamma: 1, shadow: 20, highlight: 20, vibrance: 15, saturation: 10 } },
+  { get label() { return tr("adjustmentEditor.surrealistic"); }, value: { detail: 90, radius: 3, exposure: 0, gamma: 0.8, shadow: 40, highlight: 40, vibrance: 40, saturation: 30 } },
+  { get label() { return tr("adjustmentEditor.monochromaticArtistic"); }, value: { detail: 70, radius: 4, exposure: 0, gamma: 1, shadow: 30, highlight: 30, vibrance: 0, saturation: -100 } },
+  { get label() { return tr("adjustmentEditor.flat"); }, value: { detail: 10, radius: 8, exposure: 0, gamma: 1.2, shadow: 50, highlight: 50, vibrance: -20, saturation: -10 } },
 ];
 
 /** The Properties panel for a fill or adjustment layer. */
@@ -213,20 +215,20 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
     apply(h);
     setStatus(null);
   };
-  const autoButton = (apply: (h: Histogram) => void, label = "Auto") =>
+  const autoButton = (apply: (h: Histogram) => void, label = tr("common.auto")) =>
     onSampleBelow ? (
-      <Button onClick={() => void auto(apply)} title="Analyse the visible layers beneath and correct them">
+      <Button onClick={() => void auto(apply)} title={tr("adjustmentEditor.analyseTheVisibleLayersBeneathAnd")}>
         {label}
       </Button>
     ) : null;
   const autoOptions = (
     <Select
-      label="Auto method"
+      label={tr("adjustmentEditor.autoMethod")}
       value={autoMethod}
       options={[
-        { label: "Enhance monochromatic contrast", value: "contrast" },
-        { label: "Enhance per channel contrast", value: "tone" },
-        { label: "Find dark & light colors", value: "color" },
+        { label: tr("adjustmentEditor.enhanceMonochromaticContrast"), value: "contrast" },
+        { label: tr("adjustmentEditor.enhancePerChannelContrast"), value: "tone" },
+        { label: tr("adjustmentEditor.findDarkLightColors"), value: "color" },
       ]}
       onChange={(m) => setAutoMethod(m as AutoMethod)}
     />
@@ -241,28 +243,28 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
   const body = () => {
     switch (a.kind) {
       case "solidColor":
-        return <ColorInput label="Colour" value={a.color} onChange={(color) => set({ color })} />;
+        return <ColorInput label={tr("common.colour")} value={a.color} onChange={(color) => set({ color })} />;
       case "gradientFill":
         return (
           <>
             <GradientEditor gradient={a.gradient} onChange={(gradient) => set({ gradient })} />
             <Select
-              label="Style"
+              label={tr("common.style")}
               value={a.style}
               options={[
-                { label: "Linear", value: "linear" },
-                { label: "Radial", value: "radial" },
-                { label: "Angle", value: "angle" },
-                { label: "Reflected", value: "reflected" },
-                { label: "Diamond", value: "diamond" },
+                { label: tr("common.linear"), value: "linear" },
+                { label: tr("common.radial"), value: "radial" },
+                { label: tr("common.angle"), value: "angle" },
+                { label: tr("common.reflected"), value: "reflected" },
+                { label: tr("common.diamond"), value: "diamond" },
               ]}
               onChange={(style) => set({ style: style as GradientStyle })}
             />
             {a.style !== "radial" && (
-              <Slider label="Angle" value={a.angle} min={-180} max={180} suffix="°" resetTo={90} onChange={(angle) => set({ angle })} />
+              <Slider label={tr("common.angle")} value={a.angle} min={-180} max={180} suffix="°" resetTo={90} onChange={(angle) => set({ angle })} />
             )}
-            <Slider label="Scale" value={a.scale} min={10} max={150} suffix="%" resetTo={100} onChange={(scale) => set({ scale })} />
-            <Toggle label="Reverse" checked={a.reverse} onChange={(reverse) => set({ reverse })} />
+            <Slider label={tr("common.scale")} value={a.scale} min={10} max={150} suffix="%" resetTo={100} onChange={(scale) => set({ scale })} />
+            <Toggle label={tr("common.reverse")} checked={a.reverse} onChange={(reverse) => set({ reverse })} />
           </>
         );
       case "patternFill":
@@ -270,9 +272,9 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
       case "brightnessContrast":
         return (
           <>
-            <Slider label="Brightness" value={a.brightness} min={a.legacy ? -100 : -150} max={a.legacy ? 100 : 150} resetTo={0} onChange={(brightness) => set({ brightness })} />
-            <Slider label="Contrast" value={a.contrast} min={a.legacy ? -100 : -50} max={100} resetTo={0} onChange={(contrast) => set({ contrast })} />
-            <Toggle label="Use legacy" checked={a.legacy} onChange={(legacy) => set({ legacy })} />
+            <Slider label={tr("common.brightness")} value={a.brightness} min={a.legacy ? -100 : -150} max={a.legacy ? 100 : 150} resetTo={0} onChange={(brightness) => set({ brightness })} />
+            <Slider label={tr("common.contrast")} value={a.contrast} min={a.legacy ? -100 : -50} max={100} resetTo={0} onChange={(contrast) => set({ contrast })} />
+            <Toggle label={tr("adjustmentEditor.useLegacy")} checked={a.legacy} onChange={(legacy) => set({ legacy })} />
             {autoButton((h) => set({ ...autoBrightnessContrast(h), legacy: false }))}
           </>
         );
@@ -280,16 +282,16 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         return (
           <>
             <Select
-              label="Preset"
+              label={tr("adjustmentEditor.preset")}
               value=""
               options={[
-                { label: "Choose…", value: "" },
-                { label: "Default", value: "default" },
-                { label: "Darker", value: "darker" },
-                { label: "Lighter", value: "lighter" },
-                { label: "Increase contrast", value: "contrast" },
-                { label: "Midtones brighter", value: "midBright" },
-                { label: "Midtones darker", value: "midDark" },
+                { label: tr("adjustmentEditor.choose"), value: "" },
+                { label: tr("common.default"), value: "default" },
+                { label: tr("adjustmentEditor.darker"), value: "darker" },
+                { label: tr("adjustmentEditor.lighter"), value: "lighter" },
+                { label: tr("adjustmentEditor.increaseContrast"), value: "contrast" },
+                { label: tr("adjustmentEditor.midtonesBrighter"), value: "midBright" },
+                { label: tr("adjustmentEditor.midtonesDarker"), value: "midDark" },
               ]}
               onChange={(key) => {
                 const presets: Record<string, Partial<LevelsChannel>> = {
@@ -303,9 +305,9 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
                 if (key in presets) set({ rgb: { ...LEVELS_IDENTITY, ...presets[key] }, red: { ...LEVELS_IDENTITY }, green: { ...LEVELS_IDENTITY }, blue: { ...LEVELS_IDENTITY } });
               }}
             />
-            <SegmentedControl label="Channel" value={channel} options={CHANNELS} onChange={setChannel} />
+            <SegmentedControl label={tr("common.channel")} value={channel} options={CHANNELS} onChange={setChannel} />
             <LevelsFields value={a[channel]} onChange={(v) => set({ [channel]: v } as Partial<Adjustment>)} />
-            <Button onClick={() => set({ [channel]: { ...LEVELS_IDENTITY } } as Partial<Adjustment>)}>Reset {channel === "rgb" ? "RGB" : channel}</Button>
+            <Button onClick={() => set({ [channel]: { ...LEVELS_IDENTITY } } as Partial<Adjustment>)}>{tr("adjustmentEditor.resetRgbChannel", { channel: channel === "rgb" ? "" : channel, isRgb: channel === "rgb" })}</Button>
             {onSampleBelow && autoOptions}
             {autoButton((h) => set(autoLevels(h, autoMethod)))}
           </>
@@ -314,21 +316,21 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         return (
           <>
             <Select
-              label="Preset"
+              label={tr("adjustmentEditor.preset")}
               value=""
-              options={[{ label: "Choose…", value: "" }, ...CURVE_PRESETS.map((p) => ({ label: p.label, value: p.label }))]}
+              options={[{ label: tr("adjustmentEditor.choose"), value: "" }, ...CURVE_PRESETS.map((p) => ({ label: p.label, value: p.label }))]}
               onChange={(label) => {
                 const p = CURVE_PRESETS.find((x) => x.label === label);
                 if (p) set({ [channel]: p.points.map((q) => [...q] as CurvePoint) } as Partial<Adjustment>);
               }}
             />
-            <SegmentedControl label="Channel" value={channel} options={CHANNELS} onChange={setChannel} />
+            <SegmentedControl label={tr("common.channel")} value={channel} options={CHANNELS} onChange={setChannel} />
             <CurveGraph points={a[channel]} channel={channel} onChange={(pts) => set({ [channel]: pts } as Partial<Adjustment>)} />
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-              Click the graph to add a point, drag to shape the curve, double-click a point to remove it.
+              {tr("adjustmentEditor.clickTheGraphToAddA")}
             </p>
             <Button onClick={() => set({ [channel]: CURVE_IDENTITY.map((q) => [...q] as CurvePoint) } as Partial<Adjustment>)}>
-              Reset {channel === "rgb" ? "RGB" : channel}
+              {tr("adjustmentEditor.resetRgbChannel", { channel: channel === "rgb" ? "" : channel, isRgb: channel === "rgb" })}
             </Button>
             {onSampleBelow && autoOptions}
             {autoButton((h) => set(autoCurves(h, autoMethod)))}
@@ -337,16 +339,16 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
       case "exposure":
         return (
           <>
-            <Slider label="Exposure" value={a.exposure} min={-5} max={5} step={0.01} resetTo={0} onChange={(exposure) => set({ exposure })} />
-            <Slider label="Offset" value={a.offset} min={-0.5} max={0.5} step={0.001} resetTo={0} onChange={(offset) => set({ offset })} />
-            <Slider label="Gamma correction" value={a.gamma} min={0.01} max={9.99} step={0.01} resetTo={1} onChange={(gamma) => set({ gamma })} />
+            <Slider label={tr("common.exposure")} value={a.exposure} min={-5} max={5} step={0.01} resetTo={0} onChange={(exposure) => set({ exposure })} />
+            <Slider label={tr("common.offset")} value={a.offset} min={-0.5} max={0.5} step={0.001} resetTo={0} onChange={(offset) => set({ offset })} />
+            <Slider label={tr("adjustmentEditor.gammaCorrection")} value={a.gamma} min={0.01} max={9.99} step={0.01} resetTo={1} onChange={(gamma) => set({ gamma })} />
           </>
         );
       case "vibrance":
         return (
           <>
-            <Slider label="Vibrance" value={a.vibrance} min={-100} max={100} resetTo={0} onChange={(vibrance) => set({ vibrance })} />
-            <Slider label="Saturation" value={a.saturation} min={-100} max={100} resetTo={0} onChange={(saturation) => set({ saturation })} />
+            <Slider label={tr("common.vibrance")} value={a.vibrance} min={-100} max={100} resetTo={0} onChange={(vibrance) => set({ vibrance })} />
+            <Slider label={tr("common.saturation")} value={a.saturation} min={-100} max={100} resetTo={0} onChange={(saturation) => set({ saturation })} />
           </>
         );
       case "hueSaturation": {
@@ -359,9 +361,9 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         return (
           <>
             <Select
-              label="Preset"
+              label={tr("adjustmentEditor.preset")}
               value=""
-              options={[{ label: "Choose…", value: "" }, ...HUE_SAT_PRESETS.map((p) => ({ label: p.label, value: p.label }))]}
+              options={[{ label: tr("adjustmentEditor.choose"), value: "" }, ...HUE_SAT_PRESETS.map((p) => ({ label: p.label, value: p.label }))]}
               onChange={(label) => {
                 const p = HUE_SAT_PRESETS.find((x) => x.label === label);
                 if (p) set(p.value);
@@ -369,22 +371,22 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
             />
             {!a.colorize && (
               <Select
-                label="Range"
+                label={tr("common.range")}
                 value={hueRange}
-                options={[{ label: "Master", value: "master" }, ...HUE_RANGES.map((r) => ({ label: r.label, value: r.key }))]}
+                options={[{ label: tr("adjustmentEditor.master"), value: "master" }, ...HUE_RANGES.map((r) => ({ label: r.label, value: r.key }))]}
                 onChange={(r) => setHueRange(r as "master" | HueRange)}
               />
             )}
-            <Slider label="Hue" value={v.hue} min={a.colorize ? 0 : -180} max={a.colorize ? 360 : 180} suffix="°" resetTo={0} onChange={(hue) => setV({ hue })} />
-            <Slider label="Saturation" value={v.saturation} min={a.colorize ? 0 : -100} max={100} resetTo={a.colorize ? 25 : 0} onChange={(saturation) => setV({ saturation })} />
-            <Slider label="Lightness" value={v.lightness} min={-100} max={100} resetTo={0} onChange={(lightness) => setV({ lightness })} />
+            <Slider label={tr("common.hue")} value={v.hue} min={a.colorize ? 0 : -180} max={a.colorize ? 360 : 180} suffix="°" resetTo={0} onChange={(hue) => setV({ hue })} />
+            <Slider label={tr("common.saturation")} value={v.saturation} min={a.colorize ? 0 : -100} max={100} resetTo={a.colorize ? 25 : 0} onChange={(saturation) => setV({ saturation })} />
+            <Slider label={tr("adjustmentEditor.lightness")} value={v.lightness} min={-100} max={100} resetTo={0} onChange={(lightness) => setV({ lightness })} />
             {editing && (
               <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-                Only {HUE_RANGES.find((r) => r.key === editing)?.label.toLowerCase()} change; neighbouring hues blend in gradually.
+                {tr("adjustmentEditor.onlyLabelChangeNeighbouringHuesBlend", { label: HUE_RANGES.find((r) => r.key === editing)?.label.toLowerCase() ?? "" })}
               </p>
             )}
             <Toggle
-              label="Colorize"
+              label={tr("adjustmentEditor.colorize")}
               checked={a.colorize}
               onChange={(colorize) => set(colorize ? { colorize, saturation: 25, hue: a.hue < 0 ? a.hue + 360 : a.hue } : { colorize, hue: a.hue > 180 ? a.hue - 360 : a.hue })}
             />
@@ -395,34 +397,34 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         return (
           <>
             <SegmentedControl
-              label="Tone"
+              label={tr("adjustmentEditor.tone")}
               value={tone}
               options={[
-                { label: "Shadows", value: "shadows" as const },
-                { label: "Midtones", value: "midtones" as const },
-                { label: "Highlights", value: "highlights" as const },
+                { label: tr("common.shadows"), value: "shadows" as const },
+                { label: tr("common.midtones"), value: "midtones" as const },
+                { label: tr("common.highlights"), value: "highlights" as const },
               ]}
               onChange={setTone}
             />
             <BalanceSliders value={a[tone]} onChange={(v) => set({ [tone]: v } as Partial<Adjustment>)} />
-            <Toggle label="Preserve luminosity" checked={a.preserveLuminosity} onChange={(preserveLuminosity) => set({ preserveLuminosity })} />
+            <Toggle label={tr("adjustmentEditor.preserveLuminosity")} checked={a.preserveLuminosity} onChange={(preserveLuminosity) => set({ preserveLuminosity })} />
           </>
         );
       case "blackWhite": {
         const sliders: [keyof typeof a & string, string][] = [
-          ["reds", "Reds"],
-          ["yellows", "Yellows"],
-          ["greens", "Greens"],
-          ["cyans", "Cyans"],
-          ["blues", "Blues"],
-          ["magentas", "Magentas"],
+          ["reds", tr("common.reds")],
+          ["yellows", tr("common.yellows")],
+          ["greens", tr("common.greens")],
+          ["cyans", tr("common.cyans")],
+          ["blues", tr("common.blues")],
+          ["magentas", tr("common.magentas")],
         ];
         return (
           <>
             <Select
-              label="Preset"
+              label={tr("adjustmentEditor.preset")}
               value=""
-              options={[{ label: "Choose…", value: "" }, ...BW_PRESETS.map((p) => ({ label: p.label, value: p.label }))]}
+              options={[{ label: tr("adjustmentEditor.choose"), value: "" }, ...BW_PRESETS.map((p) => ({ label: p.label, value: p.label }))]}
               onChange={(label) => {
                 const p = BW_PRESETS.find((x) => x.label === label);
                 if (!p) return;
@@ -442,8 +444,8 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
                 onChange={(v) => set({ [key]: v } as Partial<Adjustment>)}
               />
             ))}
-            <Toggle label="Tint" checked={a.tint} onChange={(tint) => set({ tint })} />
-            {a.tint && <ColorInput label="Tint colour" value={a.tintColor} onChange={(tintColor) => set({ tintColor })} />}
+            <Toggle label={tr("common.tint")} checked={a.tint} onChange={(tint) => set({ tint })} />
+            {a.tint && <ColorInput label={tr("adjustmentEditor.tintColour")} value={a.tintColor} onChange={(tintColor) => set({ tintColor })} />}
           </>
         );
       }
@@ -451,28 +453,28 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         return (
           <>
             <Select
-              label="Filter"
+              label={tr("common.filter")}
               value={PHOTO_FILTERS.find((f) => f.color === a.color)?.color ?? ""}
-              options={[{ label: "Custom colour", value: "" }, ...PHOTO_FILTERS.map((f) => ({ label: f.label, value: f.color }))]}
+              options={[{ label: tr("adjustmentEditor.customColour"), value: "" }, ...PHOTO_FILTERS.map((f) => ({ label: f.label, value: f.color }))]}
               onChange={(color) => color && set({ color })}
             />
-            <ColorInput label="Colour" value={a.color} onChange={(color) => set({ color })} />
-            <Slider label="Density" value={a.density} min={0} max={100} suffix="%" resetTo={25} onChange={(density) => set({ density })} />
-            <Toggle label="Preserve luminosity" checked={a.preserveLuminosity} onChange={(preserveLuminosity) => set({ preserveLuminosity })} />
+            <ColorInput label={tr("common.colour")} value={a.color} onChange={(color) => set({ color })} />
+            <Slider label={tr("common.density")} value={a.density} min={0} max={100} suffix="%" resetTo={25} onChange={(density) => set({ density })} />
+            <Toggle label={tr("adjustmentEditor.preserveLuminosity")} checked={a.preserveLuminosity} onChange={(preserveLuminosity) => set({ preserveLuminosity })} />
           </>
         );
       case "channelMixer":
         return (
           <>
-            <Toggle label="Monochrome" checked={a.monochrome} onChange={(monochrome) => set(monochrome ? { monochrome, red: [40, 40, 20, 0] } : { monochrome })} />
+            <Toggle label={tr("adjustmentEditor.monochrome")} checked={a.monochrome} onChange={(monochrome) => set(monochrome ? { monochrome, red: [40, 40, 20, 0] } : { monochrome })} />
             {!a.monochrome && (
               <SegmentedControl
-                label="Output channel"
+                label={tr("adjustmentEditor.outputChannel")}
                 value={mixOut}
                 options={[
-                  { label: "Red", value: "red" as const },
-                  { label: "Green", value: "green" as const },
-                  { label: "Blue", value: "blue" as const },
+                  { label: tr("common.red"), value: "red" as const },
+                  { label: tr("common.green"), value: "green" as const },
+                  { label: tr("common.blue"), value: "blue" as const },
                 ]}
                 onChange={setMixOut}
               />
@@ -487,21 +489,21 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         return (
           <>
             <Select
-              label="Look"
+              label={tr("adjustmentEditor.look")}
               value={a.look}
               options={[
                 ...LOOKS.map((l) => ({ label: l.label, value: l.key })),
-                ...(a.custom ? [{ label: `${a.custom.name} (loaded)`, value: "custom" }] : []),
+                ...(a.custom ? [{ label: tr("adjustmentEditor.nameLoaded", { name: a.custom.name }), value: "custom" }] : []),
               ]}
               onChange={(look) => set({ look })}
             />
-            <Slider label="Strength" value={a.strength} min={0} max={100} suffix="%" resetTo={100} onChange={(strength) => set({ strength })} />
+            <Slider label={tr("common.strength")} value={a.strength} min={0} max={100} suffix="%" resetTo={100} onChange={(strength) => set({ strength })} />
             <input
               ref={cubeInput}
               type="file"
               accept=".cube"
               className="hidden"
-              aria-label="3D LUT file"
+              aria-label={tr("adjustmentEditor.n3dLutFile")}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
@@ -515,22 +517,22 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
                 }
               }}
             />
-            <Button onClick={() => cubeInput.current?.click()}>Load 3D LUT (.cube)…</Button>
+            <Button onClick={() => cubeInput.current?.click()}>{tr("adjustmentEditor.load3dLutCube")}</Button>
           </>
         );
       case "invert":
-        return <p className="text-[11px] text-[var(--text-dim)]">Inverts every colour beneath this layer. No settings.</p>;
+        return <p className="text-[11px] text-[var(--text-dim)]">{tr("adjustmentEditor.invertsEveryColourBeneathThisLayer")}</p>;
       case "posterize":
-        return <Slider label="Levels" value={a.levels} min={2} max={255} resetTo={4} onChange={(levels) => set({ levels })} />;
+        return <Slider label={tr("adjustmentEditor.levels")} value={a.levels} min={2} max={255} resetTo={4} onChange={(levels) => set({ levels })} />;
       case "threshold":
-        return <Slider label="Threshold level" value={a.level} min={1} max={255} resetTo={128} onChange={(level) => set({ level })} />;
+        return <Slider label={tr("adjustmentEditor.thresholdLevel")} value={a.level} min={1} max={255} resetTo={128} onChange={(level) => set({ level })} />;
       case "gradientMap":
         return (
           <>
-            <GradientEditor gradient={a.gradient} onChange={(gradient) => set({ gradient })} label="Gradient used for mapping" />
-            <Toggle label="Reverse" checked={a.reverse} onChange={(reverse) => set({ reverse })} />
+            <GradientEditor gradient={a.gradient} onChange={(gradient) => set({ gradient })} label={tr("adjustmentEditor.gradientUsedForMapping")} />
+            <Toggle label={tr("common.reverse")} checked={a.reverse} onChange={(reverse) => set({ reverse })} />
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-              Shadows take the left end of the gradient, highlights the right.
+              {tr("adjustmentEditor.shadowsTakeTheLeftEndOf")}
             </p>
           </>
         );
@@ -538,11 +540,12 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         const values = a.ranges[range];
         return (
           <>
-            <Select label="Colours" value={range} options={SELECTIVE_RANGES.map((r) => ({ label: r.label, value: r.key }))} onChange={(r) => setRange(r as SelectiveRange)} />
+            <Select label={tr("common.colours")} value={range} options={SELECTIVE_RANGES.map((r) => ({ label: r.label, value: r.key }))} onChange={(r) => setRange(r as SelectiveRange)} />
+            {/* i18n-ignore: the names are the sliders' keys; what they show is below */}
             {(["Cyan", "Magenta", "Yellow", "Black"] as const).map((name, i) => (
               <Slider
                 key={name}
-                label={name}
+                label={[tr("common.cyan"), tr("common.magenta"), tr("common.yellow"), tr("common.black")][i]}
                 value={values[i]}
                 min={-100}
                 max={100}
@@ -554,11 +557,11 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
               />
             ))}
             <SegmentedControl
-              label="Method"
+              label={tr("adjustmentEditor.method")}
               value={a.relative ? "relative" : "absolute"}
               options={[
-                { label: "Relative", value: "relative" },
-                { label: "Absolute", value: "absolute" },
+                { label: tr("adjustmentEditor.relative"), value: "relative" },
+                { label: tr("adjustmentEditor.absolute"), value: "absolute" },
               ]}
               onChange={(m) => set({ relative: m === "relative" })}
             />
@@ -568,64 +571,64 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
       case "shadowsHighlights":
         return (
           <>
-            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">Shadows</h5>
-            <Slider label="Shadows amount" value={a.shadows} min={0} max={100} suffix="%" resetTo={35} onChange={(shadows) => set({ shadows })} />
-            <Slider label="Shadows tone" value={a.shadowTone ?? 50} min={1} max={100} suffix="%" resetTo={50} onChange={(shadowTone) => set({ shadowTone })} />
-            <Slider label="Shadows radius" value={a.shadowRadius ?? 8} min={0} max={50} step={0.5} suffix="mm" resetTo={8} onChange={(shadowRadius) => set({ shadowRadius })} />
-            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">Highlights</h5>
-            <Slider label="Highlights amount" value={a.highlights} min={0} max={100} suffix="%" resetTo={0} onChange={(highlights) => set({ highlights })} />
-            <Slider label="Highlights tone" value={a.highlightTone ?? 50} min={1} max={100} suffix="%" resetTo={50} onChange={(highlightTone) => set({ highlightTone })} />
-            <Slider label="Highlights radius" value={a.highlightRadius ?? 8} min={0} max={50} step={0.5} suffix="mm" resetTo={8} onChange={(highlightRadius) => set({ highlightRadius })} />
-            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">Adjustments</h5>
-            <Slider label="Color correction" value={a.colorCorrection ?? 20} min={-100} max={100} resetTo={20} onChange={(colorCorrection) => set({ colorCorrection })} />
-            <Slider label="Midtone contrast" value={a.midtoneContrast} min={-100} max={100} resetTo={0} onChange={(midtoneContrast) => set({ midtoneContrast })} />
+            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">{tr("common.shadows")}</h5>
+            <Slider label={tr("adjustmentEditor.shadowsAmount")} value={a.shadows} min={0} max={100} suffix="%" resetTo={35} onChange={(shadows) => set({ shadows })} />
+            <Slider label={tr("adjustmentEditor.shadowsTone")} value={a.shadowTone ?? 50} min={1} max={100} suffix="%" resetTo={50} onChange={(shadowTone) => set({ shadowTone })} />
+            <Slider label={tr("adjustmentEditor.shadowsRadius")} value={a.shadowRadius ?? 8} min={0} max={50} step={0.5} suffix="mm" resetTo={8} onChange={(shadowRadius) => set({ shadowRadius })} />
+            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">{tr("common.highlights")}</h5>
+            <Slider label={tr("adjustmentEditor.highlightsAmount")} value={a.highlights} min={0} max={100} suffix="%" resetTo={0} onChange={(highlights) => set({ highlights })} />
+            <Slider label={tr("adjustmentEditor.highlightsTone")} value={a.highlightTone ?? 50} min={1} max={100} suffix="%" resetTo={50} onChange={(highlightTone) => set({ highlightTone })} />
+            <Slider label={tr("adjustmentEditor.highlightsRadius")} value={a.highlightRadius ?? 8} min={0} max={50} step={0.5} suffix="mm" resetTo={8} onChange={(highlightRadius) => set({ highlightRadius })} />
+            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">{tr("adjustmentEditor.adjustments")}</h5>
+            <Slider label={tr("adjustmentEditor.colorCorrection")} value={a.colorCorrection ?? 20} min={-100} max={100} resetTo={20} onChange={(colorCorrection) => set({ colorCorrection })} />
+            <Slider label={tr("adjustmentEditor.midtoneContrast")} value={a.midtoneContrast} min={-100} max={100} resetTo={0} onChange={(midtoneContrast) => set({ midtoneContrast })} />
           </>
         );
       case "desaturate":
-        return <p className="text-[11px] text-[var(--text-dim)]">Turns everything beneath to greys of equal luminance. No settings.</p>;
+        return <p className="text-[11px] text-[var(--text-dim)]">{tr("adjustmentEditor.turnsEverythingBeneathToGreysOf")}</p>;
       case "replaceColor":
         return (
           <>
-            <ColorInput label="Colour to replace" value={a.color} onChange={(color) => set({ color })} />
-            <Slider label="Fuzziness" value={a.fuzziness} min={0} max={200} resetTo={40} onChange={(fuzziness) => set({ fuzziness })} />
-            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">Replacement</h5>
-            <Slider label="Hue" value={a.hue} min={-180} max={180} suffix="°" resetTo={0} onChange={(hue) => set({ hue })} />
-            <Slider label="Saturation" value={a.saturation} min={-100} max={100} resetTo={0} onChange={(saturation) => set({ saturation })} />
-            <Slider label="Lightness" value={a.lightness} min={-100} max={100} resetTo={0} onChange={(lightness) => set({ lightness })} />
+            <ColorInput label={tr("adjustmentEditor.colourToReplace")} value={a.color} onChange={(color) => set({ color })} />
+            <Slider label={tr("adjustmentEditor.fuzziness")} value={a.fuzziness} min={0} max={200} resetTo={40} onChange={(fuzziness) => set({ fuzziness })} />
+            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">{tr("adjustmentEditor.replacement")}</h5>
+            <Slider label={tr("common.hue")} value={a.hue} min={-180} max={180} suffix="°" resetTo={0} onChange={(hue) => set({ hue })} />
+            <Slider label={tr("common.saturation")} value={a.saturation} min={-100} max={100} resetTo={0} onChange={(saturation) => set({ saturation })} />
+            <Slider label={tr("adjustmentEditor.lightness")} value={a.lightness} min={-100} max={100} resetTo={0} onChange={(lightness) => set({ lightness })} />
           </>
         );
       case "equalize":
         return (
           <>
             <p className="text-[11px] leading-snug text-[var(--text-dim)]">
-              Spreads the brightness of the layers beneath evenly across the range. Recalculate after changing them.
+              {tr("adjustmentEditor.spreadsTheBrightnessOfLayersBeneath")}
             </p>
-            {autoButton((h) => set({ lut: equalizeLut(h) }), "Recalculate from layers beneath")}
+            {autoButton((h) => set({ lut: equalizeLut(h) }), tr("adjustmentEditor.recalculateFromLayersBeneath"))}
           </>
         );
       case "hdrToning":
         return (
           <>
             <Select
-              label="Preset"
+              label={tr("adjustmentEditor.preset")}
               value=""
-              options={[{ label: "Choose…", value: "" }, ...HDR_PRESETS.map((p) => ({ label: p.label, value: p.label }))]}
+              options={[{ label: tr("adjustmentEditor.choose"), value: "" }, ...HDR_PRESETS.map((p) => ({ label: p.label, value: p.label }))]}
               onChange={(label) => {
                 const p = HDR_PRESETS.find((x) => x.label === label);
                 if (p) set(p.value);
               }}
             />
-            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">Edge glow</h5>
-            <Slider label="Radius" value={a.radius} min={0} max={30} step={0.5} suffix="mm" resetTo={4} onChange={(radius) => set({ radius })} />
-            <Slider label="Strength (detail)" value={a.detail} min={0} max={100} suffix="%" resetTo={30} onChange={(detail) => set({ detail })} />
-            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">Tone and detail</h5>
-            <Slider label="Gamma" value={a.gamma} min={0.1} max={2} step={0.01} resetTo={1} onChange={(gamma) => set({ gamma })} />
-            <Slider label="Exposure" value={a.exposure} min={-5} max={5} step={0.05} resetTo={0} onChange={(exposure) => set({ exposure })} />
-            <Slider label="Shadow" value={a.shadow} min={-100} max={100} suffix="%" resetTo={0} onChange={(shadow) => set({ shadow })} />
-            <Slider label="Highlight" value={a.highlight} min={-100} max={100} suffix="%" resetTo={0} onChange={(highlight) => set({ highlight })} />
-            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">Advanced</h5>
-            <Slider label="Vibrance" value={a.vibrance} min={-100} max={100} resetTo={0} onChange={(vibrance) => set({ vibrance })} />
-            <Slider label="Saturation" value={a.saturation} min={-100} max={100} resetTo={20} onChange={(saturation) => set({ saturation })} />
+            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">{tr("adjustmentEditor.edgeGlow")}</h5>
+            <Slider label={tr("common.radius")} value={a.radius} min={0} max={30} step={0.5} suffix="mm" resetTo={4} onChange={(radius) => set({ radius })} />
+            <Slider label={tr("adjustmentEditor.strengthDetail")} value={a.detail} min={0} max={100} suffix="%" resetTo={30} onChange={(detail) => set({ detail })} />
+            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">{tr("adjustmentEditor.toneAndDetail")}</h5>
+            <Slider label={tr("adjustmentEditor.gamma")} value={a.gamma} min={0.1} max={2} step={0.01} resetTo={1} onChange={(gamma) => set({ gamma })} />
+            <Slider label={tr("common.exposure")} value={a.exposure} min={-5} max={5} step={0.05} resetTo={0} onChange={(exposure) => set({ exposure })} />
+            <Slider label={tr("adjustmentEditor.shadow")} value={a.shadow} min={-100} max={100} suffix="%" resetTo={0} onChange={(shadow) => set({ shadow })} />
+            <Slider label={tr("adjustmentEditor.highlight")} value={a.highlight} min={-100} max={100} suffix="%" resetTo={0} onChange={(highlight) => set({ highlight })} />
+            <h5 className="text-[11px] font-semibold text-[var(--text-dim)]">{tr("adjustmentEditor.advanced")}</h5>
+            <Slider label={tr("common.vibrance")} value={a.vibrance} min={-100} max={100} resetTo={0} onChange={(vibrance) => set({ vibrance })} />
+            <Slider label={tr("common.saturation")} value={a.saturation} min={-100} max={100} resetTo={20} onChange={(saturation) => set({ saturation })} />
           </>
         );
     }
@@ -642,9 +645,9 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
       )}
       <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-3">
         {!def.fill && (
-          <Toggle label="Clip to layer below (affect only that layer)" checked={clip} onChange={onClipChange} />
+          <Toggle label={tr("adjustmentEditor.clipToLayerBelowAffectOnly")} checked={clip} onChange={onClipChange} />
         )}
-        <Button onClick={() => onChange(createAdjustment(a.kind))}>Reset to defaults</Button>
+        <Button onClick={() => onChange(createAdjustment(a.kind))}>{tr("adjustmentEditor.resetToDefaults")}</Button>
       </div>
     </div>
   );

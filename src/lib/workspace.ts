@@ -23,6 +23,9 @@ import type { AnnotationPrefs } from "./annotations/model";
 import { DEFAULT_ANNOTATION_PREFS, normalizeAnnotationPrefs } from "./annotations/model";
 import type { SlicePrefs } from "./slices";
 import { DEFAULT_SLICE_PREFS, normalizeSlicePrefs } from "./slices";
+import type { ColorPrefs } from "./color/prefs";
+import { DEFAULT_COLOR_PREFS, normalizeColorPrefs } from "./color/prefs";
+import { tr } from "../i18n";
 
 /**
  * The editor's own layout and preferences — which panels are open, where
@@ -35,20 +38,20 @@ export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "a
 export type DockSide = "left" | "right";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
-  layers: "Layers",
-  properties: "Properties",
-  brush: "Brush settings",
-  fonts: "Fonts",
-  print: "Print run",
-  ai: "Generative AI",
-  paths: "Paths",
-  history: "History",
-  character: "Character",
-  navigator: "Navigator",
-  actions: "Actions",
-  channels: "Channels",
-  timeline: "Timeline",
-  spelling: "Spelling",
+  get layers() { return tr("workspace.layers"); },
+  get properties() { return tr("workspace.properties"); },
+  get brush() { return tr("workspace.brushSettings"); },
+  get fonts() { return tr("workspace.fonts"); },
+  get print() { return tr("workspace.printRun"); },
+  get ai() { return tr("workspace.generativeAi"); },
+  get paths() { return tr("workspace.paths"); },
+  get history() { return tr("workspace.history"); },
+  get character() { return tr("common.character"); },
+  get navigator() { return tr("workspace.navigator"); },
+  get actions() { return tr("common.actions"); },
+  get channels() { return tr("common.channels"); },
+  get timeline() { return tr("workspace.timeline"); },
+  get spelling() { return tr("workspace.spelling"); },
 };
 
 /**
@@ -112,8 +115,6 @@ export const DEFAULT_LAYERS_PANEL: LayersPanelPrefs = {
   showBlending: true,
 };
 
-export type CanvasBackdrop = "default" | "light" | "dark" | "checker";
-export type Corners = "sharp" | "default" | "round";
 
 /**
  * How the Type tool styles new text. The first five are always set; the rest
@@ -301,8 +302,6 @@ export interface WorkspacePrefs {
    * kept across a reload — an editor that opens with no menus is a puzzle.
    */
   focusMode: boolean;
-  canvasBackdrop: CanvasBackdrop;
-  corners: Corners;
   /** Designs shown as tabs. Closing a tab never deletes the design. */
   openDesignIds: string[];
   /** Last properties category used for each kind of selection. */
@@ -320,6 +319,8 @@ export interface WorkspacePrefs {
   annotations: AnnotationPrefs;
   /** View ▸ Slices: show the slices on the canvas while other tools are in use. */
   slices: SlicePrefs;
+  /** Colour management: soft-proofing, the gamut warning and the print condition they use. */
+  color: ColorPrefs;
   /** Panel arrangements saved under a name (Window ▸ Workspace). The presets are built in, not stored. */
   workspaces: SavedWorkspace[];
   /** The workspace last picked or saved: a preset's id or a saved one's. */
@@ -470,8 +471,6 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
   optionsBarOverflow: "wrap",
   autoCompact: true,
   focusMode: false,
-  canvasBackdrop: "default",
-  corners: "default",
   openDesignIds: [],
   propertiesTab: {},
   alignTarget: "selection",
@@ -483,6 +482,7 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
   guides: { ...DEFAULT_GUIDE_PREFS },
   annotations: { ...DEFAULT_ANNOTATION_PREFS },
   slices: { ...DEFAULT_SLICE_PREFS },
+  color: { ...DEFAULT_COLOR_PREFS },
   workspaces: [],
   activeWorkspace: DEFAULT_WORKSPACE_ID,
 });
@@ -647,12 +647,6 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
     optionsBarOverflow: asEnum(value.optionsBarOverflow, ["wrap", "scroll"] as const, base.optionsBarOverflow),
     autoCompact: asBoolean(value.autoCompact, base.autoCompact),
     focusMode: false,
-    canvasBackdrop: asEnum(
-      value.canvasBackdrop,
-      ["default", "light", "dark", "checker"] as const,
-      base.canvasBackdrop
-    ),
-    corners: asEnum(value.corners, ["sharp", "default", "round"] as const, base.corners),
     openDesignIds: Array.isArray(value.openDesignIds)
       ? value.openDesignIds.filter((id): id is string => typeof id === "string").slice(0, 100)
       : [],
@@ -701,6 +695,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
     guides: normalizeGuidePrefs(value.guides),
     annotations: normalizeAnnotationPrefs(value.annotations),
     slices: normalizeSlicePrefs(value.slices),
+    color: normalizeColorPrefs(value.color),
     workspaces: normalizeSavedWorkspaces(value.workspaces, layoutOf(base)),
     activeWorkspace: typeof value.activeWorkspace === "string" && /^(user:)?[\w-]{1,40}$/.test(value.activeWorkspace) ? value.activeWorkspace : DEFAULT_WORKSPACE_ID,
   };
@@ -1245,17 +1240,10 @@ const loadWorkspace = (): WorkspacePrefs => {
   }
 };
 
-export const RADIUS_PX: Record<Corners, string> = {
-  sharp: "2px",
-  default: "7px",
-  round: "12px",
-};
-
 export const useWorkspace = () => {
   const [prefs, setPrefs] = useState<WorkspacePrefs>(loadWorkspace);
 
   useEffect(() => {
-    document.documentElement.style.setProperty("--radius", RADIUS_PX[prefs.corners]);
     try {
       localStorage.setItem(WORKSPACE_KEY, JSON.stringify(prefs));
     } catch {
@@ -1322,6 +1310,8 @@ export const useWorkspace = () => {
         scratch: p.scratch,
         // Resetting the layout must never switch off what protects the work.
         autosave: p.autosave,
+        // The print condition is a choice about the printer, not about where panels sit.
+        color: p.color,
         layersPanel: p.layersPanel,
         // Saved workspaces are the user's own work too.
         workspaces: p.workspaces,

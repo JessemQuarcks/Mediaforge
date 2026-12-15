@@ -23,6 +23,7 @@ import { fingerprint } from "../scratch/pager";
 import { ScratchFullError } from "../scratch/store";
 import { asNumber, asString, isRecord } from "../sanitize";
 import type { AutosaveDisk } from "./disks";
+import { tr } from "../../i18n";
 
 const INDEX = "index";
 const VERSION = "v-";
@@ -116,7 +117,7 @@ export class AutosaveError extends Error {
     readonly reason: "full" | "error"
   ) {
     super(message);
-    this.name = "AutosaveError";
+    this.name = tr("autosave.store.autosaveerror");
   }
 }
 
@@ -222,9 +223,9 @@ export class AutosaveStore {
   private async readManifest(id: string): Promise<{ file: ProjectFile; chars: number }> {
     const text = await this.disk.get(versionKey(id));
     const parsed: unknown = JSON.parse(text);
-    if (!isProjectFile(parsed) || !isRecord(parsed.body)) throw new Error("Not an autosave version.");
+    if (!isProjectFile(parsed) || !isRecord(parsed.body)) throw new Error(tr("autosave.store.notAnAutosaveVersion"));
     const file = parsed as unknown as ProjectFile;
-    if (!isIntact(file)) throw new Error("The autosave version is damaged.");
+    if (!isIntact(file)) throw new Error(tr("autosave.store.theAutosaveVersionIsDamaged"));
     return { file, chars: text.length };
   }
 
@@ -325,7 +326,7 @@ export class AutosaveStore {
       try {
         await write();
       } catch (e) {
-        if (!(e instanceof ScratchFullError)) throw new AutosaveError(e instanceof Error ? e.message : "The autosave could not be written.", "error");
+        if (!(e instanceof ScratchFullError)) throw new AutosaveError(e instanceof Error ? e.message : tr("autosave.store.theAutosaveCouldNotBeWritten"), "error");
         // Full: give up the automatic checkpoints for room, and try once more.
         const spare = this.list.slice(1).filter((v) => v.checkpoint !== "manual");
         if (spare.length === 0) throw new AutosaveError(e.message, "full");
@@ -335,7 +336,7 @@ export class AutosaveStore {
         try {
           await write();
         } catch (again) {
-          throw new AutosaveError(again instanceof Error ? again.message : "The autosave could not be written.", again instanceof ScratchFullError ? "full" : "error");
+          throw new AutosaveError(again instanceof Error ? again.message : tr("autosave.store.theAutosaveCouldNotBeWritten"), again instanceof ScratchFullError ? "full" : "error");
         }
       }
 
@@ -380,7 +381,7 @@ export class AutosaveStore {
     const { file } = await this.readManifest(id);
     const whole = await inflate(file, async (ref) => {
       const text = await this.disk.get(blobKey(ref));
-      if (fingerprint(text) !== ref) throw new Error("A picture in the autosave is damaged.");
+      if (fingerprint(text) !== ref) throw new Error(tr("autosave.store.aPictureInTheAutosaveIs"));
       return text;
     });
     return openProject(whole);

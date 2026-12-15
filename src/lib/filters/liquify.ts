@@ -9,6 +9,7 @@
  * the small preview and the full-size result alike.
  */
 import type { LiquifyBrush, LiquifyFace, LiquifyFaceAdjust, LiquifyGrid, LiquifySettings, LiquifyTool } from "../../types";
+import { tr } from "../../i18n";
 
 /** Nodes along the layer's longer side. */
 export const MESH_MAX = 257;
@@ -38,18 +39,18 @@ export interface LiquifyToolDef {
 }
 
 export const LIQUIFY_TOOLS: LiquifyToolDef[] = [
-  { tool: "forwardWarp", label: "Forward Warp Tool", key: "W", brush: true, timed: false, description: "Pushes pixels forward as you drag. Shift-click draws a straight push from the last point." },
-  { tool: "reconstruct", label: "Reconstruct Tool", key: "R", brush: true, timed: true, description: "Paints the distortion away, back towards the original." },
-  { tool: "smooth", label: "Smooth Tool", key: "E", brush: true, timed: true, description: "Evens out a distortion so its bumps and kinks blend." },
-  { tool: "twirl", label: "Twirl Clockwise Tool", key: "C", brush: true, timed: true, description: "Rotates pixels clockwise while you hold or drag. Hold Alt to twirl counter-clockwise." },
-  { tool: "pucker", label: "Pucker Tool", key: "S", brush: true, timed: true, description: "Pulls pixels towards the centre of the brush. Hold Alt to bloat." },
-  { tool: "bloat", label: "Bloat Tool", key: "B", brush: true, timed: true, description: "Pushes pixels away from the centre of the brush. Hold Alt to pucker." },
-  { tool: "pushLeft", label: "Push Left Tool", key: "O", brush: true, timed: false, description: "Moves pixels to the left of the way you drag (drag up: left; down: right). Hold Alt to push the other way." },
-  { tool: "freeze", label: "Freeze Mask Tool", key: "F", brush: true, timed: false, description: "Paints a mask over areas the other tools must leave alone. Hold Alt to thaw." },
-  { tool: "thaw", label: "Thaw Mask Tool", key: "D", brush: true, timed: false, description: "Erases the freeze mask. Hold Alt to freeze." },
-  { tool: "face", label: "Face Tool", key: "A", brush: false, timed: false, description: "Drag the handles on a face — eyes, nose, mouth, face shape — or the dots to put them on the features." },
-  { tool: "hand", label: "Hand Tool", key: "H", brush: false, timed: false, description: "Drag to move around the picture. Hold Space with any tool." },
-  { tool: "zoom", label: "Zoom Tool", key: "Z", brush: false, timed: false, description: "Click to zoom in, Alt-click to zoom out." },
+  { tool: "forwardWarp", get label() { return tr("filters.liquify.forwardWarpTool"); }, key: "W", brush: true, timed: false, get description() { return tr("filters.liquify.pushesPixelsForwardAsYouDrag"); } },
+  { tool: "reconstruct", get label() { return tr("filters.liquify.reconstructTool"); }, key: "R", brush: true, timed: true, get description() { return tr("filters.liquify.paintsTheDistortionAwayBackTowards"); } },
+  { tool: "smooth", get label() { return tr("filters.liquify.smoothTool"); }, key: "E", brush: true, timed: true, get description() { return tr("filters.liquify.evensOutADistortionSoIts"); } },
+  { tool: "twirl", get label() { return tr("filters.liquify.twirlClockwiseTool"); }, key: "C", brush: true, timed: true, get description() { return tr("filters.liquify.rotatesPixelsClockwiseWhileYouHold"); } },
+  { tool: "pucker", get label() { return tr("filters.liquify.puckerTool"); }, key: "S", brush: true, timed: true, get description() { return tr("filters.liquify.pullsPixelsTowardsTheCentreOf"); } },
+  { tool: "bloat", get label() { return tr("filters.liquify.bloatTool"); }, key: "B", brush: true, timed: true, get description() { return tr("filters.liquify.pushesPixelsAwayFromTheCentre"); } },
+  { tool: "pushLeft", get label() { return tr("filters.liquify.pushLeftTool"); }, key: "O", brush: true, timed: false, get description() { return tr("filters.liquify.movesPixelsToTheLeftOf"); } },
+  { tool: "freeze", get label() { return tr("filters.liquify.freezeMaskTool"); }, key: "F", brush: true, timed: false, get description() { return tr("filters.liquify.paintsAMaskOverAreasThe"); } },
+  { tool: "thaw", get label() { return tr("filters.liquify.thawMaskTool"); }, key: "D", brush: true, timed: false, get description() { return tr("filters.liquify.erasesTheFreezeMaskHoldAlt"); } },
+  { tool: "face", get label() { return tr("filters.liquify.faceTool"); }, key: "A", brush: false, timed: false, get description() { return tr("filters.liquify.dragTheHandlesOnAFace"); } },
+  { tool: "hand", get label() { return tr("filters.liquify.handTool"); }, key: "H", brush: false, timed: false, get description() { return tr("filters.liquify.dragToMoveAroundThePicture"); } },
+  { tool: "zoom", get label() { return tr("filters.liquify.zoomTool"); }, key: "Z", brush: false, timed: false, get description() { return tr("filters.liquify.clickToZoomInAltClick"); } },
 ];
 
 export const liquifyToolDef = (tool: LiquifyTool) => LIQUIFY_TOOLS.find((t) => t.tool === tool) ?? LIQUIFY_TOOLS[0];
@@ -67,42 +68,42 @@ export interface FaceControl {
 export const FACE_GROUPS: { group: "eyes" | "nose" | "mouth" | "shape"; label: string; controls: FaceControl[] }[] = [
   {
     group: "eyes",
-    label: "Eyes",
+    get label() { return tr("filters.liquify.eyes"); },
     controls: [
-      { key: "eyeSizeL", pair: "eyeSizeR", label: "Eye Size" },
-      { key: "eyeHeightL", pair: "eyeHeightR", label: "Eye Height" },
-      { key: "eyeWidthL", pair: "eyeWidthR", label: "Eye Width" },
-      { key: "eyeTiltL", pair: "eyeTiltR", label: "Eye Tilt" },
-      { key: "eyeDistance", label: "Eye Distance" },
+      { key: "eyeSizeL", pair: "eyeSizeR", get label() { return tr("filters.liquify.eyeSize"); } },
+      { key: "eyeHeightL", pair: "eyeHeightR", get label() { return tr("filters.liquify.eyeHeight"); } },
+      { key: "eyeWidthL", pair: "eyeWidthR", get label() { return tr("filters.liquify.eyeWidth"); } },
+      { key: "eyeTiltL", pair: "eyeTiltR", get label() { return tr("filters.liquify.eyeTilt"); } },
+      { key: "eyeDistance", get label() { return tr("filters.liquify.eyeDistance"); } },
     ],
   },
   {
     group: "nose",
-    label: "Nose",
+    get label() { return tr("filters.liquify.nose"); },
     controls: [
-      { key: "noseHeight", label: "Nose Height" },
-      { key: "noseWidth", label: "Nose Width" },
+      { key: "noseHeight", get label() { return tr("filters.liquify.noseHeight"); } },
+      { key: "noseWidth", get label() { return tr("filters.liquify.noseWidth"); } },
     ],
   },
   {
     group: "mouth",
-    label: "Mouth",
+    get label() { return tr("filters.liquify.mouth"); },
     controls: [
-      { key: "smile", label: "Smile" },
-      { key: "upperLip", label: "Upper Lip" },
-      { key: "lowerLip", label: "Lower Lip" },
-      { key: "mouthWidth", label: "Mouth Width" },
-      { key: "mouthHeight", label: "Mouth Height" },
+      { key: "smile", get label() { return tr("filters.liquify.smile"); } },
+      { key: "upperLip", get label() { return tr("filters.liquify.upperLip"); } },
+      { key: "lowerLip", get label() { return tr("filters.liquify.lowerLip"); } },
+      { key: "mouthWidth", get label() { return tr("filters.liquify.mouthWidth"); } },
+      { key: "mouthHeight", get label() { return tr("filters.liquify.mouthHeight"); } },
     ],
   },
   {
     group: "shape",
-    label: "Face Shape",
+    get label() { return tr("filters.liquify.faceShape"); },
     controls: [
-      { key: "forehead", label: "Forehead" },
-      { key: "chinHeight", label: "Chin Height" },
-      { key: "jawline", label: "Jawline" },
-      { key: "faceWidth", label: "Face Width" },
+      { key: "forehead", get label() { return tr("filters.liquify.forehead"); } },
+      { key: "chinHeight", get label() { return tr("filters.liquify.chinHeight"); } },
+      { key: "jawline", get label() { return tr("filters.liquify.jawline"); } },
+      { key: "faceWidth", get label() { return tr("filters.liquify.faceWidth"); } },
     ],
   },
 ];
@@ -155,8 +156,8 @@ export const liquifyActive = (s: LiquifySettings) => !!s.mesh || s.faces.some(fa
 /** "Warp mesh + 2 faces" */
 export const liquifyLabel = (s: LiquifySettings): string => {
   const faces = s.faces.filter(faceAdjusted).length;
-  const parts = [...(s.mesh ? ["Warp mesh"] : []), ...(faces ? [`${faces} face${faces === 1 ? "" : "s"}`] : []), ...(s.freeze ? ["Freeze mask"] : [])];
-  return parts.length ? parts.join(" + ") : "No distortion";
+  const parts = [...(s.mesh ? [tr("filters.liquify.warpMesh")] : []), ...(faces ? [tr("filters.liquify.facesFace", { faces })] : []), ...(s.freeze ? [tr("filters.liquify.freezeMask")] : [])];
+  return parts.length ? parts.join(" + ") : tr("filters.liquify.noDistortion");
 };
 
 /** The mesh for a layer `aspect` times as wide as it is tall: square cells, MESH_MAX nodes along the longer side. */

@@ -15,6 +15,7 @@ import { SHAPE_ICONS } from "../lib/shapes";
 import { Icon } from "./icons";
 import { BLEND_MODE_GROUPS, blendModeLabel, enabledStyles, styleLabel } from "../lib/layerStyle";
 import type { IconName } from "./icons";
+import { perLocale, tr } from "../i18n";
 
 const TYPE_ICON: Record<ElementType, IconName> = {
   text: "text",
@@ -29,14 +30,14 @@ const TYPE_ICON: Record<ElementType, IconName> = {
 
 /** Kind filters. Icons only — the name shows on hover. */
 const FILTERS: { type: ElementType; label: string; icon: IconName }[] = [
-  { type: "text", label: "Text layers", icon: "text" },
-  { type: "number", label: "Serial numbers", icon: "number" },
-  { type: "barcode", label: "Barcodes & QR codes", icon: "barcode" },
-  { type: "shape", label: "Shapes", icon: "shape" },
-  { type: "image", label: "Images", icon: "image" },
-  { type: "raster", label: "Pixel (brush) layers", icon: "pixels" },
-  { type: "adjustment", label: "Fill & adjustment layers", icon: "adjust" },
-  { type: "smart", label: "Smart objects", icon: "smart" },
+  { type: "text", get label() { return tr("layerList.textLayers"); }, icon: "text" },
+  { type: "number", get label() { return tr("layerList.serialNumbers"); }, icon: "number" },
+  { type: "barcode", get label() { return tr("layerList.barcodesQrCodes"); }, icon: "barcode" },
+  { type: "shape", get label() { return tr("common.shapes"); }, icon: "shape" },
+  { type: "image", get label() { return tr("layerList.images"); }, icon: "image" },
+  { type: "raster", get label() { return tr("layerList.pixelBrushLayers"); }, icon: "pixels" },
+  { type: "adjustment", get label() { return tr("layerList.fillAdjustmentLayers"); }, icon: "adjust" },
+  { type: "smart", get label() { return tr("layerList.smartObjects"); }, icon: "smart" },
 ];
 
 const iconFor = (el: LabelElement): IconName =>
@@ -114,7 +115,7 @@ export interface LayerListProps {
 }
 
 /** Every blend mode, in Photoshop's groups. Built once: each row's menu shares it. */
-const BLEND_OPTIONS = BLEND_MODE_GROUPS.map((group, i) => [
+const BLEND_OPTIONS = perLocale(() => BLEND_MODE_GROUPS.map((group, i) => [
   i > 0 && (
     <option key={`sep-${i}`} disabled>
       ──────
@@ -125,7 +126,7 @@ const BLEND_OPTIONS = BLEND_MODE_GROUPS.map((group, i) => [
       {m.label}
     </option>
   )),
-]);
+]));
 
 /** Smart filter rows: the top half drops above, the bottom half below. */
 const halfFor = (event: React.DragEvent): "above" | "below" => {
@@ -155,13 +156,13 @@ const RowOpacity = ({ name, value, onChange }: { name: string; value: number; on
     if (!editing) setDraft(String(value));
   }, [value, editing]);
   return (
-    <span className="relative flex shrink-0 items-center" title="Opacity">
+    <span className="relative flex shrink-0 items-center" title={tr("common.opacity")}>
       <input
         type="number"
         min={0}
         max={100}
         step={1}
-        aria-label={`Opacity of ${name}`}
+        aria-label={tr("layerList.opacityOfName", { name })}
         value={draft}
         onFocus={() => setEditing(true)}
         onBlur={() => setEditing(false)}
@@ -454,7 +455,7 @@ const LayerList = ({
   const nameEditor = (id: string, name: string) => (
     <input
       autoFocus
-      aria-label={`Rename ${name}`}
+      aria-label={tr("layerList.renameName", { name })}
       defaultValue={name}
       className="layer-row-field min-w-0 flex-1 rounded-[4px] border border-[var(--accent)] bg-[var(--surface-2)] px-1.5 py-1 text-[12px] text-[var(--text)] outline-none"
       onFocus={(e) => e.target.select()}
@@ -500,14 +501,14 @@ const LayerList = ({
     select(id, e);
   };
 
-  const ROW_TIP = "Click to select · Shift-click for a range · Ctrl-click to toggle · double-click to rename · drag to reorder";
+  const ROW_TIP = tr("layerList.clickToSelectShiftClickFor");
 
   const eye = (id: string, name: string, visible: boolean, dim: boolean, tag?: string) => (
     <button
       type="button"
       style={{ width: EYE_W, ...(tag ? { backgroundColor: `${tag}40`, boxShadow: `inset 3px 0 0 ${tag}` } : {}) }}
-      title={`${visible ? `Hide ${name}` : `Show ${name}`} · drag across eyes to switch several · Alt-click to show only this`}
-      aria-label={visible ? `Hide ${name}` : `Show ${name}`}
+      title={tr("layerList.hideNameDragAcrossEyesTo", { name, visible })}
+      aria-label={visible ? tr("layerList.hideName", { name }) : tr("layerList.showName", { name })}
       draggable={false}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -567,13 +568,13 @@ const LayerList = ({
     const allOn = effects.some((x) => x.enabled);
     const indent = { paddingLeft: EYE_W + depth * INDENT + 4 };
     return (
-      <ul aria-label={`Effects on ${el.name}`} className="flex flex-col gap-px pb-1">
+      <ul aria-label={tr("layerList.effectsOnName", { name: el.name })} className="flex flex-col gap-px pb-1">
         <li>
           <div className="flex items-center gap-1 rounded-[5px] pr-1 text-[var(--text-faint)] hover:bg-[var(--surface-3)]" style={indent}>
             <button
               type="button"
-              aria-label={allOn ? `Turn off all effects on ${el.name}` : `Turn on effects on ${el.name}`}
-              title={allOn ? "Turn all effects off" : "Turn all effects on"}
+              aria-label={allOn ? tr("layerList.turnOffAllEffectsOnName", { name: el.name }) : tr("layerList.turnOnEffectsName", { name: el.name })}
+              title={allOn ? tr("layerList.turnAllEffectsOff") : tr("layerList.turnAllEffectsOn")}
               onClick={() => onEffectToggle(el.id, null)}
               className="flex h-6 w-6 items-center justify-center rounded-[5px] hover:text-[var(--text)]"
             >
@@ -584,7 +585,7 @@ const LayerList = ({
               onClick={() => onEffectOpen(el.id)}
               className="flex flex-1 items-center gap-1.5 py-1 text-left text-[11px] italic"
             >
-              <Icon name="fx" size={12} /> Effects
+              <Icon name="fx" size={12} /> {tr("common.effects")}
             </button>
           </div>
         </li>
@@ -602,9 +603,9 @@ const LayerList = ({
               >
                 <button
                   type="button"
-                  aria-label={fx.enabled ? `Turn off ${label}` : `Turn on ${label}`}
+                  aria-label={fx.enabled ? tr("layerList.turnOffLabel", { label }) : tr("layerList.turnOnLabel", { label })}
                   aria-pressed={fx.enabled}
-                  title={fx.enabled ? "Turn effect off" : "Turn effect on"}
+                  title={fx.enabled ? tr("layerList.turnEffectOff") : tr("layerList.turnEffectOn")}
                   onClick={() => onEffectToggle(el.id, fx.id)}
                   className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:text-[var(--text)]"
                 >
@@ -621,8 +622,8 @@ const LayerList = ({
                 <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                   <button
                     type="button"
-                    aria-label={`Duplicate ${label}`}
-                    title="Duplicate effect"
+                    aria-label={tr("layerList.duplicateLabel", { label })}
+                    title={tr("layerList.duplicateEffect")}
                     onClick={() => onEffectDuplicate(el.id, fx.id)}
                     className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
                   >
@@ -630,8 +631,8 @@ const LayerList = ({
                   </button>
                   <button
                     type="button"
-                    aria-label={`Delete ${label}`}
-                    title="Delete effect"
+                    aria-label={tr("layerList.deleteLabel", { label })}
+                    title={tr("layerList.deleteEffect")}
                     onClick={() => onEffectDelete(el.id, fx.id)}
                     className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                   >
@@ -654,7 +655,7 @@ const LayerList = ({
     const mask = el.filterMask;
     const btn = "flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:text-[var(--text)]";
     return (
-      <ul aria-label={`Smart filters on ${el.name}`} className="flex flex-col gap-px pb-1">
+      <ul aria-label={tr("layerList.smartFiltersOnName", { name: el.name })} className="flex flex-col gap-px pb-1">
         <li>
           <div
             className="flex items-center gap-1 rounded-[5px] pr-1 text-[var(--text-faint)] hover:bg-[var(--surface-3)]"
@@ -666,9 +667,9 @@ const LayerList = ({
           >
             <button
               type="button"
-              aria-label={allOn ? `Turn off all smart filters on ${el.name}` : `Turn on smart filters on ${el.name}`}
+              aria-label={allOn ? tr("layerList.turnOffAllSmartFiltersOn", { name: el.name }) : tr("layerList.turnOnSmartFiltersName", { name: el.name })}
               aria-pressed={allOn}
-              title={allOn ? "Hide all smart filters" : "Show smart filters"}
+              title={allOn ? tr("layerList.hideAllSmartFilters") : tr("layerList.showSmartFilters")}
               onClick={() => onSmartFilterToggle?.(el.id, null)}
               className={btn}
             >
@@ -677,8 +678,8 @@ const LayerList = ({
             {mask && (
               <button
                 type="button"
-                aria-label={`Filter mask of ${el.name}${mask.enabled ? "" : " (disabled)"}`}
-                title="Filter mask · where the smart filters show (white) · Shift-click to disable · Ctrl-click to load as a selection · right-click for more"
+                aria-label={tr("layerList.filterMaskOfNameDisabled", { name: el.name, enabled: mask.enabled })}
+                title={tr("layerList.filterMaskWhereTheSmartFilters")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onFilterMaskClick?.(el.id, e);
@@ -694,7 +695,7 @@ const LayerList = ({
               </button>
             )}
             <span className={`flex flex-1 items-center gap-1.5 py-1 text-[11px] italic ${allOn ? "" : "opacity-50"}`}>
-              <Icon name="filter" size={11} /> Smart Filters
+              <Icon name="filter" size={11} /> {tr("layerList.smartFilters")}
             </span>
           </div>
         </li>
@@ -748,9 +749,9 @@ const LayerList = ({
               >
                 <button
                   type="button"
-                  aria-label={f.enabled ? `Turn off ${label}` : `Turn on ${label}`}
+                  aria-label={f.enabled ? tr("layerList.turnOffLabel", { label }) : tr("layerList.turnOnLabel", { label })}
                   aria-pressed={f.enabled}
-                  title={f.enabled ? "Turn smart filter off" : "Turn smart filter on"}
+                  title={f.enabled ? tr("layerList.turnSmartFilterOff") : tr("layerList.turnSmartFilterOn")}
                   onClick={() => onSmartFilterToggle?.(el.id, f.id)}
                   className={btn}
                 >
@@ -758,7 +759,7 @@ const LayerList = ({
                 </button>
                 <button
                   type="button"
-                  title={`${settingsSummary(f.settings)} · double-click to edit · drag to reorder`}
+                  title={tr("layerList.settingsDoubleClickToEditDrag", { settings: settingsSummary(f.settings) })}
                   onDoubleClick={() => onSmartFilterEdit?.(el.id, f.id)}
                   className={`min-w-0 flex-1 truncate py-1 text-left text-[11px] ${f.enabled && allOn ? "" : "line-through opacity-50"}`}
                 >
@@ -771,8 +772,8 @@ const LayerList = ({
                 </button>
                 <button
                   type="button"
-                  aria-label={`Blending options for ${label}`}
-                  title="Smart filter blending options (mode and opacity)"
+                  aria-label={tr("layerList.blendingOptionsForLabel", { label })}
+                  title={tr("layerList.smartFilterBlendingOptionsModeAnd")}
                   onClick={() => onSmartFilterBlending?.(el.id, f.id)}
                   className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
                 >
@@ -793,7 +794,7 @@ const LayerList = ({
     <div className="flex min-h-0 flex-1 flex-col">
       <div
         role="group"
-        aria-label="Filter layers by kind"
+        aria-label={tr("layerList.filterLayersByKind")}
         className="flex shrink-0 items-center gap-0.5 border-b border-[var(--border)] px-2 py-1.5"
       >
         {FILTERS.map((f) => (
@@ -814,11 +815,11 @@ const LayerList = ({
               onClick={() => setFilters([])}
               className="rounded-[4px] px-1.5 text-[10.5px] text-[var(--text-faint)] hover:text-[var(--accent)]"
             >
-              Clear
+              {tr("common.clear")}
             </button>
           )}
           {onOptions && (
-            <IconTip end label="Layers panel options" icon="gear" pressed={optionsOpen} onClick={() => setOptionsOpen(true)} />
+            <IconTip end label={tr("layerList.layersPanelOptions")} icon="gear" pressed={optionsOpen} onClick={() => setOptionsOpen(true)} />
           )}
         </span>
       </div>
@@ -826,8 +827,8 @@ const LayerList = ({
       {rows.length === 0 ? (
         <p className="m-3 rounded-[var(--radius)] border border-dashed border-[var(--border)] px-3 py-4 text-center text-[11px] leading-relaxed text-[var(--text-faint)]">
           {filtering
-            ? "No layers of that kind."
-            : "No layers yet. Pick a tool on the left or drop an image on the canvas."}
+            ? tr("layerList.noLayersOfThatKind")
+            : tr("layerList.noLayersYetPickATool")}
         </p>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" {...tailProps()}>
@@ -835,7 +836,7 @@ const LayerList = ({
             ref={listRef}
             // While rows are dragged their fields let the pointer through, so every part of a row is a drop target.
             className={`flex flex-col gap-0.5 p-2 ${draggedIds.length ? "layers-dragging" : ""}`}
-            aria-label="Layers"
+            aria-label={tr("layerList.layers")}
             // Between rows (and over a layer's effects) the last row's drop still stands.
             onDragOver={(e) => {
               e.stopPropagation();
@@ -875,7 +876,7 @@ const LayerList = ({
                       {indent}
                       <button
                         type="button"
-                        aria-label={g.collapsed ? `Expand ${g.name}` : `Collapse ${g.name}`}
+                        aria-label={g.collapsed ? tr("layerList.expandName", { name: g.name }) : tr("layerList.collapseName", { name: g.name })}
                         aria-expanded={!g.collapsed}
                         onClick={() => onToggleCollapse(g.id)}
                         className="flex w-6 shrink-0 items-center justify-center self-stretch text-[var(--text-faint)] hover:text-[var(--text)]"
@@ -937,9 +938,9 @@ const LayerList = ({
                       className="ml-1 mr-2 flex shrink-0 items-center gap-1"
                       title={
                         el.type === "smart"
-                          ? "Smart object · double-click to edit its contents"
+                          ? tr("layerList.smartObjectDoubleClickToEdit")
                           : onBlendingOptions
-                            ? "Double-click for blending options and layer styles"
+                            ? tr("layerList.doubleClickForBlendingOptionsAnd")
                             : undefined
                       }
                       onDoubleClick={(e) => {
@@ -949,8 +950,8 @@ const LayerList = ({
                       }}
                     >
                       {el.type === "adjustment" && el.clip && (
-                        <span className="shrink-0 text-[var(--text-faint)]" title="Clipped to the layer below">
-                          ↓<span className="sr-only">clipped to the layer below</span>
+                        <span className="shrink-0 text-[var(--text-faint)]" title={tr("layerList.clippedToTheLayerBelow")}>
+                          ↓<span className="sr-only">{tr("layerList.clippedToTheLayerBelow2")}</span>
                         </span>
                       )}
                       {thumb > 0 && thumbBase ? (
@@ -979,15 +980,15 @@ const LayerList = ({
                     {el.mask && (
                       <span className="mr-2 flex shrink-0 items-center gap-1">
                         {thumb >= 56 && (
-                          <span aria-hidden="true" className="text-[var(--text-faint)]" title="The mask moves with the layer">
+                          <span aria-hidden="true" className="text-[var(--text-faint)]" title={tr("layerList.theMaskMovesWithTheLayer")}>
                             <Icon name="link" size={10} />
                           </span>
                         )}
                         <button
                           type="button"
-                          aria-label={`Mask of ${el.name}${el.mask.enabled ? "" : " (disabled)"}`}
+                          aria-label={tr("layerList.maskOfNameDisabled", { name: el.name, enabled: el.mask.enabled })}
                           aria-pressed={maskTarget === el.id}
-                          title="Layer mask · click to paint on it (white reveals, black hides) · Shift-click to disable · Ctrl-click to load as a selection · right-click for more"
+                          title={tr("layerList.layerMaskClickToPaintOn")}
                           onClick={(e) => {
                             e.stopPropagation();
                             onMaskClick(el.id, e);
@@ -1034,8 +1035,8 @@ const LayerList = ({
                         {el.linkId && (linkSizes?.get(el.linkId) ?? 0) > 1 && (
                           <button
                             type="button"
-                            aria-label={`${el.name} is linked to ${(linkSizes?.get(el.linkId) ?? 0) - 1} more — go to the next`}
-                            title={`Linked: the same layer on ${(linkSizes?.get(el.linkId) ?? 0) - 1} more ${(linkSizes?.get(el.linkId) ?? 0) === 2 ? "design" : "designs"} · click to go to the next`}
+                            aria-label={tr("layerList.nameIsLinkedToLinkidMore", { name: el.name, linkId: (linkSizes?.get(el.linkId) ?? 0) - 1 })}
+                            title={tr("layerList.linkedTheSameLayerOnLinkid", { linkId: (linkSizes?.get(el.linkId) ?? 0) - 1, linkId2: (linkSizes?.get(el.linkId) ?? 0) === 2 })}
                             onClick={(e) => {
                               e.stopPropagation();
                               onStepLinked?.(el.id);
@@ -1046,37 +1047,37 @@ const LayerList = ({
                             <span aria-hidden="true">{linkSizes?.get(el.linkId)}</span>
                           </button>
                         )}
-                        {el.vectorMask && <Badge icon="vectorMask" title="Has a vector mask" label="has a vector mask" />}
+                        {el.vectorMask && <Badge icon="vectorMask" title={tr("layerList.hasAVectorMask")} label={tr("layerList.hasAVectorMask2")} />}
                         {styles.length > 0 && (
                           <Badge
                             icon="fx"
                             accent
                             count={styles.length}
-                            title={`Layer styles: ${styles.map(styleLabel).join(", ")}`}
-                            label="has layer styles"
+                            title={tr("layerList.layerStyles", { styles: styles.map(styleLabel).join(", ") })}
+                            label={tr("layerList.hasLayerStyles")}
                           />
                         )}
                         {el.type === "image" && el.generative && (
-                          <Badge icon="sparkle" accent title={`Generated (${el.generative.kind})`} label="generated" />
+                          <Badge icon="sparkle" accent title={tr("layerList.generatedKind", { kind: el.generative.kind })} label={tr("layerList.generated")} />
                         )}
-                        {el.type === "image" && isCropped(el.crop) && <Badge icon="crop" title="Cropped" label="cropped" />}
+                        {el.type === "image" && isCropped(el.crop) && <Badge icon="crop" title={tr("layerList.cropped")} label={tr("layerList.cropped2")} />}
                         {fx && fx.length > 0 && (
                           <button
                             type="button"
                             aria-label={
                               el.type === "smart"
                                 ? folded
-                                  ? `Show smart filters on ${el.name}`
-                                  : `Hide smart filters list on ${el.name}`
+                                  ? tr("layerList.showSmartFiltersOnName", { name: el.name })
+                                  : tr("layerList.hideSmartFiltersListOnName", { name: el.name })
                                 : folded
-                                  ? `Show effects on ${el.name}`
-                                  : `Hide effects list on ${el.name}`
+                                  ? tr("layerList.showEffectsOnName", { name: el.name })
+                                  : tr("layerList.hideEffectsListOnName", { name: el.name })
                             }
                             aria-expanded={!folded}
                             title={
                               el.type === "smart"
-                                ? `${fx.length} smart filter${fx.length === 1 ? "" : "s"} · click to ${folded ? "show" : "fold"} the list`
-                                : `${fx.length} effect${fx.length === 1 ? "" : "s"} · click to ${folded ? "show" : "fold"} the list`
+                                ? tr("layerList.countSmartFilterClickToShow", { count: fx.length, folded })
+                                : tr("layerList.countEffectClickToShowThe", { count: fx.length, folded })
                             }
                             onClick={() =>
                               setFoldedEffects((cur) => (cur.includes(el.id) ? cur.filter((x) => x !== el.id) : [...cur, el.id]))
@@ -1094,8 +1095,8 @@ const LayerList = ({
                       {options.showBlending && onBlendMode && onOpacity ? (
                         <div className="flex min-w-0 items-center gap-1.5">
                           <select
-                            aria-label={`Blend mode of ${el.name}`}
-                            title="Blend mode"
+                            aria-label={tr("layerList.blendModeOfName", { name: el.name })}
+                            title={tr("common.blendMode")}
                             value={blendMode}
                             onChange={(e) => onBlendMode(el.id, e.target.value as BlendMode)}
                             className="layer-row-field h-[22px] min-w-0 flex-1 cursor-pointer rounded-[4px] border border-[var(--border)] bg-[var(--surface-2)] px-1 text-[11px] text-[var(--text)] outline-none focus:border-[var(--accent)]"
@@ -1125,19 +1126,18 @@ const LayerList = ({
 
       <div className="flex shrink-0 items-center gap-0.5 border-t border-[var(--border)] px-2 py-1.5">
         <span className="mr-auto pl-1 text-[10.5px] text-[var(--text-faint)]">
-          {elements.length} layer{elements.length === 1 ? "" : "s"}
-          {filtering ? " · filtered" : ""}
+          {tr("layerList.countLayerFilteredLayers", { count: elements.length, filtering })}
         </span>
-        <IconTip end label="Group selected layers (Ctrl+G)" icon="folderPlus" onClick={onGroup} disabled={selectedIds.length === 0} />
+        <IconTip end label={tr("layerList.groupSelectedLayersCtrlG")} icon="folderPlus" onClick={onGroup} disabled={selectedIds.length === 0} />
         {onBlendingOptions && (
-          <IconTip end label="Blending options (layer style)" icon="fx" onClick={onBlendingOptions} disabled={!selectedLayer} />
+          <IconTip end label={tr("layerList.blendingOptionsLayerStyle")} icon="fx" onClick={onBlendingOptions} disabled={!selectedLayer} />
         )}
-        <IconTip end label="Add layer mask (from the selection, if any)" icon="mask" onClick={onAddMask} disabled={!selectedLayer} />
+        <IconTip end label={tr("layerList.addLayerMaskFromTheSelection")} icon="mask" onClick={onAddMask} disabled={!selectedLayer} />
         {onNewAdjustment && (
           <button
             type="button"
-            aria-label="New fill or adjustment layer"
-            data-tip="New fill or adjustment layer"
+            aria-label={tr("common.newFillOrAdjustmentLayer")}
+            data-tip={tr("common.newFillOrAdjustmentLayer")}
             aria-haspopup="menu"
             onClick={(e) => onNewAdjustment(e)}
             className="tip tip-end flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-dim)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
@@ -1145,8 +1145,8 @@ const LayerList = ({
             <Icon name="adjust" size={13} />
           </button>
         )}
-        <IconTip end label="New pixel layer" icon="newLayer" onClick={onNewPixelLayer} />
-        <IconTip end label="Delete selected layers" icon="trash" onClick={onDelete} disabled={selectedIds.length === 0} danger />
+        <IconTip end label={tr("layerList.newPixelLayer")} icon="newLayer" onClick={onNewPixelLayer} />
+        <IconTip end label={tr("layerList.deleteSelectedLayers")} icon="trash" onClick={onDelete} disabled={selectedIds.length === 0} danger />
       </div>
 
       {optionsOpen && onOptions && (

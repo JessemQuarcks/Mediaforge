@@ -8,6 +8,7 @@ import { useRef } from "react";
 import type { LiquifyFace, LiquifyFaceAdjust } from "../../types";
 import type { FaceFrame } from "../../lib/filters/liquifyEngine";
 import { faceFrame } from "../../lib/filters/liquifyEngine";
+import { tr } from "../../i18n";
 
 type Key = keyof LiquifyFaceAdjust;
 
@@ -131,7 +132,7 @@ export const FaceOverlay = ({ faces, selectedId, width, height, aspect, active, 
   });
 
   return (
-    <svg aria-label="Faces" width={width} height={height} className="absolute inset-0" style={{ pointerEvents: "none", overflow: "visible" }}>
+    <svg aria-label={tr("liquify.faceOverlay.faces")} width={width} height={height} className="absolute inset-0" style={{ pointerEvents: "none", overflow: "visible" }}>
       {faces.map((face, index) => {
         const fr = faceFrame(face, aspect);
         const on = face.id === selectedId;
@@ -142,7 +143,7 @@ export const FaceOverlay = ({ faces, selectedId, width, height, aspect, active, 
           [key]: { x: f[key].x + p.x - start.x, y: f[key].y + p.y - start.y },
         });
         return (
-          <g key={face.id} aria-label={`Face ${index + 1}`}>
+          <g key={face.id} aria-label={tr("liquify.faceOverlay.faceIndex", { index: index + 1 })}>
             <ellipse
               cx={sx(fr.cx)}
               cy={sy(fr.cy)}
@@ -174,7 +175,7 @@ export const FaceOverlay = ({ faces, selectedId, width, height, aspect, active, 
                 {/* Move, size and turn the outline. */}
                 <rect
                   role="button"
-                  aria-label="Move face"
+                  aria-label={tr("liquify.faceOverlay.moveFace")}
                   x={sx(fr.cx) - 6}
                   y={sy(fr.cy) - 6}
                   width={12}
@@ -190,9 +191,9 @@ export const FaceOverlay = ({ faces, selectedId, width, height, aspect, active, 
                 />
                 {(
                   [
-                    ["Face outline width", fr.cx + fr.rx * fr.hw, fr.cy + fr.ry * fr.hw, "w"],
-                    ["Face outline height", fr.cx + fr.dx * fr.hh, fr.cy + fr.dy * fr.hh, "h"],
-                    ["Turn face", fr.cx - fr.dx * (fr.hh + 0.03), fr.cy - fr.dy * (fr.hh + 0.03), "r"],
+                    [tr("liquify.faceOverlay.faceOutlineWidth"), fr.cx + fr.rx * fr.hw, fr.cy + fr.ry * fr.hw, "w"],
+                    [tr("liquify.faceOverlay.faceOutlineHeight"), fr.cx + fr.dx * fr.hh, fr.cy + fr.dy * fr.hh, "h"],
+                    [tr("liquify.faceOverlay.turnFace"), fr.cx - fr.dx * (fr.hh + 0.03), fr.cy - fr.dy * (fr.hh + 0.03), "r"],
                   ] as const
                 ).map(([label, x, y, kind]) => (
                   <circle
@@ -216,14 +217,14 @@ export const FaceOverlay = ({ faces, selectedId, width, height, aspect, active, 
                 ))}
                 {(
                   [
-                    ["leftEye", "Left eye", fr.leftEye],
-                    ["rightEye", "Right eye", fr.rightEye],
-                    ["nose", "Nose", fr.nose],
-                    ["mouth", "Mouth", fr.mouth],
+                    ["leftEye", tr("liquify.faceOverlay.leftEye"), fr.leftEye],
+                    ["rightEye", tr("liquify.faceOverlay.rightEye"), fr.rightEye],
+                    ["nose", tr("liquify.faceOverlay.nose"), fr.nose],
+                    ["mouth", tr("liquify.faceOverlay.mouth"), fr.mouth],
                   ] as const
                 ).map(([key, label, p]) => (
                   <g key={key}>
-                    <circle role="button" aria-label={`${label} position`} cx={sx(p[0])} cy={sy(p[1])} r={6} fill="#4cc9f0" stroke="#111" {...handleProps(face, moveBy(key))} />
+                    <circle role="button" aria-label={tr("liquify.faceOverlay.labelPosition", { label })} cx={sx(p[0])} cy={sy(p[1])} r={6} fill="#4cc9f0" stroke="#111" {...handleProps(face, moveBy(key))} />
                     <text x={sx(p[0]) + 9} y={sy(p[1]) + 3} fontSize={10} fill="#fff" stroke="#000" strokeWidth={2.5} paintOrder="stroke" style={{ pointerEvents: "none" }}>
                       {label}
                     </text>
@@ -256,7 +257,7 @@ export const FaceOverlay = ({ faces, selectedId, width, height, aspect, active, 
               ))}
             {!on && (
               <text x={sx(fr.cx)} y={sy(fr.cy - fr.hh) - 6} fontSize={11} textAnchor="middle" fill="#fff" stroke="#000" strokeWidth={2.5} paintOrder="stroke">
-                Face {index + 1}
+                {tr("liquify.faceOverlay.faceIndex", { index: index + 1 })}
               </text>
             )}
           </g>

@@ -43,13 +43,14 @@ import { clipOverlay, depthOverlay, luminanceMapOverlay, pointColorOverlay, shar
 import type { Overlay } from "./cameraRaw/overlays";
 import type { BeforeAfter, Edit, Picker, S, Tool, View } from "./cameraRaw/util";
 import { bandWeights, clamp, GREEN_HUES, hexToRgb, hueToScale, isMac, luma, pixelAt, pixelExact, PURPLE_HUES, regionOf, rgbToHsl, toBox } from "./cameraRaw/util";
+import { tr } from "../i18n";
 
 /** The draft preview, used while dragging: small enough to render in a frame or two. */
 const DRAFT_MAX = 360;
 const SAMPLERS_MAX = 9;
 const ZOOM_STEPS = [6.25, 8.33, 12.5, 16.67, 25, 33.33, 50, 66.67, 100, 200, 300, 400, 800, 1600];
 const LAYOUTS: BeforeAfter[] = ["single", "sideBySide", "topBottom", "split"];
-const LAYOUT_LABEL: Record<BeforeAfter, string> = { single: "After only", sideBySide: "Before / After side by side", topBottom: "Before / After top and bottom", split: "Before / After split" };
+const LAYOUT_LABEL: Record<BeforeAfter, string> = { get single() { return tr("cameraRaw.afterOnly"); }, get sideBySide() { return tr("cameraRaw.beforeAfterSideBy"); }, get topBottom() { return tr("cameraRaw.beforeAfterTopAndBottom"); }, get split() { return tr("cameraRaw.beforeAfterSplit"); } };
 
 export interface CameraRawProps {
   settings: CameraRawSettings;
@@ -131,17 +132,17 @@ const ICONS: Record<Tool, ReactNode> = {
 };
 
 const TOOLS: { tool: Tool; label: string }[] = [
-  { tool: "edit", label: "Edit (E)" },
-  { tool: "masking", label: "Masking (M)" },
-  { tool: "heal", label: "Remove (B)" },
-  { tool: "redEye", label: "Red Eye (Shift+E)" },
-  { tool: "lensBlur", label: "Lens Blur" },
-  { tool: "presets", label: "Presets (Shift+P)" },
+  { tool: "edit", get label() { return tr("cameraRaw.editE"); } },
+  { tool: "masking", get label() { return tr("cameraRaw.maskingM"); } },
+  { tool: "heal", get label() { return tr("cameraRaw.removeB"); } },
+  { tool: "redEye", get label() { return tr("cameraRaw.redEyeShiftE"); } },
+  { tool: "lensBlur", get label() { return tr("common.lensBlur"); } },
+  { tool: "presets", get label() { return tr("cameraRaw.presetsShiftP"); } },
 ];
 const VIEW_TOOLS: { tool: Tool; label: string }[] = [
-  { tool: "zoom", label: "Zoom (Z)" },
-  { tool: "hand", label: "Hand (H)" },
-  { tool: "sampler", label: "Color Sampler (S)" },
+  { tool: "zoom", get label() { return tr("cameraRaw.zoomZ"); } },
+  { tool: "hand", get label() { return tr("cameraRaw.handH"); } },
+  { tool: "sampler", get label() { return tr("cameraRaw.colorSamplerS"); } },
 ];
 
 /* -------------------------------------------------------------------------
@@ -589,7 +590,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
       edit((c) => ({ ...c, masks: c.masks.map((m) => (m.id === into.id ? { ...m, components: [...m.components, { ...comp, mode: adding ?? "add" } as CameraRawMaskComponent] } : m)) }), "step");
       selectMask(into.id, comp.id);
     } else {
-      if (cur.masks.length >= CAMERA_RAW_LIMITS.masks) return notify(`A filter holds up to ${CAMERA_RAW_LIMITS.masks} masks.`);
+      if (cur.masks.length >= CAMERA_RAW_LIMITS.masks) return notify(tr("cameraRaw.aFilterHoldsUpToMasks", { masks: CAMERA_RAW_LIMITS.masks }));
       const mask = newMask({ ...comp, mode: "add" } as CameraRawMaskComponent, cur.masks.length);
       edit((c) => ({ ...c, masks: [...c.masks, mask] }), "step");
       selectMask(mask.id, comp.id);
@@ -598,20 +599,20 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
   };
 
   const runAi = async (kind: "subject" | "sky" | "background" | "people" | "objects", boxed?: [number, number, number, number]) => {
-    if (!ai?.available) return notify("AI masks need the AI server.");
+    if (!ai?.available) return notify(tr("cameraRaw.aiMasksNeedTheServer"));
     const img = aiBase();
-    if (!img) return notify("The picture is still loading.");
+    if (!img) return notify(tr("cameraRaw.thePictureIsStillLoading"));
     setAiBusy(true);
     try {
       const cov = await ai.mask(boxed ? { kind, box: boxed } : { kind }, img);
       if (!cov) {
-        notify(`The AI server found no ${CAMERA_RAW_MASK_KINDS.find((k) => k.kind === kind)?.label.toLowerCase() ?? kind} here.`);
+        notify(tr("cameraRaw.theAiServerFoundNoLabel", { label: CAMERA_RAW_MASK_KINDS.find((k) => k.kind === kind)?.label.toLowerCase() ?? kind }));
         return;
       }
       const raster = rasterFromMask(cov, img.width, img.height);
       addComponent({ id: crId("m"), kind, mode: "add", invert: false, raster });
     } catch {
-      notify("The AI server couldn't find the mask.");
+      notify(tr("cameraRaw.theAiServerCouldntFindThe"));
     } finally {
       setAiBusy(false);
     }
@@ -621,7 +622,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
     if (kind === "subject" || kind === "sky" || kind === "background" || kind === "people") return void runAi(kind);
     if (kind === "objects") {
       setPicker({ kind: "objects" });
-      return notify("Drag a box round the object.");
+      return notify(tr("cameraRaw.dragABoxRoundTheObject"));
     }
     const comp = newMaskComponent(kind);
     addComponent(comp);
@@ -655,7 +656,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
       return;
     }
     if (c.kind === "brush") {
-      if (c.strokes.length >= CAMERA_RAW_LIMITS.strokes) return notify("This brush mask is full; add another brush component.");
+      if (c.strokes.length >= CAMERA_RAW_LIMITS.strokes) return notify(tr("cameraRaw.thisBrushMaskIsFullAdd"));
       const stroke = { points: [at], size: brush.size, feather: brush.feather, flow: brush.flow, density: brush.density, erase: brush.erase || e.altKey };
       begin(e, () => {}, undefined, true);
       patchSelComp((x) => (x.kind === "brush" ? { ...x, strokes: [...x.strokes, stroke] } : x), "live");
@@ -697,7 +698,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
       case "pointColor": {
         const c = colourAt(at);
         if (!c) return;
-        if (sRef.current.pointColor.length >= CAMERA_RAW_LIMITS.pointColors) return notify(`Point Color holds up to ${CAMERA_RAW_LIMITS.pointColors} colours.`);
+        if (sRef.current.pointColor.length >= CAMERA_RAW_LIMITS.pointColors) return notify(tr("cameraRaw.pointColorHoldsUpToPointcolors", { pointColors: CAMERA_RAW_LIMITS.pointColors }));
         const id = crId("p");
         edit((cur) => ({ ...cur, pointColor: [...cur.pointColor, { id, ...c, hueShift: 0, satShift: 0, lumShift: 0, variance: 0, hueRange: 50, satRange: 50, lumRange: 50 }] }), "step");
         setPointSel(id);
@@ -712,12 +713,12 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
           const lo = clamp(Math.round(v - 15), 0, 90);
           return [lo, clamp(Math.max(lo + 10, Math.round(v + 15)), 10, 100)];
         };
-        if (sat < 0.08) return notify("That's not a coloured fringe — click a purple or green edge.");
+        if (sat < 0.08) return notify(tr("cameraRaw.thatsNotAColouredFringeClick"));
         if (h >= PURPLE_HUES[0] && h <= PURPLE_HUES[1])
           edit((cur) => ({ ...cur, optics: { ...cur.optics, defringe: { ...cur.optics.defringe, purpleHue: around(hueToScale(h, PURPLE_HUES)), purpleAmount: cur.optics.defringe.purpleAmount || 5 } } }), "step");
         else if (h >= GREEN_HUES[0] && h <= GREEN_HUES[1])
           edit((cur) => ({ ...cur, optics: { ...cur.optics, defringe: { ...cur.optics.defringe, greenHue: around(hueToScale(h, GREEN_HUES)), greenAmount: cur.optics.defringe.greenAmount || 5 } } }), "step");
-        else notify("That colour isn't a purple or green fringe.");
+        else notify(tr("cameraRaw.thatColourIsntAPurpleOr"));
         return;
       }
       case "focus": {
@@ -752,7 +753,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
         return;
       }
       case "guided": {
-        if (sRef.current.geometry.guides.length >= CAMERA_RAW_LIMITS.guides) return notify(`Up to ${CAMERA_RAW_LIMITS.guides} guides; drag an end to adjust one.`);
+        if (sRef.current.geometry.guides.length >= CAMERA_RAW_LIMITS.guides) return notify(tr("cameraRaw.upToGuidesDragAnEnd", { guides: CAMERA_RAW_LIMITS.guides }));
         setLine({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
         let last = p;
         begin(
@@ -788,7 +789,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
           },
           () => {
             setBox(null);
-            if (Math.abs(last.x - p.x) < 6 || Math.abs(last.y - p.y) < 6) return notify("Drag a box round the object.");
+            if (Math.abs(last.x - p.x) < 6 || Math.abs(last.y - p.y) < 6) return notify(tr("cameraRaw.dragABoxRoundTheObject"));
             const a = toBox(view, Math.min(p.x, last.x), Math.min(p.y, last.y));
             const b = toBox(view, Math.max(p.x, last.x), Math.max(p.y, last.y));
             setPicker(null);
@@ -805,7 +806,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
 
   const healDown = (e: React.PointerEvent, p: Pt, at: GalleryPoint) => {
     if (!view) return;
-    if (sRef.current.healing.length >= CAMERA_RAW_LIMITS.healing) return notify(`Up to ${CAMERA_RAW_LIMITS.healing} spots.`);
+    if (sRef.current.healing.length >= CAMERA_RAW_LIMITS.healing) return notify(tr("cameraRaw.upToHealingSpots", { healing: CAMERA_RAW_LIMITS.healing }));
     const spot = { ...newHealSpot(at, healDefaults.mode, healDefaults.size), feather: healDefaults.feather, opacity: healDefaults.opacity };
     begin(
       e,
@@ -841,7 +842,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
 
   const eyeDown = (e: React.PointerEvent, p: Pt) => {
     if (!view) return;
-    if (sRef.current.redEye.length >= CAMERA_RAW_LIMITS.eyes) return notify(`Up to ${CAMERA_RAW_LIMITS.eyes} eyes.`);
+    if (sRef.current.redEye.length >= CAMERA_RAW_LIMITS.eyes) return notify(tr("cameraRaw.upToEyes", { eyes: CAMERA_RAW_LIMITS.eyes }));
     let last = p;
     setBox({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
     begin(
@@ -880,7 +881,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
     if (tool === "heal") return healDown(e, p, at);
     if (tool === "redEye") return eyeDown(e, p);
     if (tool === "sampler") {
-      if (samplers.length >= SAMPLERS_MAX) return notify(`Up to ${SAMPLERS_MAX} colour samplers.`);
+      if (samplers.length >= SAMPLERS_MAX) return notify(tr("cameraRaw.upToSamplersmaxColourSamplers", { samplersMax: SAMPLERS_MAX }));
       setSamplers((list) => [...list, at]);
       return;
     }
@@ -1192,10 +1193,10 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
             setVisualize={setVisualizeDepth}
             onEstimate={() => {
               const img = analysis();
-              if (!img) return notify("The picture is still loading.");
+              if (!img) return notify(tr("cameraRaw.thePictureIsStillLoading"));
               const depth = estimateDepth(img);
               edit((c) => ({ ...c, lensBlur: { ...c.lensBlur, depth } }), "step");
-              notify("Depth estimated.");
+              notify(tr("cameraRaw.depthEstimated"));
             }}
             onSubjectFocus={async () => {
               const img = analysis();
@@ -1203,7 +1204,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
               setAiBusy(true);
               try {
                 const cov = await ai.mask({ kind: "subject" }, img);
-                if (!cov) return notify("The AI server found no subject.");
+                if (!cov) return notify(tr("cameraRaw.theAiServerFoundNoSubject"));
                 const depth = estimateDepth(img, { width: img.width, height: img.height, data: Uint8Array.from(cov) });
                 // Focus on the subject's middle.
                 let sx = 0;
@@ -1219,7 +1220,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
                 const d = depthAt(depth, focus);
                 edit((c) => ({ ...c, lensBlur: { ...c.lensBlur, enabled: true, depth, focus, focalRange: [clamp(Math.round(d - 10), 0, 100), clamp(Math.round(d + 10), 0, 100)] } }), "step");
               } catch {
-                notify("The AI server couldn't find the subject.");
+                notify(tr("cameraRaw.theAiServerCouldntFindThe2"));
               } finally {
                 setAiBusy(false);
               }
@@ -1266,9 +1267,9 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
   const tag = (text: string) => <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white">{text}</span>;
   const after =
     sample && view ? (
-      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden" aria-label="After">
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden" aria-label={tr("cameraRaw.after")}>
         <div className="shadow-xl" style={{ ...placeStyle(view), ...checker }}>
-          <canvas ref={canvasRef} width={sample.width} height={sample.height} role="img" aria-label="Camera Raw preview" style={{ display: "block", width: view.dw, height: view.dh }} />
+          <canvas ref={canvasRef} width={sample.width} height={sample.height} role="img" aria-label={tr("cameraRaw.cameraRawPreview")} style={{ display: "block", width: view.dw, height: view.dh }} />
           {layout === "split" && beforePx && (
             <canvas ref={beforeRef} aria-hidden="true" className="absolute inset-0" style={{ width: view.dw, height: view.dh, clipPath: "inset(0 50% 0 0)" }} />
           )}
@@ -1282,7 +1283,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
             className="absolute inset-0 touch-none overflow-visible"
             style={{ cursor }}
             role="application"
-            aria-label="Camera Raw picture"
+            aria-label={tr("cameraRaw.cameraRawPicture")}
             onPointerDown={onStageDown}
             onPointerMove={onStageMove}
             onPointerUp={endDrag}
@@ -1323,27 +1324,27 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
         </div>
         {layout === "split" ? (
           <>
-            {tag("Before")}
-            <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white">After</span>
+            {tag(tr("cameraRaw.before"))}
+            <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white">{tr("cameraRaw.after")}</span>
           </>
         ) : layout !== "single" ? (
-          tag("After")
+          tag(tr("cameraRaw.after"))
         ) : !preview ? (
-          tag("Preview off (P)")
+          tag(tr("cameraRaw.previewOffP"))
         ) : null}
       </div>
     ) : (
       <p className="m-auto px-6 text-center text-[11px] text-[var(--text-faint)]">
-        {sample === null ? "Loading the layer… (or its pixels can't be read in this browser — the result still applies on OK)" : ""}
+        {sample === null ? tr("cameraRaw.loadingTheLayerOrItsPixels") : ""}
       </p>
     );
   const beforePane =
     sample && view && (layout === "sideBySide" || layout === "topBottom") ? (
-      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden border-[var(--border)]" aria-label="Before" style={layout === "sideBySide" ? { borderRightWidth: 1 } : { borderBottomWidth: 1 }}>
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden border-[var(--border)]" aria-label={tr("cameraRaw.before")} style={layout === "sideBySide" ? { borderRightWidth: 1 } : { borderBottomWidth: 1 }}>
         <div className="shadow-xl" style={{ ...placeStyle(view), ...checker }}>
-          <canvas ref={beforeRef} role="img" aria-label="Before" style={{ display: "block", width: view.dw, height: view.dh }} />
+          <canvas ref={beforeRef} role="img" aria-label={tr("cameraRaw.before")} style={{ display: "block", width: view.dw, height: view.dh }} />
         </div>
-        {tag("Before")}
+        {tag(tr("cameraRaw.before"))}
       </div>
     ) : null;
 
@@ -1355,7 +1356,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
       <li key={i} className="flex items-center gap-1 rounded bg-[var(--surface-2)] px-1.5 py-0.5 tabular-nums">
         <span className="text-[var(--text-faint)]">{i + 1}</span>
         <span>{c ? `R ${c.r} G ${c.g} B ${c.b}` : "–"}</span>
-        <button type="button" aria-label={`Remove color sampler ${i + 1}`} onClick={() => setSamplers((l) => l.filter((_, k) => k !== i))} className="px-0.5 text-[var(--text-faint)] hover:text-[var(--text)]">
+        <button type="button" aria-label={tr("cameraRaw.removeColorSamplerI", { i: i + 1 })} onClick={() => setSamplers((l) => l.filter((_, k) => k !== i))} className="px-0.5 text-[var(--text-faint)] hover:text-[var(--text)]">
           ×
         </button>
       </li>
@@ -1363,21 +1364,21 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
   });
 
   return (
-    <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Camera Raw" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={tr("common.cameraRaw")} tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none">
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">
-        <h2 className="text-[13px] font-semibold">Camera Raw</h2>
+        <h2 className="text-[13px] font-semibold">{tr("common.cameraRaw")}</h2>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-faint)]">{target}</span>
-        <Button variant="ghost" onClick={undo} disabled={!history.current.past.length} title={`Undo (${mod}Z)`}>
-          Undo
+        <Button variant="ghost" onClick={undo} disabled={!history.current.past.length} title={tr("cameraRaw.undoModZ", { mod })}>
+          {tr("common.undo")}
         </Button>
-        <Button variant="ghost" onClick={redo} disabled={!history.current.future.length} title={`Redo (${mod}Shift+Z)`}>
-          Redo
+        <Button variant="ghost" onClick={redo} disabled={!history.current.future.length} title={tr("cameraRaw.redoModShiftZ", { mod })}>
+          {tr("common.redo")}
         </Button>
-        <Button variant="ghost" onClick={resetAll} title="Set everything back to the defaults">
-          Reset all
+        <Button variant="ghost" onClick={resetAll} title={tr("cameraRaw.setEverythingBackToTheDefaults")}>
+          {tr("cameraRaw.resetAll")}
         </Button>
-        <Button onClick={alt ? resetAll : onCancel} title={alt ? "Reset everything (release Alt to cancel instead)" : "Close without applying (Esc); hold Alt to reset"}>
-          {alt ? "Reset" : "Cancel"}
+        <Button onClick={alt ? resetAll : onCancel} title={alt ? tr("cameraRaw.resetEverythingReleaseAltToCancel") : tr("cameraRaw.closeWithoutApplyingEscHoldAlt")}>
+          {alt ? tr("common.reset") : tr("common.cancel")}
         </Button>
         <Button variant="primary" onClick={() => okRef.current()}>
           OK
@@ -1391,20 +1392,20 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
               {after}
             </div>
             <div className="pointer-events-none absolute bottom-2 left-3 text-[10.5px] text-[var(--text-faint)]" role="status">
-              {status || (sample && !bases ? "Preparing the layer…" : busy ? (dragging ? "Rendering draft…" : progress !== null && progress > 0 ? `Rendering… ${progress} %` : "Rendering…") : aiBusy ? "Asking the AI server…" : "")}
+              {status || (sample && !bases ? tr("common.preparingTheLayer") : busy ? (dragging ? tr("cameraRaw.renderingDraft") : progress !== null && progress > 0 ? tr("cameraRaw.renderingProgress", { progress }) : tr("common.rendering")) : aiBusy ? tr("cameraRaw.askingTheAiServer") : "")}
             </div>
           </div>
           <footer className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px]">
-            <Button variant="ghost" onClick={() => zoomStep(-1)} title={`Zoom out (${mod}−)`}>
+            <Button variant="ghost" onClick={() => zoomStep(-1)} title={tr("cameraRaw.zoomOutMod", { mod })}>
               −
             </Button>
             <select
-              aria-label="Zoom"
+              aria-label={tr("common.zoom")}
               value={zoom === null ? "fit" : "custom"}
               onChange={(e) => (e.target.value === "fit" ? zoomTo(null) : e.target.value !== "custom" && zoomTo(Number(e.target.value) / 100 / sampleScale))}
               className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1 py-0.5 text-[11px]"
             >
-              <option value="fit">Fit ({Math.round(fitZ * sampleScale * 100)} %)</option>
+              <option value="fit">{tr("cameraRaw.fitFitz", { fitZ: Math.round(fitZ * sampleScale * 100) })}</option>
               {zoom !== null && <option value="custom">{Math.round(zoomPct)} %</option>}
               {[25, 50, 100, 200, 400].map((v) => (
                 <option key={v} value={v}>
@@ -1412,41 +1413,41 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
                 </option>
               ))}
             </select>
-            <Button variant="ghost" onClick={() => zoomStep(1)} title={`Zoom in (${mod}+)`}>
+            <Button variant="ghost" onClick={() => zoomStep(1)} title={tr("cameraRaw.zoomInMod", { mod })}>
               +
             </Button>
             <span className="mx-1 h-4 w-px bg-[var(--border)]" aria-hidden="true" />
-            <Button variant="ghost" onClick={() => setLayout((l) => LAYOUTS[(LAYOUTS.indexOf(l) + 1) % LAYOUTS.length])} title="Cycle the Before/After views (Y)">
+            <Button variant="ghost" onClick={() => setLayout((l) => LAYOUTS[(LAYOUTS.indexOf(l) + 1) % LAYOUTS.length])} title={tr("cameraRaw.cycleTheBeforeAfterViewsY")}>
               {LAYOUT_LABEL[layout]}
             </Button>
-            <Button variant="ghost" onClick={swapBeforeAfter} title="Swap the Before and After settings (Q)">
-              Swap (Q)
+            <Button variant="ghost" onClick={swapBeforeAfter} title={tr("cameraRaw.swapTheBeforeAndAfterSettings")}>
+              {tr("cameraRaw.swapQ")}
             </Button>
             <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
               <input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} />
-              Preview (P)
+              {tr("common.previewP")}
             </label>
             {samplers.length > 0 && (
               <>
                 <span className="mx-1 h-4 w-px bg-[var(--border)]" aria-hidden="true" />
-                <ul aria-label="Color samplers" className="flex flex-wrap gap-1 text-[10.5px]">
+                <ul aria-label={tr("cameraRaw.colorSamplers")} className="flex flex-wrap gap-1 text-[10.5px]">
                   {samplerReadouts}
                 </ul>
                 <Button variant="ghost" onClick={() => setSamplers([])}>
-                  Clear samplers
+                  {tr("cameraRaw.clearSamplers")}
                 </Button>
               </>
             )}
           </footer>
         </div>
-        <aside className="flex w-[300px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" aria-label="Camera Raw panels" onPointerDownCapture={onPanelPointerDown}>
+        <aside className="flex w-[300px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" aria-label={tr("cameraRaw.cameraRawPanels")} onPointerDownCapture={onPanelPointerDown}>
           <Histogram hist={hist} shadows={warnShadows} highlights={warnHighlights} onShadows={() => setWarnShadows((v) => !v)} onHighlights={() => setWarnHighlights((v) => !v)} readout={readout} />
           <div className="min-h-0 flex-1 overflow-y-auto">{panelBody()}</div>
           <p className="border-t border-[var(--border)] p-2.5 text-[10px] leading-relaxed text-[var(--text-faint)]">
-            Y before/after · Q swap · P preview · U/O clipping · Z zoom · H or Space pan · {mod}Z undo · Delete removes the selection · Enter OK · Esc cancel
+            {tr("cameraRaw.yBeforeAfterQSwapP", { mod })}
           </p>
         </aside>
-        <nav aria-label="Tools" className="flex w-11 shrink-0 flex-col items-center gap-1 border-l border-[var(--border)] bg-[var(--surface)] py-2">
+        <nav aria-label={tr("common.tools")} className="flex w-11 shrink-0 flex-col items-center gap-1 border-l border-[var(--border)] bg-[var(--surface)] py-2">
           {TOOLS.map((t) => (
             <ToolButton key={t.tool} title={t.label} pressed={tool === t.tool} onClick={() => setTool(t.tool)}>
               {ICONS[t.tool]}

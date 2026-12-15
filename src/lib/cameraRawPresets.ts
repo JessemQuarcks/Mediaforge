@@ -6,6 +6,7 @@
  */
 import { CAMERA_RAW_PROFILES, defaultCameraRaw } from "./filters/cameraRaw";
 import type { CameraRawPresetPatch } from "./filters/cameraRaw";
+import { tr } from "../i18n";
 
 export const CAMERA_RAW_PRESETS_KEY = "label-number-generator:camera-raw-presets:v1";
 
@@ -109,7 +110,7 @@ export const normalizeUserPresets = (v: unknown): CameraRawUserPreset[] => {
     seen.add(id);
     out.push({
       id,
-      name: cleanName(item.name, `Preset ${out.length + 1}`),
+      name: cleanName(item.name, tr("cameraRawPresets.presetCount", { count: out.length + 1 })),
       patch: normalizePresetPatch(item.patch),
       created: typeof item.created === "number" && Number.isFinite(item.created) ? item.created : 0,
       ...(cleanName(item.group, "").slice(0, 40) ? { group: cleanName(item.group, "").slice(0, 40) } : {}),
@@ -158,7 +159,7 @@ const newId = () => `u${Date.now().toString(36)}${(counter++).toString(36)}${Mat
 export const saveUserPreset = (name: string, patch: CameraRawPresetPatch): CameraRawUserPreset[] | null => {
   const list = loadUserPresets();
   if (list.length >= USER_PRESET_LIMIT) return null;
-  const preset: CameraRawUserPreset = { id: newId(), name: cleanName(name, `Preset ${list.length + 1}`), patch: normalizePresetPatch(patch), created: Date.now() };
+  const preset: CameraRawUserPreset = { id: newId(), name: cleanName(name, tr("cameraRawPresets.presetCount", { count: list.length + 1 })), patch: normalizePresetPatch(patch), created: Date.now() };
   const next = [...list, preset];
   return write(next) ? next : null;
 };

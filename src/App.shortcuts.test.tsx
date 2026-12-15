@@ -31,6 +31,7 @@ const menu = async (top: string, ...path: (string | RegExp)[]) => {
 const openShortcuts = async (summary: string | RegExp = "Using the default shortcuts.") => {
   await menu("Window", "Appearance & workspace…");
   const settings = await screen.findByRole("dialog", { name: /Appearance/ });
+  await userEvent.click(within(settings).getByRole("tab", { name: "Workspace" }));
   expect(within(settings).getByText(summary)).toBeInTheDocument();
   await userEvent.click(within(settings).getByRole("button", { name: "Customise shortcuts…" }));
   return dialog();
@@ -128,6 +129,7 @@ describe("keyboard shortcuts dialog", () => {
     render(<App />);
     await menu("Window", "Appearance & workspace…");
     const settings = await screen.findByRole("dialog", { name: /Appearance/ });
+    await userEvent.click(within(settings).getByRole("tab", { name: "Workspace" }));
     expect(within(settings).getByText("1 action uses your own shortcuts.")).toBeInTheDocument();
     expect(within(settings).getByText("2 in conflict.")).toBeInTheDocument();
     await userEvent.click(within(settings).getByRole("button", { name: "Customise shortcuts…" }));

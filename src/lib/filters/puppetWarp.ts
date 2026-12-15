@@ -9,6 +9,7 @@
  * result is exactly what the workspace showed, at any resolution.
  */
 import type { PuppetDensity, PuppetMesh, PuppetMode, PuppetPin, PuppetWarpSettings } from "../../types";
+import { tr } from "../../i18n";
 
 export const PUPPET_LIMITS = {
   /** Document px. */
@@ -22,16 +23,16 @@ export const PUPPET_LIMITS = {
 } as const;
 
 export const PUPPET_MODES: { value: PuppetMode; label: string; description: string }[] = [
-  { value: "rigid", label: "Rigid", description: "Keeps every part its own size and shape: the mesh bends at the joints, like a paper puppet." },
-  { value: "normal", label: "Normal", description: "A little give everywhere: parts stretch and squeeze a bit as they are pulled." },
-  { value: "distort", label: "Distort", description: "Highly elastic: parts grow as pins pull apart and shrink as they close in, as if seen in perspective." },
+  { value: "rigid", get label() { return tr("filters.puppetWarp.rigid"); }, get description() { return tr("filters.puppetWarp.keepsEveryPartItsOwnSize"); } },
+  { value: "normal", get label() { return tr("common.normal"); }, get description() { return tr("filters.puppetWarp.aLittleGiveEverywherePartsStretch"); } },
+  { value: "distort", get label() { return tr("common.distort"); }, get description() { return tr("filters.puppetWarp.highlyElasticPartsGrowAsPins"); } },
 ];
 
 /** Triangles along the layer's longer side. */
 export const PUPPET_DENSITIES: { value: PuppetDensity; label: string; steps: number }[] = [
-  { value: "fewer", label: "Fewer Points", steps: 14 },
-  { value: "normal", label: "Normal", steps: 24 },
-  { value: "more", label: "More Points", steps: 40 },
+  { value: "fewer", get label() { return tr("filters.puppetWarp.fewerPoints"); }, steps: 14 },
+  { value: "normal", get label() { return tr("common.normal"); }, steps: 24 },
+  { value: "more", get label() { return tr("filters.puppetWarp.morePoints"); }, steps: 40 },
 ];
 
 export const puppetSteps = (density: PuppetDensity) => (PUPPET_DENSITIES.find((d) => d.value === density) ?? PUPPET_DENSITIES[1]).steps;
@@ -59,9 +60,9 @@ export const puppetActive = (s: PuppetWarpSettings) => !!s.mesh && s.pins.some(m
 
 /** "5 pins · Rigid" */
 export const puppetLabel = (s: PuppetWarpSettings): string => {
-  if (!s.pins.length) return "No pins";
+  if (!s.pins.length) return tr("filters.puppetWarp.noPins");
   const mode = PUPPET_MODES.find((m) => m.value === s.mode)?.label ?? "Normal";
-  return `${s.pins.length} pin${s.pins.length === 1 ? "" : "s"} · ${mode}`;
+  return tr("filters.puppetWarp.countPinModePins", { count: s.pins.length, mode });
 };
 
 /* -------------------------------------------------------------------------

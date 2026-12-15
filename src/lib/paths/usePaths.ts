@@ -22,10 +22,11 @@ import {
   shapePatch,
   toMaskFractions,
   typePatch,
-  WORK_PATH_NAME,
+  workPathName,
   withDesignPath,
 } from "./targets";
 import type { PenToolDefaults, ToolDefaults } from "../workspace";
+import { tr } from "../../i18n";
 
 
 interface Deps {
@@ -142,7 +143,7 @@ export const usePaths = ({ design, selected, updateDesign, addElement, selectLay
         const name = nextShapeName(latest.current.design);
         const id = addElement("shape", { ...base, ...shapePatch(base, path), name, id: undefined } as Partial<LabelElement>);
         if (!id) {
-          notify("error", "This design has reached its layer limit.");
+          notify("error", tr("paths.usePaths.thisDesignHasReachedItsLayer"));
           return null;
         }
         const target: PathTarget = { kind: "shape", id };
@@ -153,7 +154,7 @@ export const usePaths = ({ design, selected, updateDesign, addElement, selectLay
       const old = designPaths(latest.current.design).find((p) => p.work);
       const id = old?.id ?? newId();
       updateDesign(
-        (d) => withPaths(d, withDesignPath(designPaths(d), { id, name: WORK_PATH_NAME, work: true, path })),
+        (d) => withPaths(d, withDesignPath(designPaths(d), { id, name: workPathName(), work: true, path })),
         `path:${key}`
       );
       const target: PathTarget = { kind: "design", id };
@@ -211,7 +212,7 @@ export const usePaths = ({ design, selected, updateDesign, addElement, selectLay
       if (!path) return;
       const entry = pathEntries(d, latest.current.selected).find((e) => sameTarget(e.target, target));
       const id = newId();
-      const base = entry && entry.kind === "saved" ? `${entry.name} copy` : nextPathName(d);
+      const base = entry && entry.kind === "saved" ? tr("paths.usePaths.nameCopy", { name: entry.name }) : nextPathName(d);
       updateDesign((dd) => withPaths(dd, [...designPaths(dd), { id, name: base, path: clonePath(path) }]), `path:dup:${id}`);
       setActive({ kind: "design", id });
     },
@@ -222,7 +223,7 @@ export const usePaths = ({ design, selected, updateDesign, addElement, selectLay
   const remove = useCallback(
     (target: PathTarget) => {
       if (target.kind === "shape") {
-        notify("info", "A shape layer's path is its outline — delete the layer in the Layers panel to remove it.");
+        notify("info", tr("paths.usePaths.aShapeLayersPathIsIts"));
         return;
       }
       if (target.kind === "type") {
@@ -256,14 +257,14 @@ export const usePaths = ({ design, selected, updateDesign, addElement, selectLay
       const d = latest.current.design;
       const el = d.elements.find((e) => e.id === (elementId ?? latest.current.selected?.id));
       if (!el) {
-        notify("info", "Select one layer to add a vector mask to.");
+        notify("info", tr("paths.usePaths.selectOneLayerToAddA"));
         return;
       }
       let path: VectorPath;
       if (kind === "path") {
         const act = latest.current.active;
         if (!act || act.path.subpaths.length === 0) {
-          notify("info", "Draw or choose a path first, then make it the vector mask.");
+          notify("info", tr("paths.usePaths.drawOrChooseAPathFirst"));
           return;
         }
         if (act.target.kind === "vmask" && act.target.id === el.id) return;
@@ -317,7 +318,7 @@ export const usePaths = ({ design, selected, updateDesign, addElement, selectLay
   const toShapeLayer = useCallback(() => {
     const act = latest.current.active;
     if (!act || act.path.subpaths.length === 0) {
-      notify("info", "Draw or choose a path first.");
+      notify("info", tr("paths.usePaths.drawOrChooseAPathFirst2"));
       return;
     }
     const target = create(clonePath(act.path), `to-shape:${Date.now()}`, "shape");

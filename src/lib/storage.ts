@@ -68,6 +68,7 @@ import { normalizeBarcodeFields } from "./barcode";
 import { normalizeDesignPaths, normalizeVectorMask, normalizeVectorPath } from "./paths/normalize";
 import { normalizeTypography } from "./typography";
 import { normalizeTextPath } from "./textLayout";
+import { tr } from "../i18n";
 
 export const STORAGE_KEY = "label-number-generator:state:v1";
 
@@ -209,7 +210,7 @@ const normalizeGroup = (value: unknown): LayerGroup | null => {
   const parentId = asString(value.parentId, "", 100);
   return {
     id,
-    name: asString(value.name, "Group", 120) || "Group",
+    name: asString(value.name, tr("common.group"), 120) || tr("common.group"),
     visible: asBoolean(value.visible, true),
     collapsed: asBoolean(value.collapsed, false),
     ...(parentId ? { parentId } : {}),
@@ -631,7 +632,7 @@ const normalizeSource = (value: unknown, depth: number): SmartObjectSource | nul
   const layers = canonicalize({ elements, groups });
   return {
     id,
-    name: asString(value.name, "Smart Object", 120) || "Smart Object",
+    name: asString(value.name, tr("common.smartObject"), 120) || tr("common.smartObject"),
     width: Math.min(Math.max(asPositive(value.width, 20), 0.1), MAX_SIZE_MM),
     height: Math.min(Math.max(asPositive(value.height, 20), 0.1), MAX_SIZE_MM),
     elements: layers.elements,
@@ -645,7 +646,7 @@ export const normalizeElement = (value: unknown, depth = 0): LabelElement | null
 
   const base = {
     id: asString(value.id, newId(), 100) || newId(),
-    name: asString(value.name, "Element", 120),
+    name: asString(value.name, tr("storage.element"), 120),
     x: Math.min(Math.max(asNumber(value.x, 0), -MAX_SIZE_MM), MAX_SIZE_MM),
     y: Math.min(Math.max(asNumber(value.y, 0), -MAX_SIZE_MM), MAX_SIZE_MM),
     width: Math.min(asPositive(value.width, 20), MAX_SIZE_MM),
@@ -851,7 +852,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
 
   return pruneSources({
     id: asString(value.id, newId(), 100) || newId(),
-    name: asString(value.name, "Imported label", 120) || "Imported label",
+    name: asString(value.name, tr("storage.importedLabel"), 120) || tr("storage.importedLabel"),
     width: Math.min(Math.max(asPositive(value.width, 120), MIN_SIZE_MM), MAX_SIZE_MM),
     height: Math.min(Math.max(asPositive(value.height, 90), MIN_SIZE_MM), MAX_SIZE_MM),
     unit: asEnum(value.unit, UNITS, "mm"),
@@ -894,7 +895,7 @@ const isContentsTab = (value: unknown) => isRecord(value) && isRecord(value.smar
 const normalizePrintData = (value: unknown): PrintData | undefined => {
   if (!isRecord(value) || !Array.isArray(value.columns) || !Array.isArray(value.rows)) return undefined;
   const designId = asString(value.designId, "", 100);
-  const columns = value.columns.slice(0, MAX_DATA_COLUMNS).map((c, i) => asString(c, "", 200) || `Column ${i + 1}`);
+  const columns = value.columns.slice(0, MAX_DATA_COLUMNS).map((c, i) => asString(c, "", 200) || tr("storage.columnI", { i: i + 1 }));
   if (!designId || !columns.length) return undefined;
   const rows = value.rows
     .filter(Array.isArray)
@@ -1007,7 +1008,7 @@ export const parseImport = (text: string): ImportResult => {
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error("That file is not valid JSON.");
+    throw new Error(tr("storage.thatFileIsNotValidJson"));
   }
 
   if (Array.isArray(parsed)) {
@@ -1016,7 +1017,7 @@ export const parseImport = (text: string): ImportResult => {
       .slice(0, MAX_DESIGNS)
       .map(normalizeDesign)
       .filter((d): d is LabelDesign => d !== null);
-    if (!designs.length) throw new Error("No usable label designs found in that file.");
+    if (!designs.length) throw new Error(tr("storage.noUsableLabelDesignsFoundIn"));
     return { designs };
   }
 
@@ -1025,12 +1026,12 @@ export const parseImport = (text: string): ImportResult => {
 
   if (isRecord(parsed) && Array.isArray(parsed.designs)) {
     const state = normalizeState(parsed);
-    if (!state) throw new Error("No usable label designs found in that file.");
+    if (!state) throw new Error(tr("storage.noUsableLabelDesignsFoundIn"));
     return { designs: state.designs, print: state.print };
   }
 
   const single = normalizeDesign(parsed);
-  if (!single) throw new Error("No usable label designs found in that file.");
+  if (!single) throw new Error(tr("storage.noUsableLabelDesignsFoundIn"));
   return { designs: [single] };
 };
 

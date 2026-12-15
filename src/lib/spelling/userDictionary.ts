@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from "react";
 import { isRecord } from "../sanitize";
 import { cleanWord, wordKey } from "./text";
+import { tr } from "../../i18n";
 
 export const USER_DICTIONARY_KEY = "label-number-generator:spelling:v1";
 export const MAX_USER_WORDS = 5000;
@@ -101,9 +102,9 @@ export const addUserWords = (words: string[]): AddResult => {
     added.push(w);
   }
   if (!added.length) return { ok: true, added };
-  if (cur.words.length + added.length > MAX_USER_WORDS) return { ok: false, message: `The custom dictionary holds at most ${MAX_USER_WORDS} words.` };
+  if (cur.words.length + added.length > MAX_USER_WORDS) return { ok: false, message: tr("spelling.userDictionary.theCustomDictionaryHoldsAtMost", { maxUserWords: MAX_USER_WORDS }) };
   const next = normalizeSpellPrefs({ ...cur, words: [...cur.words, ...added] });
-  return write(next) ? { ok: true, added } : { ok: false, message: "The browser refused to save the custom dictionary (storage is full or blocked)." };
+  return write(next) ? { ok: true, added } : { ok: false, message: tr("spelling.userDictionary.theBrowserRefusedToSaveThe") };
 };
 
 export const removeUserWord = (word: string): boolean => {

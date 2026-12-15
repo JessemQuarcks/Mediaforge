@@ -28,6 +28,7 @@ import { ADJUSTMENT_DEFS, createAdjustment, HUE_RANGES, LOOKS, SELECTIVE_RANGES 
 import { DEFAULT_PATTERN, PATTERNS } from "./gradients";
 import { BLEND_IF_CHANNELS, BLEND_MODES, CONTOUR_KINDS, DEFAULT_GLOBAL_LIGHT, defaultStyle, MAX_STROKES, STYLE_DEFS, tidyStyle } from "./layerStyle";
 import type { StyleKey, StyleOf } from "./layerStyle";
+import { tr } from "../i18n";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -377,7 +378,7 @@ const normalizeCustomLook = (v: unknown): CustomLook | undefined => {
   const curves = v.curves.map((c) => (Array.isArray(c) ? c.slice(0, 256).map((x) => n(x, 0, 0, 1)) : []));
   if (curves.some((c) => c.length < 2)) return undefined;
   return {
-    name: typeof v.name === "string" ? v.name.slice(0, 120) : "Custom look",
+    name: typeof v.name === "string" ? v.name.slice(0, 120) : tr("styleStorage.customLook"),
     matrix: v.matrix.map((x) => n(x, 0, -8, 8)),
     curves: curves as [number[], number[], number[]],
   };

@@ -13,6 +13,7 @@ import Label from "./Label";
 import { Button } from "./controls";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
+import { tr } from "../i18n";
 
 export interface TimelinePanelProps {
   design: LabelDesign;
@@ -83,7 +84,7 @@ const DelayField = ({ label, delay, onChange }: { label: string; delay: number; 
         type="text"
         inputMode="decimal"
         aria-label={label}
-        title={`How long this frame shows, in seconds (${MIN_DELAY / 1000}–${MAX_DELAY / 1000})`}
+        title={tr("timelinePanel.howLongThisFrameShowsIn", { minDelay: MIN_DELAY / 1000, maxDelay: MAX_DELAY / 1000 })}
         value={draft ?? seconds(delay)}
         onFocus={(e) => e.target.select()}
         onChange={(e) => setDraft(e.target.value)}
@@ -138,8 +139,8 @@ const LoopControl = ({ loop, onLoop }: { loop: number; onLoop: (loop: number) =>
   return (
     <span className="flex items-center gap-1">
       <select
-        aria-label="Looping"
-        title="How many times the animation plays, here and in the exported GIF"
+        aria-label={tr("timelinePanel.looping")}
+        title={tr("timelinePanel.howManyTimesTheAnimationPlays")}
         value={kind}
         onChange={(e) => {
           const next = e.target.value as LoopKind;
@@ -147,16 +148,16 @@ const LoopControl = ({ loop, onLoop }: { loop: number; onLoop: (loop: number) =>
         }}
         className={`${fieldClass} cursor-pointer`}
       >
-        <option value="forever">Forever</option>
-        <option value="once">Once</option>
-        <option value="count">Times…</option>
+        <option value="forever">{tr("timelinePanel.forever")}</option>
+        <option value="once">{tr("timelinePanel.once")}</option>
+        <option value="count">{tr("timelinePanel.times")}</option>
       </select>
       {kind === "count" && (
         <input
           type="text"
           inputMode="numeric"
-          aria-label="Loop count"
-          title={`How many times it plays (2–${MAX_LOOPS})`}
+          aria-label={tr("timelinePanel.loopCount")}
+          title={tr("timelinePanel.howManyTimesItPlays2", { maxLoops: MAX_LOOPS })}
           value={draft ?? String(loop)}
           onFocus={(e) => e.target.select()}
           onChange={(e) => setDraft(e.target.value)}
@@ -203,11 +204,10 @@ const TimelinePanel = ({
     return (
       <div className="flex flex-col items-start gap-2 p-3">
         <p className="text-[11.5px] leading-snug text-[var(--text-dim)]">
-          Animate this design frame by frame. Each frame remembers which layers are shown and where they sit — pose the layers, add a frame, pose them
-          again — and the frames export as an animated GIF.
+          {tr("timelinePanel.animateThisDesignFrameByEach")}
         </p>
         <Button variant="primary" onClick={onAdd}>
-          Create frame animation
+          {tr("timelinePanel.createFrameAnimation")}
         </Button>
       </div>
     );
@@ -220,7 +220,7 @@ const TimelinePanel = ({
 
   return (
     <div className="flex flex-col">
-      <ul role="listbox" aria-label="Frames" className="flex flex-wrap gap-1.5 p-2">
+      <ul role="listbox" aria-label={tr("timelinePanel.frames")} className="flex flex-wrap gap-1.5 p-2">
         {frames.map((frame, i) => {
           const selected = frame.id === currentId;
           const showing = frame.id === playingId;
@@ -230,8 +230,8 @@ const TimelinePanel = ({
               role="option"
               aria-selected={selected}
               aria-current={showing ? "true" : undefined}
-              aria-label={`Frame ${i + 1}`}
-              title="Click to show this frame and edit it; drag to reorder"
+              aria-label={tr("timelinePanel.frameI", { i: i + 1 })}
+              title={tr("timelinePanel.clickToShowThisFrameAnd")}
               tabIndex={0}
               draggable
               onDragStart={(e) => {
@@ -286,7 +286,7 @@ const TimelinePanel = ({
               </span>
               <span className="flex w-full items-center justify-between gap-1">
                 <span className={`text-[10.5px] tabular-nums ${selected ? "font-semibold text-[var(--text)]" : "text-[var(--text-dim)]"}`}>{i + 1}</span>
-                <DelayField label={`Frame ${i + 1} delay, seconds`} delay={frame.delay} onChange={(ms) => onDelay(frame.id, ms)} />
+                <DelayField label={tr("timelinePanel.frameIDelaySeconds", { i: i + 1 })} delay={frame.delay} onChange={(ms) => onDelay(frame.id, ms)} />
               </span>
             </li>
           );
@@ -294,27 +294,27 @@ const TimelinePanel = ({
       </ul>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[var(--border)] px-1.5 py-1">
-        <FooterButton label={playing ? "Stop" : "Play on the canvas"} icon={playing ? "stop" : "play"} onClick={playing ? onStop : onPlay} />
+        <FooterButton label={playing ? tr("timelinePanel.stop") : tr("timelinePanel.playOnTheCanvas")} icon={playing ? "stop" : "play"} onClick={playing ? onStop : onPlay} />
         <LoopControl loop={loop} onLoop={onLoop} />
         <span className="ml-auto text-[10.5px] tabular-nums text-[var(--text-faint)]" data-testid="timeline-summary">
-          {frames.length} {frames.length === 1 ? "frame" : "frames"} · {seconds(total)} s
+          {tr("timelinePanel.countFrameTotalSFrames", { count: frames.length, total: seconds(total) })}
         </span>
       </div>
       <div className="flex items-center gap-0.5 border-t border-[var(--border)] px-1.5 py-1">
-        <FooterButton label="New frame" icon="plus" disabled={!canAdd} onClick={onAdd} />
-        <FooterButton label="Duplicate frame" icon="copy" disabled={!current || !canAdd} onClick={() => current && onDuplicate(current.id)} />
-        <FooterButton label="Move frame earlier" icon="up" turn disabled={at <= 0} onClick={() => current && onMove(current.id, at - 1)} />
+        <FooterButton label={tr("timelinePanel.newFrame")} icon="plus" disabled={!canAdd} onClick={onAdd} />
+        <FooterButton label={tr("timelinePanel.duplicateFrame")} icon="copy" disabled={!current || !canAdd} onClick={() => current && onDuplicate(current.id)} />
+        <FooterButton label={tr("timelinePanel.moveFrameEarlier")} icon="up" turn disabled={at <= 0} onClick={() => current && onMove(current.id, at - 1)} />
         <FooterButton
-          label="Move frame later"
+          label={tr("timelinePanel.moveFrameLater")}
           icon="down"
           turn
           disabled={at < 0 || at >= frames.length - 1}
           onClick={() => current && onMove(current.id, at + 1)}
         />
-        <FooterButton label="Delete frame" icon="trash" disabled={!current} onClick={() => current && onDelete(current.id)} />
+        <FooterButton label={tr("timelinePanel.deleteFrame")} icon="trash" disabled={!current} onClick={() => current && onDelete(current.id)} />
         <span className="ml-auto">
-          <Button onClick={onExport} title="Save the animation as an animated GIF">
-            Export GIF…
+          <Button onClick={onExport} title={tr("timelinePanel.saveTheAnimationAsAnAnimated")}>
+            {tr("timelinePanel.exportGif")}
           </Button>
         </span>
       </div>

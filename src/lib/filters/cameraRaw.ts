@@ -26,20 +26,21 @@ import type {
   GalleryPoint,
 } from "../../types";
 import type { Pixels } from "./noise";
+import { tr } from "../../i18n";
 
 /* -------------------------------------------------------------------------
  * Catalogue
  * ---------------------------------------------------------------------- */
 
 export const CAMERA_RAW_HUES: { key: CameraRawHue; label: string; /** Centre hue, degrees. */ hue: number; swatch: string }[] = [
-  { key: "red", label: "Red", hue: 0, swatch: "#e5484d" },
-  { key: "orange", label: "Orange", hue: 30, swatch: "#f2912c" },
-  { key: "yellow", label: "Yellow", hue: 60, swatch: "#ecd339" },
-  { key: "green", label: "Green", hue: 120, swatch: "#46a758" },
-  { key: "aqua", label: "Aqua", hue: 180, swatch: "#3db9cf" },
-  { key: "blue", label: "Blue", hue: 225, swatch: "#3e63dd" },
-  { key: "purple", label: "Purple", hue: 270, swatch: "#8e4ec6" },
-  { key: "magenta", label: "Magenta", hue: 315, swatch: "#d6409f" },
+  { key: "red", get label() { return tr("common.red"); }, hue: 0, swatch: "#e5484d" },
+  { key: "orange", get label() { return tr("common.orange"); }, hue: 30, swatch: "#f2912c" },
+  { key: "yellow", get label() { return tr("common.yellow"); }, hue: 60, swatch: "#ecd339" },
+  { key: "green", get label() { return tr("common.green"); }, hue: 120, swatch: "#46a758" },
+  { key: "aqua", get label() { return tr("filters.cameraRaw.aqua"); }, hue: 180, swatch: "#3db9cf" },
+  { key: "blue", get label() { return tr("common.blue"); }, hue: 225, swatch: "#3e63dd" },
+  { key: "purple", get label() { return tr("filters.cameraRaw.purple"); }, hue: 270, swatch: "#8e4ec6" },
+  { key: "magenta", get label() { return tr("common.magenta"); }, hue: 315, swatch: "#d6409f" },
 ];
 
 export type CameraRawProfileGroup = "basic" | "artistic" | "bw" | "modern" | "vintage";
@@ -54,11 +55,11 @@ export interface CameraRawProfileDef {
 }
 
 export const CAMERA_RAW_PROFILE_GROUPS: { group: CameraRawProfileGroup; label: string }[] = [
-  { group: "basic", label: "Basic" },
-  { group: "artistic", label: "Artistic" },
+  { group: "basic", get label() { return tr("common.basic"); } },
+  { group: "artistic", get label() { return tr("filters.cameraRaw.artistic"); } },
   { group: "bw", label: "B&W" },
-  { group: "modern", label: "Modern" },
-  { group: "vintage", label: "Vintage" },
+  { group: "modern", get label() { return tr("filters.cameraRaw.modern"); } },
+  { group: "vintage", get label() { return tr("filters.cameraRaw.vintage"); } },
 ];
 
 /**
@@ -67,43 +68,43 @@ export const CAMERA_RAW_PROFILE_GROUPS: { group: CameraRawProfileGroup; label: s
  * are looks with an Amount. Each id's look is defined in the engine.
  */
 export const CAMERA_RAW_PROFILES: CameraRawProfileDef[] = [
-  { id: "color", label: "Color", group: "basic", description: "Balanced colour and tone — a good start for any image." },
-  { id: "monochrome", label: "Monochrome", group: "basic", mono: true, description: "A neutral starting point for black and white." },
-  { id: "landscape", label: "Landscape", group: "basic", description: "Richer skies and greens, a little more contrast." },
-  { id: "neutral", label: "Neutral", group: "basic", description: "Low contrast, gentle colour: the most room to edit." },
-  { id: "portrait", label: "Portrait", group: "basic", description: "Softer contrast and kinder skin tones." },
-  { id: "standard", label: "Standard", group: "basic", description: "Contrast and saturation like a camera's own JPEG." },
-  { id: "vivid", label: "Vivid", group: "basic", description: "Punchy, saturated colour." },
-  { id: "artistic01", label: "Artistic 01", group: "artistic", description: "Warm highlights, cool shadows, rich colour." },
-  { id: "artistic02", label: "Artistic 02", group: "artistic", description: "Teal and orange, strong contrast." },
-  { id: "artistic03", label: "Artistic 03", group: "artistic", description: "Shifted hues for a painted look." },
-  { id: "artistic04", label: "Artistic 04", group: "artistic", description: "Muted greens, glowing skin and skies." },
-  { id: "bw01", label: "B&W 01", group: "bw", mono: true, description: "Neutral black and white." },
-  { id: "bw02", label: "B&W 02", group: "bw", mono: true, description: "High contrast, darker skies." },
-  { id: "bw03", label: "B&W 03", group: "bw", mono: true, description: "Soft, bright and low in contrast." },
-  { id: "bw04", label: "B&W 04", group: "bw", mono: true, description: "Dark and dramatic, deep blacks." },
-  { id: "bw05", label: "B&W 05", group: "bw", mono: true, description: "Infrared-like: bright greens, dark blues." },
-  { id: "modern01", label: "Modern 01", group: "modern", description: "Clean and cool, with lifted blacks." },
-  { id: "modern02", label: "Modern 02", group: "modern", description: "Desaturated with a gentle warm cast." },
-  { id: "modern03", label: "Modern 03", group: "modern", description: "Crisp contrast, vivid blues." },
-  { id: "vintage01", label: "Vintage 01", group: "vintage", description: "Faded film: lifted blacks, warm highlights." },
-  { id: "vintage02", label: "Vintage 02", group: "vintage", description: "Yellowed prints, low saturation." },
-  { id: "vintage03", label: "Vintage 03", group: "vintage", description: "Cross-processed: green shadows, magenta highlights." },
+  { id: "color", get label() { return tr("common.color"); }, group: "basic", get description() { return tr("filters.cameraRaw.balancedColourAndToneAGood"); } },
+  { id: "monochrome", get label() { return tr("filters.cameraRaw.monochrome"); }, group: "basic", mono: true, get description() { return tr("filters.cameraRaw.aNeutralStartingPointForBlack"); } },
+  { id: "landscape", get label() { return tr("filters.cameraRaw.landscape"); }, group: "basic", get description() { return tr("filters.cameraRaw.richerSkiesAndGreensALittle"); } },
+  { id: "neutral", get label() { return tr("filters.cameraRaw.neutral"); }, group: "basic", get description() { return tr("filters.cameraRaw.lowContrastGentleColourTheMost"); } },
+  { id: "portrait", get label() { return tr("filters.cameraRaw.portrait"); }, group: "basic", get description() { return tr("filters.cameraRaw.softerContrastAndKinderSkinTones"); } },
+  { id: "standard", get label() { return tr("common.standard"); }, group: "basic", get description() { return tr("filters.cameraRaw.contrastAndSaturationLikeACameras"); } },
+  { id: "vivid", get label() { return tr("filters.cameraRaw.vivid"); }, group: "basic", get description() { return tr("filters.cameraRaw.punchySaturatedColour"); } },
+  { id: "artistic01", get label() { return tr("filters.cameraRaw.artistic01"); }, group: "artistic", get description() { return tr("filters.cameraRaw.warmHighlightsCoolShadowsRichColour"); } },
+  { id: "artistic02", get label() { return tr("filters.cameraRaw.artistic02"); }, group: "artistic", get description() { return tr("filters.cameraRaw.tealAndOrangeStrongContrast"); } },
+  { id: "artistic03", get label() { return tr("filters.cameraRaw.artistic03"); }, group: "artistic", get description() { return tr("filters.cameraRaw.shiftedHuesForAPaintedLook"); } },
+  { id: "artistic04", get label() { return tr("filters.cameraRaw.artistic04"); }, group: "artistic", get description() { return tr("filters.cameraRaw.mutedGreensGlowingSkinAndSkies"); } },
+  { id: "bw01", label: "B&W 01", group: "bw", mono: true, get description() { return tr("filters.cameraRaw.neutralBlackAndWhite"); } },
+  { id: "bw02", label: "B&W 02", group: "bw", mono: true, get description() { return tr("filters.cameraRaw.highContrastDarkerSkies"); } },
+  { id: "bw03", label: "B&W 03", group: "bw", mono: true, get description() { return tr("filters.cameraRaw.softBrightAndLowInContrast"); } },
+  { id: "bw04", label: "B&W 04", group: "bw", mono: true, get description() { return tr("filters.cameraRaw.darkAndDramaticDeepBlacks"); } },
+  { id: "bw05", label: "B&W 05", group: "bw", mono: true, get description() { return tr("filters.cameraRaw.infraredLikeBrightGreensDarkBlues"); } },
+  { id: "modern01", get label() { return tr("filters.cameraRaw.modern01"); }, group: "modern", get description() { return tr("filters.cameraRaw.cleanAndCoolWithLiftedBlacks"); } },
+  { id: "modern02", get label() { return tr("filters.cameraRaw.modern02"); }, group: "modern", get description() { return tr("filters.cameraRaw.desaturatedWithAGentleWarmCast"); } },
+  { id: "modern03", get label() { return tr("filters.cameraRaw.modern03"); }, group: "modern", get description() { return tr("filters.cameraRaw.crispContrastVividBlues"); } },
+  { id: "vintage01", get label() { return tr("filters.cameraRaw.vintage01"); }, group: "vintage", get description() { return tr("filters.cameraRaw.fadedFilmLiftedBlacksWarmHighlights"); } },
+  { id: "vintage02", get label() { return tr("filters.cameraRaw.vintage02"); }, group: "vintage", get description() { return tr("filters.cameraRaw.yellowedPrintsLowSaturation"); } },
+  { id: "vintage03", get label() { return tr("filters.cameraRaw.vintage03"); }, group: "vintage", get description() { return tr("filters.cameraRaw.crossProcessedGreenShadowsMagentaHighlights"); } },
 ];
 
 export const cameraRawProfile = (id: string): CameraRawProfileDef => CAMERA_RAW_PROFILES.find((p) => p.id === id) ?? CAMERA_RAW_PROFILES[0];
 
 export const CAMERA_RAW_MASK_KINDS: { kind: CameraRawMaskKind; label: string; ai: boolean; description: string }[] = [
-  { kind: "subject", label: "Subject", ai: true, description: "The main subject, found by the AI server." },
-  { kind: "sky", label: "Sky", ai: true, description: "The sky, found by the AI server." },
-  { kind: "background", label: "Background", ai: true, description: "Everything but the subject, found by the AI server." },
-  { kind: "objects", label: "Objects", ai: true, description: "Drag a box round an object; the AI server finds its outline." },
-  { kind: "people", label: "People", ai: true, description: "People in the picture, found by the AI server." },
-  { kind: "brush", label: "Brush", ai: false, description: "Paint the mask; hold Alt to erase." },
-  { kind: "linear", label: "Linear Gradient", ai: false, description: "Drag across the picture: full effect at the start, fading to none at the end." },
-  { kind: "radial", label: "Radial Gradient", ai: false, description: "Drag out an ellipse: the effect sits inside it, fading out at the edge." },
-  { kind: "color", label: "Color Range", ai: false, description: "Click colours to pick them (Shift-click adds more); Refine widens the range." },
-  { kind: "luminance", label: "Luminance Range", ai: false, description: "Pick a band of brightness, with a falloff either side." },
+  { kind: "subject", get label() { return tr("filters.cameraRaw.subject"); }, ai: true, get description() { return tr("filters.cameraRaw.theMainSubjectFoundByThe"); } },
+  { kind: "sky", get label() { return tr("filters.cameraRaw.sky"); }, ai: true, get description() { return tr("filters.cameraRaw.theSkyFoundByTheAi"); } },
+  { kind: "background", get label() { return tr("common.background"); }, ai: true, get description() { return tr("filters.cameraRaw.everythingButTheSubjectFoundBy"); } },
+  { kind: "objects", get label() { return tr("filters.cameraRaw.objects"); }, ai: true, get description() { return tr("filters.cameraRaw.dragABoxRoundAnObject"); } },
+  { kind: "people", get label() { return tr("filters.cameraRaw.people"); }, ai: true, get description() { return tr("filters.cameraRaw.peopleInThePictureFoundBy"); } },
+  { kind: "brush", get label() { return tr("common.brush"); }, ai: false, get description() { return tr("filters.cameraRaw.paintTheMaskHoldAltTo"); } },
+  { kind: "linear", get label() { return tr("filters.cameraRaw.linearGradient"); }, ai: false, get description() { return tr("filters.cameraRaw.dragAcrossThePictureFullEffect"); } },
+  { kind: "radial", get label() { return tr("filters.cameraRaw.radialGradient"); }, ai: false, get description() { return tr("filters.cameraRaw.dragOutAnEllipseTheEffect"); } },
+  { kind: "color", get label() { return tr("common.colorRange"); }, ai: false, get description() { return tr("filters.cameraRaw.clickColoursToPickThemShift"); } },
+  { kind: "luminance", get label() { return tr("filters.cameraRaw.luminanceRange"); }, ai: false, get description() { return tr("filters.cameraRaw.pickABandOfBrightnessWith"); } },
 ];
 
 /** Numeric limits of every control, as in Photoshop's Camera Raw Filter. */
@@ -177,23 +178,23 @@ export const defaultLocal = (): CameraRawLocal => ({
 
 /** The local sliders in panel order, with their limits. */
 export const LOCAL_SLIDERS: { key: Exclude<keyof CameraRawLocal, "color">; label: string; group: "color" | "light" | "presence" | "curve" | "detail"; min: number; max: number; step?: number }[] = [
-  { key: "temperature", label: "Temperature", group: "color", min: -100, max: 100 },
-  { key: "tint", label: "Tint", group: "color", min: -100, max: 100 },
-  { key: "hue", label: "Hue", group: "color", min: -180, max: 180 },
-  { key: "saturation", label: "Saturation", group: "color", min: -100, max: 100 },
-  { key: "exposure", label: "Exposure", group: "light", min: -4, max: 4, step: 0.05 },
-  { key: "contrast", label: "Contrast", group: "light", min: -100, max: 100 },
-  { key: "highlights", label: "Highlights", group: "light", min: -100, max: 100 },
-  { key: "shadows", label: "Shadows", group: "light", min: -100, max: 100 },
-  { key: "whites", label: "Whites", group: "light", min: -100, max: 100 },
-  { key: "blacks", label: "Blacks", group: "light", min: -100, max: 100 },
-  { key: "texture", label: "Texture", group: "presence", min: -100, max: 100 },
-  { key: "clarity", label: "Clarity", group: "presence", min: -100, max: 100 },
-  { key: "dehaze", label: "Dehaze", group: "presence", min: -100, max: 100 },
-  { key: "sharpness", label: "Sharpness", group: "detail", min: -100, max: 100 },
-  { key: "noise", label: "Noise", group: "detail", min: -100, max: 100 },
-  { key: "moire", label: "Moiré", group: "detail", min: -100, max: 100 },
-  { key: "defringe", label: "Defringe", group: "detail", min: -100, max: 100 },
+  { key: "temperature", get label() { return tr("filters.cameraRaw.temperature"); }, group: "color", min: -100, max: 100 },
+  { key: "tint", get label() { return tr("common.tint"); }, group: "color", min: -100, max: 100 },
+  { key: "hue", get label() { return tr("common.hue"); }, group: "color", min: -180, max: 180 },
+  { key: "saturation", get label() { return tr("common.saturation"); }, group: "color", min: -100, max: 100 },
+  { key: "exposure", get label() { return tr("common.exposure"); }, group: "light", min: -4, max: 4, step: 0.05 },
+  { key: "contrast", get label() { return tr("common.contrast"); }, group: "light", min: -100, max: 100 },
+  { key: "highlights", get label() { return tr("common.highlights"); }, group: "light", min: -100, max: 100 },
+  { key: "shadows", get label() { return tr("common.shadows"); }, group: "light", min: -100, max: 100 },
+  { key: "whites", get label() { return tr("common.whites"); }, group: "light", min: -100, max: 100 },
+  { key: "blacks", get label() { return tr("common.blacks"); }, group: "light", min: -100, max: 100 },
+  { key: "texture", get label() { return tr("common.texture"); }, group: "presence", min: -100, max: 100 },
+  { key: "clarity", get label() { return tr("filters.cameraRaw.clarity"); }, group: "presence", min: -100, max: 100 },
+  { key: "dehaze", get label() { return tr("filters.cameraRaw.dehaze"); }, group: "presence", min: -100, max: 100 },
+  { key: "sharpness", get label() { return tr("filters.cameraRaw.sharpness"); }, group: "detail", min: -100, max: 100 },
+  { key: "noise", get label() { return tr("common.noise"); }, group: "detail", min: -100, max: 100 },
+  { key: "moire", get label() { return tr("filters.cameraRaw.moire"); }, group: "detail", min: -100, max: 100 },
+  { key: "defringe", get label() { return tr("filters.cameraRaw.defringe"); }, group: "detail", min: -100, max: 100 },
 ];
 
 export const defaultCameraRaw = (seed = 1): CameraRawSettings => ({
@@ -300,15 +301,15 @@ export const newMaskComponent = (kind: Exclude<CameraRawMaskKind, "subject" | "s
 };
 
 const MASK_NAMES: Record<CameraRawMaskKind, string> = {
-  brush: "Brush",
-  linear: "Linear Gradient",
-  radial: "Radial Gradient",
-  color: "Color Range",
-  luminance: "Luminance Range",
-  subject: "Subject",
-  sky: "Sky",
-  background: "Background",
-  people: "People",
+  get brush() { return tr("common.brush"); },
+  get linear() { return tr("filters.cameraRaw.linearGradient"); },
+  get radial() { return tr("filters.cameraRaw.radialGradient"); },
+  get color() { return tr("filters.cameraRaw.colorRange"); },
+  get luminance() { return tr("filters.cameraRaw.luminanceRange"); },
+  get subject() { return tr("filters.cameraRaw.subject"); },
+  get sky() { return tr("filters.cameraRaw.sky"); },
+  get background() { return tr("filters.cameraRaw.background"); },
+  get people() { return tr("filters.cameraRaw.people"); },
   objects: "Object",
 };
 
@@ -317,7 +318,7 @@ export const maskKindLabel = (kind: CameraRawMaskKind) => MASK_NAMES[kind];
 /** A new mask holding one component. */
 export const newMask = (component: CameraRawMaskComponent, index: number): CameraRawMask => ({
   id: crId("k"),
-  name: `Mask ${index + 1}`,
+  name: tr("filters.cameraRaw.maskIndex", { index: index + 1 }),
   visible: true,
   amount: 100,
   invert: false,
@@ -479,16 +480,16 @@ export const cameraRawLabel = (s: CameraRawSettings): string => {
   if (s.profile.id !== "color") parts.push(cameraRawProfile(s.profile.id).label);
   if (s.treatment === "bw" && !cameraRawProfile(s.profile.id).mono) parts.push("B&W");
   const b = s.basic;
-  if (b.temperature || b.tint) parts.push("White balance");
-  if (b.exposure) parts.push(`Exposure ${sign(b.exposure)}`);
-  if (b.contrast) parts.push(`Contrast ${sign(b.contrast)}`);
+  if (b.temperature || b.tint) parts.push(tr("filters.cameraRaw.whiteBalance"));
+  if (b.exposure) parts.push(tr("filters.cameraRaw.exposureExposure", { exposure: sign(b.exposure) }));
+  if (b.contrast) parts.push(tr("filters.cameraRaw.contrastContrast", { contrast: sign(b.contrast) }));
   const changed = (["curve", "mixer", "grading", "detail", "optics", "geometry", "effects", "calibration"] as CameraRawPanel[]).filter((p) => panelChanged(s, p)).length;
-  if (changed) parts.push(`${changed} panel${changed > 1 ? "s" : ""}`);
-  if (s.masks.length) parts.push(`${s.masks.length} mask${s.masks.length > 1 ? "s" : ""}`);
-  if (s.healing.length) parts.push(`${s.healing.length} spot${s.healing.length > 1 ? "s" : ""}`);
-  if (s.redEye.length) parts.push(`${s.redEye.length} eye${s.redEye.length > 1 ? "s" : ""}`);
-  if (s.lensBlur.enabled) parts.push("Lens Blur");
-  return parts.length ? parts.join(" · ") : "No changes";
+  if (changed) parts.push(tr("filters.cameraRaw.changedPanelPanels", { changed }));
+  if (s.masks.length) parts.push(tr("filters.cameraRaw.countMaskMasks", { count: s.masks.length }));
+  if (s.healing.length) parts.push(tr("filters.cameraRaw.countSpotSpots", { count: s.healing.length }));
+  if (s.redEye.length) parts.push(tr("filters.cameraRaw.countEyeEyes", { count: s.redEye.length }));
+  if (s.lensBlur.enabled) parts.push(tr("common.lensBlur"));
+  return parts.length ? parts.join(" · ") : tr("filters.cameraRaw.noChanges");
 };
 
 /* -------------------------------------------------------------------------
@@ -517,23 +518,23 @@ export interface CameraRawPreset {
 
 /** Built-in presets: original looks, grouped as Photoshop groups its own. */
 export const CAMERA_RAW_PRESETS: CameraRawPreset[] = [
-  { id: "p-auto-bright", name: "Bright & Airy", group: "Style", patch: { basic: { exposure: 0.35, contrast: -15, highlights: -30, shadows: 35, whites: 10, vibrance: 15 } } },
-  { id: "p-moody", name: "Moody", group: "Style", patch: { basic: { exposure: -0.3, contrast: 25, highlights: -40, shadows: -10, clarity: 15, vibrance: -10 }, effects: { vignette: { amount: -30 } } } },
-  { id: "p-matte", name: "Matte", group: "Style", patch: { curve: { rgb: [{ x: 0, y: 30 }, { x: 64, y: 70 }, { x: 192, y: 190 }, { x: 255, y: 240 }] }, basic: { saturation: -10 } } },
-  { id: "p-crisp", name: "Crisp", group: "Style", patch: { basic: { texture: 25, clarity: 20, dehaze: 8, vibrance: 15 }, detail: { sharpening: { amount: 40, radius: 1, detail: 25, masking: 20 } } } },
-  { id: "p-warm", name: "Warm Glow", group: "Color", patch: { basic: { temperature: 18, tint: 4, vibrance: 10 }, grading: { highlights: { hue: 45, saturation: 15, luminance: 0 } } } },
-  { id: "p-cool", name: "Cool Tones", group: "Color", patch: { basic: { temperature: -18, vibrance: 8 }, grading: { shadows: { hue: 215, saturation: 15, luminance: 0 } } } },
-  { id: "p-teal-orange", name: "Teal & Orange", group: "Color", patch: { grading: { shadows: { hue: 195, saturation: 30, luminance: 0 }, highlights: { hue: 35, saturation: 25, luminance: 0 }, balance: 10 } } },
-  { id: "p-pastel", name: "Pastel", group: "Color", patch: { basic: { contrast: -25, highlights: -20, shadows: 30, saturation: -20, vibrance: 20 } } },
-  { id: "p-faded", name: "Faded Film", group: "Vintage", patch: { curve: { rgb: [{ x: 0, y: 40 }, { x: 255, y: 235 }] }, grading: { highlights: { hue: 50, saturation: 12, luminance: 0 } }, effects: { grain: { amount: 25, size: 30, roughness: 55 } } } },
-  { id: "p-sepia", name: "Sepia", group: "Vintage", patch: { treatment: "bw", grading: { global: { hue: 38, saturation: 25, luminance: 0 } }, effects: { grain: { amount: 15 } } } },
-  { id: "p-bw-contrast", name: "B&W High Contrast", group: "Black & White", patch: { treatment: "bw", basic: { contrast: 40, whites: 15, blacks: -20, clarity: 15 } } },
-  { id: "p-bw-soft", name: "B&W Soft", group: "Black & White", patch: { treatment: "bw", basic: { contrast: -20, highlights: -20, shadows: 30 } } },
-  { id: "p-bw-sky", name: "B&W Dark Sky", group: "Black & White", patch: { treatment: "bw", mixer: { bw: { red: 20, orange: 15, yellow: 10, green: 0, aqua: -30, blue: -45, purple: -10, magenta: 0 } } } },
-  { id: "p-portrait-skin", name: "Smooth Skin", group: "Portrait", patch: { basic: { texture: -20, clarity: -10 }, mixer: { saturation: { red: 0, orange: -8, yellow: 0, green: 0, aqua: 0, blue: 0, purple: 0, magenta: 0 }, luminance: { red: 0, orange: 10, yellow: 0, green: 0, aqua: 0, blue: 0, purple: 0, magenta: 0 } } } },
-  { id: "p-landscape-pop", name: "Landscape Pop", group: "Landscape", patch: { basic: { dehaze: 15, clarity: 15, vibrance: 25, highlights: -25, shadows: 20 }, mixer: { saturation: { red: 0, orange: 0, yellow: 0, green: 10, aqua: 10, blue: 15, purple: 0, magenta: 0 } } } },
-  { id: "p-sharpen", name: "Sharpen — Medium", group: "Detail", patch: { detail: { sharpening: { amount: 60, radius: 1, detail: 30, masking: 25 } } } },
-  { id: "p-denoise", name: "Reduce Noise — Medium", group: "Detail", patch: { detail: { noise: { luminance: 40, detail: 50, contrast: 0 }, color: { amount: 25, detail: 50, smoothness: 50 } } } },
+  { id: "p-auto-bright", get name() { return tr("filters.cameraRaw.brightAiry"); }, get group() { return tr("common.style"); }, patch: { basic: { exposure: 0.35, contrast: -15, highlights: -30, shadows: 35, whites: 10, vibrance: 15 } } },
+  { id: "p-moody", get name() { return tr("filters.cameraRaw.moody"); }, get group() { return tr("common.style"); }, patch: { basic: { exposure: -0.3, contrast: 25, highlights: -40, shadows: -10, clarity: 15, vibrance: -10 }, effects: { vignette: { amount: -30 } } } },
+  { id: "p-matte", get name() { return tr("filters.cameraRaw.matte"); }, get group() { return tr("common.style"); }, patch: { curve: { rgb: [{ x: 0, y: 30 }, { x: 64, y: 70 }, { x: 192, y: 190 }, { x: 255, y: 240 }] }, basic: { saturation: -10 } } },
+  { id: "p-crisp", get name() { return tr("filters.cameraRaw.crisp"); }, get group() { return tr("common.style"); }, patch: { basic: { texture: 25, clarity: 20, dehaze: 8, vibrance: 15 }, detail: { sharpening: { amount: 40, radius: 1, detail: 25, masking: 20 } } } },
+  { id: "p-warm", get name() { return tr("filters.cameraRaw.warmGlow"); }, get group() { return tr("common.color"); }, patch: { basic: { temperature: 18, tint: 4, vibrance: 10 }, grading: { highlights: { hue: 45, saturation: 15, luminance: 0 } } } },
+  { id: "p-cool", get name() { return tr("filters.cameraRaw.coolTones"); }, get group() { return tr("common.color"); }, patch: { basic: { temperature: -18, vibrance: 8 }, grading: { shadows: { hue: 215, saturation: 15, luminance: 0 } } } },
+  { id: "p-teal-orange", get name() { return tr("filters.cameraRaw.tealOrange"); }, get group() { return tr("common.color"); }, patch: { grading: { shadows: { hue: 195, saturation: 30, luminance: 0 }, highlights: { hue: 35, saturation: 25, luminance: 0 }, balance: 10 } } },
+  { id: "p-pastel", get name() { return tr("filters.cameraRaw.pastel"); }, get group() { return tr("common.color"); }, patch: { basic: { contrast: -25, highlights: -20, shadows: 30, saturation: -20, vibrance: 20 } } },
+  { id: "p-faded", get name() { return tr("filters.cameraRaw.fadedFilm"); }, get group() { return tr("filters.cameraRaw.vintage"); }, patch: { curve: { rgb: [{ x: 0, y: 40 }, { x: 255, y: 235 }] }, grading: { highlights: { hue: 50, saturation: 12, luminance: 0 } }, effects: { grain: { amount: 25, size: 30, roughness: 55 } } } },
+  { id: "p-sepia", get name() { return tr("common.sepia"); }, get group() { return tr("filters.cameraRaw.vintage"); }, patch: { treatment: "bw", grading: { global: { hue: 38, saturation: 25, luminance: 0 } }, effects: { grain: { amount: 15 } } } },
+  { id: "p-bw-contrast", get name() { return tr("filters.cameraRaw.bWHighContrast"); }, get group() { return tr("common.blackWhite"); }, patch: { treatment: "bw", basic: { contrast: 40, whites: 15, blacks: -20, clarity: 15 } } },
+  { id: "p-bw-soft", get name() { return tr("filters.cameraRaw.bWSoft"); }, get group() { return tr("common.blackWhite"); }, patch: { treatment: "bw", basic: { contrast: -20, highlights: -20, shadows: 30 } } },
+  { id: "p-bw-sky", get name() { return tr("filters.cameraRaw.bWDarkSky"); }, get group() { return tr("common.blackWhite"); }, patch: { treatment: "bw", mixer: { bw: { red: 20, orange: 15, yellow: 10, green: 0, aqua: -30, blue: -45, purple: -10, magenta: 0 } } } },
+  { id: "p-portrait-skin", get name() { return tr("filters.cameraRaw.smoothSkin"); }, get group() { return tr("filters.cameraRaw.portrait"); }, patch: { basic: { texture: -20, clarity: -10 }, mixer: { saturation: { red: 0, orange: -8, yellow: 0, green: 0, aqua: 0, blue: 0, purple: 0, magenta: 0 }, luminance: { red: 0, orange: 10, yellow: 0, green: 0, aqua: 0, blue: 0, purple: 0, magenta: 0 } } } },
+  { id: "p-landscape-pop", get name() { return tr("filters.cameraRaw.landscapePop"); }, get group() { return tr("filters.cameraRaw.landscape"); }, patch: { basic: { dehaze: 15, clarity: 15, vibrance: 25, highlights: -25, shadows: 20 }, mixer: { saturation: { red: 0, orange: 0, yellow: 0, green: 10, aqua: 10, blue: 15, purple: 0, magenta: 0 } } } },
+  { id: "p-sharpen", get name() { return tr("filters.cameraRaw.sharpenMedium"); }, get group() { return tr("common.detail"); }, patch: { detail: { sharpening: { amount: 60, radius: 1, detail: 30, masking: 25 } } } },
+  { id: "p-denoise", get name() { return tr("filters.cameraRaw.reduceNoiseMedium"); }, get group() { return tr("common.detail"); }, patch: { detail: { noise: { luminance: 40, detail: 50, contrast: 0 }, color: { amount: 25, detail: 50, smoothness: 50 } } } },
 ];
 
 /** Apply a preset on top of settings (with Amount 0–200 %, as Photoshop's preset amount slider: it scales the preset's numeric changes). */

@@ -8,6 +8,7 @@ import type { PresetChoice } from "./NewProjectDialog";
 import Label from "./Label";
 import { Button, InlineSelect } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 interface HomeScreenProps {
   designs: LabelDesign[];
@@ -46,9 +47,9 @@ const Thumbnail = ({ design, number }: { design: LabelDesign; number: number }) 
 };
 
 const SORTS: { label: string; value: HomeSort }[] = [
-  { label: "Last edited", value: "recent" },
-  { label: "Name", value: "name" },
-  { label: "My order", value: "custom" },
+  { get label() { return tr("homeScreen.lastEdited"); }, value: "recent" },
+  { get label() { return tr("common.name"); }, value: "name" },
+  { get label() { return tr("homeScreen.myOrder"); }, value: "custom" },
 ];
 
 /**
@@ -81,15 +82,15 @@ const HomeScreen = ({
   const move = (id: string, to: number) => onPrefs(moveProject(designs, prefs, id, to));
 
   const cardMenu = (design: LabelDesign, index: number): MenuEntry[] => [
-    { label: "Open", onSelect: () => onOpen(design.id) },
+    { label: tr("common.open"), onSelect: () => onOpen(design.id) },
     { kind: "separator" },
-    { label: "Move to the front", onSelect: () => move(design.id, 0), disabled: index === 0 },
-    { label: "Move earlier", onSelect: () => move(design.id, index - 1), disabled: index === 0 },
-    { label: "Move later", onSelect: () => move(design.id, index + 1), disabled: index >= total - 1 },
+    { label: tr("homeScreen.moveToTheFront"), onSelect: () => move(design.id, 0), disabled: index === 0 },
+    { label: tr("homeScreen.moveEarlier"), onSelect: () => move(design.id, index - 1), disabled: index === 0 },
+    { label: tr("homeScreen.moveLater"), onSelect: () => move(design.id, index + 1), disabled: index >= total - 1 },
     { kind: "separator" },
-    { label: "Remove from Home", onSelect: () => onPrefs(hideProject(prefs, design.id)) },
+    { label: tr("homeScreen.removeFromHome"), onSelect: () => onPrefs(hideProject(prefs, design.id)) },
     {
-      label: "Delete project…",
+      label: tr("homeScreen.deleteProject"),
       onSelect: () => onDelete(design.id),
       danger: true,
       disabled: designs.length <= 1,
@@ -97,7 +98,7 @@ const HomeScreen = ({
   ];
 
   return (
-    <main aria-label="Home" className="home-screen flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <main aria-label={tr("common.home")} className="home-screen flex min-h-0 flex-1 flex-col overflow-y-auto">
       <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-5">
         <span
           aria-hidden="true"
@@ -105,16 +106,16 @@ const HomeScreen = ({
         >
           #
         </span>
-        <h1 className="text-[13px] font-semibold">Label Studio</h1>
+        <h1 className="text-[13px] font-semibold">{tr("homeScreen.labelStudio")}</h1>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button variant="ghost" onClick={onImport} title="Open a saved design file or an image (Ctrl+O)">
-            <Icon name="folderOpen" size={13} /> Open file…
+          <Button variant="ghost" onClick={onImport} title={tr("homeScreen.openASavedDesignFileOr")}>
+            <Icon name="folderOpen" size={13} /> {tr("homeScreen.openFile")}
           </Button>
-          <Button variant="ghost" onClick={onSettings} title="Choose how many projects show here, their order and which are hidden">
-            <Icon name="gear" size={13} /> Home settings
+          <Button variant="ghost" onClick={onSettings} title={tr("homeScreen.chooseHowManyProjectsShowHere")}>
+            <Icon name="gear" size={13} /> {tr("homeScreen.homeSettings")}
           </Button>
-          <Button onClick={onContinue} title={`Back to "${activeDesign.name}"`}>
-            Continue editing
+          <Button onClick={onContinue} title={tr("homeScreen.backToName", { name: activeDesign.name })}>
+            {tr("homeScreen.continueEditing")}
           </Button>
         </div>
       </header>
@@ -124,18 +125,18 @@ const HomeScreen = ({
         <section aria-labelledby="home-new" className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h2 id="home-new" className="text-[15px] font-semibold">
-              Start a new project
+              {tr("homeScreen.startANewProject")}
             </h2>
             <Button variant="primary" onClick={() => onNewProject()}>
-              <Icon name="plus" size={13} /> New project…
+              <Icon name="plus" size={13} /> {tr("homeScreen.newProject")}
             </Button>
           </div>
-          <ul aria-label="Quick start" className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2.5">
+          <ul aria-label={tr("homeScreen.quickStart")} className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2.5">
             {[
               ...saved.slice(0, 4).map((p) => ({
                 id: `saved:${p.id}`,
                 label: p.label,
-                tag: "Saved",
+                tag: tr("homeScreen.saved"),
                 s: p.settings,
                 choice: { kind: "saved", id: p.id } as PresetChoice,
               })),
@@ -182,15 +183,14 @@ const HomeScreen = ({
         <section aria-labelledby="home-recent" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <h2 id="home-recent" className="text-[15px] font-semibold">
-              Recent projects
+              {tr("homeScreen.recentProjects")}
             </h2>
             <span className="text-[11px] text-[var(--text-faint)]">
-              {shown.length < total ? `Showing ${shown.length} of ${total}` : `${total} project${total === 1 ? "" : "s"}`}
-              {hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ""}
+              {tr("homeScreen.showingCountOfTotalHiddencountHidden", { count: shown.length < total ? shown.length : "", total, count2: shown.length < total, hiddenCount: hiddenCount > 0 ? hiddenCount : "", hasHiddenCount: hiddenCount > 0 })}
             </span>
             <div className="ml-auto">
               <InlineSelect<HomeSort>
-                label="Sort"
+                label={tr("homeScreen.sort")}
                 value={prefs.sort}
                 options={SORTS}
                 onChange={(sort) => onPrefs({ ...prefs, sort })}
@@ -201,14 +201,14 @@ const HomeScreen = ({
 
           {shown.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-[calc(var(--radius)+2px)] border border-dashed border-[var(--border)] px-6 py-10 text-center">
-              <p className="text-[12px] text-[var(--text-dim)]">No projects to show here.</p>
+              <p className="text-[12px] text-[var(--text-dim)]">{tr("homeScreen.noProjectsToShowHere")}</p>
               {hiddenCount > 0 && (
-                <Button onClick={() => onPrefs({ ...prefs, hidden: [] })}>Show {hiddenCount} hidden</Button>
+                <Button onClick={() => onPrefs({ ...prefs, hidden: [] })}>{tr("homeScreen.showHiddencountHidden", { hiddenCount })}</Button>
               )}
             </div>
           ) : (
             <ul
-              aria-label="Projects"
+              aria-label={tr("homeScreen.projects")}
               className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-4"
               onDragOver={(e) => dragId && e.preventDefault()}
             >
@@ -248,7 +248,7 @@ const HomeScreen = ({
                     <button
                       type="button"
                       onClick={() => onOpen(design.id)}
-                      aria-label={`Open ${design.name}`}
+                      aria-label={tr("homeScreen.openName", { name: design.name })}
                       className="flex flex-col text-left"
                     >
                       <Thumbnail design={design} number={previewNumber} />
@@ -257,23 +257,22 @@ const HomeScreen = ({
                           {design.name}
                           {design.id === activeDesign.id && (
                             <span className="ml-1.5 rounded-[3px] bg-[var(--accent-soft)] px-1 text-[9.5px] font-semibold text-[var(--accent)]">
-                              OPEN
+                              {tr("homeScreen.openTag")}
                             </span>
                           )}
                         </span>
                         <span className="truncate text-[10.5px] text-[var(--text-faint)]">
-                          {sizeLabel(design)} · {layers} layer{layers === 1 ? "" : "s"}
-                          {design.updatedAt ? ` · ${editedAgo(design.updatedAt)}` : ""}
+                          {tr("homeScreen.designLayersLayerUpdatedat", { design: sizeLabel(design), layers, updatedAt: design.updatedAt ? editedAgo(design.updatedAt) : "", updatedAt2: !!(design.updatedAt) })}
                         </span>
                       </span>
                     </button>
                     <button
                       type="button"
-                      aria-label={`Actions for ${design.name}`}
-                      title="Move, remove from Home or delete"
+                      aria-label={tr("homeScreen.actionsForName", { name: design.name })}
+                      title={tr("homeScreen.moveRemoveFromHomeOrDelete")}
                       onClick={(e) => {
                         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                        onMenu(r.left, r.bottom + 4, cardMenu(design, index), `${design.name} actions`);
+                        onMenu(r.left, r.bottom + 4, cardMenu(design, index), tr("homeScreen.nameActions", { name: design.name }));
                       }}
                       className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-[5px] bg-[var(--surface)] text-[var(--text-dim)] opacity-70 shadow transition-opacity hover:text-[var(--text)] group-hover:opacity-100 focus:opacity-100"
                     >
@@ -286,9 +285,9 @@ const HomeScreen = ({
           )}
           {shown.length < total && (
             <p className="text-[11px] text-[var(--text-faint)]">
-              {total - shown.length} more not shown —{" "}
+              {tr("homeScreen.totalMoreNotShown", { total: total - shown.length })}
               <button type="button" className="underline hover:text-[var(--text)]" onClick={onSettings}>
-                show more in Home settings
+                {tr("homeScreen.showMoreInHomeSettings")}
               </button>
               .
             </p>

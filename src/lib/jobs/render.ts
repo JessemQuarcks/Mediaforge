@@ -14,6 +14,7 @@ import { decodableOffThread, hasOffscreenCodec } from "./codec";
 import { jobsOffThread, runJob } from "./index";
 import type { JobOptions } from "./pool";
 import type { RenderRequest, RenderResult } from "./tasks";
+import { tr } from "../../i18n";
 
 export type { RenderRequest, RenderResult } from "./tasks";
 
@@ -74,7 +75,7 @@ export const renderPixels = async (req: RenderRequest, opts: RenderOptions = {})
     let next = r;
     if (!next.img && next.src) {
       const img = await decodeToRgba(next.src, next.width, next.height);
-      if (!img) throw new Error("Couldn't read the picture.");
+      if (!img) throw new Error(tr("jobs.render.couldntReadThePicture"));
       next = { ...next, img, src: undefined };
     }
     if (!next.mask && next.maskSrc && next.img) {

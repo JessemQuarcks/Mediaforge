@@ -14,6 +14,7 @@ import { ParametricGraph, PointCurveEditor } from "./CurveEditor";
 import { Check, CRSlider, DropperIcon, Group, Hint, Panel, PickButton, TatIcon } from "./ui";
 import { GRAY_TRACK, hsl, hueTrack, lumTrack, parametricTable, RAINBOW, rgbCss, rgbToHsl, satTrack, TEMP_TRACK, TINT_TRACK } from "./util";
 import type { S, TatTarget } from "./util";
+import { tr } from "../../i18n";
 
 export interface PanelProps {
   ctx: PanelCtx;
@@ -58,20 +59,20 @@ export const ProfilePanel = (props: PanelProps) => {
       return { ...c, treatment: t };
     }, "step");
   return (
-    <EditPanel {...props} panel="profile" title="Profile">
+    <EditPanel {...props} panel="profile" title={tr("common.profile")}>
       <SegmentedControl<S["treatment"]>
-        label="Treatment"
+        label={tr("cameraRaw.editPanels.treatment")}
         value={s.treatment}
         onChange={treat}
         options={[
-          { label: "Color", value: "color" },
-          { label: "Black & White", value: "bw" },
+          { label: tr("common.color"), value: "color" },
+          { label: tr("common.blackWhite"), value: "bw" },
         ]}
       />
       <label className="flex flex-col gap-1 text-[11px] text-[var(--text-dim)]">
-        Profile
+        {tr("common.profile")}
         <select
-          aria-label="Profile"
+          aria-label={tr("common.profile")}
           value={profile.id}
           onChange={(e) => pick(e.target.value)}
           className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-[11px] text-[var(--text)]"
@@ -89,10 +90,10 @@ export const ProfilePanel = (props: PanelProps) => {
       </label>
       <Hint>{profile.description}</Hint>
       <Button variant="ghost" onClick={() => setBrowse((b) => !b)}>
-        {browse ? "Close profile browser" : "Browse profiles"}
+        {browse ? tr("cameraRaw.editPanels.closeProfileBrowser") : tr("cameraRaw.editPanels.browseProfiles")}
       </Button>
       {browse && (
-        <div className="flex flex-col gap-2" aria-label="Profile browser" role="group">
+        <div className="flex flex-col gap-2" aria-label={tr("cameraRaw.editPanels.profileBrowser")} role="group">
           {CAMERA_RAW_PROFILE_GROUPS.map((g) => (
             <div key={g.group} className="flex flex-col gap-1">
               <h4 className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-faint)]">{g.label}</h4>
@@ -118,7 +119,7 @@ export const ProfilePanel = (props: PanelProps) => {
       )}
       {profile.group !== "basic" && (
         <CRSlider
-          label="Amount"
+          label={tr("common.amount")}
           value={s.profile.amount}
           {...CAMERA_RAW_LIMITS.profileAmount}
           resetTo={100}
@@ -153,10 +154,10 @@ export const BasicPanel = (props: PanelProps) => {
   );
   const auto = () => {
     const img = ctx.analysis();
-    if (!img) return ctx.notify("The picture is still loading.");
+    if (!img) return ctx.notify(tr("cameraRaw.editPanels.thePictureIsStillLoading"));
     const found = autoTone(img) ?? {};
     edit((c) => ({ ...c, basic: { ...c.basic, ...found } }), "step");
-    ctx.notify(Object.keys(found).length ? "Auto tone applied." : "Auto found nothing to change.");
+    ctx.notify(Object.keys(found).length ? tr("cameraRaw.editPanels.autoToneApplied") : tr("cameraRaw.editPanels.autoFoundNothingToChange"));
   };
   const wb = (mode: S["basic"]["whiteBalance"]) => {
     if (mode === "auto") {
@@ -167,44 +168,44 @@ export const BasicPanel = (props: PanelProps) => {
     else edit((c) => ({ ...c, basic: { ...c.basic, whiteBalance: "custom" } }), "step");
   };
   return (
-    <EditPanel {...props} panel="basic" title="Basic">
+    <EditPanel {...props} panel="basic" title={tr("common.basic")}>
       <div className="flex items-end gap-2">
         <div className="flex-1">
           <Select<S["basic"]["whiteBalance"]>
-            label="White Balance"
+            label={tr("cameraRaw.editPanels.whiteBalance")}
             value={b.whiteBalance}
             onChange={wb}
             options={[
-              { label: "As Shot", value: "asShot" },
-              { label: "Auto", value: "auto" },
-              { label: "Custom", value: "custom" },
+              { label: tr("cameraRaw.editPanels.asShot"), value: "asShot" },
+              { label: tr("common.auto"), value: "auto" },
+              { label: tr("common.custom"), value: "custom" },
             ]}
           />
         </div>
-        <PickButton label="White Balance tool (I)" pressed={ctx.picker?.kind === "wb"} onClick={() => ctx.togglePicker({ kind: "wb" })} title="White Balance tool (I): click something that should be neutral grey">
+        <PickButton label={tr("cameraRaw.editPanels.whiteBalanceToolI")} pressed={ctx.picker?.kind === "wb"} onClick={() => ctx.togglePicker({ kind: "wb" })} title={tr("cameraRaw.editPanels.whiteBalanceToolIClickSomething")}>
           <DropperIcon />
         </PickButton>
       </div>
-      {slider("temperature", "Temperature", TEMP_TRACK)}
-      {slider("tint", "Tint", TINT_TRACK)}
+      {slider("temperature", tr("cameraRaw.editPanels.temperature"), TEMP_TRACK)}
+      {slider("tint", tr("common.tint"), TINT_TRACK)}
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-faint)]">Tone</span>
-        <Button variant="ghost" onClick={auto} title="Set exposure, contrast and tones for this picture">
-          Auto
+        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-faint)]">{tr("cameraRaw.editPanels.tone")}</span>
+        <Button variant="ghost" onClick={auto} title={tr("cameraRaw.editPanels.setExposureContrastAndTonesFor")}>
+          {tr("common.auto")}
         </Button>
       </div>
-      {slider("exposure", "Exposure", GRAY_TRACK)}
-      {slider("contrast", "Contrast")}
-      {slider("highlights", "Highlights")}
-      {slider("shadows", "Shadows")}
-      {slider("whites", "Whites")}
-      {slider("blacks", "Blacks")}
-      <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-faint)]">Presence</span>
-      {slider("texture", "Texture")}
-      {slider("clarity", "Clarity")}
-      {slider("dehaze", "Dehaze")}
-      {slider("vibrance", "Vibrance", "linear-gradient(to right, #888, #e0a030)")}
-      {slider("saturation", "Saturation", "linear-gradient(to right, #888, #e04040)")}
+      {slider("exposure", tr("common.exposure"), GRAY_TRACK)}
+      {slider("contrast", tr("common.contrast"))}
+      {slider("highlights", tr("common.highlights"))}
+      {slider("shadows", tr("common.shadows"))}
+      {slider("whites", tr("common.whites"))}
+      {slider("blacks", tr("common.blacks"))}
+      <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--text-faint)]">{tr("cameraRaw.editPanels.presence")}</span>
+      {slider("texture", tr("common.texture"))}
+      {slider("clarity", tr("cameraRaw.editPanels.clarity"))}
+      {slider("dehaze", tr("cameraRaw.editPanels.dehaze"))}
+      {slider("vibrance", tr("common.vibrance"), "linear-gradient(to right, #888, #e0a030)")}
+      {slider("saturation", tr("common.saturation"), "linear-gradient(to right, #888, #e04040)")}
     </EditPanel>
   );
 };
@@ -213,19 +214,19 @@ export const BasicPanel = (props: PanelProps) => {
 
 type CurveView = "parametric" | "rgb" | "red" | "green" | "blue";
 const CURVE_VIEWS: { id: CurveView; label: string; color: string }[] = [
-  { id: "parametric", label: "Parametric", color: "#ddd" },
+  { id: "parametric", get label() { return tr("cameraRaw.editPanels.parametric"); }, color: "#ddd" },
   { id: "rgb", label: "RGB", color: "#eee" },
-  { id: "red", label: "Red", color: "#ff5050" },
-  { id: "green", label: "Green", color: "#50d050" },
-  { id: "blue", label: "Blue", color: "#5080ff" },
+  { id: "red", get label() { return tr("common.red"); }, color: "#ff5050" },
+  { id: "green", get label() { return tr("common.green"); }, color: "#50d050" },
+  { id: "blue", get label() { return tr("common.blue"); }, color: "#5080ff" },
 ];
 
-const TatButton = ({ ctx, target, label = "Targeted Adjustment tool (T)" }: { ctx: PanelCtx; target: TatTarget; label?: string }) => (
+const TatButton = ({ ctx, target, label = tr("cameraRaw.editPanels.targetedAdjustmentToolT") }: { ctx: PanelCtx; target: TatTarget; label?: string }) => (
   <PickButton
     label={label}
     pressed={ctx.picker?.kind === "tat" && ctx.picker.target === target}
     onClick={() => ctx.togglePicker({ kind: "tat", target })}
-    title={`${label}: drag up or down on the picture to change the ${target === "parametric" ? "tone region" : "colour"} under the pointer`}
+    title={tr("cameraRaw.editPanels.labelDragUpOrDownOn", { label, isParametric: target === "parametric" })}
   >
     <TatIcon />
   </PickButton>
@@ -242,8 +243,8 @@ export const CurvePanel = (props: PanelProps) => {
     edit((cur) => ({ ...cur, curve: { ...cur.curve, [ch]: points } }), mode);
   const info = CURVE_VIEWS.find((v) => v.id === view)!;
   return (
-    <EditPanel {...props} panel="curve" title="Curve">
-      <div role="group" aria-label="Curve channel" className="flex gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-0.5">
+    <EditPanel {...props} panel="curve" title={tr("common.curve")}>
+      <div role="group" aria-label={tr("cameraRaw.editPanels.curveChannel")} className="flex gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-0.5">
         {CURVE_VIEWS.map((v) => (
           <button
             key={v.id}
@@ -259,7 +260,7 @@ export const CurvePanel = (props: PanelProps) => {
       {view === "parametric" ? (
         <>
           <div className="flex items-center justify-between">
-            <Hint>Drag the triangles to move where the regions meet.</Hint>
+            <Hint>{tr("cameraRaw.editPanels.dragTheTrianglesToMoveWhere")}</Hint>
             <TatButton ctx={ctx} target="parametric" />
           </div>
           <ParametricGraph
@@ -268,21 +269,21 @@ export const CurvePanel = (props: PanelProps) => {
             hist={ctx.hist}
             onSplits={(splits, mode) => edit((cur) => ({ ...cur, curve: { ...cur.curve, parametric: { ...cur.curve.parametric, splits } } }), mode)}
           />
-          <CRSlider label="Highlights" value={p.highlights} {...BASIC} resetTo={0} signed onChange={setP("highlights")} />
-          <CRSlider label="Lights" value={p.lights} {...BASIC} resetTo={0} signed onChange={setP("lights")} />
-          <CRSlider label="Darks" value={p.darks} {...BASIC} resetTo={0} signed onChange={setP("darks")} />
-          <CRSlider label="Shadows" value={p.shadows} {...BASIC} resetTo={0} signed onChange={setP("shadows")} />
+          <CRSlider label={tr("common.highlights")} value={p.highlights} {...BASIC} resetTo={0} signed onChange={setP("highlights")} />
+          <CRSlider label={tr("cameraRaw.editPanels.lights")} value={p.lights} {...BASIC} resetTo={0} signed onChange={setP("lights")} />
+          <CRSlider label={tr("cameraRaw.editPanels.darks")} value={p.darks} {...BASIC} resetTo={0} signed onChange={setP("darks")} />
+          <CRSlider label={tr("common.shadows")} value={p.shadows} {...BASIC} resetTo={0} signed onChange={setP("shadows")} />
         </>
       ) : (
         <>
-          <PointCurveEditor label={`${info.label} curve`} points={c[view]} color={info.color} hist={ctx.hist} onChange={setPoints(view)} />
+          <PointCurveEditor label={tr("cameraRaw.editPanels.labelCurve", { label: info.label })} points={c[view]} color={info.color} hist={ctx.hist} onChange={setPoints(view)} />
           <Button variant="ghost" onClick={() => edit((cur) => ({ ...cur, curve: { ...cur.curve, [view]: CURVE_LINEAR } }), "step")}>
-            Reset {info.label} curve
+            {tr("cameraRaw.editPanels.resetLabelCurve", { label: info.label })}
           </Button>
         </>
       )}
       <CRSlider
-        label="Refine Saturation"
+        label={tr("cameraRaw.editPanels.refineSaturation")}
         value={c.refineSaturation}
         {...CAMERA_RAW_LIMITS.refineSaturation}
         resetTo={100}
@@ -296,10 +297,10 @@ export const CurvePanel = (props: PanelProps) => {
 
 type MixKey = "hue" | "saturation" | "luminance";
 const MIX_TABS: { id: MixKey | "all"; label: string }[] = [
-  { id: "hue", label: "Hue" },
-  { id: "saturation", label: "Saturation" },
-  { id: "luminance", label: "Luminance" },
-  { id: "all", label: "All" },
+  { id: "hue", get label() { return tr("common.hue"); } },
+  { id: "saturation", get label() { return tr("common.saturation"); } },
+  { id: "luminance", get label() { return tr("cameraRaw.editPanels.luminance"); } },
+  { id: "all", get label() { return tr("common.all"); } },
 ];
 const trackFor = (key: MixKey | "bw", hue: number) => (key === "hue" ? hueTrack(hue) : key === "saturation" ? satTrack(hue) : lumTrack(hue));
 
@@ -317,9 +318,9 @@ export const MixerPanel = (props: PanelProps) => {
     ));
   if (bw)
     return (
-      <EditPanel {...props} panel="mixer" title="B&W Mix">
+      <EditPanel {...props} panel="mixer" title={tr("cameraRaw.editPanels.bWMix")}>
         <div className="flex items-center justify-between">
-          <Hint>How light each colour turns in black and white.</Hint>
+          <Hint>{tr("cameraRaw.editPanels.howLightEachColourTurnsIn")}</Hint>
           <TatButton ctx={ctx} target="bw" />
         </div>
         {bands("bw")}
@@ -328,16 +329,16 @@ export const MixerPanel = (props: PanelProps) => {
   const tatTarget: TatTarget = tab === "all" ? "hue" : tab;
   const hueDef = CAMERA_RAW_HUES.find((h) => h.key === color)!;
   return (
-    <EditPanel {...props} panel="mixer" title="Color Mixer">
+    <EditPanel {...props} panel="mixer" title={tr("cameraRaw.editPanels.colorMixer")}>
       <div className="flex items-end gap-2">
         <div className="flex-1">
           <SegmentedControl<S["mixer"]["mode"]>
-            label="Adjust"
+            label={tr("cameraRaw.editPanels.adjust")}
             value={m.mode}
             onChange={(mode) => edit((c) => ({ ...c, mixer: { ...c.mixer, mode } }), "step")}
             options={[
               { label: "HSL", value: "hsl" },
-              { label: "Color", value: "color" },
+              { label: tr("common.color"), value: "color" },
             ]}
           />
         </div>
@@ -345,7 +346,7 @@ export const MixerPanel = (props: PanelProps) => {
       </div>
       {m.mode === "hsl" ? (
         <>
-          <div role="tablist" aria-label="Color Mixer" className="flex gap-0.5 border-b border-[var(--border)]">
+          <div role="tablist" aria-label={tr("cameraRaw.editPanels.colorMixer")} className="flex gap-0.5 border-b border-[var(--border)]">
             {MIX_TABS.map((t) => (
               <button
                 key={t.id}
@@ -373,7 +374,7 @@ export const MixerPanel = (props: PanelProps) => {
         </>
       ) : (
         <>
-          <div role="group" aria-label="Color" className="flex justify-between">
+          <div role="group" aria-label={tr("common.color")} className="flex justify-between">
             {CAMERA_RAW_HUES.map((h) => (
               <button
                 key={h.key}
@@ -387,9 +388,9 @@ export const MixerPanel = (props: PanelProps) => {
               />
             ))}
           </div>
-          <CRSlider label="Hue" value={m.hue[color]} {...CAMERA_RAW_LIMITS.band} resetTo={0} signed track={hueTrack(hueDef.hue)} onChange={setBand("hue", color)} />
-          <CRSlider label="Saturation" value={m.saturation[color]} {...CAMERA_RAW_LIMITS.band} resetTo={0} signed track={satTrack(hueDef.hue)} onChange={setBand("saturation", color)} />
-          <CRSlider label="Luminance" value={m.luminance[color]} {...CAMERA_RAW_LIMITS.band} resetTo={0} signed track={lumTrack(hueDef.hue)} onChange={setBand("luminance", color)} />
+          <CRSlider label={tr("common.hue")} value={m.hue[color]} {...CAMERA_RAW_LIMITS.band} resetTo={0} signed track={hueTrack(hueDef.hue)} onChange={setBand("hue", color)} />
+          <CRSlider label={tr("common.saturation")} value={m.saturation[color]} {...CAMERA_RAW_LIMITS.band} resetTo={0} signed track={satTrack(hueDef.hue)} onChange={setBand("saturation", color)} />
+          <CRSlider label={tr("cameraRaw.editPanels.luminance")} value={m.luminance[color]} {...CAMERA_RAW_LIMITS.band} resetTo={0} signed track={lumTrack(hueDef.hue)} onChange={setBand("luminance", color)} />
         </>
       )}
     </EditPanel>
@@ -407,23 +408,23 @@ export const PointColorPanel = (props: PanelProps) => {
     edit((c) => ({ ...c, pointColor: c.pointColor.map((p) => (p.id === sel?.id ? { ...p, [key]: v } : p)) }));
   const h = sel ? rgbToHsl(sel.r, sel.g, sel.b).h : 0;
   return (
-    <EditPanel {...props} panel="pointColor" title="Point Color">
+    <EditPanel {...props} panel="pointColor" title={tr("cameraRaw.editPanels.pointColor")}>
       <div className="flex items-center gap-2">
         <PickButton
-          label="Sample a color"
+          label={tr("cameraRaw.editPanels.sampleAColor")}
           pressed={ctx.picker?.kind === "pointColor"}
           disabled={list.length >= CAMERA_RAW_LIMITS.pointColors && ctx.picker?.kind !== "pointColor"}
           onClick={() => ctx.togglePicker({ kind: "pointColor" })}
-          title="Click the picture to sample a colour to change"
+          title={tr("cameraRaw.editPanels.clickThePictureToSampleA")}
         >
           <DropperIcon />
         </PickButton>
-        <div role="group" aria-label="Swatches" className="flex flex-wrap gap-1">
+        <div role="group" aria-label={tr("cameraRaw.editPanels.swatches")} className="flex flex-wrap gap-1">
           {list.map((p, i) => (
             <button
               key={p.id}
               type="button"
-              aria-label={`Swatch ${i + 1}`}
+              aria-label={tr("cameraRaw.editPanels.swatchI", { i: i + 1 })}
               aria-pressed={sel?.id === p.id}
               onClick={() => ctx.setPointSel(p.id)}
               className={`h-5 w-5 rounded border-2 ${sel?.id === p.id ? "border-white" : "border-transparent"}`}
@@ -433,19 +434,19 @@ export const PointColorPanel = (props: PanelProps) => {
         </div>
       </div>
       {!sel ? (
-        <Hint>Pick the eyedropper and click a colour in the picture; then shift its hue, saturation and luminance. Up to {CAMERA_RAW_LIMITS.pointColors} colours.</Hint>
+        <Hint>{tr("cameraRaw.editPanels.pickTheEyedropperAndClickA", { pointColors: CAMERA_RAW_LIMITS.pointColors })}</Hint>
       ) : (
         <>
-          <CRSlider label="Hue Shift" value={sel.hueShift} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed track={hueTrack(h)} onChange={set("hueShift")} />
-          <CRSlider label="Sat Shift" value={sel.satShift} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed track={satTrack(h)} onChange={set("satShift")} />
-          <CRSlider label="Lum Shift" value={sel.lumShift} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed track={lumTrack(h)} onChange={set("lumShift")} />
-          <CRSlider label="Variance" value={sel.variance} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed onChange={set("variance")} />
-          <Group label="Range">
-            <CRSlider label="Hue Range" value={sel.hueRange} {...CAMERA_RAW_LIMITS.percent} resetTo={50} onChange={set("hueRange")} />
-            <CRSlider label="Sat Range" value={sel.satRange} {...CAMERA_RAW_LIMITS.percent} resetTo={50} onChange={set("satRange")} />
-            <CRSlider label="Lum Range" value={sel.lumRange} {...CAMERA_RAW_LIMITS.percent} resetTo={50} onChange={set("lumRange")} />
+          <CRSlider label={tr("cameraRaw.editPanels.hueShift")} value={sel.hueShift} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed track={hueTrack(h)} onChange={set("hueShift")} />
+          <CRSlider label={tr("cameraRaw.editPanels.satShift")} value={sel.satShift} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed track={satTrack(h)} onChange={set("satShift")} />
+          <CRSlider label={tr("cameraRaw.editPanels.lumShift")} value={sel.lumShift} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed track={lumTrack(h)} onChange={set("lumShift")} />
+          <CRSlider label={tr("cameraRaw.editPanels.variance")} value={sel.variance} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed onChange={set("variance")} />
+          <Group label={tr("common.range")}>
+            <CRSlider label={tr("cameraRaw.editPanels.hueRange")} value={sel.hueRange} {...CAMERA_RAW_LIMITS.percent} resetTo={50} onChange={set("hueRange")} />
+            <CRSlider label={tr("cameraRaw.editPanels.satRange")} value={sel.satRange} {...CAMERA_RAW_LIMITS.percent} resetTo={50} onChange={set("satRange")} />
+            <CRSlider label={tr("cameraRaw.editPanels.lumRange")} value={sel.lumRange} {...CAMERA_RAW_LIMITS.percent} resetTo={50} onChange={set("lumRange")} />
           </Group>
-          <Check label="Visualize range" checked={ctx.visualizeRange} onChange={ctx.setVisualizeRange} title="Grey out the colours this swatch doesn't reach" />
+          <Check label={tr("cameraRaw.editPanels.visualizeRange")} checked={ctx.visualizeRange} onChange={ctx.setVisualizeRange} title={tr("cameraRaw.editPanels.greyOutTheColoursThisSwatch")} />
           <Button
             variant="ghost"
             onClick={() => {
@@ -453,7 +454,7 @@ export const PointColorPanel = (props: PanelProps) => {
               ctx.setPointSel(null);
             }}
           >
-            Delete swatch
+            {tr("cameraRaw.editPanels.deleteSwatch")}
           </Button>
         </>
       )}
@@ -465,7 +466,7 @@ export const PointColorPanel = (props: PanelProps) => {
 
 type GradeView = "threeWay" | "shadows" | "midtones" | "highlights" | "global";
 type WheelKey = Exclude<GradeView, "threeWay">;
-const WHEEL_LABEL: Record<WheelKey, string> = { shadows: "Shadows", midtones: "Midtones", highlights: "Highlights", global: "Global" };
+const WHEEL_LABEL: Record<WheelKey, string> = { get shadows() { return tr("common.shadows"); }, get midtones() { return tr("common.midtones"); }, get highlights() { return tr("common.highlights"); }, get global() { return tr("cameraRaw.editPanels.global"); } };
 
 export const GradingPanel = (props: PanelProps) => {
   const { ctx } = props;
@@ -481,8 +482,8 @@ export const GradingPanel = (props: PanelProps) => {
     <CRSlider label={label} value={g[key].luminance} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed track={GRAY_TRACK} onChange={(luminance) => setWheel(key, { luminance })} />
   );
   return (
-    <EditPanel {...props} panel="grading" title="Color Grading">
-      <div role="group" aria-label="Color Grading view" className="flex gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-0.5">
+    <EditPanel {...props} panel="grading" title={tr("cameraRaw.editPanels.colorGrading")}>
+      <div role="group" aria-label={tr("cameraRaw.editPanels.colorGradingView")} className="flex gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-0.5">
         {(["threeWay", "shadows", "midtones", "highlights", "global"] as GradeView[]).map((v) => (
           <button
             key={v}
@@ -491,17 +492,17 @@ export const GradingPanel = (props: PanelProps) => {
             onClick={() => setView(v)}
             className={`flex-1 rounded-[5px] px-0.5 py-1 text-[10px] font-medium ${view === v ? "bg-[var(--accent)] text-[var(--accent-text)]" : "text-[var(--text-dim)] hover:text-[var(--text)]"}`}
           >
-            {v === "threeWay" ? "3-Way" : WHEEL_LABEL[v]}
+            {v === "threeWay" ? tr("cameraRaw.editPanels.n3Way") : WHEEL_LABEL[v]}
           </button>
         ))}
       </div>
       {view === "threeWay" ? (
         <>
           <div className="flex flex-col items-center gap-1">
-            <span className="text-[10.5px] text-[var(--text-dim)]">Midtones</span>
+            <span className="text-[10.5px] text-[var(--text-dim)]">{tr("common.midtones")}</span>
             {wheel("midtones", 120)}
           </div>
-          {lum("midtones", "Midtones Luminance")}
+          {lum("midtones", tr("cameraRaw.editPanels.midtonesLuminance"))}
           <div className="grid grid-cols-2 gap-2">
             {(["shadows", "highlights"] as WheelKey[]).map((k) => (
               <div key={k} className="flex flex-col items-center gap-1">
@@ -510,20 +511,20 @@ export const GradingPanel = (props: PanelProps) => {
               </div>
             ))}
           </div>
-          {lum("shadows", "Shadows Luminance")}
-          {lum("highlights", "Highlights Luminance")}
+          {lum("shadows", tr("cameraRaw.editPanels.shadowsLuminance"))}
+          {lum("highlights", tr("cameraRaw.editPanels.highlightsLuminance"))}
         </>
       ) : (
         <>
           {wheel(view, 160)}
-          <Hint>Drag the centre dot out to add colour; hold Shift to keep its hue.</Hint>
-          <CRSlider label="Hue" value={g[view].hue} {...CAMERA_RAW_LIMITS.hue360} resetTo={0} track={RAINBOW} onChange={(hue) => setWheel(view, { hue })} />
-          <CRSlider label="Saturation" value={g[view].saturation} {...CAMERA_RAW_LIMITS.percent} resetTo={0} track={`linear-gradient(to right, #888, ${hsl(g[view].hue, 90, 50)})`} onChange={(saturation) => setWheel(view, { saturation })} />
-          {lum(view, "Luminance")}
+          <Hint>{tr("cameraRaw.editPanels.dragTheCentreDotOutTo")}</Hint>
+          <CRSlider label={tr("common.hue")} value={g[view].hue} {...CAMERA_RAW_LIMITS.hue360} resetTo={0} track={RAINBOW} onChange={(hue) => setWheel(view, { hue })} />
+          <CRSlider label={tr("common.saturation")} value={g[view].saturation} {...CAMERA_RAW_LIMITS.percent} resetTo={0} track={`linear-gradient(to right, #888, ${hsl(g[view].hue, 90, 50)})`} onChange={(saturation) => setWheel(view, { saturation })} />
+          {lum(view, tr("cameraRaw.editPanels.luminance"))}
         </>
       )}
-      <CRSlider label="Blending" value={g.blending} {...CAMERA_RAW_LIMITS.percent} resetTo={50} onChange={(blending) => edit((c) => ({ ...c, grading: { ...c.grading, blending } }))} />
-      <CRSlider label="Balance" value={g.balance} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed onChange={(balance) => edit((c) => ({ ...c, grading: { ...c.grading, balance } }))} />
+      <CRSlider label={tr("common.blending")} value={g.blending} {...CAMERA_RAW_LIMITS.percent} resetTo={50} onChange={(blending) => edit((c) => ({ ...c, grading: { ...c.grading, blending } }))} />
+      <CRSlider label={tr("cameraRaw.editPanels.balance")} value={g.balance} {...CAMERA_RAW_LIMITS.signed} resetTo={0} signed onChange={(balance) => edit((c) => ({ ...c, grading: { ...c.grading, balance } }))} />
     </EditPanel>
   );
 };

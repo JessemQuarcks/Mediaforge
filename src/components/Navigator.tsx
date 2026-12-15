@@ -13,6 +13,7 @@ import type { MmRect } from "../lib/zoom";
 import Label from "./Label";
 import { Icon } from "./icons";
 import ZoomField from "./ZoomField";
+import { tr } from "../i18n";
 
 /** The thumbnail never grows taller than this, px. */
 const MAX_THUMB_HEIGHT = 170;
@@ -184,7 +185,7 @@ const Navigator = ({ design, number, scale, isFit, viewportRef, onZoom, onStep, 
         <div
           ref={thumbRef}
           role="group"
-          aria-label="Navigator thumbnail: drag to pan"
+          aria-label={tr("navigator.navigatorThumbnailDragToPan")}
           tabIndex={0}
           data-navigator-thumb=""
           onPointerDown={startDrag}
@@ -213,11 +214,11 @@ const Navigator = ({ design, number, scale, isFit, viewportRef, onZoom, onStep, 
       </div>
 
       <div className="flex items-center gap-1">
-        <ZoomField scale={scale} onZoom={onZoom} onStep={onStep} label="Navigator zoom" className="!h-6 border-[var(--border)] bg-[var(--surface-2)]" />
+        <ZoomField scale={scale} onZoom={onZoom} onStep={onStep} label={tr("navigator.navigatorZoom")} className="!h-6 border-[var(--border)] bg-[var(--surface-2)]" />
         <button
           type="button"
-          aria-label="Zoom out"
-          title="Zoom out (−)"
+          aria-label={tr("common.zoomOut")}
+          title={tr("common.zoomOut2")}
           disabled={scale <= MIN_ZOOM + 0.001}
           onClick={() => onStep(-1)}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
@@ -226,7 +227,7 @@ const Navigator = ({ design, number, scale, isFit, viewportRef, onZoom, onStep, 
         </button>
         <input
           type="range"
-          aria-label="Zoom slider"
+          aria-label={tr("navigator.zoomSlider")}
           aria-valuetext={`${Math.round(scale * 100)}%`}
           min={0}
           max={ZOOM_SLIDER_MAX}
@@ -239,8 +240,8 @@ const Navigator = ({ design, number, scale, isFit, viewportRef, onZoom, onStep, 
         />
         <button
           type="button"
-          aria-label="Zoom in"
-          title="Zoom in (+)"
+          aria-label={tr("common.zoomIn")}
+          title={tr("common.zoomIn2")}
           disabled={scale >= MAX_ZOOM - 0.001}
           onClick={() => onStep(1)}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
@@ -250,13 +251,13 @@ const Navigator = ({ design, number, scale, isFit, viewportRef, onZoom, onStep, 
         <button
           type="button"
           aria-pressed={isFit}
-          title="Fit on screen (Ctrl+0)"
+          title={tr("common.fitOnScreenCtrl0")}
           onClick={onFit}
           className={`h-6 shrink-0 rounded-[5px] px-2 text-[11px] ${
             isFit ? "bg-[var(--accent)] text-[var(--accent-text)]" : "text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
           }`}
         >
-          Fit
+          {tr("common.fit")}
         </button>
       </div>
     </div>

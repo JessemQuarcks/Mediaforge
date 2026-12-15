@@ -3,6 +3,7 @@ import { ALIGNMENTS, DISTRIBUTIONS } from "../lib/align";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { ToolButton } from "./controls";
+import { tr } from "../i18n";
 
 const ALIGN_ICONS: Record<Alignment, IconName> = {
   left: "alignLeft",
@@ -43,18 +44,17 @@ const AlignControls = ({
 }: AlignControlsProps) => {
   const effective: AlignTarget = count < 2 ? "canvas" : target;
   const disabled = count === 0;
-  const suffix = effective === "canvas" ? " to the label" : " to the selection";
 
   const switcher = (
     <div
       role="group"
-      aria-label="Align relative to"
+      aria-label={tr("alignControls.alignRelativeTo")}
       className="flex h-6 shrink-0 gap-0.5 rounded-[5px] border border-[var(--border)] bg-[var(--surface-2)] p-0.5"
     >
       {(
         [
-          { key: "selection", label: "Selection", title: "Align to the other selected layers" },
-          { key: "canvas", label: "Label", title: "Align to the label edges" },
+          { key: "selection", label: tr("common.selection"), title: tr("alignControls.alignToTheOtherSelectedLayers") },
+          { key: "canvas", label: tr("alignControls.label"), title: tr("alignControls.alignToTheLabelEdges") },
         ] as const
       ).map((option) => (
         <button
@@ -62,7 +62,7 @@ const AlignControls = ({
           type="button"
           title={
             option.key === "selection" && count < 2
-              ? "Select two or more layers to align them to each other"
+              ? tr("alignControls.selectTwoOrMoreLayersTo")
               : option.title
           }
           aria-pressed={effective === option.key}
@@ -81,11 +81,11 @@ const AlignControls = ({
   );
 
   const buttons = (
-    <div role="group" aria-label="Align layers" className="flex flex-wrap items-center gap-0.5">
+    <div role="group" aria-label={tr("alignControls.alignLayers")} className="flex flex-wrap items-center gap-0.5">
       {ALIGNMENTS.map((a, i) => (
         <span key={a.key} className="flex items-center">
           {(i === 3 || i === 6) && <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border)]" />}
-          <ToolButton size="sm" title={`${a.label}${suffix}`} disabled={disabled} onClick={() => onAlign(a.key)}>
+          <ToolButton size="sm" title={tr("alignControls.labelToTheLabel", { label: a.label, canvas: effective === "canvas" })} disabled={disabled} onClick={() => onAlign(a.key)}>
             <Icon name={ALIGN_ICONS[a.key]} />
           </ToolButton>
         </span>
@@ -99,7 +99,7 @@ const AlignControls = ({
           <ToolButton
             key={d.key}
             size="sm"
-            title={can ? `${d.label}${suffix}` : `${d.label} (select ${effective === "canvas" ? 2 : 3}+ layers)`}
+            title={can ? tr("alignControls.labelToTheLabel", { label: d.label, canvas: effective === "canvas" }) : tr("alignControls.labelSelectCountLayers", { label: d.label, count: effective === "canvas" ? 2 : 3 })}
             disabled={!can}
             onClick={() => onDistribute(d.key)}
           >
@@ -114,7 +114,7 @@ const AlignControls = ({
     return (
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-medium text-[var(--text-dim)]">Relative to</span>
+          <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("alignControls.relativeTo")}</span>
           {switcher}
         </div>
         {buttons}
@@ -124,7 +124,7 @@ const AlignControls = ({
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-      <span className="text-[11px] text-[var(--text-faint)]">Align</span>
+      <span className="text-[11px] text-[var(--text-faint)]">{tr("common.align")}</span>
       {switcher}
       {buttons}
     </div>

@@ -23,6 +23,7 @@ import {
   normalizeLayout,
   resolveGroups,
 } from "./workspace";
+import { tr } from "../i18n";
 
 export interface WorkspacePreset {
   id: string;
@@ -90,14 +91,14 @@ const fromSpec = (spec: PresetSpec): PanelLayout => {
 export const WORKSPACE_PRESETS: WorkspacePreset[] = [
   {
     id: DEFAULT_WORKSPACE_ID,
-    name: "Essentials",
-    description: "Every everyday panel: layers on the left, properties, navigator and the print run on the right.",
+    get name() { return tr("workspaces.essentials"); },
+    get description() { return tr("workspaces.everyEverydayPanelLayersOnThe"); },
     layout: () => layoutOf(defaultWorkspace()),
   },
   {
     id: "retouching",
-    name: "Retouching",
-    description: "A wide canvas for brushes, healing and filters: one dock on the right with the navigator, layers and history, and the brush settings.",
+    get name() { return tr("workspaces.retouching"); },
+    get description() { return tr("workspaces.aWideCanvasForBrushesHealing"); },
     layout: () =>
       fromSpec({
         right: ["navigator", ["layers", "channels", "paths", "history"], ["brush", "properties"]],
@@ -107,8 +108,8 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
   },
   {
     id: "layout",
-    name: "Layout",
-    description: "Arranging a label: layers and paths on the left; properties, type and the print run on the right.",
+    get name() { return tr("common.layout"); },
+    get description() { return tr("workspaces.arrangingALabelLayersAndPaths"); },
     layout: () =>
       fromSpec({
         left: [["layers", "channels", "paths"]],
@@ -118,8 +119,8 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
   },
   {
     id: "typography",
-    name: "Typography",
-    description: "Setting type: the Character panel and fonts up front, with layers and properties.",
+    get name() { return tr("workspaces.typography"); },
+    get description() { return tr("workspaces.settingTypeTheCharacterPanelAnd"); },
     layout: () =>
       fromSpec({
         left: ["layers"],

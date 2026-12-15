@@ -35,6 +35,7 @@ import { clamp, FilterGraph, filterMarkup, num } from "./filterGraph";
 import { DEFAULT_PATTERN, gradientImage, gradientPreset, patternSvg, sampleGradient } from "./gradients";
 import type { GradientFrame } from "./gradients";
 import { PX_PER_MM } from "./units";
+import { tr } from "../i18n";
 
 /* -------------------------------------------------------------------------
  * Blend modes
@@ -43,41 +44,41 @@ import { PX_PER_MM } from "./units";
 /** Photoshop's menu, grouped by the separators it uses. */
 export const BLEND_MODE_GROUPS: { mode: BlendMode; label: string }[][] = [
   [
-    { mode: "normal", label: "Normal" },
-    { mode: "dissolve", label: "Dissolve" },
+    { mode: "normal", get label() { return tr("common.normal"); } },
+    { mode: "dissolve", get label() { return tr("layerStyle.dissolve"); } },
   ],
   [
-    { mode: "darken", label: "Darken" },
-    { mode: "multiply", label: "Multiply" },
-    { mode: "color-burn", label: "Color Burn" },
+    { mode: "darken", get label() { return tr("common.darken"); } },
+    { mode: "multiply", get label() { return tr("layerStyle.multiply"); } },
+    { mode: "color-burn", get label() { return tr("layerStyle.colorBurn"); } },
   ],
   [
-    { mode: "lighten", label: "Lighten" },
-    { mode: "screen", label: "Screen" },
-    { mode: "color-dodge", label: "Color Dodge" },
-    { mode: "plus-lighter", label: "Linear Dodge (Add)" },
+    { mode: "lighten", get label() { return tr("layerStyle.lighten"); } },
+    { mode: "screen", get label() { return tr("layerStyle.screen"); } },
+    { mode: "color-dodge", get label() { return tr("layerStyle.colorDodge"); } },
+    { mode: "plus-lighter", get label() { return tr("layerStyle.linearDodgeAdd"); } },
   ],
   [
-    { mode: "overlay", label: "Overlay" },
-    { mode: "soft-light", label: "Soft Light" },
-    { mode: "hard-light", label: "Hard Light" },
+    { mode: "overlay", get label() { return tr("common.overlay"); } },
+    { mode: "soft-light", get label() { return tr("layerStyle.softLight"); } },
+    { mode: "hard-light", get label() { return tr("layerStyle.hardLight"); } },
   ],
   [
-    { mode: "difference", label: "Difference" },
-    { mode: "exclusion", label: "Exclusion" },
+    { mode: "difference", get label() { return tr("layerStyle.difference"); } },
+    { mode: "exclusion", get label() { return tr("layerStyle.exclusion"); } },
   ],
   [
-    { mode: "hue", label: "Hue" },
-    { mode: "saturation", label: "Saturation" },
-    { mode: "color", label: "Color" },
-    { mode: "luminosity", label: "Luminosity" },
+    { mode: "hue", get label() { return tr("common.hue"); } },
+    { mode: "saturation", get label() { return tr("common.saturation"); } },
+    { mode: "color", get label() { return tr("common.color"); } },
+    { mode: "luminosity", get label() { return tr("layerStyle.luminosity"); } },
   ],
 ];
 
 export const BLEND_MODES: BlendMode[] = BLEND_MODE_GROUPS.flat().map((m) => m.mode);
 
 export const blendModeLabel = (mode: BlendMode): string =>
-  BLEND_MODE_GROUPS.flat().find((m) => m.mode === mode)?.label ?? "Normal";
+  BLEND_MODE_GROUPS.flat().find((m) => m.mode === mode)?.label ?? tr("common.normal");
 
 /** Modes an SVG feBlend can do, for effects blending onto their layer. */
 const FE_BLEND = new Set<BlendMode>([
@@ -124,16 +125,16 @@ export type StyleKey =
 
 /** In the Layer Style dialog's order. */
 export const STYLE_DEFS: { key: StyleKey; label: string }[] = [
-  { key: "bevel", label: "Bevel & Emboss" },
-  { key: "stroke", label: "Stroke" },
-  { key: "innerShadow", label: "Inner Shadow" },
-  { key: "innerGlow", label: "Inner Glow" },
-  { key: "satin", label: "Satin" },
-  { key: "colorOverlay", label: "Color Overlay" },
-  { key: "gradientOverlay", label: "Gradient Overlay" },
-  { key: "patternOverlay", label: "Pattern Overlay" },
-  { key: "outerGlow", label: "Outer Glow" },
-  { key: "dropShadow", label: "Drop Shadow" },
+  { key: "bevel", get label() { return tr("layerStyle.bevelEmboss"); } },
+  { key: "stroke", get label() { return tr("common.stroke"); } },
+  { key: "innerShadow", get label() { return tr("layerStyle.innerShadow"); } },
+  { key: "innerGlow", get label() { return tr("layerStyle.innerGlow"); } },
+  { key: "satin", get label() { return tr("layerStyle.satin"); } },
+  { key: "colorOverlay", get label() { return tr("layerStyle.colorOverlay"); } },
+  { key: "gradientOverlay", get label() { return tr("layerStyle.gradientOverlay"); } },
+  { key: "patternOverlay", get label() { return tr("layerStyle.patternOverlay"); } },
+  { key: "outerGlow", get label() { return tr("layerStyle.outerGlow"); } },
+  { key: "dropShadow", get label() { return tr("layerStyle.dropShadow"); } },
 ];
 
 export const styleLabel = (key: StyleKey): string => STYLE_DEFS.find((d) => d.key === key)?.label ?? key;
@@ -307,16 +308,16 @@ export const defaultStyle = <K extends StyleKey>(key: K): StyleOf<K> => {
 export const DEFAULT_BLEND_IF_RANGE: BlendIfRange = { black: [0, 0], white: [255, 255] };
 
 export const BLEND_IF_CHANNELS: { channel: BlendIfChannel; label: string }[] = [
-  { channel: "gray", label: "Gray" },
-  { channel: "red", label: "Red" },
-  { channel: "green", label: "Green" },
-  { channel: "blue", label: "Blue" },
+  { channel: "gray", get label() { return tr("common.gray"); } },
+  { channel: "red", get label() { return tr("common.red"); } },
+  { channel: "green", get label() { return tr("common.green"); } },
+  { channel: "blue", get label() { return tr("common.blue"); } },
 ];
 
 export const KNOCKOUTS: { value: Knockout; label: string }[] = [
-  { value: "none", label: "None" },
-  { value: "shallow", label: "Shallow" },
-  { value: "deep", label: "Deep" },
+  { value: "none", get label() { return tr("common.none"); } },
+  { value: "shallow", get label() { return tr("layerStyle.shallow"); } },
+  { value: "deep", get label() { return tr("layerStyle.deep"); } },
 ];
 
 export const ALL_CHANNELS: BlendChannels = { r: true, g: true, b: true };
@@ -839,22 +840,22 @@ const frac = (x: number) => x - Math.floor(x);
  * 0.5 = a flat surface) to a new one. Linear leaves the lighting alone.
  */
 export const CONTOURS: { kind: ContourKind; label: string; fn: (x: number) => number }[] = [
-  { kind: "linear", label: "Linear", fn: (x) => x },
-  { kind: "cone", label: "Cone", fn: (x) => 1 - Math.abs(2 * x - 1) },
-  { kind: "coneInverted", label: "Cone - Inverted", fn: (x) => Math.abs(2 * x - 1) },
-  { kind: "coveDeep", label: "Cove - Deep", fn: (x) => 1 - Math.sqrt(Math.max(0, 1 - x * x)) },
-  { kind: "coveShallow", label: "Cove - Shallow", fn: (x) => Math.pow(x, 1.7) },
-  { kind: "gaussian", label: "Gaussian", fn: (x) => 0.5 - 0.5 * Math.cos(Math.PI * x) },
-  { kind: "halfRound", label: "Half Round", fn: (x) => Math.sqrt(Math.max(0, 1 - (1 - x) * (1 - x))) },
-  { kind: "ring", label: "Ring", fn: (x) => Math.abs(Math.sin(1.5 * Math.PI * x)) },
-  { kind: "ringDouble", label: "Ring - Double", fn: (x) => Math.abs(Math.sin(2.5 * Math.PI * x)) },
-  { kind: "rollingSlope", label: "Rolling Slope - Descending", fn: (x) => 1 - x + 0.22 * Math.sin(3 * Math.PI * x) },
+  { kind: "linear", get label() { return tr("common.linear"); }, fn: (x) => x },
+  { kind: "cone", get label() { return tr("layerStyle.cone"); }, fn: (x) => 1 - Math.abs(2 * x - 1) },
+  { kind: "coneInverted", get label() { return tr("layerStyle.coneInverted"); }, fn: (x) => Math.abs(2 * x - 1) },
+  { kind: "coveDeep", get label() { return tr("layerStyle.coveDeep"); }, fn: (x) => 1 - Math.sqrt(Math.max(0, 1 - x * x)) },
+  { kind: "coveShallow", get label() { return tr("layerStyle.coveShallow"); }, fn: (x) => Math.pow(x, 1.7) },
+  { kind: "gaussian", get label() { return tr("common.gaussian"); }, fn: (x) => 0.5 - 0.5 * Math.cos(Math.PI * x) },
+  { kind: "halfRound", get label() { return tr("layerStyle.halfRound"); }, fn: (x) => Math.sqrt(Math.max(0, 1 - (1 - x) * (1 - x))) },
+  { kind: "ring", get label() { return tr("common.ring"); }, fn: (x) => Math.abs(Math.sin(1.5 * Math.PI * x)) },
+  { kind: "ringDouble", get label() { return tr("layerStyle.ringDouble"); }, fn: (x) => Math.abs(Math.sin(2.5 * Math.PI * x)) },
+  { kind: "rollingSlope", get label() { return tr("layerStyle.rollingSlopeDescending"); }, fn: (x) => 1 - x + 0.22 * Math.sin(3 * Math.PI * x) },
   {
     kind: "roundedSteps",
-    label: "Rounded Steps",
+    get label() { return tr("layerStyle.roundedSteps"); },
     fn: (x) => (x >= 1 ? 1 : (Math.floor(x * 3) + Math.sqrt(1 - (1 - frac(x * 3)) ** 2)) / 3),
   },
-  { kind: "sawtooth", label: "Sawtooth 1", fn: (x) => (x >= 1 ? 1 : frac(x * 3)) },
+  { kind: "sawtooth", get label() { return tr("layerStyle.sawtooth1"); }, fn: (x) => (x >= 1 ? 1 : frac(x * 3)) },
 ];
 
 export const CONTOUR_KINDS: ContourKind[] = CONTOURS.map((c) => c.kind);

@@ -5,6 +5,7 @@ import { DOCK_MAX, DOCK_MIN, FLOAT_MAX_WIDTH, FLOAT_MIN_HEIGHT, FLOAT_MIN_WIDTH,
 import { Icon } from "./icons";
 import { MenuList } from "./Menu";
 import type { MenuEntry } from "./Menu";
+import { tr } from "../i18n";
 
 /**
  * Panels, the way Photoshop arranges them: each one sits in a dock column
@@ -82,8 +83,8 @@ export const PanelHeader = ({
       className={`panel-grab group flex h-8 shrink-0 items-center gap-1 bg-[var(--surface-2)] pl-1.5 pr-1 ${rounded ? "rounded-t-[var(--radius)]" : ""}`}
       title={
         tabbed
-          ? "Drag here to move these tabs together · drag a tab to move just that panel"
-          : "Drag to move this panel: float it, dock it at a side, drop it on the icon strip or on another panel's title bar to stack them as tabs"
+          ? tr("dock.dragHereToMoveTheseTabs")
+          : tr("dock.dragToMoveThisPanelFloat")
       }
       data-panel-header={dropTarget ? members[0] : undefined}
       data-panel-members={dropTarget ? members.join(",") : undefined}
@@ -98,7 +99,7 @@ export const PanelHeader = ({
           <span
             data-group-grip
             aria-hidden="true"
-            title="Drag to move these tabs together"
+            title={tr("dock.dragToMoveTheseTabsTogether")}
             className="flex h-6 w-3 shrink-0 items-center justify-center text-[var(--text-faint)] opacity-70 hover:text-[var(--text)] hover:opacity-100"
           >
             <Icon name="grip" size={12} />
@@ -114,7 +115,7 @@ export const PanelHeader = ({
               <Icon name="chevron" size={11} />
             </span>
           </button>
-          <div role="tablist" aria-label="Stacked panels" className="flex min-w-0 flex-1 items-end gap-0.5 self-stretch overflow-hidden pt-1">
+          <div role="tablist" aria-label={tr("dock.stackedPanels")} className="flex min-w-0 flex-1 items-end gap-0.5 self-stretch overflow-hidden pt-1">
             {tabs.map((t) => {
               const name = PANEL_TITLES[t.id];
               return (
@@ -125,7 +126,7 @@ export const PanelHeader = ({
                   data-no-grab
                   data-tab={t.id}
                   aria-selected={t.active}
-                  title={`${name} · click to show${t.active ? " or fold" : ""} · drag to move just this panel`}
+                  title={tr("dock.nameClickToShowOrFold", { name, active: t.active })}
                   onPointerDown={(e) => onTabGrab?.(t.id, e, (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-panel]"))}
                   onClick={() => (t.active ? onToggle() : onTab?.(t.id))}
                   // The tab in front keeps its whole name; the others give up room first.
@@ -162,10 +163,10 @@ export const PanelHeader = ({
       <div className="relative" data-no-grab>
         <button
           type="button"
-          aria-label={`Options for ${title} panel`}
+          aria-label={tr("dock.optionsForTitlePanel", { title })}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          title="Panel options"
+          title={tr("dock.panelOptions")}
           onClick={() => setMenuOpen((o) => !o)}
           className={headerButton}
         >
@@ -175,7 +176,7 @@ export const PanelHeader = ({
           <>
             <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
             <div className={`absolute top-full z-50 mt-1 ${menuAlign === "right" ? "right-0" : "left-0"}`}>
-              <MenuList label={`${title} panel options`} onClose={() => setMenuOpen(false)} items={menu} />
+              <MenuList label={tr("dock.titlePanelOptions", { title })} onClose={() => setMenuOpen(false)} items={menu} />
             </div>
           </>
         )}
@@ -184,8 +185,8 @@ export const PanelHeader = ({
       <button
         type="button"
         data-no-grab
-        aria-label={`Close ${title} panel`}
-        title="Close panel (reopen from Window)"
+        aria-label={tr("dock.closeTitlePanel", { title })}
+        title={tr("dock.closePanelReopenFromWindow")}
         onClick={onClose}
         className={headerButton}
       >
@@ -259,7 +260,7 @@ export const FloatingPanel = ({
   return (
     <section
       ref={ref}
-      aria-label={`${title} panel`}
+      aria-label={tr("dock.titlePanel", { title })}
       data-panel={panel.id}
       data-floating-panel={panel.id}
       onPointerDownCapture={onFront}
@@ -281,8 +282,8 @@ export const FloatingPanel = ({
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-b-[var(--radius)]">{panel.content}</div>
           <div
             role="separator"
-            aria-label={`Resize ${title} panel`}
-            title="Drag to resize · double-click to fit the contents"
+            aria-label={tr("dock.resizeTitlePanel", { title })}
+            title={tr("dock.dragToResizeDoubleClickFit")}
             onPointerDown={startResize}
             onDoubleClick={() => onResize(width, 0)}
             className="absolute bottom-0 right-0 z-10 flex h-3.5 w-3.5 cursor-nwse-resize items-end justify-end text-[var(--text-faint)] hover:text-[var(--accent)]"
@@ -337,7 +338,7 @@ export const Dock = ({
   return (
     <div className="relative flex shrink-0" style={{ width }}>
       <aside
-        aria-label={`${side === "left" ? "Left" : "Right"} dock`}
+        aria-label={tr("dock.leftDockRight", { isLeft: side === "left" })}
         data-dock={side}
         className={`flex min-w-0 flex-1 flex-col overflow-y-auto bg-[var(--surface)] ${
           side === "left" ? "border-r" : "border-l"
@@ -347,8 +348,8 @@ export const Dock = ({
           <div className={`flex h-4 shrink-0 items-center bg-[var(--surface-2)] px-0.5 ${side === "left" ? "justify-end" : "justify-start"}`}>
             <button
               type="button"
-              aria-label={`Collapse ${side} dock to icons`}
-              title="Collapse to icons"
+              aria-label={tr("dock.collapseSideDockToIcons", { side })}
+              title={tr("dock.collapseToIcons")}
               onClick={onCollapse}
               className="flex h-4 w-5 items-center justify-center rounded-[3px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             >
@@ -363,7 +364,7 @@ export const Dock = ({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label={`Resize ${side} dock`}
+        aria-label={tr("dock.resizeSideDock", { side })}
         aria-valuenow={width}
         aria-valuemin={DOCK_MIN}
         aria-valuemax={DOCK_MAX}
@@ -375,7 +376,7 @@ export const Dock = ({
           const grow = (e.key === "ArrowRight") === (side === "left") ? 16 : -16;
           onResize(Math.min(Math.max(width + grow, DOCK_MIN), DOCK_MAX));
         }}
-        title="Drag to resize"
+        title={tr("dock.dragToResize")}
         className={`absolute inset-y-0 z-20 w-1.5 cursor-col-resize transition-colors hover:bg-[var(--accent)] focus-visible:bg-[var(--accent)] ${
           side === "left" ? "-right-[3px]" : "-left-[3px]"
         }`}

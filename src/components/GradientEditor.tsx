@@ -5,6 +5,7 @@ import { rgbToHex } from "../lib/filterGraph";
 import { presetsOf, useLibrary } from "../lib/presets/library";
 import SavePreset from "./SavePreset";
 import { Button, ColorInput, Select, Slider, Toggle } from "./controls";
+import { tr } from "../i18n";
 
 /**
  * Photoshop-style gradient editor: a preview bar with draggable colour
@@ -14,7 +15,7 @@ import { Button, ColorInput, Select, Slider, Toggle } from "./controls";
 export const GradientEditor = ({
   gradient,
   onChange,
-  label = "Gradient",
+  label = tr("common.gradient"),
 }: {
   gradient: Gradient;
   onChange: (g: Gradient) => void;
@@ -57,10 +58,10 @@ export const GradientEditor = ({
   return (
     <div className="flex flex-col gap-2">
       <Select
-        label={`${label} preset`}
+        label={tr("gradientEditor.labelPreset", { label })}
         value=""
         options={[
-          { label: "Choose a preset…", value: "" },
+          { label: tr("gradientEditor.chooseAPreset"), value: "" },
           ...GRADIENT_PRESETS.map((p) => ({ label: p.label, value: p.key })),
           // The user's own, from the preset library.
           ...saved.map((p) => ({ label: `★ ${p.name}`, value: p.id })),
@@ -73,13 +74,13 @@ export const GradientEditor = ({
           }
         }}
       />
-      <SavePreset kind="gradient" data={gradient} label={`Save ${label.toLowerCase()} as preset…`} />
+      <SavePreset kind="gradient" data={gradient} label={tr("gradientEditor.saveLabelAsPreset", { label: label.toLowerCase() })} />
       <div className="flex flex-col gap-1">
         <span className="text-[11px] font-medium text-[var(--text-dim)]">{label}</span>
         <div
           ref={bar}
           role="presentation"
-          title="Click to add a colour stop"
+          title={tr("gradientEditor.clickToAddAColourStop")}
           className="relative h-5 cursor-copy rounded-[4px] border border-[var(--border)]"
           style={{
             backgroundImage: `${gradientPreviewCss(gradient)}, repeating-conic-gradient(#ccc 0 25%, #fff 0 50%)`,
@@ -92,7 +93,7 @@ export const GradientEditor = ({
             <button
               key={i}
               type="button"
-              aria-label={`Colour stop ${i + 1} at ${Math.round(s.offset * 100)}%`}
+              aria-label={tr("gradientEditor.colourStopIAtOffset", { i: i + 1, offset: Math.round(s.offset * 100) })}
               aria-pressed={i === active}
               onPointerDown={(e) => dragStop(i, e)}
               onClick={() => setActive(i)}
@@ -106,10 +107,10 @@ export const GradientEditor = ({
       </div>
       {current && (
         <>
-          <ColorInput label="Stop colour" value={current.color} onChange={(color) => setStop(active, { color })} />
+          <ColorInput label={tr("gradientEditor.stopColour")} value={current.color} onChange={(color) => setStop(active, { color })} />
           <div className="grid grid-cols-2 gap-2">
             <Slider
-              label="Location"
+              label={tr("gradientEditor.location")}
               value={Math.round(current.offset * 100)}
               min={0}
               max={100}
@@ -117,7 +118,7 @@ export const GradientEditor = ({
               onChange={(v) => setStop(active, { offset: v / 100 })}
             />
             <Slider
-              label="Opacity"
+              label={tr("common.opacity")}
               value={current.opacity ?? 100}
               min={0}
               max={100}
@@ -133,7 +134,7 @@ export const GradientEditor = ({
                 onChange({ stops: sorted.map((s) => ({ ...s, offset: 1 - s.offset })).reverse() });
               }}
             >
-              Reverse stops
+              {tr("gradientEditor.reverseStops")}
             </Button>
             <Button
               disabled={stops.length <= 2}
@@ -142,7 +143,7 @@ export const GradientEditor = ({
                 setActive(0);
               }}
             >
-              Delete stop
+              {tr("gradientEditor.deleteStop")}
             </Button>
           </div>
         </>
@@ -155,21 +156,21 @@ export const GradientEditor = ({
 export const PatternEditor = ({ pattern, onChange }: { pattern: PatternSpec; onChange: (p: PatternSpec) => void }) => (
   <div className="flex flex-col gap-2">
     <Select
-      label="Pattern"
+      label={tr("common.pattern")}
       value={pattern.kind}
       options={PATTERNS.map((p) => ({ label: p.label, value: p.kind }))}
       onChange={(kind) => onChange({ ...pattern, kind: kind as PatternKind })}
     />
-    <ColorInput label="Pattern colour" value={pattern.foreground} onChange={(foreground) => onChange({ ...pattern, foreground })} />
+    <ColorInput label={tr("common.patternColour")} value={pattern.foreground} onChange={(foreground) => onChange({ ...pattern, foreground })} />
     <Toggle
-      label="Transparent ground"
+      label={tr("common.transparentGround")}
       checked={pattern.background === "none"}
       onChange={(on) => onChange({ ...pattern, background: on ? "none" : "#ffffff" })}
     />
     {pattern.background !== "none" && (
-      <ColorInput label="Ground colour" value={pattern.background} onChange={(background) => onChange({ ...pattern, background })} />
+      <ColorInput label={tr("common.groundColour")} value={pattern.background} onChange={(background) => onChange({ ...pattern, background })} />
     )}
-    <Slider label="Scale (tile size)" value={pattern.scale} min={0.5} max={30} step={0.1} suffix="mm" resetTo={4} onChange={(scale) => onChange({ ...pattern, scale })} />
-    <Slider label="Angle" value={pattern.angle} min={-180} max={180} suffix="°" resetTo={0} onChange={(angle) => onChange({ ...pattern, angle })} />
+    <Slider label={tr("gradientEditor.scaleTileSize")} value={pattern.scale} min={0.5} max={30} step={0.1} suffix="mm" resetTo={4} onChange={(scale) => onChange({ ...pattern, scale })} />
+    <Slider label={tr("common.angle")} value={pattern.angle} min={-180} max={180} suffix="°" resetTo={0} onChange={(angle) => onChange({ ...pattern, angle })} />
   </div>
 );

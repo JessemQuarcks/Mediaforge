@@ -4,6 +4,7 @@ import { EFFECT_DEFS, EFFECT_PRESETS, effectDef, hasShadowParams } from "../lib/
 import { Button, ColorInput, Slider, ToolButton } from "./controls";
 import { Icon } from "./icons";
 import { MenuList } from "./Menu";
+import { tr } from "../i18n";
 
 export interface EffectsEditorProps {
   layerName: string;
@@ -39,20 +40,20 @@ const EffectsEditor = ({
     <div className="flex flex-col gap-3">
       <div className="relative flex gap-1.5">
         <Button full onClick={() => setMenu((m) => !m)}>
-          <Icon name="fx" size={13} /> Add effect…
+          <Icon name="fx" size={13} /> {tr("effectsEditor.addEffect")}
         </Button>
         {menu && (
           <>
             <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenu(false)} />
             <div className="absolute left-0 top-full z-50 mt-1">
               <MenuList
-                label="Add effect"
+                label={tr("effectsEditor.addEffect2")}
                 onClose={() => setMenu(false)}
                 items={[
-                  { kind: "heading", label: "Effect" },
+                  { kind: "heading", label: tr("effectsEditor.effect") },
                   ...EFFECT_DEFS.map((d) => ({ label: d.label, onSelect: () => onAdd(d.kind) })),
                   { kind: "separator" },
-                  { kind: "heading", label: "Quick looks" },
+                  { kind: "heading", label: tr("effectsEditor.quickLooks") },
                   ...EFFECT_PRESETS.map((p) => ({ label: p.label, onSelect: () => onPreset(p.key) })),
                 ]}
               />
@@ -63,11 +64,10 @@ const EffectsEditor = ({
 
       {effects.length === 0 ? (
         <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] px-3 py-3 text-center text-[11px] leading-relaxed text-[var(--text-faint)]">
-          No effects on {layerName}. Added effects also appear under the layer in the Layers panel,
-          where they can be switched off, copied or deleted.
+          {tr("effectsEditor.noEffectsOnLayernameAddedAlso", { layerName })}
         </p>
       ) : (
-        <ul aria-label="Effect stack" className="flex flex-col gap-2">
+        <ul aria-label={tr("effectsEditor.effectStack")} className="flex flex-col gap-2">
           {effects.map((fx) => {
             const def = effectDef(fx.kind);
             return (
@@ -80,22 +80,22 @@ const EffectsEditor = ({
                 <div className="flex items-center gap-1">
                   <ToolButton
                     size="sm"
-                    title={fx.enabled ? `Turn off ${def.label}` : `Turn on ${def.label}`}
+                    title={fx.enabled ? tr("effectsEditor.turnOffLabel", { label: def.label }) : tr("effectsEditor.turnOnLabel", { label: def.label })}
                     pressed={fx.enabled}
                     onClick={() => onToggle(fx.id)}
                   >
                     <Icon name={fx.enabled ? "eye" : "eyeOff"} size={12} />
                   </ToolButton>
                   <span className="flex-1 text-[11px] font-medium text-[var(--text)]">{def.label}</span>
-                  <ToolButton size="sm" title={`Duplicate ${def.label}`} onClick={() => onDuplicate(fx.id)}>
+                  <ToolButton size="sm" title={tr("effectsEditor.duplicateLabel", { label: def.label })} onClick={() => onDuplicate(fx.id)}>
                     <Icon name="copy" size={12} />
                   </ToolButton>
-                  <ToolButton size="sm" title={`Remove ${def.label}`} onClick={() => onRemove(fx.id)}>
+                  <ToolButton size="sm" title={tr("effectsEditor.removeLabel", { label: def.label })} onClick={() => onRemove(fx.id)}>
                     <Icon name="trash" size={12} />
                   </ToolButton>
                 </div>
                 <Slider
-                  label={hasShadowParams(fx.kind) ? "Opacity" : "Amount"}
+                  label={hasShadowParams(fx.kind) ? tr("common.opacity") : tr("common.amount")}
                   value={fx.amount}
                   min={def.min}
                   max={def.max}
@@ -108,7 +108,7 @@ const EffectsEditor = ({
                   <>
                     <div className="grid grid-cols-2 gap-2">
                       <Slider
-                        label="Offset X"
+                        label={tr("common.offsetX")}
                         value={fx.offsetX ?? 0}
                         min={-10}
                         max={10}
@@ -118,7 +118,7 @@ const EffectsEditor = ({
                         onChange={(offsetX) => onPatch(fx.id, { offsetX })}
                       />
                       <Slider
-                        label="Offset Y"
+                        label={tr("common.offsetY")}
                         value={fx.offsetY ?? 0}
                         min={-10}
                         max={10}
@@ -129,7 +129,7 @@ const EffectsEditor = ({
                       />
                     </div>
                     <Slider
-                      label="Softness"
+                      label={tr("effectsEditor.softness")}
                       value={fx.radius ?? 1}
                       min={0}
                       max={10}
@@ -138,7 +138,7 @@ const EffectsEditor = ({
                       onChange={(radius) => onPatch(fx.id, { radius })}
                     />
                     <ColorInput
-                      label="Colour"
+                      label={tr("common.colour")}
                       value={fx.color ?? "#000000"}
                       onChange={(color) => onPatch(fx.id, { color })}
                     />
@@ -152,7 +152,7 @@ const EffectsEditor = ({
 
       {effects.length > 0 && (
         <Button variant="ghost" onClick={onClear}>
-          Remove all effects
+          {tr("effectsEditor.removeAllEffects")}
         </Button>
       )}
     </div>

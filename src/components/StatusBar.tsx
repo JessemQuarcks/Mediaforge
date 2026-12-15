@@ -5,8 +5,10 @@ import { MAX_ZOOM, MIN_ZOOM } from "../lib/zoom";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import ZoomField from "./ZoomField";
+import { tr } from "../i18n";
+import { numberText } from "../i18n/format";
 
-const fmt = (mm: number, unit: Unit) => `${round(fromMm(mm, unit), unit === "cm" ? 2 : 1)}`;
+const fmt = (mm: number, unit: Unit) => numberText(round(fromMm(mm, unit), unit === "cm" ? 2 : 1));
 
 const ZoomButton = ({ label, title, icon, disabled, onClick }: { label: string; title: string; icon: IconName; disabled?: boolean; onClick: () => void }) => (
   <button
@@ -35,6 +37,8 @@ const StatusBar = ({
   onMemory,
   autosave,
   onAutosave,
+  proof,
+  onProof,
 }: {
   hint: string;
   unit: Unit;
@@ -57,6 +61,9 @@ const StatusBar = ({
   /** Autosave, in a word or two ("Saved 14:32"), and whether it needs attention. */
   autosave?: { label: string; title: string; alert: boolean } | null;
   onAutosave?: () => void;
+  /** Colour management while the canvas is proofing or warning: what against, and whether the design has colours that won't print. */
+  proof?: { label: string; title: string; alert: boolean } | null;
+  onProof?: () => void;
 }) => {
   const pointer = usePointerMm();
   return (
@@ -69,22 +76,33 @@ const StatusBar = ({
           type="button"
           onClick={onShowFonts}
           className="shrink-0 font-medium text-[var(--danger)] hover:underline"
-          title="Show the Fonts panel"
+          title={tr("statusBar.showTheFontsPanel")}
         >
-          ⚠ {missingFonts} font{missingFonts === 1 ? "" : "s"} missing
+          {tr("statusBar.missingfontsFontMissingFonts", { missingFonts })}
         </button>
       )}
       <span className="shrink-0 tabular-nums">
         {selectedCount > 1
-          ? `${selectedCount} layers selected`
+          ? tr("statusBar.selectedcountLayersSelected", { selectedCount })
           : selected
             ? `${selected.name}: ${fmt(selected.width, unit)} × ${fmt(selected.height, unit)} ${unit}`
-            : "No selection"}
+            : tr("statusBar.noSelection")}
       </span>
       <span className="w-28 shrink-0 tabular-nums">
         {pointer ? `X ${fmt(pointer.x, unit)}  Y ${fmt(pointer.y, unit)} ${unit}` : ""}
       </span>
-      <span className="shrink-0">Previewing #{previewNumber}</span>
+      <span className="shrink-0">{tr("statusBar.previewingPreviewnumber", { previewNumber })}</span>
+      {proof && (
+        <button
+          type="button"
+          onClick={onProof}
+          data-testid="proof-status"
+          className={`max-w-[18rem] shrink-0 truncate hover:underline ${proof.alert ? "font-medium text-[var(--danger)]" : "hover:text-[var(--text)]"}`}
+          title={proof.title}
+        >
+          {proof.label}
+        </button>
+      )}
       {autosave && (
         <button
           type="button"
@@ -100,24 +118,24 @@ const StatusBar = ({
         type="button"
         onClick={onMemory}
         className="shrink-0 tabular-nums hover:text-[var(--text)] hover:underline"
-        title="Memory & scratch disks: check what the editor is using now"
+        title={tr("statusBar.memoryScratchDisksCheckWhatThe")}
       >
-        {memory ? `Memory ${memory}` : "Memory"}
+        {memory ? tr("statusBar.memoryMemory", { memory }) : tr("statusBar.memory")}
       </button>
-      <div role="group" aria-label="Zoom" className="flex shrink-0 items-center gap-0.5">
-        <ZoomButton label="Zoom out" title="Zoom out (−)" icon="zoomOut" disabled={zoom.scale <= MIN_ZOOM + 0.001} onClick={() => zoom.onStep(-1)} />
+      <div role="group" aria-label={tr("common.zoom")} className="flex shrink-0 items-center gap-0.5">
+        <ZoomButton label={tr("common.zoomOut")} title={tr("common.zoomOut2")} icon="zoomOut" disabled={zoom.scale <= MIN_ZOOM + 0.001} onClick={() => zoom.onStep(-1)} />
         <ZoomField scale={zoom.scale} onZoom={zoom.onZoom} onStep={zoom.onStep} />
-        <ZoomButton label="Zoom in" title="Zoom in (+)" icon="zoom" disabled={zoom.scale >= MAX_ZOOM - 0.001} onClick={() => zoom.onStep(1)} />
+        <ZoomButton label={tr("common.zoomIn")} title={tr("common.zoomIn2")} icon="zoom" disabled={zoom.scale >= MAX_ZOOM - 0.001} onClick={() => zoom.onStep(1)} />
         <button
           type="button"
           aria-pressed={zoom.isFit}
-          title="Fit on screen (Ctrl+0)"
+          title={tr("common.fitOnScreenCtrl0")}
           onClick={zoom.onFit}
           className={`ml-0.5 h-[18px] shrink-0 rounded-[4px] px-1.5 ${
             zoom.isFit ? "bg-[var(--accent-soft)] text-[var(--text)]" : "hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
           }`}
         >
-          Fit
+          {tr("common.fit")}
         </button>
       </div>
     </footer>

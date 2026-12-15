@@ -8,6 +8,8 @@ import type { VanishingPointSettings, VpFloatOp, VpMeasure, VpPasteOp, VpRect } 
 import type { Plane3, Pt, VpScene } from "../../lib/filters/vpGeometry";
 import { edgeMidpoints, measureOf, project, rectOnImage, surfacePoint } from "../../lib/filters/vpGeometry";
 import { placementCorners } from "../../lib/filters/vanishingPointRender";
+import { tr } from "../../i18n";
+import { fixed } from "../../i18n/format";
 
 const COLORS = { ok: "#2f8fff", approx: "#ffd60a", invalid: "#ff453a" } as const;
 
@@ -60,13 +62,13 @@ export const Overlay = ({ scene, settings, scale: k, width, height, showEdges, s
   const measures: (Pick<VpMeasure, "group" | "a" | "b"> & { id?: string })[] = [...(showMeasurements ? settings.measures : []), ...(liveMeasure ? [liveMeasure] : [])];
   const floatCorners = floating ? placementCorners(floating).map((c) => at(floating.group, c[0], c[1])) : null;
   return (
-    <svg aria-label="Planes" width={width} height={height} className="absolute inset-0" style={{ pointerEvents: "none", overflow: "visible" }}>
+    <svg aria-label={tr("vanishingPoint.overlay.planes")} width={width} height={height} className="absolute inset-0" style={{ pointerEvents: "none", overflow: "visible" }}>
       {showEdges &&
         scene.planes.map((p) => {
           const color = COLORS[p.status];
           const on = p.id === selectedPlane;
           return (
-            <g key={p.id} aria-label={`Plane ${p.id}`} data-status={p.status}>
+            <g key={p.id} aria-label={tr("vanishingPoint.overlay.planeId", { id: p.id })} data-status={p.status}>
               {p.status !== "invalid" &&
                 gridLines(p, settings.gridSize).map(([a, b], i) => <line key={i} x1={a[0] * k} y1={a[1] * k} x2={b[0] * k} y2={b[1] * k} stroke={color} strokeWidth={0.6} opacity={0.55} />)}
               <polygon points={poly(p.quad, k)} fill={on ? "rgba(47,143,255,.06)" : "none"} stroke={color} strokeWidth={on ? 2 : 1.25} />
@@ -81,7 +83,7 @@ export const Overlay = ({ scene, settings, scale: k, width, height, showEdges, s
           );
         })}
       {creating.length > 0 && (
-        <g aria-label="New plane">
+        <g aria-label={tr("vanishingPoint.overlay.newPlane")}>
           <polyline points={poly(pointer ? [...creating, pointer] : creating, k)} fill="none" stroke={COLORS.ok} strokeWidth={1.5} />
           {creating.length >= 2 && pointer && <line x1={pointer[0] * k} y1={pointer[1] * k} x2={creating[0][0] * k} y2={creating[0][1] * k} stroke={COLORS.ok} strokeWidth={1} strokeDasharray="4 3" />}
           {creating.map((c, i) => (
@@ -91,13 +93,13 @@ export const Overlay = ({ scene, settings, scale: k, width, height, showEdges, s
       )}
       {marquee && !floating &&
         rectOnImage(scene, marquee.group, marquee.rect).map((pts, i) => (
-          <g key={i} aria-label="Selection">
+          <g key={i} aria-label={tr("common.selection")}>
             <polygon points={poly(pts, k)} fill="none" stroke="#000" strokeWidth={1} />
             <polygon points={poly(pts, k)} fill="none" stroke="#fff" strokeWidth={1} strokeDasharray="5 5" />
           </g>
         ))}
       {floating && floatCorners && floatCorners.every(Boolean) && (
-        <g aria-label="Floating selection">
+        <g aria-label={tr("vanishingPoint.overlay.floatingSelection")}>
           <polygon points={poly(floatCorners as Pt[], k)} fill="none" stroke="#000" strokeWidth={1} />
           <polygon points={poly(floatCorners as Pt[], k)} fill="none" stroke="#fff" strokeWidth={1} strokeDasharray="5 5" />
           {transforming && (
@@ -122,14 +124,14 @@ export const Overlay = ({ scene, settings, scale: k, width, height, showEdges, s
         const v = measureOf(m, settings.measureScale);
         const on = !!m.id && m.id === selectedMeasure;
         return (
-          <g key={m.id ?? `live${i}`} aria-label="Measurement">
+          <g key={m.id ?? `live${i}`} aria-label={tr("vanishingPoint.overlay.measurement")}>
             <line x1={a[0] * k} y1={a[1] * k} x2={b[0] * k} y2={b[1] * k} stroke="#000" strokeWidth={3} />
             <line x1={a[0] * k} y1={a[1] * k} x2={b[0] * k} y2={b[1] * k} stroke="#ffd60a" strokeWidth={1.5} />
             {[a, b].map((c, j) => (
               <circle key={j} cx={c[0] * k} cy={c[1] * k} r={on ? 4.5 : 3} fill={on ? "#fff" : "#ffd60a"} stroke="#111" />
             ))}
             <text x={((a[0] + b[0]) / 2) * k + 8} y={((a[1] + b[1]) / 2) * k - 6} fontSize={11} fill="#ffd60a" stroke="#000" strokeWidth={3} paintOrder="stroke">
-              {v.length.toFixed(1)} · {v.angle.toFixed(1)}°
+              {fixed(v.length, 1)} · {fixed(v.angle, 1)}°
             </text>
           </g>
         );
@@ -141,7 +143,7 @@ export const Overlay = ({ scene, settings, scale: k, width, height, showEdges, s
           const x = p[0] * k;
           const y = p[1] * k;
           return (
-            <g aria-label="Stamp source" stroke="#fff" strokeWidth={1.25}>
+            <g aria-label={tr("vanishingPoint.overlay.stampSource")} stroke="#fff" strokeWidth={1.25}>
               <path d={`M${x - 8} ${y}H${x + 8}M${x} ${y - 8}V${y + 8}`} stroke="#000" strokeWidth={3} />
               <path d={`M${x - 8} ${y}H${x + 8}M${x} ${y - 8}V${y + 8}`} />
             </g>

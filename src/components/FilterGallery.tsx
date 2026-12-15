@@ -30,6 +30,7 @@ import { grayHex } from "../lib/colorMode";
 import { newSeed } from "../lib/filters";
 import { Button, ColorInput, Select, Slider } from "./controls";
 import { Icon } from "./icons";
+import { perLocale, tr, useLocale } from "../i18n";
 
 /** The draft preview, rendered while settings change: small enough for a frame or two. */
 const DRAFT_MAX = 420;
@@ -43,7 +44,7 @@ const THUMB_H = 64;
 const THUMB_SCALE = 0.5;
 
 const ZOOMS: { value: string; label: string }[] = [
-  { value: "fit", label: "Fit in View" },
+  { value: "fit", get label() { return tr("common.fitInView"); } },
   { value: "0.25", label: "25 %" },
   { value: "0.5", label: "50 %" },
   { value: "1", label: "100 %" },
@@ -51,9 +52,9 @@ const ZOOMS: { value: string; label: string }[] = [
   { value: "4", label: "400 %" },
 ];
 
-const BLEND_OPTIONS = BLEND_MODE_GROUPS.flat().map((m) => ({ value: m.mode, label: m.label }));
+const BLEND_OPTIONS = perLocale(() => BLEND_MODE_GROUPS.flat().map((m) => ({ value: m.mode, label: m.label })));
 
-const ALPHABETICAL = [...GALLERY_FILTERS].sort((a, b) => a.label.localeCompare(b.label));
+const ALPHABETICAL = perLocale(() => [...GALLERY_FILTERS].sort((a, b) => a.label.localeCompare(b.label)));
 
 const CHECKER: React.CSSProperties = {
   backgroundImage:
@@ -364,6 +365,7 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
     return fitPixels(src, Math.max(1, Math.round(Math.max(src.width, src.height) * f))).img;
   }, [bases]);
   const thumbKey = (id: GalleryFilterId) => `${id}|${s.foreground}|${s.background}`;
+  const locale = useLocale();
   const visibleCats = useMemo(() => {
     const q = query.trim().toLowerCase();
     return GALLERY_CATEGORIES.map(({ category, label }) => ({
@@ -371,7 +373,8 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
       label,
       filters: GALLERY_FILTERS.filter((f) => f.category === category && (!q || f.label.toLowerCase().includes(q) || label.toLowerCase().includes(q) || f.description.toLowerCase().includes(q))),
     })).filter((c) => c.filters.length);
-  }, [query]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the names in it are in the language on screen
+  }, [query, locale]);
   const searching = query.trim().length > 0;
   const wanted = useMemo(
     () => (showBrowser ? visibleCats.filter((c) => searching || open.has(c.category)).flatMap((c) => c.filters.map((f) => f.id)) : []),
@@ -502,27 +505,26 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
       ref={rootRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Filter Gallery"
+      aria-label={tr("common.filterGallery")}
       tabIndex={-1}
       className="fixed inset-0 z-[70] flex flex-col bg-[var(--bg)] text-[var(--text)] outline-none"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2">
-        <h2 className="text-[13px] font-semibold">Filter Gallery{def ? <span className="font-normal text-[var(--text-dim)]"> ({def.label})</span> : null}</h2>
+        <h2 className="text-[13px] font-semibold">{tr("common.filterGallery")}{def ? <span className="font-normal text-[var(--text-dim)]"> ({def.label})</span> : null}</h2>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-faint)]">
-          {target}
-          {grayscale ? " · Grayscale mode" : ""}
+          {tr("filterGallery.targetGrayscaleMode", { target, grayscale })}
         </span>
         <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
           <input type="checkbox" checked={preview} onChange={(e) => setPreview(e.target.checked)} />
-          Preview (P)
+          {tr("common.previewP")}
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]" title="Compare before and after: drag the divider">
+        <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]" title={tr("filterGallery.compareBeforeAndAfterDragThe")}>
           <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
-          Split view (\)
+          {tr("filterGallery.splitView")}
         </label>
         <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]">
-          Zoom
-          <select aria-label="Zoom" value={zoom} onChange={(e) => setZoom(e.target.value)} className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-[11px]">
+          {tr("common.zoom")}
+          <select aria-label={tr("common.zoom")} value={zoom} onChange={(e) => setZoom(e.target.value)} className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-[11px]">
             {ZOOMS.map((z) => (
               <option key={z.value} value={z.value}>
                 {z.label}
@@ -531,10 +533,10 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
           </select>
           {view && <span className="tabular-nums text-[var(--text-faint)]">{view.pct} %</span>}
         </label>
-        <Button variant="ghost" onClick={() => setShowBrowser((v) => !v)} title="Show or hide the filter thumbnails, for a larger preview">
-          {showBrowser ? "Hide thumbnails" : "Show thumbnails"}
+        <Button variant="ghost" onClick={() => setShowBrowser((v) => !v)} title={tr("filterGallery.showOrHideTheFilterThumbnails")}>
+          {showBrowser ? tr("filterGallery.hideThumbnails") : tr("filterGallery.showThumbnails")}
         </Button>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel}>{tr("common.cancel")}</Button>
         <Button variant="primary" onClick={() => okRef.current()}>
           OK
         </Button>
@@ -555,7 +557,7 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
                 <canvas
                   ref={afterRef}
                   role="img"
-                  aria-label="Filter Gallery preview"
+                  aria-label={tr("filterGallery.filterGalleryPreview")}
                   width={sample.width}
                   height={sample.height}
                   style={{
@@ -571,7 +573,7 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
                 {split && (
                   <div
                     role="slider"
-                    aria-label="Before and after divider"
+                    aria-label={tr("filterGallery.beforeAndAfterDivider")}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round(splitAt * 100)}
@@ -589,37 +591,37 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
                     }}
                   >
                     <span className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgba(0,0,0,.5)]" />
-                    <span className="absolute left-1/2 top-2 -translate-x-[calc(100%+6px)] rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">Before</span>
-                    <span className="absolute left-1/2 top-2 translate-x-[6px] rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">After</span>
+                    <span className="absolute left-1/2 top-2 -translate-x-[calc(100%+6px)] rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">{tr("filterGallery.before")}</span>
+                    <span className="absolute left-1/2 top-2 translate-x-[6px] rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">{tr("filterGallery.after")}</span>
                   </div>
                 )}
               </div>
             ) : (
               <p className="px-6 text-center text-[11px] text-[var(--text-faint)]">
-                {sample === null ? "Loading the layer… (or its pixels can't be read in this browser — the result still applies on OK)" : ""}
+                {sample === null ? tr("filterGallery.loadingTheLayerOrItsPixels") : ""}
               </p>
             )}
           </div>
           <div className="pointer-events-none sticky bottom-2 left-3 self-end text-[10.5px] text-[var(--text-faint)]">
-            {sample && !bases ? "Preparing the layer…" : busy ? (progress !== null && progress > 0 ? `Rendering… ${progress} %` : "Rendering…") : preview ? "" : "Preview off"}
+            {sample && !bases ? tr("common.preparingTheLayer") : busy ? (progress !== null && progress > 0 ? tr("filterGallery.renderingProgress", { progress }) : tr("common.rendering")) : preview ? "" : tr("filterGallery.previewOff")}
           </div>
         </div>
 
         {/* ---------- the filters, by folder ---------- */}
         {showBrowser && (
-          <nav className="flex w-[300px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" aria-label="Filters">
+          <nav className="flex w-[300px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" aria-label={tr("filterGallery.filters")}>
             <div className="border-b border-[var(--border)] p-2">
               <input
                 type="search"
-                aria-label="Search filters"
-                placeholder="Search filters…"
+                aria-label={tr("filterGallery.searchFilters")}
+                placeholder={tr("filterGallery.searchFilters2")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-full rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-[11px] outline-none focus:border-[var(--accent)]"
               />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {visibleCats.length === 0 && <p className="p-3 text-[11px] text-[var(--text-faint)]">No filter matches “{query}”.</p>}
+              {visibleCats.length === 0 && <p className="p-3 text-[11px] text-[var(--text-faint)]">{tr("filterGallery.noFilterMatchesQuery", { query })}</p>}
               {visibleCats.map(({ category, label, filters }) => {
                 const expanded = searching || open.has(category);
                 return (
@@ -655,7 +657,7 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
                                 type="button"
                                 aria-pressed={on}
                                 aria-label={f.label}
-                                title={`${f.description}\nShift-click: add as a new effect layer`}
+                                title={tr("filterGallery.descriptionShiftClickAddAsA", { description: f.description })}
                                 onClick={(e) => pickFilter(f.id, e.shiftKey)}
                                 className={`flex w-full flex-col items-center gap-1 rounded p-0.5 text-center text-[10px] leading-tight ${on ? "bg-[var(--accent-soft)] text-[var(--text)] ring-2 ring-[var(--accent)]" : "text-[var(--text-dim)] hover:bg-[var(--surface-2)]"}`}
                               >
@@ -675,15 +677,15 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
         )}
 
         {/* ---------- settings and effect layers ---------- */}
-        <aside className="flex w-72 shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" aria-label="Filter settings">
+        <aside className="flex w-72 shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]" aria-label={tr("filterGallery.filterSettings")}>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {sel && def ? (
               <div className="flex flex-col gap-3 p-3">
-                <Select<GalleryFilterId> label="Filter" value={sel.filter} options={ALPHABETICAL.map((f) => ({ value: f.id, label: f.label }))} onChange={(id) => pickFilter(id)} />
+                <Select<GalleryFilterId> label={tr("common.filter")} value={sel.filter} options={ALPHABETICAL.map((f) => ({ value: f.id, label: f.label }))} onChange={(id) => pickFilter(id)} />
                 <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
                   <span className="font-medium text-[var(--text-dim)]">{galleryCategoryLabel(def.category)}.</span> {def.description}
                 </p>
-                <div role="group" aria-label={`${def.label} settings`} className="flex flex-col gap-3">
+                <div role="group" aria-label={tr("filterGallery.labelSettings", { label: def.label })} className="flex flex-col gap-3">
                   {def.controls.map((c) => (
                     <ControlField key={`${sel.id}:${c.key}`} c={c} value={sel.params[c.key] ?? c.default} gray={grayscale} onChange={(v, coalesce) => setParam(c.key, v, coalesce)} />
                   ))}
@@ -696,50 +698,50 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
                       patchEffect(sel.id, { params: defaultParams(sel.filter) }, false);
                     }}
                   >
-                    Reset {def.label}
+                    {tr("filterGallery.resetLabel", { label: def.label })}
                   </Button>
-                  <Button variant="ghost" onClick={() => update({ ...sRef.current, seed: newSeed() }, false)} title="Lay the grain, strokes, cells and fibres out afresh">
-                    New pattern
+                  <Button variant="ghost" onClick={() => update({ ...sRef.current, seed: newSeed() }, false)} title={tr("filterGallery.layTheGrainStrokesCellsAnd")}>
+                    {tr("filterGallery.newPattern")}
                   </Button>
                 </div>
 
                 {(def.usesColors || anyColors) && (
-                  <section aria-label="Colours" className="flex flex-col gap-2 rounded border border-[var(--border)] p-2">
+                  <section aria-label={tr("common.colours")} className="flex flex-col gap-2 rounded border border-[var(--border)] p-2">
                     <p className="text-[10.5px] text-[var(--text-faint)]">
-                      {def.usesColors ? `${def.label} draws with these:` : "Some effect layers draw with these:"} ink in the foreground colour, paper in the background{grayscale ? " (greys, in Grayscale mode)" : ""}.
+                      {tr("filterGallery.labelDrawsWithTheseInkIn", { label: def.usesColors ? def.label : "", usesColors: !!(def.usesColors), grayscale })}
                     </p>
-                    <ColorInput label="Foreground" value={s.foreground} onChange={(v) => /^#[0-9a-f]{6}$/i.test(v) && setColors({ foreground: v })} />
-                    <ColorInput label="Background" value={s.background} onChange={(v) => /^#[0-9a-f]{6}$/i.test(v) && setColors({ background: v })} />
+                    <ColorInput label={tr("common.foreground")} value={s.foreground} onChange={(v) => /^#[0-9a-f]{6}$/i.test(v) && setColors({ foreground: v })} />
+                    <ColorInput label={tr("common.background")} value={s.background} onChange={(v) => /^#[0-9a-f]{6}$/i.test(v) && setColors({ background: v })} />
                     <div className="flex flex-wrap gap-1">
                       <Button variant="ghost" onClick={() => setColors({ foreground: s.background, background: s.foreground })}>
-                        Swap
+                        {tr("filterGallery.swap")}
                       </Button>
                       <Button variant="ghost" onClick={() => setColors({ foreground: "#000000", background: "#ffffff" })}>
-                        Black &amp; white
+                        {tr("common.blackWhite2")}
                       </Button>
                       {docColors && (
-                        <Button variant="ghost" onClick={() => setColors(docColors)} title="The foreground and background colours from the toolbar">
-                          Use document colours
+                        <Button variant="ghost" onClick={() => setColors(docColors)} title={tr("filterGallery.theForegroundAndBackgroundColoursFrom")}>
+                          {tr("filterGallery.useDocumentColours")}
                         </Button>
                       )}
                     </div>
                   </section>
                 )}
 
-                <section aria-label="Layer blending" className="flex flex-col gap-3 border-t border-[var(--border)] pt-3">
-                  <Slider label="Opacity" value={sel.opacity} min={0} max={100} suffix=" %" resetTo={100} onChange={(opacity) => patchEffect(sel.id, { opacity: Math.round(opacity) })} />
-                  <Select<BlendMode> label="Blend mode" value={sel.blendMode} options={BLEND_OPTIONS} onChange={(blendMode) => patchEffect(sel.id, { blendMode }, false)} />
+                <section aria-label={tr("filterGallery.layerBlending")} className="flex flex-col gap-3 border-t border-[var(--border)] pt-3">
+                  <Slider label={tr("common.opacity")} value={sel.opacity} min={0} max={100} suffix=" %" resetTo={100} onChange={(opacity) => patchEffect(sel.id, { opacity: Math.round(opacity) })} />
+                  <Select<BlendMode> label={tr("common.blendMode")} value={sel.blendMode} options={BLEND_OPTIONS} onChange={(blendMode) => patchEffect(sel.id, { blendMode }, false)} />
                 </section>
               </div>
             ) : (
-              <p className="p-3 text-[11px] text-[var(--text-faint)]">No effect layers. Add one, then pick a filter.</p>
+              <p className="p-3 text-[11px] text-[var(--text-faint)]">{tr("filterGallery.noEffectLayersAddOneThen")}</p>
             )}
           </div>
 
           {/* ---------- effect layers ---------- */}
-          <section aria-label="Effect layers" className="border-t border-[var(--border)]">
-            <h3 className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">Effect layers · top applies last</h3>
-            <ul role="listbox" aria-label="Effect layer stack" className="max-h-48 overflow-y-auto px-2">
+          <section aria-label={tr("filterGallery.effectLayers")} className="border-t border-[var(--border)]">
+            <h3 className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("filterGallery.effectLayersTopAppliesLast")}</h3>
+            <ul role="listbox" aria-label={tr("filterGallery.effectLayerStack")} className="max-h-48 overflow-y-auto px-2">
               {layersTopFirst.map((fx) => {
                 const index = s.effects.indexOf(fx);
                 const d = galleryFilterDef(fx.filter);
@@ -763,7 +765,7 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
                   >
                     <button
                       type="button"
-                      aria-label={`${fx.visible ? "Hide" : "Show"} ${d.label}`}
+                      aria-label={tr("filterGallery.hideLabelShow", { visible: fx.visible, label: d.label })}
                       aria-pressed={fx.visible}
                       onClick={() => patchEffect(fx.id, { visible: !fx.visible }, false)}
                       className={`flex w-5 justify-center ${fx.visible ? "text-[var(--text)]" : "text-[var(--text-faint)]"}`}
@@ -778,10 +780,10 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
                         </span>
                       )}
                     </button>
-                    <button type="button" aria-label={`Move ${d.label} up`} disabled={index === s.effects.length - 1} onClick={() => moveLayer(fx.id, index + 1)} className="px-1 text-[var(--text-faint)] hover:text-[var(--text)] disabled:opacity-30">
+                    <button type="button" aria-label={tr("filterGallery.moveLabelUp", { label: d.label })} disabled={index === s.effects.length - 1} onClick={() => moveLayer(fx.id, index + 1)} className="px-1 text-[var(--text-faint)] hover:text-[var(--text)] disabled:opacity-30">
                       ▲
                     </button>
-                    <button type="button" aria-label={`Move ${d.label} down`} disabled={index === 0} onClick={() => moveLayer(fx.id, index - 1)} className="px-1 text-[var(--text-faint)] hover:text-[var(--text)] disabled:opacity-30">
+                    <button type="button" aria-label={tr("filterGallery.moveLabelDown", { label: d.label })} disabled={index === 0} onClick={() => moveLayer(fx.id, index - 1)} className="px-1 text-[var(--text-faint)] hover:text-[var(--text)] disabled:opacity-30">
                       ▼
                     </button>
                   </li>
@@ -789,15 +791,15 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
               })}
             </ul>
             <div className="flex gap-1 p-2">
-              <Button onClick={addLayer} disabled={s.effects.length >= GALLERY_EFFECT_MAX} title="New effect layer: a copy of the selected one, above it">
-                New effect layer
+              <Button onClick={addLayer} disabled={s.effects.length >= GALLERY_EFFECT_MAX} title={tr("filterGallery.newEffectLayerACopyOf")}>
+                {tr("filterGallery.newEffectLayer")}
               </Button>
-              <Button variant="danger" onClick={() => removeLayer()} disabled={s.effects.length <= 1} title="Delete the selected effect layer">
-                Delete
+              <Button variant="danger" onClick={() => removeLayer()} disabled={s.effects.length <= 1} title={tr("filterGallery.deleteTheSelectedEffectLayer")}>
+                {tr("common.delete")}
               </Button>
             </div>
             <p className="border-t border-[var(--border)] px-3 py-2 text-[10px] leading-relaxed text-[var(--text-faint)]">
-              Shift-click a filter to add it as a layer · P preview · \ split · Delete removes a layer · {mod}Z undo · Enter OK · Esc cancel
+              {tr("filterGallery.shiftClickAFilterToAdd", { mod })}
             </p>
           </section>
         </aside>

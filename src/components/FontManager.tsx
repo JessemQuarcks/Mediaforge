@@ -3,6 +3,7 @@ import type { CustomFont } from "../types";
 import { IconButton } from "./controls";
 import { newId } from "../lib/units";
 import { MAX_FONTS } from "../lib/storage";
+import { tr } from "../i18n";
 
 /** Font files browsers can actually use. */
 const ACCEPTED = ".woff2,.woff,.ttf,.otf";
@@ -21,7 +22,7 @@ const familyFromFile = (name: string): string =>
     .replace(/[_-]+/g, " ")
     .replace(/[^\w ]/g, "")
     .trim()
-    .slice(0, 60) || "Custom font";
+    .slice(0, 60) || tr("fontManager.customFont");
 
 interface FontManagerProps {
   fonts: CustomFont[];
@@ -47,7 +48,7 @@ const FontManager = ({ fonts, onAdd, onRemove, onError }: FontManagerProps) => {
         const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
         const mime = MIME_BY_EXT[ext];
         if (!mime) {
-          onError(`${file.name}: not a font file.`);
+          onError(tr("fontManager.nameNotAFontFile", { name: file.name }));
           continue;
         }
         // A font is embedded in every saved copy of the design, so a very
@@ -68,7 +69,7 @@ const FontManager = ({ fonts, onAdd, onRemove, onError }: FontManagerProps) => {
         }).catch(() => null);
 
         if (!src) {
-          onError(`${file.name}: could not be read.`);
+          onError(tr("fontManager.nameCouldNotBeRead", { name: file.name }));
           continue;
         }
 
@@ -110,7 +111,7 @@ const FontManager = ({ fonts, onAdd, onRemove, onError }: FontManagerProps) => {
               </span>
               <IconButton
                 danger
-                title={`Remove ${font.family}`}
+                title={tr("fontManager.removeFamily", { family: font.family })}
                 onClick={() => onRemove(font.id)}
               >
                 ✕
@@ -128,7 +129,7 @@ const FontManager = ({ fonts, onAdd, onRemove, onError }: FontManagerProps) => {
         }`}
       >
         <span aria-hidden="true">↥</span>
-        {busy ? "Reading…" : atLimit ? `Limit ${MAX_FONTS} fonts` : "Upload font"}
+        {busy ? tr("common.reading") : atLimit ? tr("fontManager.limitMaxfontsFonts", { maxFonts: MAX_FONTS }) : tr("fontManager.uploadFont")}
         <input
           ref={inputRef}
           type="file"

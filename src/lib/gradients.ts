@@ -1,5 +1,6 @@
 import type { Gradient, GradientStop, GradientStyle, PatternKind, PatternSpec } from "../types";
 import { clamp, hex, hexToRgb, num } from "./filterGraph";
+import { tr } from "../i18n";
 
 /* -------------------------------------------------------------------------
  * Gradients
@@ -16,18 +17,18 @@ const g = (...stops: [number, string, number?][]): Gradient => ({
 });
 
 export const GRADIENT_PRESETS: GradientPreset[] = [
-  { key: "bw", label: "Black, white", gradient: g([0, "#000000"], [1, "#ffffff"]) },
-  { key: "fade", label: "Black to transparent", gradient: g([0, "#000000"], [1, "#000000", 0]) },
-  { key: "sepia", label: "Sepia tone", gradient: g([0, "#2b1a0e"], [0.5, "#9c7246"], [1, "#f7e8cf"]) },
-  { key: "copper", label: "Copper", gradient: g([0, "#2c1408"], [0.4, "#b4632c"], [0.7, "#f2b179"], [1, "#fff1e3"]) },
-  { key: "chrome", label: "Chrome", gradient: g([0, "#2d3640"], [0.45, "#f4f7fa"], [0.55, "#5b6671"], [1, "#e9eef2"]) },
-  { key: "violetOrange", label: "Violet, orange", gradient: g([0, "#2f1b6b"], [1, "#ff8a1f"]) },
-  { key: "blueRedYellow", label: "Blue, red, yellow", gradient: g([0, "#1238b4"], [0.5, "#e0262b"], [1, "#fde43b"]) },
-  { key: "duotone", label: "Teal duotone", gradient: g([0, "#062a33"], [1, "#9ff5e1"]) },
-  { key: "sunset", label: "Sunset", gradient: g([0, "#1d1446"], [0.35, "#a12a6b"], [0.7, "#f1693f"], [1, "#ffd28a"]) },
+  { key: "bw", get label() { return tr("gradients.blackWhite"); }, gradient: g([0, "#000000"], [1, "#ffffff"]) },
+  { key: "fade", get label() { return tr("gradients.blackToTransparent"); }, gradient: g([0, "#000000"], [1, "#000000", 0]) },
+  { key: "sepia", get label() { return tr("gradients.sepiaTone"); }, gradient: g([0, "#2b1a0e"], [0.5, "#9c7246"], [1, "#f7e8cf"]) },
+  { key: "copper", get label() { return tr("gradients.copper"); }, gradient: g([0, "#2c1408"], [0.4, "#b4632c"], [0.7, "#f2b179"], [1, "#fff1e3"]) },
+  { key: "chrome", get label() { return tr("gradients.chrome"); }, gradient: g([0, "#2d3640"], [0.45, "#f4f7fa"], [0.55, "#5b6671"], [1, "#e9eef2"]) },
+  { key: "violetOrange", get label() { return tr("gradients.violetOrange"); }, gradient: g([0, "#2f1b6b"], [1, "#ff8a1f"]) },
+  { key: "blueRedYellow", get label() { return tr("gradients.blueRedYellow"); }, gradient: g([0, "#1238b4"], [0.5, "#e0262b"], [1, "#fde43b"]) },
+  { key: "duotone", get label() { return tr("gradients.tealDuotone"); }, gradient: g([0, "#062a33"], [1, "#9ff5e1"]) },
+  { key: "sunset", get label() { return tr("gradients.sunset"); }, gradient: g([0, "#1d1446"], [0.35, "#a12a6b"], [0.7, "#f1693f"], [1, "#ffd28a"]) },
   {
     key: "spectrum",
-    label: "Spectrum",
+    get label() { return tr("gradients.spectrum"); },
     gradient: g([0, "#ff0000"], [0.17, "#ffff00"], [0.33, "#00ff00"], [0.5, "#00ffff"], [0.67, "#0000ff"], [0.83, "#ff00ff"], [1, "#ff0000"]),
   },
 ];
@@ -292,14 +293,14 @@ export const svgDataUrl = (svg: string): string => `data:image/svg+xml,${encodeU
  * ---------------------------------------------------------------------- */
 
 export const PATTERNS: { kind: PatternKind; label: string }[] = [
-  { kind: "checker", label: "Checkerboard" },
-  { kind: "stripes", label: "Stripes" },
-  { kind: "diagonal", label: "Diagonal lines" },
-  { kind: "dots", label: "Dots" },
-  { kind: "grid", label: "Grid" },
-  { kind: "crosshatch", label: "Crosshatch" },
-  { kind: "waves", label: "Waves" },
-  { kind: "triangles", label: "Triangles" },
+  { kind: "checker", get label() { return tr("gradients.checkerboard"); } },
+  { kind: "stripes", get label() { return tr("gradients.stripes"); } },
+  { kind: "diagonal", get label() { return tr("gradients.diagonalLines"); } },
+  { kind: "dots", get label() { return tr("gradients.dots"); } },
+  { kind: "grid", get label() { return tr("common.grid"); } },
+  { kind: "crosshatch", get label() { return tr("gradients.crosshatch"); } },
+  { kind: "waves", get label() { return tr("gradients.waves"); } },
+  { kind: "triangles", get label() { return tr("gradients.triangles"); } },
 ];
 
 /** One tile in a 0–1 unit square, drawn in `fg`. */

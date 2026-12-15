@@ -19,6 +19,7 @@
 import { useSyncExternalStore } from "react";
 import { TOOL_FAMILIES, TOOLS } from "./tools";
 import type { ToolId } from "./tools";
+import { perLocale, tr } from "../i18n";
 
 export const SHORTCUTS_KEY = "label-number-generator:shortcuts:v1";
 
@@ -50,8 +51,24 @@ export interface ShortcutAction {
   keywords?: string;
 }
 
+/** The categories, by the names the actions carry (which are not shown: `shortcutCategoryLabel` is). */
+// i18n-ignore
 export const SHORTCUT_CATEGORIES = ["File", "Edit", "Select", "Layer", "Filter", "View", "Brush", "Tools", "Help"] as const;
 export type ShortcutCategory = (typeof SHORTCUT_CATEGORIES)[number];
+
+/** A category's name in the language on screen. */
+export const shortcutCategoryLabel = (category: ShortcutCategory): string =>
+  ({
+    File: tr("common.file"),
+    Edit: tr("common.edit"),
+    Select: tr("common.select"),
+    Layer: tr("common.layer"),
+    Filter: tr("common.filter"),
+    View: tr("common.view"),
+    Brush: tr("common.brush"),
+    Tools: tr("common.tools"),
+    Help: tr("shortcuts.help"),
+  })[category];
 
 /** The tool actions: one per tool slot. A family's key picks its current tool, Shift+key cycles it. */
 const toolActions = (): ShortcutAction[] => {
@@ -64,98 +81,115 @@ const toolActions = (): ShortcutAction[] => {
       familyDone.add(family.id);
       out.push({
         id: `tool.${family.id}`,
-        label: family.label,
+        get label() {
+          return family.label;
+        },
         category: "Tools",
         defaults: [t.shortcut],
-        keywords: family.tools.map((id) => TOOLS.find((d) => d.id === id)?.label ?? id).join(" "),
+        get keywords() {
+          return family.tools.map((id) => TOOLS.find((d) => d.id === id)?.label ?? id).join(" ");
+        },
       });
       out.push({
         id: `toolCycle.${family.id}`,
-        label: `${family.label}: next in the slot`,
+        get label() {
+          return tr("shortcuts.labelNextInTheSlot", { label: family.label });
+        },
         category: "Tools",
         defaults: [`Shift+${t.shortcut}`],
-        keywords: "cycle",
+        get keywords() {
+          return tr("shortcuts.cycle");
+        },
       });
     } else {
-      out.push({ id: `tool.${t.id}`, label: `${t.label} tool`, category: "Tools", defaults: [t.shortcut] });
+      out.push({
+        id: `tool.${t.id}`,
+        get label() {
+          return tr("shortcuts.labelTool", { label: t.label });
+        },
+        category: "Tools",
+        defaults: [t.shortcut],
+      });
     }
   }
   return out;
 };
 
 export const SHORTCUT_ACTIONS: ShortcutAction[] = [
-  { id: "file.import", label: "Import / open a file…", category: "File", defaults: ["Mod+O"], home: true, keywords: "open" },
-  { id: "file.save", label: "Save project…", category: "File", defaults: ["Mod+S"] },
-  { id: "file.export", label: "Export image or PDF…", category: "File", defaults: ["Mod+Shift+E"] },
-  { id: "file.print", label: "Print…", category: "File", defaults: ["Mod+P"] },
-  { id: "file.batch", label: "Batch process…", category: "File", defaults: [], keywords: "bulk images convert resize rename action automate" },
+  { id: "file.import", get label() { return tr("shortcuts.importOpenAFile"); }, category: "File", defaults: ["Mod+O"], home: true, get keywords() { return tr("shortcuts.open"); } },
+  { id: "file.save", get label() { return tr("shortcuts.saveProject"); }, category: "File", defaults: ["Mod+S"] },
+  { id: "file.export", get label() { return tr("shortcuts.exportImageOrPdf"); }, category: "File", defaults: ["Mod+Shift+E"] },
+  { id: "file.print", get label() { return tr("shortcuts.print"); }, category: "File", defaults: ["Mod+P"] },
+  { id: "file.batch", get label() { return tr("shortcuts.batchProcess"); }, category: "File", defaults: [], get keywords() { return tr("shortcuts.bulkImagesConvertResizeRenameAction"); } },
 
-  { id: "edit.undo", label: "Undo", category: "Edit", defaults: ["Mod+Z"], repeat: true },
-  { id: "edit.redo", label: "Redo", category: "Edit", defaults: ["Mod+Shift+Z", "Mod+Y"], repeat: true },
-  { id: "edit.duplicate", label: "Duplicate layers", category: "Edit", defaults: ["Mod+D"] },
-  { id: "edit.selectAllLayers", label: "Select all layers", category: "Edit", defaults: ["Mod+A"] },
-  { id: "edit.delete", label: "Delete layers (or the selected pixels)", category: "Edit", defaults: ["Delete", "Backspace"], keywords: "remove clear" },
-  { id: "edit.transform", label: "Free Transform", category: "Edit", defaults: ["Mod+T", "Mod+Alt+T"], keywords: "scale rotate" },
-  { id: "edit.fill", label: "Fill…", category: "Edit", defaults: ["Shift+F5", "Shift+Backspace"] },
-  { id: "edit.fillForeground", label: "Fill with the foreground colour", category: "Edit", defaults: ["Alt+Backspace"] },
-  { id: "edit.fillForegroundPreserve", label: "Fill with the foreground colour, keeping transparency", category: "Edit", defaults: ["Alt+Shift+Backspace"] },
-  { id: "edit.fillBackground", label: "Fill with the background colour", category: "Edit", defaults: ["Mod+Backspace"] },
-  { id: "edit.fillBackgroundPreserve", label: "Fill with the background colour, keeping transparency", category: "Edit", defaults: ["Mod+Shift+Backspace"] },
-  { id: "edit.findReplace", label: "Find and replace…", category: "Edit", defaults: ["Mod+Shift+F"], keywords: "search text font colour" },
-  { id: "edit.spelling", label: "Check spelling…", category: "Edit", defaults: [], keywords: "spell check dictionary typo" },
-  { id: "edit.swapColors", label: "Swap foreground and background colours", category: "Edit", defaults: ["X"] },
-  { id: "edit.defaultColors", label: "Default colours (black / white)", category: "Edit", defaults: ["D"] },
+  { id: "edit.undo", get label() { return tr("common.undo"); }, category: "Edit", defaults: ["Mod+Z"], repeat: true },
+  { id: "edit.redo", get label() { return tr("common.redo"); }, category: "Edit", defaults: ["Mod+Shift+Z", "Mod+Y"], repeat: true },
+  { id: "edit.duplicate", get label() { return tr("shortcuts.duplicateLayers"); }, category: "Edit", defaults: ["Mod+D"] },
+  { id: "edit.selectAllLayers", get label() { return tr("common.selectAllLayers"); }, category: "Edit", defaults: ["Mod+A"] },
+  { id: "edit.delete", get label() { return tr("shortcuts.deleteLayersOrTheSelectedPixels"); }, category: "Edit", defaults: ["Delete", "Backspace"], get keywords() { return tr("shortcuts.removeClear"); } },
+  { id: "edit.transform", get label() { return tr("common.freeTransform"); }, category: "Edit", defaults: ["Mod+T", "Mod+Alt+T"], get keywords() { return tr("shortcuts.scaleRotate"); } },
+  { id: "edit.fill", get label() { return tr("common.fill2"); }, category: "Edit", defaults: ["Shift+F5", "Shift+Backspace"] },
+  { id: "edit.fillForeground", get label() { return tr("shortcuts.fillWithTheForegroundColour"); }, category: "Edit", defaults: ["Alt+Backspace"] },
+  { id: "edit.fillForegroundPreserve", get label() { return tr("shortcuts.fillWithTheForegroundColourKeeping"); }, category: "Edit", defaults: ["Alt+Shift+Backspace"] },
+  { id: "edit.fillBackground", get label() { return tr("shortcuts.fillWithTheBackgroundColour"); }, category: "Edit", defaults: ["Mod+Backspace"] },
+  { id: "edit.fillBackgroundPreserve", get label() { return tr("shortcuts.fillWithTheBackgroundColourKeeping"); }, category: "Edit", defaults: ["Mod+Shift+Backspace"] },
+  { id: "edit.findReplace", get label() { return tr("shortcuts.findAndReplace"); }, category: "Edit", defaults: ["Mod+Shift+F"], get keywords() { return tr("shortcuts.searchTextFontColour"); } },
+  { id: "edit.spelling", get label() { return tr("shortcuts.checkSpelling"); }, category: "Edit", defaults: [], get keywords() { return tr("shortcuts.spellCheckDictionaryTypo"); } },
+  { id: "edit.swapColors", get label() { return tr("shortcuts.swapForegroundAndBackgroundColours"); }, category: "Edit", defaults: ["X"] },
+  { id: "edit.defaultColors", get label() { return tr("shortcuts.defaultColoursBlackWhite"); }, category: "Edit", defaults: ["D"] },
 
-  { id: "select.all", label: "Select all pixels (with a selection tool)", category: "Select", defaults: ["Mod+A"], scope: "selectionTool" },
-  { id: "select.deselect", label: "Deselect pixels (with a selection tool)", category: "Select", defaults: ["Mod+D"], scope: "selectionTool" },
-  { id: "select.reselect", label: "Reselect", category: "Select", defaults: ["Mod+Shift+D"] },
-  { id: "select.inverse", label: "Inverse", category: "Select", defaults: ["Mod+Shift+I"], keywords: "invert" },
-  { id: "select.colorRange", label: "Color Range…", category: "Select", defaults: [], keywords: "colour eyedropper sample fuzziness tolerance similar" },
-  { id: "select.refine", label: "Select and Mask…", category: "Select", defaults: ["Mod+Alt+R"], keywords: "refine" },
-  { id: "select.feather", label: "Feather…", category: "Select", defaults: ["Shift+F6"] },
-  { id: "select.fromPath", label: "Load the active path as a selection", category: "Select", defaults: ["Mod+Enter"] },
-  { id: "select.addPath", label: "Add the active path to the selection", category: "Select", defaults: ["Mod+Shift+Enter"] },
-  { id: "select.subtractPath", label: "Subtract the active path from the selection", category: "Select", defaults: ["Mod+Alt+Enter"] },
+  { id: "select.all", get label() { return tr("shortcuts.selectAllPixelsWithASelection"); }, category: "Select", defaults: ["Mod+A"], scope: "selectionTool" },
+  { id: "select.deselect", get label() { return tr("shortcuts.deselectPixelsWithASelectionTool"); }, category: "Select", defaults: ["Mod+D"], scope: "selectionTool" },
+  { id: "select.reselect", get label() { return tr("common.reselect"); }, category: "Select", defaults: ["Mod+Shift+D"] },
+  { id: "select.inverse", get label() { return tr("shortcuts.inverse"); }, category: "Select", defaults: ["Mod+Shift+I"], get keywords() { return tr("shortcuts.invert"); } },
+  { id: "select.colorRange", get label() { return tr("shortcuts.colorRange"); }, category: "Select", defaults: [], get keywords() { return tr("shortcuts.colourEyedropperSampleFuzzinessTolerance"); } },
+  { id: "select.refine", get label() { return tr("common.selectAndMask"); }, category: "Select", defaults: ["Mod+Alt+R"], get keywords() { return tr("shortcuts.refine"); } },
+  { id: "select.feather", get label() { return tr("shortcuts.feather"); }, category: "Select", defaults: ["Shift+F6"] },
+  { id: "select.fromPath", get label() { return tr("shortcuts.loadTheActivePathAsA"); }, category: "Select", defaults: ["Mod+Enter"] },
+  { id: "select.addPath", get label() { return tr("shortcuts.addTheActivePathToSelection"); }, category: "Select", defaults: ["Mod+Shift+Enter"] },
+  { id: "select.subtractPath", get label() { return tr("shortcuts.subtractTheActivePathFromSelection"); }, category: "Select", defaults: ["Mod+Alt+Enter"] },
 
-  { id: "layer.viaCopy", label: "Layer via copy", category: "Layer", defaults: ["Mod+J"] },
-  { id: "layer.group", label: "Group layers", category: "Layer", defaults: ["Mod+G"] },
-  { id: "layer.ungroup", label: "Ungroup", category: "Layer", defaults: ["Mod+Shift+G"] },
-  { id: "layer.forward", label: "Bring forward", category: "Layer", defaults: ["Mod+]"], repeat: true, keywords: "arrange order" },
-  { id: "layer.backward", label: "Send backward", category: "Layer", defaults: ["Mod+["], repeat: true, keywords: "arrange order" },
-  { id: "layer.front", label: "Bring to front", category: "Layer", defaults: ["Mod+Shift+]"], keywords: "arrange order" },
-  { id: "layer.back", label: "Send to back", category: "Layer", defaults: ["Mod+Shift+["], keywords: "arrange order" },
+  { id: "layer.viaCopy", get label() { return tr("common.layerViaCopy"); }, category: "Layer", defaults: ["Mod+J"] },
+  { id: "layer.group", get label() { return tr("shortcuts.groupLayers"); }, category: "Layer", defaults: ["Mod+G"] },
+  { id: "layer.ungroup", get label() { return tr("common.ungroup"); }, category: "Layer", defaults: ["Mod+Shift+G"] },
+  { id: "layer.forward", get label() { return tr("common.bringForward"); }, category: "Layer", defaults: ["Mod+]"], repeat: true, get keywords() { return tr("shortcuts.arrangeOrder"); } },
+  { id: "layer.backward", get label() { return tr("common.sendBackward"); }, category: "Layer", defaults: ["Mod+["], repeat: true, get keywords() { return tr("shortcuts.arrangeOrder"); } },
+  { id: "layer.front", get label() { return tr("common.bringToFront"); }, category: "Layer", defaults: ["Mod+Shift+]"], get keywords() { return tr("shortcuts.arrangeOrder"); } },
+  { id: "layer.back", get label() { return tr("common.sendToBack"); }, category: "Layer", defaults: ["Mod+Shift+["], get keywords() { return tr("shortcuts.arrangeOrder"); } },
 
-  { id: "layer.nextLinked", label: "Next linked layer (same layer, next design)", category: "Layer", defaults: ["Alt+]"], repeat: true, keywords: "artboard jump link" },
-  { id: "layer.prevLinked", label: "Previous linked layer (same layer, previous design)", category: "Layer", defaults: ["Alt+["], repeat: true, keywords: "artboard jump link" },
+  { id: "layer.nextLinked", get label() { return tr("shortcuts.nextLinkedLayerSameNextDesign"); }, category: "Layer", defaults: ["Alt+]"], repeat: true, get keywords() { return tr("shortcuts.artboardJumpLink"); } },
+  { id: "layer.prevLinked", get label() { return tr("shortcuts.previousLinkedLayerSamePreviousDesign"); }, category: "Layer", defaults: ["Alt+["], repeat: true, get keywords() { return tr("shortcuts.artboardJumpLink"); } },
 
-  { id: "filter.last", label: "Last filter, again", category: "Filter", defaults: ["Mod+Alt+F"], keywords: "repeat" },
-  { id: "filter.cameraRaw", label: "Camera Raw Filter…", category: "Filter", defaults: ["Mod+Shift+A"] },
-  { id: "filter.liquify", label: "Liquify…", category: "Filter", defaults: ["Mod+Shift+X"] },
-  { id: "filter.vanishingPoint", label: "Vanishing Point…", category: "Filter", defaults: ["Mod+Alt+V"] },
+  { id: "filter.last", get label() { return tr("shortcuts.lastFilterAgain"); }, category: "Filter", defaults: ["Mod+Alt+F"], get keywords() { return tr("shortcuts.repeat"); } },
+  { id: "filter.cameraRaw", get label() { return tr("shortcuts.cameraRawFilter"); }, category: "Filter", defaults: ["Mod+Shift+A"] },
+  { id: "filter.liquify", get label() { return tr("common.liquify"); }, category: "Filter", defaults: ["Mod+Shift+X"] },
+  { id: "filter.vanishingPoint", get label() { return tr("common.vanishingPoint"); }, category: "Filter", defaults: ["Mod+Alt+V"] },
 
-  { id: "view.zoomIn", label: "Zoom in", category: "View", defaults: ["=", "Shift+=", "Mod+=", "Mod+Shift+="], repeat: true },
-  { id: "view.zoomOut", label: "Zoom out", category: "View", defaults: ["-", "Mod+-"], repeat: true },
-  { id: "view.fit", label: "Fit on screen", category: "View", defaults: ["0", "Mod+0"] },
-  { id: "view.actualSize", label: "Actual size (100%)", category: "View", defaults: ["Mod+1"] },
-  { id: "view.grid", label: "Grid", category: "View", defaults: ["Mod+'"] },
-  { id: "view.rulers", label: "Rulers", category: "View", defaults: ["Mod+R"] },
-  { id: "view.guides", label: "Guides", category: "View", defaults: ["Mod+;"] },
-  { id: "view.lockGuides", label: "Lock guides", category: "View", defaults: ["Mod+Alt+;"] },
-  { id: "view.snapGuides", label: "Snap to guides", category: "View", defaults: ["Mod+Shift+;"] },
-  { id: "view.smartGuides", label: "Smart guides", category: "View", defaults: [], keywords: "align spacing snap" },
-  { id: "view.annotations", label: "Annotations (measurements, count markers and notes)", category: "View", defaults: [], keywords: "overlay ruler count note pin show hide" },
-  { id: "file.printAnnotations", label: "Print with annotations…", category: "File", defaults: [], keywords: "notes measurements count proof" },
-  { id: "view.focus", label: "Distraction-free mode", category: "View", defaults: ["F"], keywords: "focus fullscreen" },
+  { id: "view.zoomIn", get label() { return tr("common.zoomIn"); }, category: "View", defaults: ["=", "Shift+=", "Mod+=", "Mod+Shift+="], repeat: true },
+  { id: "view.zoomOut", get label() { return tr("common.zoomOut"); }, category: "View", defaults: ["-", "Mod+-"], repeat: true },
+  { id: "view.fit", get label() { return tr("shortcuts.fitOnScreen"); }, category: "View", defaults: ["0", "Mod+0"] },
+  { id: "view.actualSize", get label() { return tr("shortcuts.actualSize100"); }, category: "View", defaults: ["Mod+1"] },
+  { id: "view.grid", get label() { return tr("common.grid"); }, category: "View", defaults: ["Mod+'"] },
+  { id: "view.rulers", get label() { return tr("common.rulers"); }, category: "View", defaults: ["Mod+R"] },
+  { id: "view.guides", get label() { return tr("common.guides"); }, category: "View", defaults: ["Mod+;"] },
+  { id: "view.lockGuides", get label() { return tr("common.lockGuides"); }, category: "View", defaults: ["Mod+Alt+;"] },
+  { id: "view.snapGuides", get label() { return tr("common.snapToGuides"); }, category: "View", defaults: ["Mod+Shift+;"] },
+  { id: "view.smartGuides", get label() { return tr("common.smartGuides"); }, category: "View", defaults: [], get keywords() { return tr("shortcuts.alignSpacingSnap"); } },
+  { id: "view.annotations", get label() { return tr("shortcuts.annotationsMeasurementsCountMarkersAndNotes"); }, category: "View", defaults: [], get keywords() { return tr("shortcuts.overlayRulerCountNotePinShow"); } },
+  { id: "view.proofColors", get label() { return tr("shortcuts.proofColorsShowTheDesignAs"); }, category: "View", defaults: ["Mod+Alt+Y"], get keywords() { return tr("shortcuts.softProofCmykPrintPreviewColour"); } },
+  { id: "view.gamutWarning", get label() { return tr("shortcuts.gamutWarningMarkColoursThatWont"); }, category: "View", defaults: ["Mod+Shift+Y"], get keywords() { return tr("shortcuts.outOfGamutCmykPrintColour"); } },
+  { id: "file.printAnnotations", get label() { return tr("shortcuts.printWithAnnotations"); }, category: "File", defaults: [], get keywords() { return tr("shortcuts.notesMeasurementsCountProof"); } },
+  { id: "view.focus", get label() { return tr("shortcuts.distractionFreeMode"); }, category: "View", defaults: ["F"], get keywords() { return tr("shortcuts.focusFullscreen"); } },
 
-  { id: "brush.smaller", label: "Smaller brush", category: "Brush", defaults: ["["], repeat: true, keywords: "size" },
-  { id: "brush.larger", label: "Larger brush", category: "Brush", defaults: ["]"], repeat: true, keywords: "size" },
-  { id: "brush.softer", label: "Softer brush", category: "Brush", defaults: ["Shift+["], repeat: true, keywords: "hardness" },
-  { id: "brush.harder", label: "Harder brush", category: "Brush", defaults: ["Shift+]"], repeat: true, keywords: "hardness" },
+  { id: "brush.smaller", get label() { return tr("shortcuts.smallerBrush"); }, category: "Brush", defaults: ["["], repeat: true, get keywords() { return tr("shortcuts.size"); } },
+  { id: "brush.larger", get label() { return tr("shortcuts.largerBrush"); }, category: "Brush", defaults: ["]"], repeat: true, get keywords() { return tr("shortcuts.size"); } },
+  { id: "brush.softer", get label() { return tr("shortcuts.softerBrush"); }, category: "Brush", defaults: ["Shift+["], repeat: true, get keywords() { return tr("shortcuts.hardness"); } },
+  { id: "brush.harder", get label() { return tr("shortcuts.harderBrush"); }, category: "Brush", defaults: ["Shift+]"], repeat: true, get keywords() { return tr("shortcuts.hardness"); } },
 
   ...toolActions(),
-  { id: "tool.nextShape", label: "Next shape for the Shape tool", category: "Tools", defaults: ["Shift+U"] },
+  { id: "tool.nextShape", get label() { return tr("shortcuts.nextShapeForTheShapeTool"); }, category: "Tools", defaults: ["Shift+U"] },
 
-  { id: "help.shortcuts", label: "Keyboard shortcuts", category: "Help", defaults: ["Shift+/"], keywords: "help keys" },
+  { id: "help.shortcuts", get label() { return tr("common.keyboardShortcuts"); }, category: "Help", defaults: ["Shift+/"], get keywords() { return tr("shortcuts.helpKeys"); } },
 ];
 
 const ACTION_BY_ID = new Map(SHORTCUT_ACTIONS.map((a) => [a.id, a]));
@@ -172,26 +206,26 @@ export const toolActionId = (tool: ToolId): string => {
  * are fixed because the editor relies on them (Esc, Enter, arrows, Space);
  * the rest are mouse gestures.
  */
-export const FIXED_SHORTCUTS: [string, string][] = [
-  ["Esc", "Cancel; drop the pixel selection, then deselect layers"],
-  ["Enter", "Apply a crop or transform"],
-  ["Arrows", "Nudge 1 mm (Shift: 0.1 mm)"],
-  ["Space (hold)", "Pan with any tool"],
-  ["Tab", "Move between fields and buttons"],
-  [`${isMac ? "⌘" : "Ctrl+"}C / ${isMac ? "⌘" : "Ctrl+"}V`, "Copy / paste an image from the clipboard"],
-  ["Alt + scroll", "Zoom in / out at the cursor"],
-  [`${isMac ? "⌘" : "Ctrl"} + scroll / pinch`, "Zoom in / out at the cursor"],
-  ["Shift-drag / Alt-drag", "Add to / subtract from a selection"],
-  ["Shift-click a layer", "Select a range of layers"],
-  [`${isMac ? "⌘" : "Ctrl"}-click a layer`, "Add / remove one layer"],
-  ["Drag from a ruler", "New guide (Shift: snap to ruler ticks)"],
-  ["Double-click a guide", "Edit guide"],
-  ["Alt-drag the end of a measurement", "Pull out a second line: the angle between the two"],
-  ["Alt-click a count marker", "Remove it (the rest renumber)"],
-  [`Hold ${isMac ? "⌘" : "Ctrl"} while dragging a layer`, "Move freely: no snapping to the grid, guides or smart guides"],
-  ["Right-click (transforming)", "Skew, distort, perspective, warp, rotate, flip"],
-  ["Right-click (Move tool)", "Pick from the layers under the pointer"],
-];
+export const FIXED_SHORTCUTS: [string, string][] = perLocale(() => ([
+  ["Esc", tr("shortcuts.cancelDropThePixelSelectionThen")],
+  ["Enter", tr("shortcuts.applyACropOrTransform")],
+  [tr("shortcuts.arrows"), tr("shortcuts.nudge1MmShift0")],
+  [tr("shortcuts.spaceHold"), tr("shortcuts.panWithAnyTool")],
+  ["Tab", tr("shortcuts.moveBetweenFieldsAndButtons")],
+  [`${isMac ? "⌘" : "Ctrl+"}C / ${isMac ? "⌘" : "Ctrl+"}V`, tr("shortcuts.copyPasteAnImageFromThe")],
+  ["Alt + scroll", tr("shortcuts.zoomInOutAtTheCursor")],
+  [`${isMac ? "⌘" : "Ctrl"} + scroll / pinch`, tr("shortcuts.zoomInOutAtTheCursor")],
+  [tr("shortcuts.shiftDragAlt"), tr("shortcuts.addToSubtractFromASelection")],
+  [tr("shortcuts.shiftClickALayer"), tr("shortcuts.selectARangeOfLayers")],
+  [tr("shortcuts.clickALayerCtrl", { isMac }), tr("shortcuts.addRemoveOneLayer")],
+  [tr("shortcuts.dragFromARuler"), tr("shortcuts.newGuideShiftSnapToRuler")],
+  [tr("shortcuts.doubleClickAGuide"), tr("shortcuts.editGuide")],
+  [tr("shortcuts.altDragTheEndOfA"), tr("shortcuts.pullOutASecondLineThe")],
+  [tr("shortcuts.altClickACountMarker"), tr("shortcuts.removeItTheRestRenumber")],
+  [tr("shortcuts.holdWhileDraggingALayerCtrl", { isMac }), tr("shortcuts.moveFreelyNoSnappingToThe")],
+  [tr("shortcuts.rightClickTransforming"), tr("shortcuts.skewDistortPerspectiveWarpRotateFlip")],
+  [tr("shortcuts.rightClickMoveTool"), tr("shortcuts.pickFromTheLayersUnderPointer")],
+]));
 
 /* ---------------------------------------------------------------------
  * Bindings
@@ -300,17 +334,30 @@ export const normalizeBinding = (value: unknown): string | null => {
   return compose(mods.has("Mod"), mods.has("Alt"), mods.has("Shift"), key.length === 1 ? key.toUpperCase() : key);
 };
 
-const KEY_LABELS: Record<string, string> = {
-  ArrowUp: "↑",
-  ArrowDown: "↓",
-  ArrowLeft: "←",
-  ArrowRight: "→",
-  Escape: "Esc",
-  Delete: "Del",
-  Backspace: isMac ? "⌫" : "Backspace",
-  Enter: isMac ? "↩" : "Enter",
-  "=": "=",
-  "-": "−",
+/** A key as its keycap reads — in the language on screen, where keycaps differ ("Strg", "Entf" on a German keyboard). */
+const keyLabel = (key: string): string => {
+  switch (key) {
+    case "ArrowUp":
+      return "↑";
+    case "ArrowDown":
+      return "↓";
+    case "ArrowLeft":
+      return "←";
+    case "ArrowRight":
+      return "→";
+    case "Escape":
+      return tr("keys.esc");
+    case "Delete":
+      return tr("keys.del");
+    case "Backspace":
+      return isMac ? "⌫" : tr("keys.backspace");
+    case "Enter":
+      return isMac ? "↩" : tr("keys.enter");
+    case "-":
+      return "−";
+    default:
+      return key;
+  }
 };
 
 /** How a binding reads in menus and tooltips: "Ctrl+Shift+Z", or "⇧⌘Z" on a Mac. */
@@ -320,11 +367,11 @@ export const formatBinding = (binding: string): string => {
   const mods = new Set(parts);
   // Shift+/ and Shift+= are the "?" and "+" keys: show what's printed on them.
   if (mods.size === 1 && mods.has("Shift") && (key === "/" || key === "=")) return key === "/" ? "?" : "+";
-  const label = KEY_LABELS[key] ?? key;
+  const label = keyLabel(key);
   if (isMac) {
     return `${mods.has("Alt") ? "⌥" : ""}${mods.has("Shift") ? "⇧" : ""}${mods.has("Mod") ? "⌘" : ""}${label}`;
   }
-  return [mods.has("Mod") && "Ctrl", mods.has("Alt") && "Alt", mods.has("Shift") && "Shift", label].filter(Boolean).join("+");
+  return [mods.has("Mod") && tr("keys.ctrl"), mods.has("Alt") && tr("keys.alt"), mods.has("Shift") && tr("keys.shift"), label].filter(Boolean).join("+");
 };
 
 /** The same, in the form `aria-keyshortcuts` wants ("Control+Shift+Z"). */
@@ -342,13 +389,13 @@ export const reservedReason = (binding: string): string | null => {
   const parts = binding.split("+");
   const key = parts.pop() ?? "";
   const mods = new Set(parts);
-  if (key === "Escape") return "Esc is kept for cancelling.";
-  if (key === "Tab") return "Tab is kept for moving between fields.";
-  if (key === "Space" && !mods.has("Mod") && !mods.has("Alt")) return "Space is kept for panning with any tool.";
-  if (key.startsWith("Arrow")) return "The arrow keys are kept for nudging.";
-  if (key === "Enter" && mods.size === 0) return "Enter is kept for applying a crop or transform.";
+  if (key === "Escape") return tr("shortcuts.escIsKeptForCancelling");
+  if (key === "Tab") return tr("shortcuts.tabIsKeptForMovingBetween");
+  if (key === "Space" && !mods.has("Mod") && !mods.has("Alt")) return tr("shortcuts.spaceIsKeptForPanningWith");
+  if (key.startsWith("Arrow")) return tr("shortcuts.theArrowKeysAreKeptFor");
+  if (key === "Enter" && mods.size === 0) return tr("shortcuts.enterIsKeptForApplyingA");
   if (mods.size === 1 && mods.has("Mod") && (key === "C" || key === "V" || key === "X"))
-    return `${formatBinding(binding)} is kept for copy and paste.`;
+    return tr("shortcuts.bindingIsKeptForCopyAnd", { binding: formatBinding(binding) });
   return null;
 };
 
@@ -356,7 +403,7 @@ export const reservedReason = (binding: string): string | null => {
 export const browserWarning = (binding: string): string | null => {
   const taken = ["Mod+W", "Mod+N", "Mod+T", "Mod+Q", "Mod+Shift+N", "Mod+Shift+T", "Mod+Shift+W", "F11", "F12", "Alt+F4"];
   return taken.includes(binding)
-    ? `Your browser may keep ${formatBinding(binding)} for itself, so it might not reach the editor in a browser tab.`
+    ? tr("shortcuts.yourBrowserMayKeepBindingFor", { binding: formatBinding(binding) })
     : null;
 };
 

@@ -34,6 +34,7 @@ import {
   MIN_CROP_MM,
 } from "./canvasCrop";
 import { deleteCroppedPixels } from "./pixels";
+import { tr } from "../../i18n";
 
 interface Deps {
   /** The Crop tool is on the canvas (no image layer is being cropped). */
@@ -167,13 +168,13 @@ export const useCanvasCropSession = ({ active, design, settings, setSettings, se
           next = report.design;
           if (report.kept.length) {
             const names = report.kept.slice(0, 3).map((n) => `"${n}"`).join(", ");
-            note = `${names}${report.kept.length > 3 ? ` and ${report.kept.length - 3} more` : ""} could not be trimmed (warped, or unreadable here) and ${report.kept.length === 1 ? "was" : "were"} left whole.`;
+            note = tr("crop.useCanvasCrop.namesAndCountMoreCouldNot", { names, count: report.kept.length > 3 ? report.kept.length - 3 : "", hasCount: report.kept.length > 3, count2: report.kept.length });
           }
         }
         if (d.channels?.length) next = { ...next, channels: await cropChannels(d.channels, d, next, unmap) };
         // The design moved on while pixels were being cut: this crop was of something else.
         if (latest.current.design !== d) {
-          notify("error", "The design changed while it was being cropped — nothing was cropped. Try again.");
+          notify("error", tr("crop.useCanvasCrop.theDesignChangedWhileItWas"));
           return false;
         }
         const sel = latest.current.selection;
@@ -200,17 +201,17 @@ export const useCanvasCropSession = ({ active, design, settings, setSettings, se
     const point: Rect = { x: cur.pivot.x, y: cur.pivot.y, width: 0, height: 0 };
     const box = roundRect(limitBox(point, cur.box, (r) => boxInStage(r, st, cur.angle, cur.pivot, 0.02)));
     if (box.width < MIN_CROP_MM || box.height < MIN_CROP_MM) return;
-    if (await commit(d, { ...cur, box }, s.deletePixels, "Crop")) reset();
+    if (await commit(d, { ...cur, box }, s.deletePixels, tr("common.crop"))) reset();
   }, [commit, reset]);
 
   /** Image ▸ Reveal All: grow the label to show everything hanging over its edges. Never deletes. */
   const revealAll = useCallback(async () => {
     const { design: d, stage: st } = latest.current;
     if (sameRect(st, labelRect(d), 0.005)) {
-      notify("info", "Nothing is hidden past the label's edges.");
+      notify("info", tr("crop.useCanvasCrop.nothingIsHiddenPastTheLabels"));
       return;
     }
-    if (await commit(d, startDraft(st), false, "Reveal All")) reset();
+    if (await commit(d, startDraft(st), false, tr("crop.useCanvasCrop.revealAll"))) reset();
   }, [commit, notify, reset]);
 
   const stageLabel = useMemo(() => (active ? stageDesign(design, stage) : null), [active, design, stage]);

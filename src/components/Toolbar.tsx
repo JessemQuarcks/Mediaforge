@@ -6,6 +6,7 @@ import { CUSTOM_SHAPE_KINDS, DEFAULT_CUSTOM_SHAPE, SHAPE_ICONS, SHAPE_TOOLS, sha
 import { Icon } from "./icons";
 import { ariaShortcuts, shortcutLabel, toolActionId, toolShortcut, useKeymap } from "../lib/shortcuts";
 import type { IconName } from "./icons";
+import { tr } from "../i18n";
 
 const TOOL_ICONS: Record<ToolId, IconName> = {
   move: "move",
@@ -142,8 +143,8 @@ const Toolbar = ({
       <button
         key={slot}
         type="button"
-        title={family ? `${def.label} tool${own} · right-click${cycle ? ` or ${cycle}` : ""} for the other ${family.label.toLowerCase()}` : `${def.label} tool${own}`}
-        aria-label={`${def.label} tool`}
+        title={family ? tr("toolbar.labelToolOwnRightClickOr", { label: def.label, own, cycle: cycle ? cycle : "", cycle2: !!(cycle), label2: family.label.toLowerCase() }) : tr("toolbar.labelToolOwn", { label: def.label, own })}
+        aria-label={tr("toolbar.labelTool", { label: def.label })}
         aria-keyshortcuts={ariaShortcuts(toolActionId(id), keymap)}
         aria-pressed={active}
         onClick={() => onSelect(id)}
@@ -170,17 +171,17 @@ const Toolbar = ({
   const shapeKey = toolShortcut("shape", keymap);
   const nextShapeKey = shortcutLabel("tool.nextShape", keymap);
   const vector = (
-    <div role="group" aria-label="Vector tools" className="flex shrink-0 flex-col items-center gap-0.5 rounded-[7px] bg-[var(--surface-2)] px-px pb-0.5 pt-1">
+    <div role="group" aria-label={tr("toolbar.vectorTools")} className="flex shrink-0 flex-col items-center gap-0.5 rounded-[7px] bg-[var(--surface-2)] px-px pb-0.5 pt-1">
       <span aria-hidden="true" className="text-[7px] font-semibold uppercase leading-none tracking-[0.08em] text-[var(--text-faint)]">
-        Vector
+        {tr("toolbar.vector")}
       </span>
       <div className="grid grid-cols-2 gap-0.5">
         {SHAPE_TOOLS.map((t) => (
           <button
             key={t.id}
             type="button"
-            title={`${t.label} tool${shapeKey ? ` (${shapeKey})` : ""} · drag to draw a shape layer`}
-            aria-label={`${t.label} tool`}
+            title={tr("toolbar.labelToolShapekeyDragToDraw", { label: t.label, shapeKey: shapeKey ? shapeKey : "", shapeKey2: !!(shapeKey) })}
+            aria-label={tr("toolbar.labelTool", { label: t.label })}
             aria-pressed={drawing === t.id}
             onClick={() => onShapeTool?.(t.id)}
             onContextMenu={(e) => {
@@ -194,8 +195,8 @@ const Toolbar = ({
         ))}
         <button
           type="button"
-          title={`${shapeDef(custom).label} tool${shapeKey ? ` (${shapeKey})` : ""} · right-click${nextShapeKey ? ` or ${nextShapeKey}` : ""} for more shapes`}
-          aria-label="Shape tool"
+          title={tr("toolbar.labelToolShapekeyRightClickOr", { label: shapeDef(custom).label, shapeKey: shapeKey ? shapeKey : "", shapeKey2: !!(shapeKey), nextShapeKey: nextShapeKey ? nextShapeKey : "", nextShapeKey2: !!(nextShapeKey) })}
+          aria-label={tr("toolbar.shapeTool")}
           aria-keyshortcuts={ariaShortcuts(toolActionId("shape"), keymap)}
           aria-pressed={customActive}
           onClick={() => onShapeTool?.({ custom })}
@@ -215,7 +216,7 @@ const Toolbar = ({
 
   return (
   <nav
-    aria-label="Tools"
+    aria-label={tr("common.tools")}
     data-toolbar-side={side}
     onContextMenu={(e) => {
       if ((e.target as HTMLElement).closest("button, label, input") || !onStripMenu) return;
@@ -238,26 +239,26 @@ const Toolbar = ({
     <div className="mt-auto flex shrink-0 flex-col items-center gap-1 pb-1 pt-3">
       <div className="relative h-9 w-9">
         <label
-          title="Background colour"
+          title={tr("common.backgroundColour")}
           className="absolute bottom-0 right-0 h-5 w-5 cursor-pointer rounded-[3px] border border-[var(--border-strong)] shadow"
           style={{ background: colors.background }}
         >
           <input
             type="color"
-            aria-label="Background colour"
+            aria-label={tr("common.backgroundColour")}
             className="sr-only"
             value={colors.background}
             onChange={(e) => colors.onBackground(e.target.value)}
           />
         </label>
         <label
-          title="Foreground (brush) colour"
+          title={tr("toolbar.foregroundBrushColour")}
           className="absolute left-0 top-0 h-5 w-5 cursor-pointer rounded-[3px] border border-[var(--border-strong)] shadow"
           style={{ background: colors.foreground }}
         >
           <input
             type="color"
-            aria-label="Foreground colour"
+            aria-label={tr("common.foregroundColour")}
             className="sr-only"
             value={colors.foreground}
             onChange={(e) => colors.onForeground(e.target.value)}
@@ -267,8 +268,8 @@ const Toolbar = ({
       <div className="flex gap-0.5">
         <button
           type="button"
-          title="Swap colours (X)"
-          aria-label="Swap colours"
+          title={tr("toolbar.swapColoursX")}
+          aria-label={tr("toolbar.swapColours")}
           onClick={colors.onSwap}
           className="flex h-4 w-4 items-center justify-center rounded text-[var(--text-faint)] hover:text-[var(--text)]"
         >
@@ -276,8 +277,8 @@ const Toolbar = ({
         </button>
         <button
           type="button"
-          title="Default colours (D)"
-          aria-label="Default colours"
+          title={tr("toolbar.defaultColoursD")}
+          aria-label={tr("toolbar.defaultColours")}
           onClick={colors.onReset}
           className="flex h-4 w-4 items-center justify-center rounded text-[9px] font-bold text-[var(--text-faint)] hover:text-[var(--text)]"
         >

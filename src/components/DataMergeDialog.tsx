@@ -17,6 +17,7 @@ import {
 } from "../lib/printData";
 import { MAX_COUNT } from "../lib/storage";
 import { PX_PER_MM } from "../lib/units";
+import { tr } from "../i18n";
 
 /** The preview sheet is scaled to fit a box this size, in px. */
 const PREVIEW_BOX = { width: 560, height: 520 };
@@ -136,7 +137,7 @@ const DataMergeDialog = ({
   }, [table, usedColumns]);
 
   const columnOptions = [
-    { label: "— Keep the layer's own text —", value: NONE },
+    { label: tr("dataMergeDialog.keepTheLayersOwnText"), value: NONE },
     ...(table?.columns ?? []).map((name, i) => ({ label: name, value: i })),
   ];
 
@@ -148,7 +149,7 @@ const DataMergeDialog = ({
   };
 
   return (
-    <Modal title="Labels from CSV" onClose={onClose} width="62rem">
+    <Modal title={tr("dataMergeDialog.labelsFromCsv")} onClose={onClose} width="62rem">
       <div
         className="flex gap-5"
         onDragOver={(e) => {
@@ -167,21 +168,21 @@ const DataMergeDialog = ({
           >
             {source ? (
               <p className="text-[12px] font-medium text-[var(--text)]" data-testid="csv-summary">
-                {source.fileName} · {rowCount} row{rowCount === 1 ? "" : "s"}
+                {tr("dataMergeDialog.filenameRowcountRowRows", { fileName: source.fileName, rowCount })}
               </p>
             ) : (
               <p className="text-[11px] leading-snug text-[var(--text-dim)]">
-                Drop a CSV file here — a spreadsheet saved as CSV, one row per label.
+                {tr("dataMergeDialog.dropACsvFileHereSpreadsheet")}
               </p>
             )}
             <Button onClick={() => fileInput.current?.click()} disabled={reading}>
-              {reading ? "Reading…" : source ? "Choose another file…" : "Choose a CSV file…"}
+              {reading ? tr("common.reading") : source ? tr("dataMergeDialog.chooseAnotherFile") : tr("dataMergeDialog.chooseACsvFile")}
             </Button>
             <input
               ref={fileInput}
               type="file"
               accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
-              aria-label="CSV file"
+              aria-label={tr("dataMergeDialog.csvFile")}
               className="hidden"
               onChange={(e) => {
                 void load(e.target.files?.[0]);
@@ -196,14 +197,14 @@ const DataMergeDialog = ({
           )}
           {source?.truncated && (
             <p className="text-[11px] leading-snug text-[var(--text-dim)]">
-              That file has more rows than one run prints: only the first {MAX_COUNT} are used.
+              {tr("dataMergeDialog.thatFileHasMoreRowsThan", { maxCount: MAX_COUNT })}
             </p>
           )}
 
           {table && (
             <>
               <Toggle
-                label="First row is column names"
+                label={tr("dataMergeDialog.firstRowIsColumnNames")}
                 checked={hasHeader}
                 onChange={(next) => {
                   setHasHeader(next);
@@ -212,17 +213,17 @@ const DataMergeDialog = ({
               />
               <div className="flex flex-col gap-3">
                 <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">
-                  Layers filled from the file
+                  {tr("dataMergeDialog.layersFilledFromTheFile")}
                 </h3>
                 {layers.length === 0 ? (
                   <p className="text-[11px] leading-snug text-[var(--text-dim)]">
-                    This design has no text layers. Add one for each column you want on the label, then come back.
+                    {tr("dataMergeDialog.thisDesignHasNoTextLayers")}
                   </p>
                 ) : (
                   layers.map((layer) => (
                     <Select
                       key={layer.id}
-                      label={layer.type === "number" ? `${layer.name} (serial number)` : layer.name}
+                      label={layer.type === "number" ? tr("dataMergeDialog.nameSerialNumber", { name: layer.name }) : layer.name}
                       value={Math.min(mapping[layer.id] ?? NONE, table.columns.length - 1)}
                       options={columnOptions}
                       onChange={(column) => setMapping((prev) => ({ ...prev, [layer.id]: column }))}
@@ -231,7 +232,7 @@ const DataMergeDialog = ({
                 )}
                 {layers.some((l) => l.type === "number") && (
                   <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-                    A serial number with no column keeps counting, one per row, from “Start at”.
+                    {tr("dataMergeDialog.aSerialNumberWithNoColumn")}
                   </p>
                 )}
               </div>
@@ -244,7 +245,7 @@ const DataMergeDialog = ({
           <div className="flex items-end justify-between gap-3">
             <div className="w-44">
               <Select
-                label="Preview on"
+                label={tr("dataMergeDialog.previewOn")}
                 value={paperId}
                 options={PAPERS.map((p) => ({ label: p.label, value: p.id }))}
                 onChange={(id) => {
@@ -255,15 +256,15 @@ const DataMergeDialog = ({
             </div>
             <div className="flex items-center gap-2">
               <Button disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>
-                ‹ Previous
+                {tr("dataMergeDialog.previous")}
               </Button>
               <span className="min-w-[9rem] text-center text-[11px] text-[var(--text-dim)]" aria-live="polite">
                 {rowCount > 0
-                  ? `Sheet ${shownPage + 1} of ${pages} · rows ${first + 1}–${Math.min(first + layout.perPage, rowCount)}`
-                  : "No rows yet"}
+                  ? tr("dataMergeDialog.sheetShownpageOfPagesRowsFirst", { shownPage: shownPage + 1, pages, first: first + 1, first2: Math.min(first + layout.perPage, rowCount) })
+                  : tr("dataMergeDialog.noRowsYet")}
               </span>
               <Button disabled={shownPage >= pages - 1} onClick={() => setPage(shownPage + 1)}>
-                Next ›
+                {tr("dataMergeDialog.next")}
               </Button>
             </div>
           </div>
@@ -301,13 +302,10 @@ const DataMergeDialog = ({
           </div>
 
           <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-            {layout.columns} × {layout.rows} labels per {paper.label} sheet with the {PAGE_MARGIN} mm print margin. The
-            paper itself is chosen in the browser's print dialog.
+            {tr("dataMergeDialog.columnsRowsLabelsPerLabelSheet", { columns: layout.columns, rows: layout.rows, label: paper.label, pageMargin: PAGE_MARGIN })}
             {emptyCells > 0 && (
               <strong className="font-medium text-[var(--text-dim)]">
-                {" "}
-                {emptyCells} cell{emptyCells === 1 ? " is" : "s are"} empty in the columns in use — those labels print
-                that layer blank.
+                {tr("dataMergeDialog.emptycellsCellIsEmptyInThe", { emptyCells })}
               </strong>
             )}
           </p>
@@ -316,11 +314,11 @@ const DataMergeDialog = ({
 
       <div className="mt-4 flex items-center justify-end gap-2">
         {table && layers.length > 0 && mappedCount === 0 && (
-          <span className="mr-auto text-[11px] text-[var(--text-dim)]">Point at least one column at a layer.</span>
+          <span className="mr-auto text-[11px] text-[var(--text-dim)]">{tr("dataMergeDialog.pointAtLeastOneColumnA")}</span>
         )}
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{tr("common.cancel")}</Button>
         <Button variant="primary" disabled={!canApply} onClick={apply}>
-          {canApply ? `Use these ${rowCount} row${rowCount === 1 ? "" : "s"}` : "Use these rows"}
+          {canApply ? tr("dataMergeDialog.useTheseRowcountRowRows", { rowCount }) : tr("dataMergeDialog.useTheseRows")}
         </Button>
       </div>
     </Modal>

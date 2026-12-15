@@ -9,8 +9,10 @@ import { MAX_SCRATCH_DISKS } from "../lib/workspace";
 import { Modal } from "./Dialogs";
 import { Button, IconButton, NumberInput, SegmentedControl, TextInput } from "./controls";
 import { Icon } from "./icons";
+import { tr, trRich } from "../i18n";
+import { formatTime } from "../i18n/format";
 
-const time = (at: number) => new Date(at).toLocaleTimeString();
+const time = (at: number) => formatTime(at, { seconds: true });
 
 /* -------------------------------------------------------------------- usage */
 
@@ -106,64 +108,64 @@ const Usage = ({ report, previous }: { report: MemoryReport; previous: MemoryRep
 
   const editorLines: Line[] = [
     {
-      label: "Browser memory for this page",
+      label: tr("memoryDialog.browserMemoryForThisPage"),
       value: report.heap?.used ?? null,
       previous: p?.heap?.used,
-      missing: "not reported",
+      missing: tr("memoryDialog.notReported"),
       note: report.heap
-        ? `JavaScript heap, approximate; this browser allows up to ${formatBytes(report.heap.limit)}`
-        : "Only Chrome, Edge and other Chromium browsers report this",
+        ? tr("memoryDialog.javascriptHeapApproximateThisBrowserAllows", { limit: formatBytes(report.heap.limit) })
+        : tr("memoryDialog.onlyChromeEdgeAndOtherChromium"),
     },
     {
-      label: "Pictures on screen",
+      label: tr("memoryDialog.picturesOnScreen"),
       value: report.designs.activeDecoded,
       previous: p?.designs.activeDecoded,
       estimate: true,
-      note: "Decoded pixels of the design you are editing",
+      note: tr("memoryDialog.decodedPixelsOfTheDesignYou"),
     },
     {
-      label: `All projects (${report.designs.count})`,
+      label: tr("memoryDialog.allProjectsCount", { count: report.designs.count }),
       value: report.designs.chars,
       previous: p?.designs.chars,
-      note: "Every project is in memory, open in a tab or not",
+      note: tr("memoryDialog.everyProjectIsInMemoryOpen"),
     },
     {
-      label: "Undo history in memory",
+      label: tr("memoryDialog.undoHistoryInMemory"),
       value: h.inMemoryChars,
       previous: p?.history.inMemoryChars,
-      note: `${h.undo} undo / ${h.redo} redo steps — images only the history still uses`,
+      note: tr("memoryDialog.undoUndoRedoStepsImagesOnly", { undo: h.undo, redo: h.redo }),
     },
     {
-      label: "Undo history on scratch disks",
+      label: tr("memoryDialog.undoHistoryOnScratchDisks"),
       value: h.pagedChars,
       previous: p?.history.pagedChars,
-      note: `${h.pagedSteps} step${h.pagedSteps === 1 ? "" : "s"} moved out of memory`,
+      note: tr("memoryDialog.pagedstepsStepMovedOutOfMemory", { pagedSteps: h.pagedSteps }),
     },
     {
-      label: "Unused AI results",
+      label: tr("memoryDialog.unusedAiResults"),
       value: report.alternatives.chars,
       previous: p?.alternatives.chars,
-      note: `${report.alternatives.images} alternative${report.alternatives.images === 1 ? "" : "s"} kept for flipping`,
+      note: tr("memoryDialog.imagesAlternativeKeptForFlippingAlternatives", { images: report.alternatives.images }),
     },
     {
-      label: "Saved in browser storage",
+      label: tr("memoryDialog.savedInBrowserStorage"),
       value: report.saved.bytes,
       previous: p?.saved.bytes,
-      note: report.saved.failed ? "⚠ Storage is full — the last save failed" : "Projects, presets and workspace",
+      note: report.saved.failed ? tr("memoryDialog.storageIsFullTheLastSave") : tr("memoryDialog.projectsPresetsAndWorkspace"),
     },
   ];
 
   const serverLines: Line[] = report.server
     ? [
-        { label: "AI server process", value: server, previous: p ? serverBytes(p) : undefined, missing: "not reported", note: `Running on ${report.server.device}` },
+        { label: tr("memoryDialog.aiServerProcess"), value: server, previous: p ? serverBytes(p) : undefined, missing: tr("memoryDialog.notReported"), note: tr("memoryDialog.runningOnDevice", { device: report.server.device }) },
         {
-          label: `Models loaded (${models.length})`,
+          label: tr("memoryDialog.modelsLoadedCount", { count: models.length }),
           value: null,
           missing: models.length ? models.map((m) => m.name).join(", ") : "none",
-          note: models.length ? "Kept in memory until unloaded or replaced" : undefined,
+          note: models.length ? tr("memoryDialog.keptInMemoryUntilUnloadedOr") : undefined,
         },
         ...(gpu
-          ? [{ label: "Graphics memory in use", value: gpu.reserved, previous: p?.server?.gpu?.reserved, note: `${gpu.device}: ${formatBytes(gpu.free)} free of ${formatBytes(gpu.total)}` }]
+          ? [{ label: tr("memoryDialog.graphicsMemoryInUse"), value: gpu.reserved, previous: p?.server?.gpu?.reserved, note: tr("memoryDialog.deviceFreeOfTotal", { device: gpu.device, free: formatBytes(gpu.free), total: formatBytes(gpu.total) }) }]
           : []),
       ]
     : [];
@@ -172,32 +174,31 @@ const Usage = ({ report, previous }: { report: MemoryReport; previous: MemoryRep
     <div className="flex flex-col gap-4">
       <div className="flex gap-2">
         <Big
-          label="Label Studio (this tab)"
+          label={tr("memoryDialog.labelStudioThisTab")}
           value={editor.bytes}
           before={p ? editorBytes(p).bytes : undefined}
-          note={editor.source === "heap" ? "Browser heap + pictures on screen" : "Estimated from your projects"}
+          note={editor.source === "heap" ? tr("memoryDialog.browserHeapPicturesOnScreen") : tr("memoryDialog.estimatedFromYourProjects")}
         />
         <Big
-          label="AI server"
+          label={tr("memoryDialog.aiServer")}
           value={server}
           before={p ? serverBytes(p) : undefined}
-          note={report.server ? "Server process" : "Not running"}
+          note={report.server ? tr("memoryDialog.serverProcess") : tr("memoryDialog.notRunning")}
         />
         <Big
-          label="Free on this computer"
+          label={tr("memoryDialog.freeOnThisComputer")}
           value={sys?.available ?? null}
           before={p ? p.server?.system?.available ?? null : undefined}
-          note={sys ? `of ${formatBytes(sys.total)}` : "Reported by the AI server"}
+          note={sys ? tr("memoryDialog.ofTotal", { total: formatBytes(sys.total) }) : tr("memoryDialog.reportedByTheAiServer")}
           moreIsBetter
         />
       </div>
-      <Table title="In the editor" lines={editorLines} showDelta={showDelta} />
+      <Table title={tr("memoryDialog.inTheEditor")} lines={editorLines} showDelta={showDelta} />
       {report.server ? (
-        <Table title="AI server" lines={serverLines} showDelta={showDelta} />
+        <Table title={tr("memoryDialog.aiServer")} lines={serverLines} showDelta={showDelta} />
       ) : (
         <p className="text-[11px] text-[var(--text-faint)]">
-          The AI server is not running, so there are no figures for it or for this computer's memory. Start it with{" "}
-          <code>python -m label_ai</code> (see the Generative AI panel).
+          {trRich("memoryDialog.theAiServerIsNotRunning", undefined, { code: (c) => <code>{c}</code> })}
         </p>
       )}
     </div>
@@ -243,7 +244,7 @@ const DiskRow = ({
         checked={disk.enabled}
         disabled={!canToggle}
         onChange={onToggle}
-        aria-label={`Use ${disk.label} as a scratch disk`}
+        aria-label={tr("memoryDialog.useLabelAsAScratchDisk", { label: disk.label })}
       />
       <span className="w-4 pt-px text-right text-[10.5px] tabular-nums text-[var(--text-faint)]">
         {disk.order != null ? disk.order + 1 : ""}
@@ -255,7 +256,7 @@ const DiskRow = ({
           </span>
           {disk.full && (
             <span className="rounded-[4px] bg-[var(--danger-soft)] px-1 text-[9.5px] font-semibold uppercase text-[var(--danger)]">
-              Full
+              {tr("common.full")}
             </span>
           )}
         </span>
@@ -268,8 +269,8 @@ const DiskRow = ({
         <span className="text-[10px] text-[var(--text-faint)]">
           {disk.reason ??
             [
-              disk.free != null && disk.total != null ? `${formatBytes(disk.free)} free of ${formatBytes(disk.total)}` : "Free space unknown",
-              disk.used ? `undo history here: ${formatBytes(disk.used)}` : null,
+              disk.free != null && disk.total != null ? tr("memoryDialog.freeFreeOfTotal", { free: formatBytes(disk.free), total: formatBytes(disk.total) }) : tr("memoryDialog.freeSpaceUnknown"),
+              disk.used ? tr("memoryDialog.undoHistoryHereUsed", { used: formatBytes(disk.used) }) : null,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -277,16 +278,16 @@ const DiskRow = ({
       </span>
       {disk.enabled && (
         <>
-          <IconButton title={`Fill ${disk.label} earlier`} disabled={first} onClick={() => onMove(-1)}>
+          <IconButton title={tr("memoryDialog.fillLabelEarlier", { label: disk.label })} disabled={first} onClick={() => onMove(-1)}>
             <Icon name="up" size={12} />
           </IconButton>
-          <IconButton title={`Fill ${disk.label} later`} disabled={last} onClick={() => onMove(1)}>
+          <IconButton title={tr("memoryDialog.fillLabelLater", { label: disk.label })} disabled={last} onClick={() => onMove(1)}>
             <Icon name="down" size={12} />
           </IconButton>
         </>
       )}
       {onRemove && (
-        <IconButton title={`Remove ${disk.label} from the list`} danger onClick={onRemove}>
+        <IconButton title={tr("memoryDialog.removeLabelFromTheList", { label: disk.label })} danger onClick={onRemove}>
           <Icon name="trash" size={12} />
         </IconButton>
       )}
@@ -348,10 +349,7 @@ const Scratch = ({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-[11px] leading-relaxed text-[var(--text-dim)]">
-        Apart from {prefs.keepRecent === 1 ? "the most recent undo step" : `the ${prefs.keepRecent} most recent undo steps`},
-        the undo history moves its images out of memory onto the scratch disks you switch on, and reads them back when
-        you undo that far. Disks fill up in the order shown; when one is full, the
-        next one takes over. Switch a full disk off, or reorder, at any time — what is already on it stays readable.
+        {tr("memoryDialog.apartFromTheMostRecentUndo", { keepRecent: prefs.keepRecent })}
       </p>
       {scratch.syncError && (
         <p role="alert" className="rounded-[var(--radius)] bg-[var(--danger-soft)] px-2.5 py-1.5 text-[11px] text-[var(--danger)]">
@@ -360,15 +358,15 @@ const Scratch = ({
       )}
       {enabled.length === 0 && (
         <p className="rounded-[var(--radius)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] text-[var(--text-dim)]">
-          No scratch disk is on: the whole undo history stays in memory.
+          {tr("memoryDialog.noScratchDiskIsOnThe")}
         </p>
       )}
       {allFull && (
         <p role="alert" className="rounded-[var(--radius)] bg-[var(--danger-soft)] px-2.5 py-1.5 text-[11px] text-[var(--danger)]">
-          Every scratch disk that is on is full. Switch on another one, or free up space and press Refresh.
+          {tr("memoryDialog.everyScratchDiskThatIsOn")}
         </p>
       )}
-      <ul aria-label="Scratch disks" className="flex flex-col rounded-[var(--radius)] border border-[var(--border)]">
+      <ul aria-label={tr("memoryDialog.scratchDisks")} className="flex flex-col rounded-[var(--radius)] border border-[var(--border)]">
         {scratch.views.map((disk) => (
           <DiskRow
             key={disk.id}
@@ -383,16 +381,15 @@ const Scratch = ({
       </ul>
       {!aiOnline && (
         <p className="text-[10.5px] text-[var(--text-faint)]">
-          Only browser storage is available right now. Start the AI server (<code>python -m label_ai</code>) to see and
-          use every drive on this computer.
+          {trRich("memoryDialog.onlyBrowserStorageIsAvailableRight", undefined, { code: (c) => <code>{c}</code> })}
         </p>
       )}
       <div className="flex items-end gap-2">
         <div className="flex-1">
           <TextInput
-            label="Add a folder"
+            label={tr("memoryDialog.addAFolder")}
             value={folder}
-            placeholder={aiOnline ? "Full path, e.g. /mnt/d/scratch or D:\\scratch" : "Needs the AI server"}
+            placeholder={aiOnline ? tr("memoryDialog.fullPathEGMntD") : tr("memoryDialog.needsTheAiServer")}
             onChange={(v) => {
               setFolder(v);
               setFolderError(null);
@@ -403,7 +400,7 @@ const Scratch = ({
           onClick={() => void addFolder()}
           disabled={!aiOnline || !folder.trim() || adding || prefs.custom.length >= MAX_SCRATCH_DISKS}
         >
-          {adding ? "Checking…" : "Add"}
+          {adding ? tr("common.checking") : tr("common.add")}
         </Button>
       </div>
       {folderError && (
@@ -413,7 +410,7 @@ const Scratch = ({
       )}
       <div className="grid grid-cols-2 gap-3">
         <NumberInput
-          label="Keep free on each disk"
+          label={tr("memoryDialog.keepFreeOnEachDisk")}
           suffix="GB"
           value={prefs.reserveGb}
           min={0}
@@ -421,11 +418,11 @@ const Scratch = ({
           max={1000}
           step={0.5}
           noScrub
-          hint="A disk with less free space than this counts as full."
+          hint={tr("memoryDialog.aDiskWithLessFreeSpace")}
           onChange={(reserveGb) => onPrefs({ ...prefs, reserveGb })}
         />
         <NumberInput
-          label="Undo steps kept in memory"
+          label={tr("memoryDialog.undoStepsKeptInMemory")}
           value={prefs.keepRecent}
           min={1}
           allowMin
@@ -433,16 +430,16 @@ const Scratch = ({
           step={1}
           integer
           noScrub
-          hint="The most recent steps undo instantly."
+          hint={tr("memoryDialog.theMostRecentStepsUndoInstantly")}
           onChange={(keepRecent) => onPrefs({ ...prefs, keepRecent })}
         />
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] text-[var(--text-faint)]">
-          Scratch files are deleted when you close the editor (browser storage) or stop the AI server (other drives).
+          {tr("memoryDialog.scratchFilesAreDeletedWhenYou")}
         </span>
-        <Button onClick={scratch.refresh} disabled={scratch.busy} title="Re-read free space on every disk">
-          Refresh
+        <Button onClick={scratch.refresh} disabled={scratch.busy} title={tr("memoryDialog.reReadFreeSpaceOnEvery")}>
+          {tr("memoryDialog.refresh")}
         </Button>
       </div>
     </div>
@@ -515,30 +512,30 @@ const MemoryDialog = ({
   if (tab === "scratch") {
     body = <Scratch scratch={scratch} prefs={prefs} onPrefs={onPrefs} aiOnline={aiOnline} />;
   } else if (!report) {
-    body = <p className="py-6 text-center text-[11px] text-[var(--text-faint)]">Measuring…</p>;
+    body = <p className="py-6 text-center text-[11px] text-[var(--text-faint)]">{tr("memoryDialog.measuring")}</p>;
   } else if (tab === "usage") {
     body = <Usage report={report} previous={previous} />;
   } else {
     body = (
       <div className="flex flex-col gap-4">
-        <TipList title="In Label Studio" tips={tips.filter((t) => t.scope === "app")} onAction={onAction} />
-        <TipList title="On your computer" tips={tips.filter((t) => t.scope === "computer")} onAction={onAction} />
+        <TipList title={tr("memoryDialog.inLabelStudio")} tips={tips.filter((t) => t.scope === "app")} onAction={onAction} />
+        <TipList title={tr("memoryDialog.onYourComputer")} tips={tips.filter((t) => t.scope === "computer")} onAction={onAction} />
       </div>
     );
   }
 
   return (
-    <Modal title="Memory & scratch disks" onClose={onClose} width="40rem">
+    <Modal title={tr("memoryDialog.memoryScratchDisks")} onClose={onClose} width="40rem">
       <div className="flex max-h-[75vh] flex-col gap-3">
         <div className="flex items-end justify-between gap-3">
           <div className="w-72">
             <SegmentedControl<MemoryTab>
-              label="Show"
+              label={tr("common.show")}
               value={tab}
               options={[
-                { label: "Usage", value: "usage" },
-                { label: "Scratch disks", value: "scratch" },
-                { label: "Tips", value: "tips", title: "Recommended ways to use less memory" },
+                { label: tr("memoryDialog.usage"), value: "usage" },
+                { label: tr("memoryDialog.scratchDisks"), value: "scratch" },
+                { label: tr("memoryDialog.tips"), value: "tips", title: tr("memoryDialog.recommendedWaysToUseLessMemory") },
               ]}
               onChange={onTab}
             />
@@ -546,16 +543,15 @@ const MemoryDialog = ({
           {tab !== "scratch" && (
             <div className="flex items-center gap-2">
               <span className="text-right text-[10px] leading-tight text-[var(--text-faint)]" aria-live="polite">
-                {report ? `Checked at ${time(report.at)}` : ""}
+                {report ? tr("memoryDialog.checkedAt", { at: time(report.at) }) : ""}
                 {previous && (
                   <>
-                    <br />
-                    changes since {time(previous.at)}
+                    {trRich("memoryDialog.changesSinceAt", { at: time(previous.at) }, { br: () => <br /> })}
                   </>
                 )}
               </span>
-              <Button onClick={onRefresh} disabled={measuring} title="Measure again now">
-                {measuring ? "Measuring…" : "Refresh"}
+              <Button onClick={onRefresh} disabled={measuring} title={tr("memoryDialog.measureAgainNow")}>
+                {measuring ? tr("memoryDialog.measuring") : tr("memoryDialog.refresh")}
               </Button>
             </div>
           )}

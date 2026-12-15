@@ -37,6 +37,7 @@ import type { Pixels } from "./noise";
 import { prng } from "./noise";
 import { gaussianPlane, kernelOp } from "./blur";
 import { progressSpan } from "../jobs/progress";
+import { tr } from "../../i18n";
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const smooth = (t: number) => {
@@ -52,11 +53,11 @@ const len2 = (x: number, y: number) => Math.sqrt(x * x + y * y);
  * ---------------------------------------------------------------------- */
 
 export const BLUR_GALLERY_TOOLS: { tool: BlurGalleryTool; label: string; description: string }[] = [
-  { tool: "field", label: "Field Blur", description: "Blur set by pins anywhere on the layer; between pins it blends smoothly. A pin at 0 px keeps that spot sharp." },
-  { tool: "iris", label: "Iris Blur", description: "A sharp ellipse — or rounded rectangle — that blurs towards its edge and beyond, like a shallow depth of field." },
-  { tool: "tiltShift", label: "Tilt-Shift", description: "A sharp band that blurs away on both sides — the miniature look of a tilt-shift lens." },
-  { tool: "path", label: "Path Blur", description: "Motion that follows paths you draw. Each pixel smears along the curve, with taper, strobe and rear-sync flash." },
-  { tool: "spin", label: "Spin Blur", description: "Turns what lies inside an ellipse about its centre — wheels, fans, propellers." },
+  { tool: "field", get label() { return tr("filters.blurGallery.fieldBlur"); }, get description() { return tr("filters.blurGallery.blurSetByPinsAnywhereOn"); } },
+  { tool: "iris", get label() { return tr("filters.blurGallery.irisBlur"); }, get description() { return tr("filters.blurGallery.aSharpEllipseOrRoundedRectangle"); } },
+  { tool: "tiltShift", get label() { return tr("filters.blurGallery.tiltShift"); }, get description() { return tr("filters.blurGallery.aSharpBandThatBlursAway"); } },
+  { tool: "path", get label() { return tr("filters.blurGallery.pathBlur"); }, get description() { return tr("filters.blurGallery.motionThatFollowsPathsYouDraw"); } },
+  { tool: "spin", get label() { return tr("filters.blurGallery.spinBlur"); }, get description() { return tr("filters.blurGallery.turnsWhatLiesInsideAnEllipse"); } },
 ];
 
 export const galleryToolLabel = (tool: BlurGalleryTool) => BLUR_GALLERY_TOOLS.find((t) => t.tool === tool)?.label ?? tool;
@@ -172,10 +173,10 @@ export const galleryLabel = (s: BlurGallerySettings): string => {
     const n = pinsOf(s, t).length;
     return `${galleryToolLabel(t).replace(" Blur", "")}${n > 1 ? ` ×${n}` : ""}`;
   });
-  if (!parts.length) return "No blurs";
-  if (s.effects.bokeh > 0 && (s.enabled.field || s.enabled.iris || s.enabled.tiltShift)) parts.push(`Bokeh ${s.effects.bokeh} %`);
-  if (s.motion.strobeStrength > 0 && (s.enabled.path || s.enabled.spin)) parts.push(`Strobe ${s.motion.strobeStrength} %`);
-  if (s.noise.amount > 0) parts.push(`Noise ${s.noise.amount} %`);
+  if (!parts.length) return tr("filters.blurGallery.noBlurs");
+  if (s.effects.bokeh > 0 && (s.enabled.field || s.enabled.iris || s.enabled.tiltShift)) parts.push(tr("filters.blurGallery.bokehBokeh", { bokeh: s.effects.bokeh }));
+  if (s.motion.strobeStrength > 0 && (s.enabled.path || s.enabled.spin)) parts.push(tr("filters.blurGallery.strobeStrobestrength", { strobeStrength: s.motion.strobeStrength }));
+  if (s.noise.amount > 0) parts.push(tr("filters.blurGallery.noiseAmount", { amount: s.noise.amount }));
   return parts.join(" · ");
 };
 

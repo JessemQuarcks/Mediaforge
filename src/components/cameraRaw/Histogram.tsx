@@ -4,6 +4,8 @@
  * (U and O) and the RGB of the pixel under the pointer.
  */
 import type { CameraRawHistogram } from "../../lib/filters/cameraRawRender";
+import { tr } from "../../i18n";
+import { fixed } from "../../i18n/format";
 
 const W = 256;
 const H = 72;
@@ -39,7 +41,7 @@ export const HistogramPaths = ({ hist, width = W, height = H, lumOnly = false }:
 
 const Triangle = ({ side, on, clipped, onToggle }: { side: "shadow" | "highlight"; on: boolean; clipped: boolean; onToggle: () => void }) => {
   const color = side === "shadow" ? "#3a6bff" : "#ff3030";
-  const label = side === "shadow" ? "Shadow clipping warning (U)" : "Highlight clipping warning (O)";
+  const label = side === "shadow" ? tr("cameraRaw.histogram.shadowClippingWarningU") : tr("cameraRaw.histogram.highlightClippingWarningO");
   return (
     <button type="button" aria-pressed={on} aria-label={label} title={label} onClick={onToggle} className="absolute top-1 rounded p-0.5 hover:bg-black/30" style={side === "shadow" ? { left: 2 } : { right: 2 }}>
       <svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true">
@@ -64,7 +66,7 @@ export const Histogram = ({
   onHighlights: () => void;
   readout: { r: number; g: number; b: number } | null;
 }) => (
-  <div className="border-b border-[var(--border)] p-2" aria-label="Histogram" role="figure">
+  <div className="border-b border-[var(--border)] p-2" aria-label={tr("cameraRaw.histogram.histogram")} role="figure">
     <div className="relative overflow-hidden rounded bg-[#111]">
       <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
         <HistogramPaths hist={hist} />
@@ -74,7 +76,7 @@ export const Histogram = ({
     </div>
     <div className="mt-1 flex justify-between text-[10px] tabular-nums text-[var(--text-faint)]" aria-live="off">
       {readout ? (
-        <span aria-label="Color under pointer">
+        <span aria-label={tr("cameraRaw.histogram.colorUnderPointer")}>
           R {readout.r} &nbsp;G {readout.g} &nbsp;B {readout.b}
         </span>
       ) : (
@@ -82,7 +84,7 @@ export const Histogram = ({
       )}
       {hist && hist.count > 0 && (
         <span>
-          {(hist.shadowClip * 100).toFixed(1)} % · {(hist.highlightClip * 100).toFixed(1)} % clipped
+          {tr("cameraRaw.histogram.shadowclipHighlightclipClipped", { shadowClip: fixed((hist.shadowClip * 100), 1), highlightClip: fixed((hist.highlightClip * 100), 1) })}
         </span>
       )}
     </div>

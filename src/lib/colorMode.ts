@@ -8,19 +8,20 @@
  * the design in grey, and switching back to RGB brings its colour back.
  */
 import type { ColorMode, ColorModel, LabelDesign, LabelElement, SmartFilter, SmartObjectSource } from "../types";
+import { tr } from "../i18n";
 
 export const DEFAULT_COLOR_MODE: ColorMode = { model: "rgb", depth: 8 };
 
 export const COLOR_MODELS: { model: ColorModel; label: string; short: string }[] = [
-  { model: "rgb", label: "RGB Color", short: "RGB" },
-  { model: "grayscale", label: "Grayscale", short: "Gray" },
-  { model: "cmyk", label: "CMYK Color", short: "CMYK" },
-  { model: "lab", label: "Lab Color", short: "Lab" },
+  { model: "rgb", get label() { return tr("colorMode.rgbColor"); }, short: "RGB" },
+  { model: "grayscale", get label() { return tr("colorMode.grayscale"); }, get short() { return tr("common.gray"); } },
+  { model: "cmyk", get label() { return tr("colorMode.cmykColor"); }, short: "CMYK" },
+  { model: "lab", get label() { return tr("colorMode.labColor"); }, get short() { return tr("colorMode.lab"); } },
 ];
 
 export const BIT_DEPTHS: { depth: ColorMode["depth"]; label: string }[] = [
-  { depth: 8, label: "8 Bits/Channel" },
-  { depth: 16, label: "16 Bits/Channel" },
+  { depth: 8, get label() { return tr("colorMode.n8BitsChannel"); } },
+  { depth: 16, get label() { return tr("colorMode.n16BitsChannel"); } },
 ];
 
 export const colorModeOf = (design: Pick<LabelDesign, "colorMode"> | null | undefined): ColorMode => design?.colorMode ?? DEFAULT_COLOR_MODE;
@@ -31,7 +32,7 @@ export const isGrayscale = (design: Pick<LabelDesign, "colorMode"> | null | unde
 export const colorModeTag = (mode: ColorMode) => `${COLOR_MODELS.find((m) => m.model === mode.model)?.short ?? "RGB"}/${mode.depth}`;
 
 export const colorModeLabel = (mode: ColorMode) =>
-  `${COLOR_MODELS.find((m) => m.model === mode.model)?.label ?? "RGB Color"}, ${mode.depth} bits/channel`;
+  tr("colorMode.modelDepthBitsChannel", { model: COLOR_MODELS.find((m) => m.model === mode.model)?.label ?? tr("colorMode.rgbColor"), depth: mode.depth });
 
 /**
  * Can the Filter Gallery run in this mode? As in Photoshop: 8-bit RGB or
@@ -39,10 +40,10 @@ export const colorModeLabel = (mode: ColorMode) =>
  */
 export const filterGalleryAvailability = (mode: ColorMode): { ok: true } | { ok: false; reason: string } => {
   if (mode.model !== "rgb" && mode.model !== "grayscale") {
-    return { ok: false, reason: `The Filter Gallery needs RGB Color or Grayscale mode — this design is ${colorModeLabel(mode)}. Change it in Image ▸ Mode.` };
+    return { ok: false, reason: tr("colorMode.theFilterGalleryNeedsRgbColor", { mode: colorModeLabel(mode) }) };
   }
   if (mode.depth !== 8) {
-    return { ok: false, reason: `The Filter Gallery needs 8 bits/channel — this design is ${mode.depth}-bit. Change it in Image ▸ Mode.` };
+    return { ok: false, reason: tr("colorMode.theFilterGalleryNeeds8Bits", { depth: mode.depth }) };
   }
   return { ok: true };
 };

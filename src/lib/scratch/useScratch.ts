@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import type { ScratchPrefs } from "../workspace";
 import type { DiskBackend, ServerDisks } from "./store";
 import { BROWSER_DISK, BrowserDisk, ScratchStore, ServerDisk, ServerScratchApi } from "./store";
+import { tr } from "../../i18n";
 
 const GB = 1024 ** 3;
 
@@ -142,7 +143,7 @@ export const useScratch = (store: ScratchStore, prefs: ScratchPrefs, aiOnline: b
         setServerDisks(result);
         return null;
       } catch (e) {
-        return e instanceof Error ? e.message : "The AI server could not use that folder.";
+        return e instanceof Error ? e.message : tr("scratch.useScratch.theAiServerCouldNotUse");
       }
     },
     [api, prefs.custom, reserveBytes, serverDisks]
@@ -159,15 +160,15 @@ export const useScratch = (store: ScratchStore, prefs: ScratchPrefs, aiOnline: b
     rows.push({
       id: BROWSER_DISK,
       kind: "browser",
-      label: "Browser storage",
+      label: tr("scratch.useScratch.browserStorage"),
       path: null,
       total: browserSpace?.total ?? null,
       free: browserSpace?.free ?? null,
       available: !!browser,
       reason: !browser
-        ? "This browser does not offer storage for scratch files."
+        ? tr("scratch.useScratch.thisBrowserDoesNotOfferStorage")
         : store.problem(BROWSER_DISK) === "error"
-          ? "The last write failed; the next disk took it."
+          ? tr("scratch.useScratch.theLastWriteFailedTheNext")
           : null,
       enabled: prefs.disks.includes(BROWSER_DISK),
       order: order(BROWSER_DISK),
@@ -179,15 +180,15 @@ export const useScratch = (store: ScratchStore, prefs: ScratchPrefs, aiOnline: b
       rows.push({
         id: d.id,
         kind: "server",
-        label: d.custom ? d.path : d.home ? `${d.mount} — home folder drive` : d.mount,
+        label: d.custom ? d.path : d.home ? tr("scratch.useScratch.mountHomeFolderDrive", { mount: d.mount }) : d.mount,
         path: d.path,
         total: d.total,
         free: d.free,
         available: d.writable,
         reason: !d.writable
-          ? "You don't have permission to write there."
+          ? tr("scratch.useScratch.youDontHavePermissionToWrite")
           : store.problem(d.id) === "error"
-            ? "The last write failed; the next disk took it. Press Refresh to try again."
+            ? tr("scratch.useScratch.theLastWriteFailedTheNext2")
             : null,
         enabled: prefs.disks.includes(d.id),
         order: order(d.id),
@@ -208,8 +209,8 @@ export const useScratch = (store: ScratchStore, prefs: ScratchPrefs, aiOnline: b
         free: null,
         available: false,
         reason: aiOnline
-          ? "Not found — the drive may be disconnected."
-          : "Start the AI server to use drives on this computer.",
+          ? tr("scratch.useScratch.notFoundTheDriveMayBe")
+          : tr("scratch.useScratch.startTheAiServerToUse"),
         enabled: prefs.disks.includes(id),
         order: order(id),
         used: usage[id] ?? 0,

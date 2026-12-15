@@ -6,6 +6,8 @@
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { clamp, toStep } from "./util";
+import { tr } from "../../i18n";
+import { decimalMark, parseNumber } from "../../i18n/format";
 
 export const Hint = ({ children }: { children: ReactNode }) => <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">{children}</p>;
 
@@ -53,12 +55,14 @@ export interface CRSliderProps {
 export const CRSlider = ({ label, value, min, max, step = 1, resetTo, onChange, track, suffix, signed, onActive, disabled }: CRSliderProps) => {
   const id = useId();
   const changed = resetTo !== undefined && value !== resetTo;
-  const shown = `${signed && value > 0 ? "+" : ""}${fmt(value, step)}`;
+  // Written with the locale's decimal mark, and read back with either.
+  const mark = decimalMark();
+  const shown = `${signed && value > 0 ? "+" : ""}${mark === "." ? fmt(value, step) : fmt(value, step).replace(".", mark)}`;
   const [text, setText] = useState<string | null>(null);
   const set = (v: number) => onChange(clamp(toStep(v, step), min, max));
   const commit = () => {
     if (text === null) return;
-    const v = parseFloat(text.replace(/[^\d.+-]/g, ""));
+    const v = mark === "." ? parseFloat(text.replace(/[^\d.+-]/g, "")) : parseNumber(text.replace(/[^\d.,+\-−]/g, "").replace(/^\+/, ""));
     if (Number.isFinite(v)) set(v);
     setText(null);
   };
@@ -68,7 +72,7 @@ export const CRSlider = ({ label, value, min, max, step = 1, resetTo, onChange, 
         <label
           htmlFor={id}
           className={`select-none text-[11px] ${changed ? "text-[var(--text)]" : "text-[var(--text-dim)]"}`}
-          title={resetTo !== undefined ? "Double-click to reset" : undefined}
+          title={resetTo !== undefined ? tr("cameraRaw.ui.doubleClickToReset") : undefined}
           onDoubleClick={() => resetTo !== undefined && onChange(resetTo)}
         >
           {label}
@@ -77,8 +81,8 @@ export const CRSlider = ({ label, value, min, max, step = 1, resetTo, onChange, 
           {changed && (
             <button
               type="button"
-              title={`Reset ${label}`}
-              aria-label={`Reset ${label.toLowerCase()}`}
+              title={tr("cameraRaw.ui.resetLabel", { label })}
+              aria-label={tr("cameraRaw.ui.resetLabel", { label: label.toLowerCase() })}
               onClick={() => onChange(resetTo as number)}
               className="rounded px-1 text-[10px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             >
@@ -88,7 +92,7 @@ export const CRSlider = ({ label, value, min, max, step = 1, resetTo, onChange, 
           <input
             type="text"
             inputMode="decimal"
-            aria-label={`${label} value`}
+            aria-label={tr("cameraRaw.ui.labelValue", { label })}
             disabled={disabled}
             value={text ?? `${shown}${suffix ?? ""}`}
             onFocus={(e) => {
@@ -182,7 +186,7 @@ export const DualRange = ({
     <div
       role="slider"
       tabIndex={0}
-      aria-label={`${label} ${i === 0 ? "low" : "high"}`}
+      aria-label={tr("cameraRaw.ui.labelLowHigh", { label, i })}
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={i === 0 ? lo : hi}
@@ -200,7 +204,7 @@ export const DualRange = ({
   return (
     <div className="flex flex-col gap-1" role="group" aria-label={label}>
       <div className="flex items-center justify-between">
-        <span className="select-none text-[11px] text-[var(--text-dim)]" onDoubleClick={() => resetTo && onChange(resetTo)} title={resetTo ? "Double-click to reset" : undefined}>
+        <span className="select-none text-[11px] text-[var(--text-dim)]" onDoubleClick={() => resetTo && onChange(resetTo)} title={resetTo ? tr("cameraRaw.ui.doubleClickToReset") : undefined}>
           {label}
         </span>
         <span className="text-[11px] tabular-nums text-[var(--text-dim)]">
@@ -264,14 +268,14 @@ export const Panel = ({
           ›
         </span>
         {title}
-        {changed && <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" title="Changed" aria-hidden="true" />}
+        {changed && <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" title={tr("cameraRaw.ui.changed")} aria-hidden="true" />}
       </button>
       {actions}
       {onHold && (
         <button
           type="button"
-          title={`Hold to see the picture without ${title}`}
-          aria-label={`Hold to hide ${title}`}
+          title={tr("cameraRaw.ui.holdToSeeThePictureWithout", { title })}
+          aria-label={tr("cameraRaw.ui.holdToHideTitle", { title })}
           onPointerDown={(e) => {
             e.preventDefault();
             onHold(true);
@@ -294,8 +298,8 @@ export const Panel = ({
       {onReset && (
         <button
           type="button"
-          title={`Reset ${title} to its defaults`}
-          aria-label={`Reset ${title}`}
+          title={tr("cameraRaw.ui.resetTitleToItsDefaults", { title })}
+          aria-label={tr("cameraRaw.ui.resetTitle", { title })}
           disabled={!changed}
           onClick={onReset}
           className="rounded px-1 text-[11px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:opacity-30"

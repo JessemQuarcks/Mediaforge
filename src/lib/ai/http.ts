@@ -18,6 +18,7 @@ import type {
   SetupStatus,
 } from "./types";
 import { AiError, HEAVY } from "./types";
+import { tr } from "../../i18n";
 
 export const DEFAULT_ENDPOINT = "http://127.0.0.1:8765";
 
@@ -40,7 +41,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
       "abort",
       () => {
         clearTimeout(t);
-        reject(new AiError("Cancelled.", "cancelled"));
+        reject(new AiError(tr("ai.http.cancelled"), "cancelled"));
       },
       { once: true }
     );
@@ -69,9 +70,9 @@ export class HttpProvider implements AiProvider, ModelManager {
         headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
       });
     } catch {
-      if (init.signal?.aborted) throw new AiError("Cancelled.", "cancelled");
+      if (init.signal?.aborted) throw new AiError(tr("ai.http.cancelled"), "cancelled");
       throw new AiError(
-        `Can't reach the AI server at ${this.endpoint}. Start it with "python -m label_ai" (see ai-server/README.md).`,
+        tr("ai.http.cantReachTheAiServerAt", { endpoint: this.endpoint }),
         "offline"
       );
     }
@@ -83,7 +84,7 @@ export class HttpProvider implements AiProvider, ModelManager {
     }
     if (!res.ok) {
       const err = (body as { error?: { code?: string; message?: string } } | null)?.error;
-      throw new AiError(err?.message ?? `AI server error (${res.status}).`, err?.code ?? "http", res.status);
+      throw new AiError(err?.message ?? tr("ai.http.aiServerErrorStatus", { status: res.status }), err?.code ?? "http", res.status);
     }
     return body as T;
   }
@@ -164,9 +165,9 @@ export class HttpProvider implements AiProvider, ModelManager {
         opts.onProgress?.({ fraction: status.progress ?? null, message: status.message ?? null });
         if (status.status === "done") return status.result as CapabilityResults[C];
         if (status.status === "error") {
-          throw new AiError(status.error?.message ?? "The AI job failed.", status.error?.code ?? "error");
+          throw new AiError(status.error?.message ?? tr("ai.http.theAiJobFailed"), status.error?.code ?? "error");
         }
-        if (status.status === "cancelled") throw new AiError("Cancelled.", "cancelled");
+        if (status.status === "cancelled") throw new AiError(tr("ai.http.cancelled"), "cancelled");
         await sleep(POLL_MS, opts.signal);
       }
     } finally {

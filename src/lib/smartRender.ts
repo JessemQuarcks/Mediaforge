@@ -24,6 +24,7 @@ import { composeCanvas } from "./selection/compose";
 import { context2d, makeCanvas } from "./selection/pixels";
 import { contentDesign, findSource, hasActiveFilters, isSmartObject, usesNumber } from "./smartObjects";
 import { isEffectivelyVisible } from "./layers";
+import { tr } from "../i18n";
 
 /** Document pixels per mm: smart filter radii are measured in these. */
 export const DOC_PX_PER_MM = RASTER_DPI / 25.4;
@@ -266,7 +267,7 @@ export const renderSmartObject = (el: SmartObjectElement, design: LabelDesign, n
     const stack = activeFilters(el.filters, el.filtersEnabled !== false);
     // Everything from here happens in a worker: the room, the mask, the filters and the PNG. It waits its
     // turn behind whatever the user is doing right now, and shows in the progress indicator while it runs.
-    const out = await withActivity("Smart filters", el.name, ({ signal, onProgress }) =>
+    const out = await withActivity(tr("smartRender.smartFilters"), el.name, ({ signal, onProgress }) =>
       renderPixels(
         {
           // The contents stay in the cache: the worker gets a copy.

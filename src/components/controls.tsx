@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { GamutContext } from "../lib/color/gamutContext";
 import { formatValue } from "../lib/units";
+import { decimalMark, numberText, parseNumber } from "../i18n/format";
+import { tr, useLocale } from "../i18n";
 
 /**
  * Labels a single control. The control is rendered through a function so it can
@@ -40,7 +43,7 @@ export const Field = ({
 };
 
 export const inputClass =
-  "w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] " +
+  "ui-field w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] " +
   "px-2.5 py-1.5 text-xs text-[var(--text)] transition-colors " +
   "placeholder:text-[var(--text-faint)] " +
   "hover:border-[var(--border-strong)] " +
@@ -73,6 +76,43 @@ export interface NumberInputProps {
  * The label doubles as a scrub handle: dragging it sideways sweeps the value,
  * which is far quicker than typing when nudging an element into place.
  */
+/**
+ * How a number field writes and reads numbers in the language on screen.
+ * Where that language writes a decimal point, the field is the browser's own
+ * number field, as it always was. Where it writes a comma, the browser's
+ * field would not take one (or would, depending on the browser's own
+ * language rather than the editor's), so the field is a text field that
+ * shows 12,5 and reads 12,5 or 12.5 — still a spin button to a screen
+ * reader, still stepped by the arrow keys.
+ */
+const useNumberField = () => {
+  useLocale();
+  const mark = decimalMark();
+  const native = mark === ".";
+  return {
+    native,
+    mark,
+    show: (n: number) => (native ? formatValue(n) : formatValue(n).replace(".", mark)),
+    read: (raw: string) => (native ? Number(raw.trim()) : parseNumber(raw)),
+  };
+};
+
+/** What makes a text field behave as the number field it stands in for: its role, its value, and the arrow keys. */
+const spinButton = (value: number, step: number, lowest: number, highest: number, integer: boolean, onStep: (next: number) => void) => ({
+  type: "text" as const,
+  inputMode: (integer ? "numeric" : "decimal") as "numeric" | "decimal",
+  role: "spinbutton",
+  "aria-valuenow": value,
+  autoComplete: "off",
+  onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const by = (event.shiftKey ? step * 10 : step) * (event.key === "ArrowUp" ? 1 : -1);
+    const next = Math.min(highest, Math.max(lowest, integer ? Math.round(value + by) : Number((value + by).toFixed(6))));
+    if (next !== value) onStep(next);
+  },
+});
+
 export const NumberInput = ({
   label,
   value,
@@ -86,7 +126,8 @@ export const NumberInput = ({
   hint,
   noScrub = false,
 }: NumberInputProps) => {
-  const [draft, setDraft] = useState(() => formatValue(value));
+  const num = useNumberField();
+  const [draft, setDraft] = useState(() => num.show(value));
   const [error, setError] = useState<string | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
   const id = useId();
@@ -99,10 +140,16 @@ export const NumberInput = ({
   // but never stomp on what the user is actively typing.
   useEffect(() => {
     if (error) return;
-    if (Number.parseFloat(draft) === value) return;
-    setDraft(formatValue(value));
+    if (num.read(draft) === value) return;
+    setDraft(num.show(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  // The language changed: the same value, written its way.
+  useEffect(() => {
+    setDraft(num.show(value));
+    setError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [num.mark]);
 
   const clampToRange = useCallback(
     (n: number) => {
@@ -117,14 +164,14 @@ export const NumberInput = ({
 
   const validate = (raw: string): string | null => {
     const trimmed = raw.trim();
-    if (trimmed === "") return "Required.";
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) return "Enter a number.";
-    if (integer && !Number.isInteger(parsed)) return "Whole numbers only.";
+    if (trimmed === "") return tr("controls.required");
+    const parsed = num.read(trimmed);
+    if (!Number.isFinite(parsed)) return tr("controls.enterANumber");
+    if (integer && !Number.isInteger(parsed)) return tr("controls.wholeNumbersOnly");
     if (allowMin ? parsed < min : parsed <= min) {
-      return allowMin ? `Must be ${min} or more.` : `Must be greater than ${min}.`;
+      return allowMin ? tr("controls.mustBeMinOrMore", { min }) : tr("controls.mustBeGreaterThanMin", { min });
     }
-    if (parsed > max) return `Must be ${max} or less.`;
+    if (parsed > max) return tr("controls.mustBeMaxOrLess", { max });
     return null;
   };
 
@@ -132,7 +179,7 @@ export const NumberInput = ({
     setDraft(raw);
     const problem = validate(raw);
     setError(problem);
-    if (!problem) onChange(Number(raw.trim()));
+    if (!problem) onChange(num.read(raw));
   };
 
   /** Drag the label horizontally to sweep the value. */
@@ -155,7 +202,7 @@ export const NumberInput = ({
       const next = clampToRange(
         Number.isFinite(raw) ? (integer ? Math.round(raw) : Number(raw.toFixed(3))) : startValue
       );
-      setDraft(formatValue(next));
+      setDraft(num.show(next));
       setError(null);
       onChange(next);
     };
@@ -175,7 +222,7 @@ export const NumberInput = ({
       <label
         htmlFor={id}
         onPointerDown={startScrub}
-        title={noScrub ? undefined : "Drag to adjust · Shift for fine, Alt for coarse"}
+        title={noScrub ? undefined : tr("controls.dragToAdjustShiftForFine")}
         className={`flex items-center justify-between text-[11px] font-medium text-[var(--text-dim)] ${
           noScrub ? "" : "cursor-ew-resize select-none hover:text-[var(--accent)]"
         } ${scrubbing ? "text-[var(--accent)]" : ""}`}
@@ -185,10 +232,15 @@ export const NumberInput = ({
       </label>
       <input
         id={id}
-        type="number"
+        {...(num.native
+          ? { type: "number", step }
+          : spinButton(value, step, clampToRange(Number.NEGATIVE_INFINITY), max, integer, (next) => {
+              setDraft(num.show(next));
+              setError(null);
+              onChange(next);
+            }))}
         className={inputClass}
         value={draft}
-        step={step}
         onChange={(e) => handleChange(e.target.value)}
         onFocus={() => {
           valueAtFocus.current = value;
@@ -197,7 +249,7 @@ export const NumberInput = ({
           // Snap a rejected entry back to where this edit started.
           if (error) {
             const restored = valueAtFocus.current;
-            setDraft(formatValue(restored));
+            setDraft(num.show(restored));
             setError(null);
             if (restored !== value) onChange(restored);
           }
@@ -324,31 +376,47 @@ export const ColorInput = ({
   label: string;
   value: string;
   onChange: (value: string) => void;
-}) => (
-  <Field label={label}>
-    {(props) => (
-      <div
-        className={`flex items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 transition-colors hover:border-[var(--border-strong)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]`}
-      >
-        <input
-          type="color"
-          aria-label={`${label} swatch`}
-          className="h-5 w-7 shrink-0"
-          value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <input
-          {...props}
-          type="text"
-          spellCheck={false}
-          className="w-full bg-transparent font-mono text-xs uppercase text-[var(--text)] outline-none"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      </div>
-    )}
-  </Field>
-);
+}) => {
+  // While proofing or with the gamut warning on: does this colour print?
+  const gamut = useContext(GamutContext)?.(value);
+  return (
+    <Field label={label}>
+      {(props) => (
+        <div
+          className="ui-field flex items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 transition-colors hover:border-[var(--border-strong)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]"
+        >
+          <input
+            type="color"
+            aria-label={tr("controls.labelSwatch", { label })}
+            className="h-5 w-7 shrink-0"
+            value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <input
+            {...props}
+            type="text"
+            spellCheck={false}
+            className="w-full bg-transparent font-mono text-xs uppercase text-[var(--text)] outline-none"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          {gamut && !gamut.inGamut && (
+            <button
+              type="button"
+              aria-label={tr("controls.labelWontPrintAsShownUse", { label, nearest: gamut.nearest.toUpperCase() })}
+              title={tr("controls.outOfGamutThisColourWont", { nearest: gamut.nearest.toUpperCase() })}
+              onClick={() => onChange(gamut.nearest)}
+              className="flex shrink-0 items-center gap-1 rounded-[4px] px-0.5 text-[11px] leading-none text-[var(--danger)] hover:bg-[var(--surface-3)]"
+            >
+              <span aria-hidden="true">⚠</span>
+              <span aria-hidden="true" className="inline-block h-3 w-3 rounded-[2px] border border-[var(--border-strong)]" style={{ backgroundColor: gamut.nearest }} />
+            </button>
+          )}
+        </div>
+      )}
+    </Field>
+  );
+};
 
 export const Toggle = ({
   label,
@@ -366,17 +434,8 @@ export const Toggle = ({
     onClick={() => onChange(!checked)}
     className="flex items-center gap-2.5 text-[11px] font-medium text-[var(--text-dim)] transition-colors hover:text-[var(--text)]"
   >
-    <span
-      aria-hidden="true"
-      className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors ${
-        checked ? "bg-[var(--accent)]" : "bg-[var(--surface-3)]"
-      }`}
-    >
-      <span
-        className={`absolute top-[3px] h-3 w-3 rounded-full bg-white transition-all ${
-          checked ? "left-[17px]" : "left-[3px]"
-        }`}
-      />
+    <span aria-hidden="true" className="ui-switch-track" data-on={checked}>
+      <span className="ui-switch-knob" />
     </span>
     {label}
   </button>
@@ -415,9 +474,7 @@ export function SegmentedControl<T extends string>({
               aria-pressed={active}
               onClick={() => onChange(option.value)}
               className={`flex-1 rounded-[5px] px-1.5 py-1 text-[11px] font-medium transition-colors ${
-                active
-                  ? "bg-[var(--accent)] text-[var(--accent-text)]"
-                  : "text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
+                active ? "ui-seg-on" : "text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
               }`}
             >
               {option.label}
@@ -496,8 +553,8 @@ export const Button = ({
   const variants = {
     default:
       "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-3)]",
-    primary:
-      "border-transparent bg-[var(--accent)] text-[var(--accent-text)] hover:brightness-110",
+    // Drawn by the stylesheet: solid, soft or outlined, as Appearance ▸ Components has it.
+    primary: "ui-btn-primary",
     danger:
       "border-transparent bg-transparent text-[var(--danger)] hover:bg-[var(--danger-soft)]",
     ghost:
@@ -509,7 +566,7 @@ export const Button = ({
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius)] border px-2.5 py-1.5 text-[11px] font-medium transition-all disabled:cursor-not-allowed disabled:opacity-35 ${variants[variant]} ${full ? "w-full" : ""}`}
+      className={`ui-btn inline-flex items-center justify-center gap-1.5 whitespace-nowrap border px-2.5 py-1.5 text-[11px] font-medium transition-all disabled:cursor-not-allowed disabled:opacity-35 ${variants[variant]} ${full ? "w-full" : ""}`}
     >
       {children}
     </button>
@@ -581,20 +638,27 @@ export const InlineNumber = ({
   width?: string;
   integer?: boolean;
 }) => {
-  const [draft, setDraft] = useState(() => formatValue(value));
+  const num = useNumberField();
+  const [draft, setDraft] = useState(() => num.show(value));
   const [invalid, setInvalid] = useState(false);
   const id = useId();
 
   useEffect(() => {
     if (invalid) return;
-    if (Number.parseFloat(draft) === value) return;
-    setDraft(formatValue(value));
+    if (num.read(draft) === value) return;
+    setDraft(num.show(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  // The language changed: the same value, written its way.
+  useEffect(() => {
+    setDraft(num.show(value));
+    setInvalid(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [num.mark]);
 
   const commit = (raw: string) => {
     setDraft(raw);
-    const n = Number(raw.trim());
+    const n = num.read(raw);
     const ok =
       raw.trim() !== "" && Number.isFinite(n) && n >= min && n <= max && (!integer || Number.isInteger(n));
     setInvalid(!ok);
@@ -609,13 +673,18 @@ export const InlineNumber = ({
       <span className="relative flex items-center">
         <input
           id={id}
-          type="number"
-          step={step}
+          {...(num.native
+            ? { type: "number", step }
+            : spinButton(value, step, min, max, integer, (next) => {
+                setDraft(num.show(next));
+                setInvalid(false);
+                onChange(next);
+              }))}
           value={draft}
           onChange={(e) => commit(e.target.value)}
           onBlur={() => {
             if (invalid) {
-              setDraft(formatValue(value));
+              setDraft(num.show(value));
               setInvalid(false);
             }
           }}
@@ -768,21 +837,21 @@ export const Slider = ({
         <label
           htmlFor={id}
           className={`text-[11px] font-medium ${changed ? "text-[var(--text)]" : "text-[var(--text-dim)]"}`}
-          title={resetTo !== undefined ? "Double-click to reset" : undefined}
+          title={resetTo !== undefined ? tr("controls.doubleClickToReset") : undefined}
           onDoubleClick={() => resetTo !== undefined && onChange(resetTo)}
         >
           {label}
         </label>
         <span className="flex items-center gap-1">
           <span className="text-[11px] tabular-nums text-[var(--text-dim)]">
-            {formatValue(value, 1)}
+            {numberText(Number(formatValue(value, 1)))}
             {suffix}
           </span>
           {changed && (
             <button
               type="button"
-              title={`Reset ${label.toLowerCase()}`}
-              aria-label={`Reset ${label.toLowerCase()}`}
+              title={tr("controls.resetLabel", { label: label.toLowerCase() })}
+              aria-label={tr("controls.resetLabel", { label: label.toLowerCase() })}
               onClick={() => onChange(resetTo as number)}
               className="rounded px-1 text-[10px] text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             >
@@ -810,7 +879,7 @@ export const Slider = ({
  * for, so each category shows its essentials first.
  */
 export const Disclosure = ({
-  label = "More options",
+  label = tr("controls.moreOptions"),
   children,
   defaultOpen = false,
 }: {
@@ -830,7 +899,7 @@ export const Disclosure = ({
         <span aria-hidden="true" className={`transition-transform ${open ? "rotate-90" : ""}`}>
           ›
         </span>
-        {open ? `Fewer options` : label}
+        {open ? tr("controls.fewerOptions") : label}
       </button>
       {open && <div className="flex flex-col gap-3">{children}</div>}
     </div>

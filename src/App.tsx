@@ -21,7 +21,6 @@ import { usePanelLayout } from "./components/usePanelLayout";
 import type { PanelChrome } from "./components/Dock";
 import { ContextMenu, MenuBar } from "./components/Menu";
 import type { ContextMenuState } from "./components/Menu";
-import { AppearanceDialog } from "./components/Dialogs";
 import ShortcutsDialog from "./components/ShortcutsDialog";
 import { ManageWorkspacesDialog, SaveWorkspaceDialog, WorkspaceSwitcher } from "./components/WorkspaceDialogs";
 import { useSavedWorkspaces } from "./lib/workspaces";
@@ -54,8 +53,13 @@ import { cameraRawAi } from "./lib/cameraRawAi";
 import { liquifyFaceFinder } from "./lib/liquifyAi";
 import type { ColorMode } from "./types";
 import { colorModeLabel, colorModeOf, convertColorMode, enabledGalleryFilters, galleryAllowed } from "./lib/colorMode";
+import { designColors, replaceColors } from "./lib/color/designColors";
+import { GamutContext } from "./lib/color/gamutContext";
+import type { ColorPrefs } from "./lib/color/prefs";
+import { useColorManagement } from "./lib/color/useColorManagement";
+import ProofSetupDialog from "./components/ProofSetupDialog";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { AutosaveDialog, BatchDialog, DataMergeDialog, ExportDialog, GifExportDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { AppearanceDialog, AutosaveDialog, BatchDialog, DataMergeDialog, ExportDialog, GifExportDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -102,7 +106,7 @@ import {
   measureImage,
   placementFor,
   readImageFile,
-  UNSUPPORTED_IMAGE,
+  unsupportedImage,
 } from "./lib/imageFiles";
 import type { MenuCommands, MenuContext } from "./lib/menus";
 import { buildEffectMenu, fillOrAdjustmentItems, guideMenuItems, optionsBarMenu, rulerMenuItems, shapeItems, toolbarStripMenu, workspaceItems } from "./lib/menus";
@@ -224,6 +228,7 @@ import {
   layerPickerItems,
   newDesignItems,
 } from "./lib/menus";
+import { setLocale, tr, trRich, useLocale } from "./i18n";
 
 type Status = { tone: "info" | "error"; message: string } | null;
 
@@ -234,6 +239,8 @@ const isTypingTarget = (target: EventTarget | null) => {
 };
 
 function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's own (browser storage, or files on desktop). */ autosaveDisk?: AutosaveDisk | null } = {}) {
+  // The language on screen: when it changes, the editor is drawn again, and everything under it with it.
+  useLocale();
   /** Where old undo steps go to free memory; configured from the workspace below. */
   const [scratchStore] = useState(() => new ScratchStore());
   const designs = useDesigns(scratchStore);
@@ -316,6 +323,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     useWorkspace();
   /** Window ▸ Workspace: the presets and saved panel arrangements. */
   const workspaces = useSavedWorkspaces(ws, updateWs);
+  // Colour management: the print condition proofed against, and whether a colour prints under it.
+  const setColorPrefs = useCallback((patch: Partial<ColorPrefs>) => updateWs((p) => ({ color: { ...p.color, ...patch } })), [updateWs]);
+  const color = useColorManagement(ws.color, setColorPrefs);
+  const colorManaged = ws.color.proof || ws.color.gamutWarning;
 
   /* ---------- Home screen ---------- */
   const home = useHomePrefs();
@@ -363,6 +374,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | "gifExport"
     | "dataMerge"
     | "autosave"
+    | "proofSetup"
     | { kind: "export"; job: ExportJob; source?: ExportSource }
     | { kind: "makeSelection"; target: PathTarget }
     | { kind: "fillPath"; target: PathTarget }
@@ -487,29 +499,29 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const spellingMenu = async (event: { clientX: number; clientY: number }, issue: SpellIssue) => {
     const suggestions = await spelling.suggest(issue).catch(() => [] as string[]);
     const items: ContextMenuState["items"] = [
-      { kind: "heading", label: `Spelling · ${languageLabel(spelling.settings.language)}` },
+      { kind: "heading", label: tr("app.spellingLanguage", { language: languageLabel(spelling.settings.language) }) },
       ...(suggestions.length
         ? suggestions.map((s) => ({
             label: s,
             onSelect: () => {
               spelling.goTo(issue);
-              updateDesign((d) => replaceIssue(d, issue, s) ?? d, `spell-change:${Date.now()}`, "Change Spelling");
+              updateDesign((d) => replaceIssue(d, issue, s) ?? d, `spell-change:${Date.now()}`, tr("app.changeSpelling"));
             },
           }))
-        : [{ label: "No suggestions", disabled: true, onSelect: () => {} }]),
+        : [{ label: tr("app.noSuggestions"), disabled: true, onSelect: () => {} }]),
       { kind: "separator" },
-      { label: "Ignore in this design", onSelect: () => spelling.ignore(issue) },
-      { label: "Add to dictionary", onSelect: () => spelling.addToDictionary(issue) },
+      { label: tr("app.ignoreInThisDesign"), onSelect: () => spelling.ignore(issue) },
+      { label: tr("app.addToDictionary"), onSelect: () => spelling.addToDictionary(issue) },
       { kind: "separator" },
       {
-        label: "Spelling panel…",
+        label: tr("app.spellingPanel"),
         onSelect: () => {
           revealPanel("spelling");
           spelling.goTo(issue);
         },
       },
     ];
-    setContextMenu({ x: event.clientX, y: event.clientY, items, label: "Spelling" });
+    setContextMenu({ x: event.clientX, y: event.clientY, items, label: tr("app.spelling") });
   };
   const poseFrame = animation.pose;
   /** The colour channels edits are held to (painting in Red alone, say), or null for all of them. */
@@ -584,7 +596,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const recheckMemory = () => window.setTimeout(() => void memory.check(), 0);
   const purgeHistory = () => {
     clearHistory();
-    notify("info", "Undo history cleared.");
+    notify("info", tr("app.undoHistoryCleared"));
   };
   const undoLabel = designs.history.items[designs.history.cursor]?.label;
   const redoLabel = designs.history.items[designs.history.cursor + 1]?.label;
@@ -594,14 +606,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (kind === "clearHistory") purgeHistory();
     if (kind === "clearAlternatives") {
       gen.clearAlternatives();
-      notify("info", "Cleared the unused AI results. The ones you picked stay on their layers.");
+      notify("info", tr("app.clearedTheUnusedAiResultsThe"));
     }
     if (kind === "unloadModels") {
       const loaded = memory.current?.server?.loadedModels ?? [];
       const results = await Promise.allSettled(loaded.map((m) => scratch.api.unloadModel(m.id)));
       const failed = results.filter((r) => r.status === "rejected").length;
-      if (failed) notify("error", `Couldn't unload ${failed} of ${loaded.length} models.`);
-      else notify("info", `Unloaded ${loaded.length} model${loaded.length === 1 ? "" : "s"}.`);
+      if (failed) notify("error", tr("app.couldntUnloadFailedOfCountModels", { failed, count: loaded.length }));
+      else notify("info", tr("app.unloadedCountModelModels", { count: loaded.length }));
       ai.refresh();
     }
     recheckMemory();
@@ -780,14 +792,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const commitCrop = useCallback(() => {
     if (!crop || !cropElement) return;
-    patchElement(cropElement.id, applyCrop(cropElement, crop.crop) as Partial<LabelElement>, "Crop");
+    patchElement(cropElement.id, applyCrop(cropElement, crop.crop) as Partial<LabelElement>, tr("common.crop"));
     setCrop(null);
   }, [crop, cropElement, patchElement]);
 
   const startCrop = (id: string) => {
     const el = activeDesign.elements.find((e) => e.id === id);
     if (!el || el.type !== "image" || !el.src) {
-      notify("info", "Select an image layer with a picture to crop.");
+      notify("info", tr("app.selectAnImageLayerWithA"));
       return;
     }
     if (crop && crop.id !== id) commitCrop();
@@ -825,7 +837,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     // A canvas crop is never applied by accident: leaving the tool drops it.
     else if (tool === "crop" && cropTool.changed) {
       cropTool.reset();
-      notify("info", "The crop was not applied. Press Enter (or Apply) to crop before switching tools.");
+      notify("info", tr("app.theCropWasNotAppliedPress"));
     }
     if (transform) commitTransform();
     setToolState(next);
@@ -855,7 +867,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       const live = new Set(activeDesign.elements.map((e) => e.id));
       const patches = Object.fromEntries(Object.entries(transformPatches(session)).filter(([id]) => live.has(id)));
       if (isChanged(session) && Object.keys(patches).length) {
-        const label = TRANSFORM_MODES.find((m) => m.value === session.mode)?.label ?? "Free Transform";
+        const label = TRANSFORM_MODES.find((m) => m.value === session.mode)?.label ?? tr("common.freeTransform");
         patchElements(patches, `transform:${Date.now()}`, label);
       }
     },
@@ -874,11 +886,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const newSession = (mode: TransformMode): TransformSession | null => {
     const ids = expandSelection(selectedIds, layerState);
     if (ids.length === 0) {
-      notify("info", "Select a layer to transform.");
+      notify("info", tr("app.selectALayerToTransform"));
       return null;
     }
     const session = beginTransform(activeDesign.elements, ids, { designId: activeDesign.id, selectionKey, mode });
-    if (!session) notify("info", "Adjustment layers have no box to transform — select another layer.");
+    if (!session) notify("info", tr("app.adjustmentLayersHaveNoBoxTo"));
     return session;
   };
 
@@ -886,7 +898,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const startTransform = (mode: TransformMode = "free") => {
     if (transform) {
       if (mode === "warp" && !canWarp(transform)) {
-        notify("info", "Warp works on one layer at a time.");
+        notify("info", tr("app.warpWorksOnOneLayerAt"));
         return;
       }
       setTransform(mode === "warp" && !transform.warp ? setWarpStyle({ ...transform, mode }, "custom") : { ...transform, mode });
@@ -895,7 +907,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (crop) commitCrop();
     const session = newSession(mode);
     if (!session) return;
-    if (mode === "warp" && session.originals.length > 1) notify("info", "Warp works on one layer at a time.");
+    if (mode === "warp" && session.originals.length > 1) notify("info", tr("app.warpWorksOnOneLayerAt"));
     setToolState("move");
     setContextMenu(null);
     setTransform(session.mode === "warp" && !session.warp ? setWarpStyle(session, "custom") : session);
@@ -986,7 +998,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       overrides = {
         fill: d.shape.fill,
         border: { ...d.shape.border },
-        ...(d.shape.kind !== "rectangle" ? { shape: d.shape.kind, name: shapeLabel(d.shape.kind) } : d.shape.border.radius > 0 ? { name: "Rounded rectangle" } : {}),
+        ...(d.shape.kind !== "rectangle" ? { shape: d.shape.kind, name: shapeLabel(d.shape.kind) } : d.shape.border.radius > 0 ? { name: tr("app.roundedRectangle") } : {}),
         ...(d.shape.kind === "polygon" || d.shape.kind === "star" ? { sides: d.shape.sides } : {}),
         ...(d.shape.kind === "star" || d.shape.kind === "burst" ? { innerRadius: d.shape.innerRadius } : {}),
       } as Partial<LabelElement>;
@@ -1018,7 +1030,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const patch = typeOnPathPatch({ ...(base as TextElement), typography }, path, anchored);
     const id = addElement("text", { typography, ...patch } as Partial<LabelElement>);
     if (!id) {
-      notify("error", "This design has reached its layer limit.");
+      notify("error", tr("app.thisDesignHasReachedItsLayer"));
       return;
     }
     // The layer's own path is the one on show from here on: reshape it and the type reflows.
@@ -1077,7 +1089,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     }
     const id = addElement(type, { ...overrides, ...box });
     if (!id) {
-      notify("error", "This design has reached its layer limit.");
+      notify("error", tr("app.thisDesignHasReachedItsLayer"));
       return;
     }
     const defaultTab = resolveCategory(type);
@@ -1102,11 +1114,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       try {
         if (isJsonFile(file)) {
           const added = importJson(await file.text());
-          notify("info", `Imported ${added} design${added === 1 ? "" : "s"}.`);
+          notify("info", tr("app.importedAddedDesignDesigns", { added }));
           continue;
         }
         if (!isImageFile(file)) {
-          notify("error", UNSUPPORTED_IMAGE);
+          notify("error", unsupportedImage());
           continue;
         }
         const src = await readImageFile(file);
@@ -1126,13 +1138,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         placed += 1;
         last = name;
       } catch (error) {
-        notify("error", error instanceof Error ? error.message : "Could not place that file.");
+        notify("error", error instanceof Error ? error.message : tr("app.couldNotPlaceThatFile"));
       }
     }
     if (placed > 0) {
       setToolState("move");
       setCategory("image", "image");
-      notify("info", placed === 1 ? `Placed "${last}".` : `Placed ${placed} images.`);
+      notify("info", placed === 1 ? tr("app.placedLast", { last }) : tr("app.placedPlacedImages", { placed }));
     }
   };
 
@@ -1145,9 +1157,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       // meaningless against it — grow back to the full frame first.
       const reset = el.crop ? clearCrop(el) : {};
       patchElement(id, { ...reset, src } as Partial<LabelElement>);
-      notify("info", `Replaced the image in "${el.name}".`);
+      notify("info", tr("app.replacedTheImageInName", { name: el.name }));
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : "Could not read that image.");
+      notify("error", error instanceof Error ? error.message : tr("app.couldNotReadThatImage"));
     }
   };
 
@@ -1161,7 +1173,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const doc = { state, selections: designs.selections };
     const name = projectFileName(projectName(state));
     download(serializeProject(doc, { revision: designs.revision }), name);
-    notify("info", `Saved the project as ${name}.`);
+    notify("info", tr("app.savedTheProjectAsName", { name }));
   };
 
   /** File ▸ Open project…: a project file in place of what is open (kept as an autosave version, and one Undo away). */
@@ -1170,22 +1182,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       const project = parseProject(await file.text());
       const count = state.designs.filter((d) => !d.smartContentOf).length;
       const proceed = window.confirm(
-        `Open "${project.meta.name}"? It replaces the ${count} design${count === 1 ? "" : "s"} open now.\n\n` +
-          (autosave.protecting
-            ? "What is open now is kept as an autosave version first, and Undo brings its designs back."
-            : "Undo brings back the designs open now, but not the print run settings. Save the project first to keep everything.")
+        tr("app.openNameItReplacesTheCount", { name: project.meta.name, count, protecting: autosave.protecting })
       );
       if (!proceed) return;
-      await autosave.checkpoint(`Before opening ${file.name}`);
-      designs.loadProject({ state: project.state, selections: project.selections }, { label: "Open Project", history: "step" });
+      await autosave.checkpoint(tr("app.beforeOpeningName", { name: file.name }));
+      designs.loadProject({ state: project.state, selections: project.selections }, { label: tr("app.openProject"), history: "step" });
       notify(
         "info",
         project.intact
-          ? `Opened "${project.meta.name}".`
-          : `Opened "${project.meta.name}". The file was changed outside the editor or is damaged, so check that everything is there.`
+          ? tr("app.openedName", { name: project.meta.name })
+          : tr("app.openedNameTheFileWasChanged", { name: project.meta.name })
       );
     } catch (error) {
-      notify("error", error instanceof ProjectError ? error.message : "That project could not be opened.");
+      notify("error", error instanceof ProjectError ? error.message : tr("app.thatProjectCouldNotBeOpened"));
     }
   };
 
@@ -1193,15 +1202,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     try {
       if (isJsonFile(file)) {
         const added = importJson(await file.text());
-        notify("info", `Imported ${added} design${added === 1 ? "" : "s"}.`);
+        notify("info", tr("app.importedAddedDesignDesigns", { added }));
         return;
       }
       const src = await readImageFile(file);
-      const imageName = imageNameOf(file) || "Imported image";
-      addDesign(createImageOverlayPreset(src, `${imageName} + number`, "contain"));
-      notify("info", `Imported "${imageName}" as a new design with a serial number.`);
+      const imageName = imageNameOf(file) || tr("app.importedImage");
+      addDesign(createImageOverlayPreset(src, tr("app.imagenameNumber", { imageName }), "contain"));
+      notify("info", tr("app.importedImagenameAsANewDesign", { imageName }));
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : "Import failed.");
+      notify("error", error instanceof Error ? error.message : tr("app.importFailed"));
     }
   };
 
@@ -1246,10 +1255,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (missingFonts.length > 0) {
       const names = missingFonts.map((w) => w.requested).join(", ");
       const proceed = window.confirm(
-        `${names} ${missingFonts.length === 1 ? "is" : "are"} not installed on this machine.\n\n` +
-          `These labels will print in a substitute font with different letter widths, ` +
-          `so text may wrap differently than it looks here.\n\n` +
-          `Print ${runCount} label${runCount === 1 ? "" : "s"} anyway?`
+        tr("app.namesIsNotInstalledOnThis", { names, count: missingFonts.length, runCount })
       );
       if (!proceed) return;
     }
@@ -1261,7 +1267,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     try {
       const { timedOut } = await waitForDesignFonts(activeDesign);
       if (timedOut) {
-        notify("error", "Some fonts did not load in time — printing with fallbacks.");
+        notify("error", tr("app.someFontsDidNotLoadIn"));
       }
       // Smart filters render asynchronously: finish them before paper. Labels
       // whose smart objects don't show the serial number share one render.
@@ -1294,6 +1300,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         print: state.print,
         selection: sel.hasSelection ? sel.selection : null,
         layerIds: expandSelection(selectedIds, layerState),
+        color: { condition: color.condition, settings: color.settings },
       },
     });
 
@@ -1307,7 +1314,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       return;
     }
     revealPanel("timeline");
-    notify("info", "There are no frames to export yet. Create a frame animation in the Timeline panel first.");
+    notify("info", tr("app.thereAreNoFramesToExport"));
   };
 
   /**
@@ -1325,12 +1332,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       import("./lib/export/plan"),
     ]);
     try {
-      const result = await withActivity("Export GIF", design.name, ({ signal, onProgress }) => exportGif(design, number, settings, { signal, onProgress }));
+      const result = await withActivity(tr("app.exportGif"), design.name, ({ signal, onProgress }) => exportGif(design, number, settings, { signal, onProgress }));
       saveBlob(result.blob, result.filename);
-      notify("info", `Exported ${result.filename}: ${result.frames} frame${result.frames === 1 ? "" : "s"}, ${result.width} × ${result.height} px, ${formatBytes(result.blob.size)}.`);
+      notify("info", tr("app.exportedFilenameFramesFrameWidthHeight", { filename: result.filename, frames: result.frames, width: result.width, height: result.height, size: formatBytes(result.blob.size) }));
     } catch (error) {
       if (isCancelled(error)) return;
-      notify("error", error instanceof GifExportError ? error.message : "The GIF export failed. Try a smaller scale.");
+      notify("error", error instanceof GifExportError ? error.message : tr("app.theGifExportFailedTryA"));
     }
   };
 
@@ -1340,13 +1347,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const frame = animation.frames[at];
     if (!frame) return [];
     return [
-      { label: "Duplicate Frame", disabled: !animation.canAdd, onSelect: () => animation.duplicate(id) },
-      { label: "Move Earlier", disabled: at === 0, onSelect: () => animation.move(id, at - 1) },
-      { label: "Move Later", disabled: at === animation.frames.length - 1, onSelect: () => animation.move(id, at + 1) },
+      { label: tr("app.duplicateFrame"), disabled: !animation.canAdd, onSelect: () => animation.duplicate(id) },
+      { label: tr("app.moveEarlier"), disabled: at === 0, onSelect: () => animation.move(id, at - 1) },
+      { label: tr("app.moveLater"), disabled: at === animation.frames.length - 1, onSelect: () => animation.move(id, at + 1) },
       { kind: "separator" },
-      { label: `Use ${frame.delay / 1000} s for Every Frame`, disabled: animation.frames.every((f) => f.delay === frame.delay), onSelect: () => animation.setDelay(null, frame.delay) },
+      { label: tr("app.useDelaySForEveryFrame", { delay: frame.delay / 1000 }), disabled: animation.frames.every((f) => f.delay === frame.delay), onSelect: () => animation.setDelay(null, frame.delay) },
       { kind: "separator" },
-      { label: "Delete Frame", danger: true, onSelect: () => animation.remove(id) },
+      { label: tr("app.deleteFrame"), danger: true, onSelect: () => animation.remove(id) },
     ];
   };
 
@@ -1433,25 +1440,25 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const addEffect = (kind: EffectKind, id = effectTarget?.id) => {
     if (!id) return;
-    updateEffects(id, (list) => [...list, createEffect(kind)], "Add Effect");
+    updateEffects(id, (list) => [...list, createEffect(kind)], tr("app.addEffect"));
     openProperties("effects", activeDesign.elements.find((e) => e.id === id)?.type);
   };
   const applyEffectPreset = (key: string, id = effectTarget?.id) => {
     if (!id) return;
-    updateEffects(id, (list) => [...list, ...presetEffects(key)], "Effect Preset");
+    updateEffects(id, (list) => [...list, ...presetEffects(key)], tr("app.effectPreset"));
   };
   const patchEffect = (id: string, effectId: string, patch: Partial<LayerEffect>) =>
-    updateEffects(id, (list) => list.map((e) => (e.id === effectId ? { ...e, ...patch } : e)), "Effect Settings");
+    updateEffects(id, (list) => list.map((e) => (e.id === effectId ? { ...e, ...patch } : e)), tr("app.effectSettings"));
   /** Toggle one effect, or (effectId null) the whole stack. */
   const toggleEffect = (id: string, effectId: string | null) =>
     updateEffects(id, (list) => {
       if (effectId) return list.map((e) => (e.id === effectId ? { ...e, enabled: !e.enabled } : e));
       const anyOn = list.some((e) => e.enabled);
       return list.map((e) => ({ ...e, enabled: !anyOn }));
-    }, "Show/Hide Effect");
+    }, tr("app.showHideEffect"));
   const removeEffect = (id: string, effectId: string) =>
-    updateEffects(id, (list) => list.filter((e) => e.id !== effectId), "Delete Effect");
-  const copyEffect = (id: string, effectId: string) => updateEffects(id, (list) => duplicateEffect(list, effectId), "Duplicate Effect");
+    updateEffects(id, (list) => list.filter((e) => e.id !== effectId), tr("app.deleteEffect"));
+  const copyEffect = (id: string, effectId: string) => updateEffects(id, (list) => duplicateEffect(list, effectId), tr("app.duplicateEffect"));
   const openEffects = (id: string) => {
     setSelectedId(id);
     const el = activeDesign.elements.find((e) => e.id === id);
@@ -1474,14 +1481,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   /** A new, empty pixel layer. `auto`: made by a stroke or fill to land on (see autoLayer). */
   const newPixelLayer = (auto = false): RasterElement | null => {
     const n = activeDesign.elements.filter((e) => e.type === "raster").length + 1;
-    const id = addElement("raster", { name: `Layer ${n}` } as Partial<LabelElement>);
+    const id = addElement("raster", { name: tr("app.layerN", { n }) } as Partial<LabelElement>);
     if (!id) {
-      notify("error", "This design has reached its layer limit.");
+      notify("error", tr("app.thisDesignHasReachedItsLayer"));
       return null;
     }
     autoLayer.current = auto ? { id, entry: designs.mark() } : null;
     const base = createElement("raster", activeDesign) as RasterElement;
-    return { ...base, id, name: `Layer ${n}` };
+    return { ...base, id, name: tr("app.layerN", { n }) };
   };
 
   /**
@@ -1518,7 +1525,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const name = n > 1 ? `${def.label} ${n}` : def.label;
     const id = addElement("adjustment", { name, adjustment } as Partial<LabelElement>);
     if (!id) {
-      notify("error", "This design has reached its layer limit.");
+      notify("error", tr("app.thisDesignHasReachedItsLayer"));
       return;
     }
     openProperties("adjustment", "adjustment");
@@ -1566,39 +1573,39 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     }
     if (selected?.type === "raster" && selectedCount === 1) {
       if (!isLayerShown(selected)) {
-        notify("error", `"${selected.name}" is hidden — show it to paint on it.`);
+        notify("error", tr("app.nameIsHiddenShowItTo", { name: selected.name }));
         return null;
       }
       return { kind: "layer", element: selected };
     }
     if (erase) {
-      notify("info", "Select a pixel layer to erase from.");
+      notify("info", tr("app.selectAPixelLayerToErase"));
       return null;
     }
     if (retouch) {
-      const name = retouch.tool === "clone-stamp" ? "Clone Stamp" : "Spot Healing Brush";
+      const name = retouch.tool === "clone-stamp" ? tr("app.cloneStamp") : tr("app.spotHealingBrush");
       if (selectedCount === 1 && selected && selected.type !== "raster") {
         notify(
           "info",
-          `The ${name} works on pixels: rasterize "${selected.name}" first (Layer ▸ Rasterize), or select an empty pixel layer and sample all layers.`
+          tr("app.theNameWorksOnPixelsRasterize", { name, name2: selected.name })
         );
         return null;
       }
       if (!retouch.sampleAll) {
         notify(
           "info",
-          `Select a pixel layer to retouch, or ${retouch.tool === "clone-stamp" ? "set Sample to All layers" : "turn on Sample all layers"} to retouch onto a new layer.`
+          tr("app.selectAPixelLayerToRetouch", { isCloneStamp: retouch.tool === "clone-stamp" })
         );
         return null;
       }
     }
     const created = newPixelLayer(true);
-    if (created) notify("info", `Painting on a new pixel layer, "${created.name}".`);
+    if (created) notify("info", tr("app.paintingOnANewPixelLayer", { name: created.name }));
     return created ? { kind: "layer", element: created } : null;
   };
 
   /** Write a stroke's or fill's pixels, as one undo step called `label`. */
-  const commitPaint = (target: PaintTarget, src: string, label = "Brush Tool"): PaintCommit => {
+  const commitPaint = (target: PaintTarget, src: string, label = tr("common.brushTool")): PaintCommit => {
     if (target.kind === "mask" && target.channel) {
       channels.write(target.channel, src, target.pxWidth, target.pxHeight, label);
       return;
@@ -1627,7 +1634,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       const before = live?.type === "raster" ? live.src : el.src;
       return holdToChannels(before, src, el.pxWidth, el.pxHeight, heldChannels).then((held) => {
         if (!held) {
-          notify("error", `Couldn't write to the ${heldNames} channel${heldChannels.length === 1 ? "" : "s"} in this browser.`);
+          notify("error", tr("app.couldntWriteToTheHeldnamesChannel", { heldNames, count: heldChannels.length }));
           return before;
         }
         commit(held);
@@ -1657,11 +1664,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** What a fill would land on, in words, for the Fill dialog. */
   const fillTargetLabel = (area: "selection" | "path") => {
-    const where = area === "path" ? "the path's area on" : sel.hasSelection ? "the selection on" : "all of";
-    if (channels.targetAlpha) return `${where} the “${channels.targetAlpha.name}” channel`;
-    if (maskLayer) return `${where} the mask of “${maskLayer.name}”`;
-    if (selected?.type === "raster" && selectedCount === 1) return `${where} “${selected.name}”`;
-    return `${where} a new pixel layer`;
+    const where = area === "path" ? "path" : sel.hasSelection ? "selection" : "all";
+    if (channels.targetAlpha) return tr("app.whereTheNameChannel", { area: where, name: channels.targetAlpha.name });
+    if (maskLayer) return tr("app.whereTheMaskOfName", { area: where, name: maskLayer.name });
+    if (selected?.type === "raster" && selectedCount === 1) return tr("app.whereName", { area: where, name: selected.name });
+    return tr("app.whereANewPixelLayer", { area: where });
   };
 
   const openFill = (contents?: FillContents) => setDialog({ kind: "fill", contents });
@@ -1672,11 +1679,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const addMask = async (kind: AddMaskKind) => {
     const el = maskTargetLayer();
-    if (!el) return notify("info", "Select one layer to mask.");
+    if (!el) return notify("info", tr("app.selectOneLayerToMask"));
     const mask = await buildMask(el, kind, sel.hasSelection ? sel.selection : null);
-    if (!mask) return notify("info", "Make a selection first.");
+    if (!mask) return notify("info", tr("app.makeASelectionFirst"));
     rec({ type: "addMask", mask: kind }, () =>
-      batch("Add Layer Mask", () => {
+      batch(tr("app.addLayerMask"), () => {
         patchElement(el.id, { mask });
         if (kind === "reveal-selection" || kind === "hide-selection") sel.deselect();
       })
@@ -1688,29 +1695,29 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const toggleMask = (id = maskTargetLayer()?.id) => {
     const el = activeDesign.elements.find((e) => e.id === id);
-    if (el?.mask) patchElement(el.id, { mask: { ...el.mask, enabled: !el.mask.enabled } }, el.mask.enabled ? "Disable Layer Mask" : "Enable Layer Mask");
+    if (el?.mask) patchElement(el.id, { mask: { ...el.mask, enabled: !el.mask.enabled } }, el.mask.enabled ? tr("app.disableLayerMask") : tr("app.enableLayerMask"));
   };
 
   const invertMask = async () => {
     const el = maskTargetLayer();
     if (!el?.mask) return;
     const mask = await invertMaskOf(el);
-    if (mask) rec({ type: "invertMask" }, () => patchElement(el.id, { mask }, "Invert Mask"));
+    if (mask) rec({ type: "invertMask" }, () => patchElement(el.id, { mask }, tr("app.invertMask")));
   };
 
   const applyMask = async () => {
     const el = maskTargetLayer();
     if (el?.type !== "raster" || !el.mask) return;
     const src = await applyMaskToRaster(el);
-    if (!src) return notify("error", "Couldn't apply the mask in this browser.");
-    rec({ type: "applyMask" }, () => patchElement(el.id, { src, mask: undefined } as Partial<LabelElement>, "Apply Layer Mask"));
+    if (!src) return notify("error", tr("app.couldntApplyTheMaskInThis"));
+    rec({ type: "applyMask" }, () => patchElement(el.id, { src, mask: undefined } as Partial<LabelElement>, tr("app.applyLayerMask")));
     setMaskTarget(null);
   };
 
   const deleteMask = () => {
     const el = maskTargetLayer();
     if (!el?.mask) return;
-    rec({ type: "deleteMask" }, () => patchElement(el.id, { mask: undefined }, "Delete Layer Mask"));
+    rec({ type: "deleteMask" }, () => patchElement(el.id, { mask: undefined }, tr("app.deleteLayerMask")));
     setMaskTarget(null);
   };
 
@@ -1723,28 +1730,28 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (channels.targetAlpha) channels.showComposite();
     // The retouching tools work on a mask too; anything else switches to the Brush.
     if (tool !== "brush" && tool !== "eraser" && tool !== "clone-stamp" && tool !== "spot-heal") setTool("brush");
-    notify("info", `Painting on the mask of "${el.name}": white reveals, black hides. Click the layer's name to paint pixels again.`);
+    notify("info", tr("app.paintingOnTheMaskOfName", { name: el.name }));
   };
 
   /** Delete with a pixel selection: clear pixels on a pixel layer, hide them (via the mask) on anything else. */
   const clearSelectedPixels = async () => {
     const el = maskTargetLayer();
     const s = sel.selection;
-    if (!el || !s) return notify("info", "Select one layer to delete pixels from.");
+    if (!el || !s) return notify("info", tr("app.selectOneLayerToDeletePixels"));
     if (el.type === "raster" && !maskLayer) {
       const src = await clearRasterPixels(el, s);
-      if (src) rec({ type: "clearPixels" }, () => patchElement(el.id, { src } as Partial<LabelElement>, "Clear"));
+      if (src) rec({ type: "clearPixels" }, () => patchElement(el.id, { src } as Partial<LabelElement>, tr("common.clear")));
       return;
     }
     const mask = await hideSelectionInMask(el, s);
-    rec({ type: "clearPixels" }, () => patchElement(el.id, { mask }, "Clear"));
+    rec({ type: "clearPixels" }, () => patchElement(el.id, { mask }, tr("common.clear")));
   };
 
   const layerViaCopy = async () => {
     if (!sel.selection || !sel.hasSelection) return;
     const overrides = await copySelectedPixels(activeDesign, sel.selection, selectedCount === 1 ? selected : null, state.print.startNumber);
-    if (!overrides) return notify("error", "Couldn't copy those pixels in this browser.");
-    if (!rec({ type: "layerViaCopy" }, () => batch("Layer via Copy", () => addElement("image", overrides as Partial<LabelElement>)))) notify("error", "This design has reached its layer limit.");
+    if (!overrides) return notify("error", tr("app.couldntCopyThosePixelsInThis"));
+    if (!rec({ type: "layerViaCopy" }, () => batch(tr("app.layerViaCopy"), () => addElement("image", overrides as Partial<LabelElement>)))) notify("error", tr("app.thisDesignHasReachedItsLayer"));
   };
 
   /* ---------- path commands ---------- */
@@ -1755,36 +1762,36 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   /** Load a path as a selection: Make Selection, Ctrl+Enter, Ctrl-click in the Paths panel. */
   const loadPathSelection = (target: PathTarget, mode: SelectionMode = "new", feather = 0, antiAlias = true) => {
     const path = pathOf(target);
-    if (!hasSegments(path)) return notify("info", "That path has no area to select yet.");
+    if (!hasSegments(path)) return notify("info", tr("app.thatPathHasNoAreaTo"));
     let shape = pathToSelection(path, sel.size, { antiAlias });
     if (feather > 0) shape = featherSelection(shape, feather * shape.pxPerMm);
-    sel.apply(shape, mode, "Make Selection");
+    sel.apply(shape, mode, tr("app.makeSelection"));
   };
 
   const fillPath = async (target: PathTarget, settings: FillSettings, featherMm: number, antiAlias: boolean) => {
     const path = pathOf(target);
-    if (!hasSegments(path)) return notify("info", "That path has no area to fill yet.");
+    if (!hasSegments(path)) return notify("info", tr("app.thatPathHasNoAreaTo2"));
     setToolDefaults("fill", settings);
-    await fills.run(settings, { kind: "path", path, featherMm, antiAlias }, "Fill path");
+    await fills.run(settings, { kind: "path", path, featherMm, antiAlias }, tr("app.fillPath"));
   };
 
   const strokePath = async (target: PathTarget, o: StrokePathOptions) => {
     const path = pathOf(target);
-    if (!hasSegments(path)) return notify("info", "That path has no segments to stroke yet.");
+    if (!hasSegments(path)) return notify("info", tr("app.thatPathHasNoSegmentsTo"));
     const paintTarget = beginPaint(o.tool === "eraser");
     if (!paintTarget) return;
     const settings = paintTarget.kind === "mask" ? paintTarget.settings : brush;
     const src = await strokePathPixels(paintTarget, path, settings, { erase: o.tool === "eraser", simulatePressure: o.simulatePressure });
-    if (!src) return notify("error", "Couldn't stroke the path in this browser.");
-    commitPaint(paintTarget, src, "Stroke Path");
+    if (!src) return notify("error", tr("app.couldntStrokeThePathInThis"));
+    commitPaint(paintTarget, src, tr("app.strokePath"));
   };
 
   /** Make Work Path from the pixel selection; the selection gives way to the path, as in Photoshop. */
   const makeWorkPath = (tolerance: number) => {
-    if (!sel.selection || !sel.hasSelection) return notify("info", "Make a selection first.");
+    if (!sel.selection || !sel.hasSelection) return notify("info", tr("app.makeASelectionFirst"));
     const path = selectionToPath(sel.selection, tolerance);
-    if (path.subpaths.length === 0) return notify("info", "The selection is too small to trace.");
-    batch("Make Work Path", () => {
+    if (path.subpaths.length === 0) return notify("info", tr("app.theSelectionIsTooSmallTo"));
+    batch(tr("common.makeWorkPath"), () => {
       paths.create(path, `work-from-selection:${Date.now()}`, "path");
       sel.deselect();
     });
@@ -1826,7 +1833,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     setSelection([outcome.id]);
     paths.setActive({ kind: "shape", id: outcome.id });
     if (!outcome.exact) {
-      notify("info", `${label}: these outlines meet too closely to work out as one, so the shapes were kept as components of one layer, each with its operation. It looks and edits the same.`);
+      notify("info", tr("app.labelTheseOutlinesMeetTooClosely", { label }));
     }
   };
 
@@ -1835,8 +1842,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** Layer ▸ Combine shapes ▸ Merge components: one layer's components, with their operations, into one outline. */
   const mergeComponentsOfShape = () => {
-    if (!selected) return notify("info", "Select a shape layer made of several components.");
-    finishCombine(mergeShapeComponents(activeDesign, selected.id), "Merge Shape Components");
+    if (!selected) return notify("info", tr("app.selectAShapeLayerMadeOf"));
+    finishCombine(mergeShapeComponents(activeDesign, selected.id), tr("app.mergeShapeComponents"));
   };
 
   /** Select ▸ From shape layers: the area the selected shape layers cover, as a selection. */
@@ -1848,16 +1855,16 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       const path = readTarget(activeDesign, { kind: "shape", id: s.id });
       if (hasSegments(path)) area = applyOp(area, pathToSelection(path, sel.size), "combine");
     }
-    if (!area) return notify("info", "Select one or more shape layers first.");
-    sel.apply(area, mode, "Selection from Shape");
+    if (!area) return notify("info", tr("app.selectOneOrMoreShapeLayers"));
+    sel.apply(area, mode, tr("app.selectionFromShape"));
   };
 
   /** Select ▸ Make shape layer: the selection traced as a new shape layer; the selection gives way to it. */
   const shapeFromSelection = () => {
-    if (!sel.selection || !sel.hasSelection) return notify("info", "Make a selection first.");
+    if (!sel.selection || !sel.hasSelection) return notify("info", tr("app.makeASelectionFirst"));
     const path = selectionToPath(sel.selection, 2);
-    if (path.subpaths.length === 0) return notify("info", "The selection is too small to trace.");
-    batch("Shape from Selection", () => {
+    if (path.subpaths.length === 0) return notify("info", tr("app.theSelectionIsTooSmallTo"));
+    batch(tr("app.shapeFromSelection"), () => {
       const target = paths.create(path, `shape-from-selection:${Date.now()}`, "shape");
       if (!target) return;
       sel.deselect();
@@ -1869,7 +1876,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const el = maskTargetLayer();
     if (!el?.vectorMask) return;
     const mask = await rasterizeVectorMaskOf(el);
-    if (!mask) return notify("error", "Couldn't rasterize the vector mask in this browser.");
+    if (!mask) return notify("error", tr("app.couldntRasterizeTheVectorMaskIn"));
     const { vectorMask: _vm, ...rest } = { ...el, mask };
     void _vm;
     replaceElement(el.id, rest as LabelElement, "rasterize-vector-mask");
@@ -1931,25 +1938,25 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** Select ▸ Save Selection…: name the selection and keep it as an alpha channel. */
   const saveSelectionAs = () => {
-    if (!sel.hasSelection) return notify("info", "Make a selection first, then save it as a channel.");
-    setDialog({ kind: "channelName", title: "Save Selection", initial: nextChannelName(channels.alpha) });
+    if (!sel.hasSelection) return notify("info", tr("app.makeASelectionFirstThenSave"));
+    setDialog({ kind: "channelName", title: tr("app.saveSelection"), initial: nextChannelName(channels.alpha) });
   };
 
   /** A row's right-click menu in the Channels panel. */
   const channelMenuItems = (source: ChannelSource): MenuEntry[] => {
     const alpha = source.kind === "alpha" ? channels.alpha.find((c) => c.id === source.id) : undefined;
     const items: MenuEntry[] = [
-      { label: "Load as Selection", shortcut: "Ctrl+click", onSelect: () => void channels.load(source, "new") },
-      { label: "Add to Selection", disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "add") },
-      { label: "Subtract from Selection", disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "subtract") },
-      { label: "Intersect with Selection", disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "intersect") },
+      { label: tr("app.loadAsSelection"), shortcut: "Ctrl+click", onSelect: () => void channels.load(source, "new") },
+      { label: tr("app.addToSelection"), disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "add") },
+      { label: tr("app.subtractFromSelection"), disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "subtract") },
+      { label: tr("app.intersectWithSelection"), disabled: !sel.hasSelection, onSelect: () => void channels.load(source, "intersect") },
       { kind: "separator" },
-      { label: "Duplicate Channel", onSelect: () => void channels.duplicate(source) },
+      { label: tr("app.duplicateChannel"), onSelect: () => void channels.duplicate(source) },
     ];
     if (alpha) {
       items.push(
-        { label: "Rename Channel…", onSelect: () => setDialog({ kind: "channelName", title: "Rename Channel", initial: alpha.name, rename: alpha.id }) },
-        { label: "Delete Channel", danger: true, onSelect: () => channels.remove(alpha.id) }
+        { label: tr("app.renameChannel"), onSelect: () => setDialog({ kind: "channelName", title: tr("app.renameChannel2"), initial: alpha.name, rename: alpha.id }) },
+        { label: tr("app.deleteChannel"), danger: true, onSelect: () => channels.remove(alpha.id) }
       );
     }
     return items;
@@ -1968,54 +1975,54 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (entry) {
       const t = entry.target;
       if (entry.kind === "work") {
-        items.push({ label: "Save Path…", onSelect: () => setDialog({ kind: "pathName", id: t.id, title: "Save Path", initial: nextPathName(activeDesign) }) });
+        items.push({ label: tr("app.savePath"), onSelect: () => setDialog({ kind: "pathName", id: t.id, title: tr("app.savePath2"), initial: nextPathName(activeDesign) }) });
       }
       if (entry.kind === "saved") {
-        items.push({ label: "Rename Path…", onSelect: () => setDialog({ kind: "pathName", id: t.id, title: "Rename Path", initial: entry.name }) });
+        items.push({ label: tr("app.renamePath"), onSelect: () => setDialog({ kind: "pathName", id: t.id, title: tr("app.renamePath2"), initial: entry.name }) });
       }
-      items.push({ label: "Duplicate Path", onSelect: () => paths.duplicate(t) });
-      if (entry.kind === "type") items.push({ label: "Release Type from Path", onSelect: () => paths.remove(t) });
-      else if (entry.kind !== "shape") items.push({ label: "Delete Path", danger: true, onSelect: () => paths.remove(t) });
+      items.push({ label: tr("app.duplicatePath"), onSelect: () => paths.duplicate(t) });
+      if (entry.kind === "type") items.push({ label: tr("app.releaseTypeFromPath"), onSelect: () => paths.remove(t) });
+      else if (entry.kind !== "shape") items.push({ label: tr("app.deletePath"), danger: true, onSelect: () => paths.remove(t) });
       if (entry.kind !== "type") {
         // Along the path's first component that has a segment, from its start.
         const start = entry.path.subpaths.find((sp) => sp.points.length > 1)?.points[0];
         const along = start ? typePathAt(entry.path, start, 1e-6) : null;
-        items.push({ label: "Set Type on Path", disabled: !along, onSelect: () => along && setTypeOnPath(along.path) });
+        items.push({ label: tr("app.setTypeOnPath"), disabled: !along, onSelect: () => along && setTypeOnPath(along.path) });
       }
       items.push(
         { kind: "separator" },
-        { label: "Make Selection…", shortcut: "Ctrl+Enter", onSelect: () => setDialog({ kind: "makeSelection", target: t }) },
-        { label: "Fill Path…", onSelect: () => setDialog({ kind: "fillPath", target: t }) },
-        { label: "Stroke Path…", onSelect: () => setDialog({ kind: "strokePath", target: t }) }
+        { label: tr("app.makeSelection2"), shortcut: "Ctrl+Enter", onSelect: () => setDialog({ kind: "makeSelection", target: t }) },
+        { label: tr("app.fillPath2"), onSelect: () => setDialog({ kind: "fillPath", target: t }) },
+        { label: tr("app.strokePath2"), onSelect: () => setDialog({ kind: "strokePath", target: t }) }
       );
       if (entry.kind !== "vmask") {
-        items.push({ label: "Create Vector Mask", disabled: selectedCount !== 1, onSelect: () => paths.addVectorMask("path") });
+        items.push({ label: tr("app.createVectorMask"), disabled: selectedCount !== 1, onSelect: () => paths.addVectorMask("path") });
       }
-      if (entry.kind !== "shape") items.push({ label: "Make Shape Layer", onSelect: paths.toShapeLayer });
+      if (entry.kind !== "shape") items.push({ label: tr("app.makeShapeLayer"), onSelect: paths.toShapeLayer });
       items.push({ kind: "separator" });
     }
     items.push(
-      { label: "Make Work Path…", disabled: !sel.hasSelection, onSelect: () => setDialog("makeWorkPath") },
-      { label: "New Path", onSelect: paths.newPath }
+      { label: tr("app.makeWorkPath"), disabled: !sel.hasSelection, onSelect: () => setDialog("makeWorkPath") },
+      { label: tr("app.newPath"), onSelect: paths.newPath }
     );
     if (paths.active && paths.anchors.length > 0) {
       items.push(
         { kind: "separator" },
-        { kind: "heading", label: `${paths.anchors.length} anchor${paths.anchors.length === 1 ? "" : "s"} selected` },
-        { label: "Corner points", onSelect: () => convertAnchors("corner") },
-        { label: "Smooth points", onSelect: () => convertAnchors("smooth") },
+        { kind: "heading", label: tr("app.countAnchorSelectedAnchors", { count: paths.anchors.length }) },
+        { label: tr("app.cornerPoints"), onSelect: () => convertAnchors("corner") },
+        { label: tr("app.smoothPoints"), onSelect: () => convertAnchors("smooth") },
         {
           kind: "submenu",
-          label: "Path operation",
+          label: tr("app.pathOperation"),
           items: (["combine", "subtract", "intersect", "exclude"] as PathOp[]).map((op) => ({
-            label: { combine: "Combine shapes", subtract: "Subtract front shape", intersect: "Intersect shape areas", exclude: "Exclude overlapping" }[op],
+            label: { combine: tr("common.combineShapes"), subtract: tr("app.subtractFrontShape"), intersect: tr("app.intersectShapeAreas"), exclude: tr("app.excludeOverlapping") }[op],
             checked: selectedOp === op,
             onSelect: () => setComponentOps(op),
           })),
         },
-        { label: "Bring components to front", onSelect: () => arrangeSelectedComponents("front") },
-        { label: "Send components to back", onSelect: () => arrangeSelectedComponents("back") },
-        { label: tool === "path-select" ? "Delete components" : "Delete anchors", danger: true, onSelect: deleteSelectedPathParts }
+        { label: tr("app.bringComponentsToFront"), onSelect: () => arrangeSelectedComponents("front") },
+        { label: tr("app.sendComponentsToBack"), onSelect: () => arrangeSelectedComponents("back") },
+        { label: tool === "path-select" ? tr("app.deleteComponents") : tr("app.deleteAnchors"), danger: true, onSelect: deleteSelectedPathParts }
       );
     }
     return items;
@@ -2047,7 +2054,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     },
     edges: labelEdges,
     edgesKey: activeDesign.elements,
-    onContextMenu: (event) => openContextMenu(event, pathMenuItems(), "Path actions"),
+    onContextMenu: (event) => openContextMenu(event, pathMenuItems(), tr("app.pathActions")),
   };
 
   /** Select and Mask ▸ OK. */
@@ -2056,19 +2063,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (!result) return;
     const el = maskTargetLayer();
     if (output === "selection" || !el) {
-      sel.setSelection(result, "Select and Mask");
+      sel.setSelection(result, tr("common.selectAndMask2"));
       return;
     }
     if (output === "mask") {
       const mask = await buildMask(el, "reveal-selection", result);
-      batch("Select and Mask", () => {
+      batch(tr("common.selectAndMask2"), () => {
         if (mask) patchElement(el.id, { mask });
         sel.deselect();
       });
       return;
     }
     const overrides = await copySelectedPixels(activeDesign, result, el, state.print.startNumber);
-    batch("Select and Mask", () => {
+    batch(tr("common.selectAndMask2"), () => {
       if (overrides) addElement("image", overrides as Partial<LabelElement>);
       sel.deselect();
     });
@@ -2098,7 +2105,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (crop) setCrop(null);
     // Deleting a group takes its contents too; say how much is going.
     const count = expandSelection(selectedIds, layerState).length;
-    if (selectedGroup && count > 1 && !window.confirm(`Delete "${selectedGroup.name}" and the ${count} layers in it?`)) {
+    if (selectedGroup && count > 1 && !window.confirm(tr("app.deleteNameAndTheCountLayers", { name: selectedGroup.name, count }))) {
       return;
     }
     deleteElements(selectedIds);
@@ -2154,58 +2161,57 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const stepLinkedLayer = (direction: 1 | -1, fromId = selected?.id) => {
     const next = fromId ? stepLinked(state.designs, activeDesign.id, fromId, direction) : null;
     if (!next) {
-      notify("info", "This layer isn’t linked to a layer on another design. Layer ▸ Linked layers links it.");
+      notify("info", tr("app.thisLayerIsntLinkedToA"));
       return;
     }
     goToLayer(next.member.designId, next.member.elementId);
     setLinkMark({ designId: next.member.designId, elementId: next.member.elementId });
     window.clearTimeout(linkMarkTimer.current);
     linkMarkTimer.current = window.setTimeout(() => setLinkMark(null), 3000);
-    notify("info", `“${next.member.elementName}” on “${next.member.designName}” — ${next.index + 1} of ${next.total} linked layers.`);
+    notify("info", tr("app.elementnameOnDesignnameIndexOfTotal", { elementName: next.member.elementName, designName: next.member.designName, index: next.index + 1, total: next.total }));
   };
 
   /** Link the selected layers — or every layer — with the same layer on the other designs. */
   const linkLayers = (all: boolean) => {
-    if (isContentsDesign(activeDesign)) return notify("info", "Layers inside a smart object can’t be linked across designs.");
+    if (isContentsDesign(activeDesign)) return notify("info", tr("app.layersInsideASmartObjectCant"));
     const ids = all ? null : designs.selectedElements.map((e) => e.id);
     if (ids && ids.length === 0) return;
     const out = linkMatching(state.designs, activeDesign.id, ids);
-    if (out.searched === 0) return notify("info", "There is no other design to link with yet.");
+    if (out.searched === 0) return notify("info", tr("app.thereIsNoOtherDesignTo"));
     const missed = out.unmatched.length
-      ? ` No match for ${out.unmatched.slice(0, 3).map((n) => `“${n}”`).join(", ")}${out.unmatched.length > 3 ? ` and ${out.unmatched.length - 3} more` : ""}.`
+      ? tr("app.noMatchForUnmatchedAndCount", { unmatched: out.unmatched.slice(0, 3).map((n) => `“${n}”`).join(", "), count: out.unmatched.length > 3 ? out.unmatched.length - 3 : "", hasCount: out.unmatched.length > 3 })
       : "";
     if (out.linked === 0) {
       return notify(
         "info",
         out.matched > 0
-          ? `Already linked.${missed}`
-          : `No layer of the same kind and name on the other designs.${all ? "" : missed} Layers are matched by name, so give them the same name first.`
+          ? tr("app.alreadyLinkedMissed", { missed })
+          : tr("app.noLayerOfTheSameKind", { missed: all ? "" : missed, all })
       );
     }
-    commitDesigns(out.designs, "Link Layers", { sync: false });
+    commitDesigns(out.designs, tr("app.linkLayers"), { sync: false });
     notify(
       "info",
-      `Linked ${out.matched} ${out.matched === 1 ? "layer" : "layers"} with ${out.linked} on other designs.${missed} ` +
-        (linkPrefs.sync ? "From now on an edit to one changes the others; what differs today is kept." : "Syncing is off, so edits stay local until it is switched on.")
+      tr("app.linkedMatchedLayerWithLinkedOn", { matched: out.matched, linked: out.linked, missed, sync: linkPrefs.sync })
     );
   };
 
   const unlinkSelected = () => {
     const ids = designs.selectedElements.filter((e) => e.linkId).map((e) => e.id);
     if (ids.length === 0) return;
-    commitDesigns(unlinkLayers(state.designs, activeDesign.id, ids), "Unlink Layers", { sync: false });
-    notify("info", ids.length === 1 ? "Unlinked. This layer now changes on its own." : `Unlinked ${ids.length} layers.`);
+    commitDesigns(unlinkLayers(state.designs, activeDesign.id, ids), tr("app.unlinkLayers"), { sync: false });
+    notify("info", ids.length === 1 ? tr("app.unlinkedThisLayerNowChangesOn") : tr("app.unlinkedCountLayers", { count: ids.length }));
   };
 
   const createProject = (design: LabelDesign) => {
     if (state.designs.length >= MAX_DESIGNS) {
-      notify("error", `You have ${MAX_DESIGNS} projects, the most this browser keeps. Delete one to make room.`);
+      notify("error", tr("app.youHaveMaxdesignsProjectsTheMost", { maxDesigns: MAX_DESIGNS }));
       return;
     }
     addDesign(design);
     setNewProject(null);
     setView("editor");
-    notify("info", `Created "${design.name}" (${design.width} × ${design.height} mm).`);
+    notify("info", tr("app.createdNameWidthHeightMm", { name: design.name, width: design.width, height: design.height }));
   };
 
   const goHome = () => {
@@ -2220,12 +2226,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const deleteProject = (id: string) => {
     const d = state.designs.find((x) => x.id === id);
     if (!d || state.designs.length <= 1) return;
-    if (window.confirm(`Delete "${d.name}"? This removes the project, not just its preview.`)) deleteDesign(id);
+    if (window.confirm(tr("app.deleteNameThisRemovesTheProject", { name: d.name }))) deleteDesign(id);
   };
 
   const openAiPanel = () => {
     revealPanel("ai");
-    if (ai.status === "offline") notify("info", "Start the local AI server to use generative tools — see the Generative AI panel.");
+    if (ai.status === "offline") notify("info", tr("app.startTheLocalAiServerTo"));
   };
 
   /** Real documents — not smart object contents open in a tab. */
@@ -2253,7 +2259,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     exportDesign: (d) => {
       const safe = d.name.replace(/[^\w\- ]+/g, "").trim() || "smart-object";
       download(exportState([d], state.print), `${safe}.json`);
-      notify("info", `Exported the contents of "${d.name}" — import the file to open them as a design.`);
+      notify("info", tr("app.exportedTheContentsOfNameImport", { name: d.name }));
     },
     openMenu: (e, items, label) => openContextMenu(e, items, label),
     cameraRawAi: cameraRawAi(ai),
@@ -2276,9 +2282,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const cur = colorModeOf(activeDesign);
     if (cur.model === mode.model && cur.depth === mode.depth) return;
     const off = !galleryAllowed(mode) ? enabledGalleryFilters(activeDesign) : 0;
-    if (off && !confirmed && !window.confirm(`${colorModeLabel(mode)} can't run the Filter Gallery. ${off === 1 ? "Its smart filter" : `${off} Filter Gallery smart filters`} will be switched off — switch back to RGB or Grayscale to turn ${off === 1 ? "it" : "them"} on again. Continue?`)) return;
+    if (off && !confirmed && !window.confirm(tr("app.modeCantRunTheFilterGallery", { mode: colorModeLabel(mode), off }))) return;
     rec({ type: "colorMode", mode }, () => batch(colorModeLabel(mode), () => patchDesign(convertColorMode(activeDesign, mode))));
-    notify("info", `Mode: ${colorModeLabel(mode)}.${mode.model === "grayscale" ? " The design shows and prints in grey; RGB Color brings the colour back." : ""}`);
+    // A design meant for process colour is looked at as process colour.
+    const proofOn = mode.model === "cmyk" && cur.model !== "cmyk" && !ws.color.proof;
+    if (proofOn) setColorPrefs({ proof: true });
+    notify(
+      "info",
+      tr("app.modeModeTheDesignShowsAnd", { mode: colorModeLabel(mode), isGrayscale: mode.model === "grayscale", name: proofOn ? color.condition.name : "", proofOn })
+    );
   }
 
   /* ---------------------------------------------------------------------
@@ -2290,7 +2302,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const toggleGuidePref = (key: "showRulers" | "showGuides" | "locked" | "snap" | "smart", label: string) => {
     const on = !ws.guides[key];
     setGuidePrefs({ [key]: on });
-    notify("info", `${label}: ${on ? "on" : "off"}.`);
+    notify("info", tr("app.labelOnOff", { label, on }));
   };
   /* ---------------------------------------------------------------------
    * Batch processing
@@ -2307,10 +2319,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const trouble = c.failed + c.skipped;
     notify(
       trouble || batchRun.status === "cancelled" ? "error" : "info",
-      `Batch ${batchRun.status === "cancelled" ? "stopped" : "finished"}: ${c.done} of ${c.total} saved to ${batchRun.destination}` +
-        (c.failed ? `, ${c.failed} failed` : "") +
-        (c.skipped ? `, ${c.skipped} skipped` : "") +
-        ". File ▸ Batch process… has the details."
+      tr("app.batchStoppedDoneOfTotalSaved", { isCancelled: batchRun.status === "cancelled", done: c.done, total: c.total, destination: batchRun.destination, failed: c.failed ? c.failed : "", failed2: !!(c.failed), skipped: c.skipped ? c.skipped : "", skipped2: !!(c.skipped) })
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the batch changing matters
   }, [batchRun]);
@@ -2326,22 +2335,22 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     setAnnotations(
       removeAnnotation(annotations, ref),
       `annotation-remove:${Date.now()}`,
-      ref.kind === "measure" ? "Delete Measurement" : ref.kind === "count" ? "Remove Count Marker" : "Delete Note"
+      ref.kind === "measure" ? tr("app.deleteMeasurement") : ref.kind === "count" ? tr("app.removeCountMarker") : tr("app.deleteNote")
     );
   };
   const clearAnnotationKind = (kind: AnnotationKind | "all") =>
     setAnnotations(
       clearAnnotations(annotations, kind),
       `annotation-clear:${Date.now()}`,
-      kind === "measure" ? "Clear Measurements" : kind === "count" ? "Clear Count" : kind === "note" ? "Clear Notes" : "Clear Annotations"
+      kind === "measure" ? tr("app.clearMeasurements") : kind === "count" ? tr("app.clearCount") : kind === "note" ? tr("app.clearNotes") : tr("app.clearAnnotations")
     );
   const toggleAnnotations = () => {
     const show = !ws.annotations.show;
     updateWs(() => ({ annotations: { show } }));
-    notify("info", `Annotations: ${show ? "shown" : "hidden"}.`);
+    notify("info", tr("app.annotationsShownHidden", { show }));
   };
   const printAnnotated = () => {
-    if (!hasAnnotations(activeDesign)) return notify("info", "This design has no measurements, count markers or notes to print.");
+    if (!hasAnnotations(activeDesign)) return notify("info", tr("app.thisDesignHasNoMeasurementsCount"));
     void handlePrint(true);
   };
 
@@ -2367,44 +2376,67 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           })
         ),
       `slice-edit-${id}`,
-      patch.name !== undefined ? "Rename Slice" : "Edit Slice"
+      patch.name !== undefined ? tr("app.renameSlice") : tr("app.editSlice")
     );
   const divideSlice = (across: number, down: number) => {
     const next = divideSlices(activeDesign, sliceSelected, across, down);
-    setSlices(next, `slice-divide:${Date.now()}`, sliceSelected ? "Divide Slice" : "Divide into Slices");
+    setSlices(next, `slice-divide:${Date.now()}`, sliceSelected ? tr("app.divideSlice") : tr("app.divideIntoSlices"));
     setSlicePick(null);
   };
   const slicesFromGuideLines = () => {
     const next = slicesFromGuides(activeDesign);
-    if (!next) return notify("info", "No guides cross the label. Add guides (View ▸ Guides) where it should be cut.");
-    setSlices(next, `slice-guides:${Date.now()}`, "Slices from Guides");
+    if (!next) return notify("info", tr("app.noGuidesCrossTheLabelAdd"));
+    setSlices(next, `slice-guides:${Date.now()}`, tr("app.slicesFromGuides"));
     setSlicePick(null);
   };
   const removeSlice = (id: string) => {
-    setSlices(designSlices.filter((s) => s.id !== id), `slice-remove:${Date.now()}`, "Delete Slice");
+    setSlices(designSlices.filter((s) => s.id !== id), `slice-remove:${Date.now()}`, tr("app.deleteSlice"));
     if (slicePick === id) setSlicePick(null);
   };
   const clearSlices = () => {
     if (!designSlices.length) return;
-    setSlices([], `slice-clear:${Date.now()}`, "Clear Slices");
+    setSlices([], `slice-clear:${Date.now()}`, tr("app.clearSlices"));
     setSlicePick(null);
   };
+  /* ---------------------------------------------------------------------
+   * Colour management: soft-proofing and the gamut warning
+   * ------------------------------------------------------------------ */
+  const toggleProof = () => {
+    const proof = !ws.color.proof;
+    setColorPrefs({ proof });
+    notify("info", proof ? tr("app.proofColorsTheCanvasShowsDesign", { name: color.condition.name }) : tr("app.proofColorsOffTheCanvasShows"));
+  };
+  const toggleGamutWarning = () => {
+    const gamutWarning = !ws.color.gamutWarning;
+    setColorPrefs({ gamutWarning });
+    notify("info", gamutWarning ? tr("app.gamutWarningWhatNameCantPrint", { name: color.condition.name }) : tr("app.gamutWarningOff"));
+  };
+  /** Swap colours of the design for the nearest that print, as one undo step. */
+  const pullColorsBack = (to: Map<string, string>) => {
+    const next = replaceColors(activeDesign, to);
+    if (next === activeDesign) return;
+    batch(to.size === 1 ? tr("app.pullColorIntoGamut") : tr("app.pullColorsIntoGamut"), () =>
+      patchDesign({ background: next.background, border: next.border, elements: next.elements, ...(next.smartObjects ? { smartObjects: next.smartObjects } : {}) })
+    );
+    notify("info", tr("app.colourPulledBackToWhatName", { size: to.size, name: color.condition.name }));
+  };
+
   const toggleSlices = () => {
     const show = !ws.slices.show;
     updateWs(() => ({ slices: { show } }));
-    notify("info", `Slices: ${show ? "shown" : "hidden"}.`);
+    notify("info", tr("app.slicesShownHidden", { show }));
   };
   const exportSlices = () => {
     if (!designSlices.length) {
       setTool("slice");
-      return notify("info", "There are no slices yet. Drag on the label with the Slice tool, or divide it from the options bar.");
+      return notify("info", tr("app.thereAreNoSlicesYetDrag"));
     }
     openExport("slices");
   };
 
   /** View ▸ Guides ▸ New Guides from Shape: edges and centres of each selected layer (or group). */
   const guidesFromShape = () => {
-    if (selectedIds.length === 0) return notify("info", "Select a layer to make guides from.");
+    if (selectedIds.length === 0) return notify("info", tr("app.selectALayerToMakeGuides"));
     const made: Guide[] = [];
     for (const id of selectedIds) {
       const ids = expandSelection([id], layerState);
@@ -2417,7 +2449,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       made.push(...guidesFromBox({ x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }, id));
     }
     const next = mergeGuides(designGuides, made);
-    if (next.length === designGuides.length) return notify("info", "Those guides are already there.");
+    if (next.length === designGuides.length) return notify("info", tr("app.thoseGuidesAreAlreadyThere"));
     setGuides(next, "guide-shape");
     if (!ws.guides.showGuides) setGuidePrefs({ showGuides: true });
   };
@@ -2451,7 +2483,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (playing) return;
     recordTarget.current = target;
     designs.startRecording();
-    notify("info", `Recording “${target.name}”. Work as usual — each step is listed in the Actions panel. Stop when you’re done.`);
+    notify("info", tr("app.recordingNameWorkAsUsualEach", { name: target.name }));
   };
 
   /** Stop recording; `keep: false` throws the steps away. */
@@ -2460,12 +2492,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const target = recordTarget.current;
     recordTarget.current = null;
     if (!keep || !target) {
-      notify("info", "Recording cancelled — nothing was saved.");
+      notify("info", tr("app.recordingCancelledNothingWasSaved"));
       return;
     }
     const steps = toSteps(items);
     if (steps.length === 0) {
-      notify("info", `Nothing was recorded, so “${target.name}” wasn’t ${target.kind === "new" ? "saved" : "changed"}.`);
+      notify("info", tr("app.nothingWasRecordedSoNameWasnt", { name: target.name, isNew: target.kind === "new" }));
       return;
     }
     const result = target.kind === "new" ? createAction(target.name, steps) : appendSteps(target.id, steps);
@@ -2476,8 +2508,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     }
     notify(
       skipped ? "error" : "info",
-      `Saved “${target.name}”: ${steps.length} ${steps.length === 1 ? "step" : "steps"}.` +
-        (skipped ? ` ${skipped} can’t be played back and ${skipped === 1 ? "is" : "are"} marked in the list — delete ${skipped === 1 ? "it" : "them"} or leave ${skipped === 1 ? "it" : "them"} off.` : "")
+      tr("app.savedNameCountStepSkippedCant", { name: target.name, count: steps.length, skipped: skipped ? skipped : "", skipped2: !!(skipped) })
     );
   };
 
@@ -2523,7 +2554,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       case "applyMask":
       case "deleteMask":
         if (!one) return needsLayer;
-        if (!one.mask) return `“${one.name}” has no layer mask`;
+        if (!one.mask) return tr("app.nameHasNoLayerMask", { name: one.name });
         if (c.type === "applyMask" && one.type !== "raster") return `only pixel layers can have their mask applied, and “${one.name}” is a ${layerTypeName(one.type)} layer`;
         if (c.type === "invertMask") await invertMask();
         else if (c.type === "applyMask") await applyMask();
@@ -2541,7 +2572,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       case "rasterize":
         if (!one) return needsLayer;
         if (one.type === "image" || one.type === "raster") return null;
-        return (await smart.rasterize(one)) ? null : `“${one.name}” couldn’t be rasterized`;
+        return (await smart.rasterize(one)) ? null : tr("app.nameCouldntBeRasterized", { name: one.name });
       case "convertToSmartObject":
         if (selectedIds.length === 0) return "it needs selected layers";
         smart.commands.convertToSmartObject();
@@ -2640,7 +2671,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (playing || designs.recording) return;
     const steps = action.steps.filter(playable);
     if (steps.length === 0) {
-      notify("info", `“${action.name}” has no steps switched on.`);
+      notify("info", tr("app.nameHasNoStepsSwitchedOn", { name: action.name }));
       return;
     }
     if (transform) commitTransform();
@@ -2648,7 +2679,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const before = designs.mark();
     stopRequested.current = false;
     playbackRef.current = { notes: [] };
-    const end = designs.beginGroup(`Action: ${action.name}`);
+    const end = designs.beginGroup(tr("app.actionName", { name: action.name }));
     let failure: { index: number; label: string; error: string } | null = null;
     let done = 0;
     try {
@@ -2663,7 +2694,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           try {
             error = await runOpRef.current(op);
           } catch (e) {
-            error = e instanceof Error ? e.message : "something went wrong";
+            error = e instanceof Error ? e.message : tr("app.somethingWentWrong");
           }
           error ??= playbackRef.current?.notes.find((n) => n.tone === "error")?.message ?? null;
           if (error) {
@@ -2685,13 +2716,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       if (changed) designs.undo();
       notify(
         "error",
-        `“${action.name}” stopped at step ${failure.index + 1}, “${failure.label}”: ${failure.error.replace(/\.$/, "")}. ` +
-          (changed ? "The steps before it were undone, so the document is as it was." : "Nothing was changed.")
+        tr("app.nameStoppedAtStepIndexLabel", { name: action.name, index: failure.index + 1, label: failure.label, error: failure.error.replace(/\.$/, ""), changed })
       );
     } else if (done < steps.length) {
-      notify("info", `Stopped “${action.name}” after ${done} of ${steps.length} steps. Undo takes back what it did.`);
+      notify("info", tr("app.stoppedNameAfterDoneOfCount", { name: action.name, done, count: steps.length }));
     } else {
-      notify("info", changed ? `Played “${action.name}” (${done} ${done === 1 ? "step" : "steps"}). Undo takes it all back in one step.` : `Played “${action.name}” — it changed nothing here.`);
+      notify("info", changed ? tr("app.playedNameDoneStepUndoTakes", { name: action.name, done }) : tr("app.playedNameItChangedNothingHere", { name: action.name }));
     }
   };
 
@@ -2702,7 +2732,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     newProject: () => setNewProject({}),
     newDesign: (preset: Preset) => {
       addDesign(preset.create());
-      notify("info", `Added "${preset.label}".`);
+      notify("info", tr("app.addedLabel", { label: preset.label }));
     },
     openDesign: (id) => {
       if (!openIds.includes(id)) updateWs({ openDesignIds: [...openIds, id] });
@@ -2713,17 +2743,17 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     importFile: () => importRef.current?.click(),
     exportAll: () => {
       download(exportJson("all"), "label-designs.json");
-      notify("info", "Exported all designs.");
+      notify("info", tr("app.exportedAllDesigns"));
     },
     exportActive: () => {
       const safe = activeDesign.name.replace(/[^\w\- ]+/g, "").trim() || "label-design";
       download(exportJson("active"), `${safe}.json`);
-      notify("info", `Exported "${activeDesign.name}".`);
+      notify("info", tr("app.exportedName", { name: activeDesign.name }));
     },
     duplicateDesign,
     deleteDesign: () => {
       if (state.designs.length <= 1) return;
-      if (window.confirm(`Delete "${activeDesign.name}"? You can undo this with ${"Ctrl+Z"}.`)) {
+      if (window.confirm(tr("app.deleteNameYouCanUndoThis", { name: activeDesign.name }))) {
         deleteDesign(activeDesign.id);
       }
     },
@@ -2755,7 +2785,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     effects: () => effectTarget && openEffects(effectTarget.id),
     addEffect: (kind) => addEffect(kind),
     applyEffectPreset: (key) => applyEffectPreset(key),
-    clearEffects: () => effectTarget && updateEffects(effectTarget.id, () => [], "Clear Effects"),
+    clearEffects: () => effectTarget && updateEffects(effectTarget.id, () => [], tr("app.clearEffects")),
     flip: (axis) => patchSelectedImage((el) => (axis === "x" ? { flipX: !el.flipX } : { flipY: !el.flipY })),
     replaceImage: () => selected?.type === "image" && openPlaceDialog(selected.id),
     setFit: (fit) => patchSelectedImage(() => ({ fit })),
@@ -2765,7 +2795,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     newAdjustmentLayer: (k) => void newAdjustmentLayer(k),
     toggleClip: () => {
       if (selected?.type === "adjustment")
-        patchElement(selected.id, { clip: selected.clip ? undefined : true } as Partial<LabelElement>, selected.clip ? "Release Clipping Mask" : "Create Clipping Mask");
+        patchElement(selected.id, { clip: selected.clip ? undefined : true } as Partial<LabelElement>, selected.clip ? tr("app.releaseClippingMask") : tr("app.createClippingMask"));
     },
     group: groupSelected,
     ungroup: ungroupSelected,
@@ -2802,16 +2832,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     printAnnotated,
     toggleAnnotations,
     toggleSlices,
+    toggleProof,
+    toggleGamutWarning,
+    proofSetup: () => setDialog("proofSetup"),
     exportSlices,
     clearSlices,
     removeSlice,
     clearAnnotations: clearAnnotationKind,
     removeAnnotation: removeOneAnnotation,
-    toggleRulers: () => toggleGuidePref("showRulers", "Rulers"),
-    toggleGuides: () => toggleGuidePref("showGuides", "Guides"),
-    toggleLockGuides: () => toggleGuidePref("locked", "Guides locked"),
-    toggleSnapGuides: () => toggleGuidePref("snap", "Snap to guides"),
-    toggleSmartGuides: () => toggleGuidePref("smart", "Smart guides"),
+    toggleRulers: () => toggleGuidePref("showRulers", tr("common.rulers")),
+    toggleGuides: () => toggleGuidePref("showGuides", tr("common.guides")),
+    toggleLockGuides: () => toggleGuidePref("locked", tr("app.guidesLocked")),
+    toggleSnapGuides: () => toggleGuidePref("snap", tr("common.snapToGuides")),
+    toggleSmartGuides: () => toggleGuidePref("smart", tr("common.smartGuides")),
     newGuide: () => setDialog({ kind: "newGuide" }),
     newGuideLayout: () => setDialog("guideLayout"),
     guidesFromShape,
@@ -2833,6 +2866,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     toggleAutoCompact: () => updateWs((p) => ({ autoCompact: !p.autoCompact })),
     resetWorkspace,
     switchWorkspace: workspaces.switchTo,
+    switchTheme: theme.switchTo,
+    setLanguage: (choice) =>
+      void setLocale(choice).catch(() => notify("error", tr("appearanceDialog.thatLanguageCouldntBeLoaded"))),
     resetLayout: workspaces.reset,
     saveWorkspaceChanges: workspaces.saveChanges,
     newWorkspace: () => setDialog("newWorkspace"),
@@ -2859,7 +2895,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     selectByDescription: () => setDialog("describe"),
     selectAndMask: () => void sel.openRefine(),
     colorRange: () => {
-      if (sel.refine) return notify("info", "Finish Select and Mask first.");
+      if (sel.refine) return notify("info", tr("app.finishSelectAndMaskFirst"));
       void sel.openColorRange();
     },
     modifySelection: (modify) => sel.hasSelection && setDialog({ kind: "modify", modify }),
@@ -2896,7 +2932,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     pathMakeSelection: () => paths.active && setDialog({ kind: "makeSelection", target: paths.active.target }),
     pathFill: () => paths.active && setDialog({ kind: "fillPath", target: paths.active.target }),
     pathStroke: () => paths.active && setDialog({ kind: "strokePath", target: paths.active.target }),
-    makeWorkPath: () => (sel.hasSelection ? setDialog("makeWorkPath") : notify("info", "Make a selection first.")),
+    makeWorkPath: () => (sel.hasSelection ? setDialog("makeWorkPath") : notify("info", tr("app.makeASelectionFirst"))),
     combineShapes,
     mergeShapeComponents: mergeComponentsOfShape,
     selectionFromShapes: () => selectionFromShapes(),
@@ -2931,6 +2967,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     zoomIsFit: zoom === 0,
     snap,
     workspace: ws,
+    themes: theme.themes,
+    activeTheme: theme.active.id,
+    themeModified: theme.modified,
     tool,
     cmd,
     hasPixelSelection: sel.hasSelection,
@@ -2999,12 +3038,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         items,
         label:
           pendingMenu.target === "transform"
-            ? "Transform options"
+            ? tr("app.transformOptions")
             : pendingMenu.target === "layer"
-              ? "Layer actions"
+              ? tr("app.layerActions")
               : pendingMenu.target === "mask"
-                ? "Mask actions"
-                : "Canvas actions",
+                ? tr("app.maskActions")
+                : tr("app.canvasActions"),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3146,7 +3185,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         const next = nextShape(ws.toolDefaults.shape.kind);
         setToolDefaults("shape", { kind: next });
         setTool("shape");
-        notify("info", `Shape tool: ${shapeLabel(next)}`);
+        notify("info", tr("app.shapeToolNext", { next: shapeLabel(next) }));
         return true;
       }
       const def = TOOLS.find((t) => t.id === name);
@@ -3260,6 +3299,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(cmd.toggleRulers);
       case "view.annotations":
         return run(cmd.toggleAnnotations);
+      case "view.proofColors":
+        return run(cmd.toggleProof);
+      case "view.gamutWarning":
+        return run(cmd.toggleGamutWarning);
       case "file.printAnnotations":
         return run(cmd.printAnnotated);
       case "view.guides":
@@ -3339,7 +3382,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (unsaved) {
       notify(
         "error",
-        "This browser's storage is full, so recent changes are not saved. Save the project to a file (File ▸ Save project…), turn autosave on, or delete unused image layers."
+        tr("app.thisBrowsersStorageIsFullSo")
       );
     }
   }, [unsaved, notify]);
@@ -3381,7 +3424,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     patchElements(
       Object.fromEntries(typeLayers.map((el) => [el.id, { typography: patchTypography(el.typography, patch) } as Partial<LabelElement>])),
       `type:${Object.keys(patch).sort().join()}`,
-      "Type settings"
+      tr("app.typeSettings")
     );
   };
 
@@ -3395,7 +3438,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const fontOptions = useMemo(
     () => [
       ...(activeDesign.fonts ?? []).map((font) => ({
-        label: `${font.family} (uploaded)`,
+        label: tr("app.familyUploaded", { family: font.family }),
         value: `"${font.family}", sans-serif`,
       })),
       ...FONT_OPTIONS,
@@ -3424,7 +3467,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return {
           id,
           collapsed: p.collapsed,
-          subtitle: designs.recording ? "recording" : playing ? "playing" : undefined,
+          subtitle: designs.recording ? tr("app.recording") : playing ? tr("app.playing") : undefined,
           content: (
             <ActionsPanel
               recording={
@@ -3458,7 +3501,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onOpacity={(eid, opacity) => patchElement(eid, { opacity: opacity === 100 ? undefined : opacity })}
               onBlendMode={(eid, blendMode) => {
                 const el = activeDesign.elements.find((x) => x.id === eid);
-                if (el) patchElement(eid, { layerStyle: tidyStyle({ ...el.layerStyle, blendMode }) }, "Blending Change");
+                if (el) patchElement(eid, { layerStyle: tidyStyle({ ...el.layerStyle, blendMode }) }, tr("app.blendingChange"));
               }}
               selectedIds={selectedIds}
               onSelectIds={(ids) => {
@@ -3485,7 +3528,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               }}
               onGroup={groupSelected}
               onNewPixelLayer={() => void newPixelLayer()}
-              onNewAdjustment={(e) => openContextMenu(e, fillOrAdjustmentItems(cmd), "New fill or adjustment layer")}
+              onNewAdjustment={(e) => openContextMenu(e, fillOrAdjustmentItems(cmd), tr("common.newFillOrAdjustmentLayer"))}
               onDelete={deleteSelection}
               onEffectToggle={toggleEffect}
               onEffectDuplicate={copyEffect}
@@ -3520,7 +3563,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                     },
                     fx?.enabled ?? true
                   ),
-                  "Effect actions"
+                  tr("app.effectActions")
                 );
               }}
             />
@@ -3531,7 +3574,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           id,
           collapsed: p.collapsed,
           subtitle:
-            selectedCount > 1 ? `${selectedCount} items` : selectedGroup ? "Group" : selected ? undefined : "Label",
+            selectedCount > 1 ? tr("app.selectedcountItems", { selectedCount }) : selectedGroup ? tr("common.group") : selected ? undefined : tr("app.label"),
           content: (
             <Properties
               previewNumber={state.print.startNumber}
@@ -3615,7 +3658,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onAddMask={() => paths.addVectorMask("path")}
               onNew={paths.newPath}
               onDelete={paths.remove}
-              onContextMenu={(event, target) => openContextMenu(event, pathMenuItems(target), "Path actions")}
+              onContextMenu={(event, target) => openContextMenu(event, pathMenuItems(target), tr("app.pathActions"))}
             />
           ),
         };
@@ -3642,7 +3685,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               }}
               onRename={channels.rename}
               onDelete={channels.remove}
-              onContextMenu={(event, source) => openContextMenu(event, channelMenuItems(source), "Channel actions")}
+              onContextMenu={(event, source) => openContextMenu(event, channelMenuItems(source), tr("app.channelActions"))}
             />
           ),
         };
@@ -3650,7 +3693,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return {
           id,
           collapsed: p.collapsed,
-          subtitle: !spelling.settings.enabled ? "off" : spelling.issues.length ? `${spelling.issues.length} to check` : undefined,
+          subtitle: !spelling.settings.enabled ? tr("app.off") : spelling.issues.length ? tr("app.countToCheck", { count: spelling.issues.length }) : undefined,
           content: (
             <SpellingPanel
               design={activeDesign}
@@ -3672,7 +3715,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return {
           id,
           collapsed: p.collapsed,
-          subtitle: animation.playing ? "playing" : animation.frames.length ? `${animation.frames.length} frame${animation.frames.length === 1 ? "" : "s"}` : undefined,
+          subtitle: animation.playing ? tr("app.playing") : animation.frames.length ? tr("app.countFrameFrames", { count: animation.frames.length }) : undefined,
           content: (
             <TimelinePanel
               design={activeDesign}
@@ -3692,7 +3735,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onPlay={animation.play}
               onStop={animation.stop}
               onExport={openGifExport}
-              onContextMenu={(event, frameId) => openContextMenu(event, frameMenuItems(frameId), "Frame actions")}
+              onContextMenu={(event, frameId) => openContextMenu(event, frameMenuItems(frameId), tr("app.frameActions"))}
             />
           ),
         };
@@ -3700,7 +3743,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return {
           id,
           collapsed: p.collapsed,
-          subtitle: typeLayers.length > 1 ? `${typeLayers.length} layers` : typeLayers[0]?.name,
+          subtitle: typeLayers.length > 1 ? tr("app.countLayers", { count: typeLayers.length }) : typeLayers[0]?.name,
           content: (
             <CharacterPanel
               typography={typeLayers[0]?.typography ?? { ...DEFAULT_TYPOGRAPHY, ...ws.toolDefaults.text }}
@@ -3755,7 +3798,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onUndo={cmd.undo}
               onRedo={cmd.redo}
               onClear={() => {
-                if (window.confirm("Clear the undo history? Every step is forgotten and can't be undone.")) purgeHistory();
+                if (window.confirm(tr("app.clearTheUndoHistoryEveryStep"))) purgeHistory();
               }}
             />
           ),
@@ -3764,7 +3807,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return {
           id,
           collapsed: p.collapsed,
-          subtitle: ai.job ? ai.job.label : ai.status === "online" ? undefined : ai.status === "checking" ? "connecting" : "offline",
+          subtitle: ai.job ? ai.job.label : ai.status === "online" ? undefined : ai.status === "checking" ? tr("app.connecting") : tr("app.offline"),
           content: (
             <AiPanel
               ai={ai}
@@ -3785,7 +3828,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return {
           id,
           collapsed: p.collapsed,
-          subtitle: hasMissingFonts ? `${missingFonts.length} missing` : undefined,
+          subtitle: hasMissingFonts ? tr("app.countMissing", { count: missingFonts.length }) : undefined,
           content: (
             <div className="flex flex-col gap-3 p-3.5">
               <FontWarnings warnings={missingFonts} />
@@ -3806,7 +3849,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             <div className="flex flex-col gap-3 p-3.5">
               <div className="grid grid-cols-2 gap-2">
                 <NumberInput
-                  label="Start at"
+                  label={tr("app.startAt")}
                   value={state.print.startNumber}
                   min={0}
                   max={10 ** 9}
@@ -3817,14 +3860,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 />
                 {runData ? (
                   <div className="flex flex-col gap-1.5">
-                    <span className="text-[11px] font-medium text-[var(--text-dim)]">How many</span>
-                    <span className="px-0.5 py-1.5 text-xs text-[var(--text)]" title="One label per row of the CSV">
-                      {runCount} (one per row)
+                    <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("app.howMany")}</span>
+                    <span className="px-0.5 py-1.5 text-xs text-[var(--text)]" title={tr("app.oneLabelPerRowOfThe")}>
+                      {tr("app.runcountOnePerRow", { runCount })}
                     </span>
                   </div>
                 ) : (
                   <NumberInput
-                    label="How many"
+                    label={tr("app.howMany")}
                     value={state.print.count}
                     min={1}
                     max={MAX_COUNT}
@@ -3836,7 +3879,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 )}
               </div>
               <NumberInput
-                label="Gap between labels"
+                label={tr("app.gapBetweenLabels")}
                 suffix="mm"
                 value={state.print.gap}
                 min={0}
@@ -3849,19 +3892,17 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 {runData ? (
                   <>
                     <p className="text-[11px] leading-snug text-[var(--text-dim)]">
-                      <strong className="font-semibold text-[var(--text)]">{runData.fileName}</strong> · {runCount} row
-                      {runCount === 1 ? "" : "s"} · fills {runData.columns.join(", ")}
+                      {trRich("app.filenameRuncountRowFillsColumnsRows", { fileName: runData.fileName, runCount, columns: runData.columns.join(", ") }, { strong: (c) => <strong className="font-semibold text-[var(--text)]">{c}</strong> })}
                     </p>
                     {lostDataLayers > 0 && (
                       <p className="text-[11px] leading-snug text-[var(--danger)]">
-                        {lostDataLayers === 1 ? "A layer" : `${lostDataLayers} layers`} the file filled{" "}
-                        {lostDataLayers === 1 ? "is" : "are"} no longer in the design. Choose columns again.
+                        {tr("app.layersTheFileFilledAreNoLonger", { count: lostDataLayers })}
                       </p>
                     )}
                     <div className="flex gap-2">
-                      <Button onClick={() => setDialog("dataMerge")}>Change…</Button>
-                      <Button variant="danger" onClick={() => setPrint({ data: undefined })} title="Go back to plain sequential numbering">
-                        Remove data
+                      <Button onClick={() => setDialog("dataMerge")}>{tr("app.change")}</Button>
+                      <Button variant="danger" onClick={() => setPrint({ data: undefined })} title={tr("app.goBackToPlainSequentialNumbering")}>
+                        {tr("app.removeData")}
                       </Button>
                     </div>
                   </>
@@ -3869,11 +3910,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   <>
                     <p className="text-[11px] leading-snug text-[var(--text-faint)]">
                       {dataElsewhere
-                        ? `${state.print.data?.fileName} fills “${dataElsewhere.name}”. This design prints the plain numbered run.`
-                        : "Or print one label per row of a spreadsheet, with its columns in your text layers."}
+                        ? tr("app.fileFillsNameThisDesignPrints", { file: state.print.data?.fileName ?? "", name: dataElsewhere.name })
+                        : tr("app.orPrintOneLabelPerRow")}
                     </p>
                     <div className="flex gap-2">
-                      <Button onClick={() => setDialog("dataMerge")}>Labels from CSV…</Button>
+                      <Button onClick={() => setDialog("dataMerge")}>{tr("app.labelsFromCsv")}</Button>
                     </div>
                   </>
                 )}
@@ -3883,22 +3924,22 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   {codeReport.invalid > 0 && (
                     <p>
                       <strong className="font-semibold">
-                        {codeReport.checked === 1 ? "A barcode can't be made" : `${codeReport.invalid} of ${codeReport.checked} labels have a barcode that can't be made`}
+                        {codeReport.checked === 1 ? tr("app.aBarcodeCantBeMade") : tr("app.invalidOfCheckedLabelsHaveA", { invalid: codeReport.invalid, checked: codeReport.checked })}
                       </strong>
-                      : {codeReport.invalid === 1 || codeReport.checked === 1 ? "it prints" : "they print"} without the code.
+                      {tr("app.itPrintsWithoutTheCodeThey", { invalid: codeReport.invalid === 1 || codeReport.checked === 1 })}
                     </p>
                   )}
                   {codeReport.fine > 0 && (
                     <p>
                       <strong className="font-semibold">
-                        {codeReport.checked === 1 ? "A barcode may be too fine to scan" : `${codeReport.fine} of ${codeReport.checked} labels have a barcode that may be too fine to scan`}
+                        {codeReport.checked === 1 ? tr("app.aBarcodeMayBeTooFine") : tr("app.fineOfCheckedLabelsHaveA", { fine: codeReport.fine, checked: codeReport.checked })}
                       </strong>
-                      . Make its layer larger.
+                      {tr("app.makeItsLayerLarger")}
                     </p>
                   )}
                   {codeReport.first && (
                     <p className="text-[var(--text-dim)]">
-                      {codeReport.checked > 1 ? `First on label #${codeReport.first.number}, ` : ""}“{codeReport.first.layer}”: {codeReport.first.message}
+                      {tr("app.layerMessageFirstOnLabelNumber", { number: codeReport.checked > 1 ? codeReport.first.number : "", checked: codeReport.checked, layer: codeReport.first.layer, message: codeReport.first.message })}
                     </p>
                   )}
                 </div>
@@ -3910,12 +3951,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               )}
               <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2">
                 <p className="text-[11px] text-[var(--text-dim)]">
-                  Numbers{" "}
-                  <strong className="font-semibold text-[var(--text)]">{state.print.startNumber}</strong> →{" "}
-                  <strong className="font-semibold text-[var(--text)]">{runEnd}</strong>
+                  {trRich("app.numbersStartnumberRunend", { startNumber: state.print.startNumber, runEnd }, { strong: (c) => <strong className="font-semibold text-[var(--text)]">{c}</strong>, strong2: (c) => <strong className="font-semibold text-[var(--text)]">{c}</strong> })}
                 </p>
                 <p className="mt-1 text-[11px] leading-snug text-[var(--text-faint)]">
-                  Match your browser's paper size and margins to your stock.
+                  {tr("app.matchYourBrowsersPaperSizeAnd")}
                 </p>
               </div>
             </div>
@@ -3928,35 +3967,54 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const hint = transform
     ? transform.mode === "warp"
-      ? "Warp: drag the points to bend the layer, or pick a style in the options bar · Enter applies · Esc cancels"
-      : "Drag a handle to scale (Shift: free, Alt: from centre) · drag outside to rotate · Ctrl-drag a corner to distort, a side to skew · right-click for more · Enter applies · Esc cancels"
+      ? tr("app.warpDragThePointsToBend")
+      : tr("app.dragAHandleToScaleShift")
     : crop
-    ? "Drag the handles to crop · drag inside to reposition · Enter applies · Esc cancels"
+    ? tr("app.dragTheHandlesToCropDrag")
     : cropTool.canvas && cropTool.straighten
-    ? "Straighten: drag a line along something that should be level (or upright) · the picture turns and the crop re-fits · Esc cancels"
+    ? tr("app.straightenDragALineAlongSomething")
     : cropTool.canvas && cropTool.changed
-    ? `Crop: drag the handles, or inside the box to slide it · Alt resizes from the centre · Ctrl-drag straightens · ${ws.toolDefaults.crop.deletePixels ? "pixels outside will be deleted" : "nothing is deleted — what is outside is only hidden"} · Enter applies · Esc resets`
+    ? tr("app.cropDragTheHandlesOrInside", { deletePixels: ws.toolDefaults.crop.deletePixels })
     : channels.targetAlpha && PAINT_TOOLS.includes(effectiveTool)
-      ? `Painting on the "${channels.targetAlpha.name}" channel · white selects, black doesn't · X swaps · click RGB in the Channels panel to paint the picture again`
+      ? tr("app.paintingOnTheNameChannelWhite", { name: channels.targetAlpha.name })
     : heldChannels && PAINT_TOOLS.includes(effectiveTool) && !maskLayer
-      ? `Painting in the ${heldNames} channel${heldChannels.length === 1 ? "" : "s"} only · click RGB in the Channels panel to paint in full colour`
+      ? tr("app.paintingInTheHeldnamesChannelOnly", { heldNames, count: heldChannels.length })
     : maskLayer && (effectiveTool === "brush" || effectiveTool === "eraser")
-      ? `Painting on the mask of "${maskLayer.name}" · white (brush colour) reveals, black hides · X swaps · click the layer name to paint pixels`
+      ? tr("app.paintingOnTheMaskOfName2", { name: maskLayer.name })
       : maskLayer && (effectiveTool === "clone-stamp" || effectiveTool === "spot-heal")
-        ? `Retouching the mask of "${maskLayer.name}" · ${effectiveTool === "clone-stamp" ? "Alt-click to set the source, then paint" : "paint over a spot to heal it"} · click the layer name to retouch its pixels`
+        ? tr("app.retouchingTheMaskOfNameAlt", { name: maskLayer.name, isCloneStamp: effectiveTool === "clone-stamp" })
       : effectiveTool === "move" && !moveTool.autoSelect
-        ? "Auto-select is off: drag anywhere to move the selected layers · Ctrl-click picks a layer · right-click lists the layers under the pointer · Ctrl+T transforms"
+        ? tr("app.autoSelectIsOffDragAnywhere")
         : toolById(effectiveTool).hint;
+
+  /** Colour management in the status bar, while the canvas is proofing or warning: against what, and how many of the design's colours won't print. */
+  const proofStatus = ((): { label: string; title: string; alert: boolean } | null => {
+    if (!colorManaged) return null;
+    const unprintable = designColors(activeDesign).filter((use) => color.check(use.hex)?.inGamut === false).length;
+    const more = tr("app.proofSetupThePrintConditionAnd");
+    if (unprintable > 0) {
+      return {
+        label: tr("app.unprintableColourWontPrintColours", { unprintable }),
+        title: tr("app.aColourInThisDesignCant", { unprintable, name: color.condition.name, more }),
+        alert: true,
+      };
+    }
+    return {
+      label: tr("app.proofPreparingNameGamut", { proof: ws.color.proof, name: color.preparing ? "" : color.condition.name, preparing: color.preparing }),
+      title: tr("app.proofingAgainstNameMoreChecking", { proof: ws.color.proof, name: color.condition.name, more }),
+      alert: false,
+    };
+  })();
 
   /** Autosave in the status bar: where things stand, in a word or two. */
   const autosaveLabel = ((): { label: string; title: string; alert: boolean } | null => {
     const { state: at, savedAt, error } = autosave.status;
-    const more = "Autosave & recovery: settings and earlier versions";
+    const more = tr("app.autosaveRecoverySettingsAndEarlierVersions");
     if (at === "unavailable") return null;
-    if (at === "off") return { label: "Autosave off", title: `Nothing is being saved for you. ${more}`, alert: false };
-    if (at === "error") return { label: "Autosave failed", title: `${error ?? "The last autosave failed."} ${more}`, alert: true };
-    if (at === "saving" || at === "pending") return { label: "Saving…", title: more, alert: false };
-    return savedAt ? { label: `Saved ${formatWhen(savedAt)}`, title: `Autosaved at ${formatWhen(savedAt)}. ${more}`, alert: false } : { label: "Autosave on", title: more, alert: false };
+    if (at === "off") return { label: tr("app.autosaveOff"), title: tr("app.nothingIsBeingSavedForYou", { more }), alert: false };
+    if (at === "error") return { label: tr("app.autosaveFailed"), title: `${error ?? tr("app.theLastAutosaveFailed")} ${more}`, alert: true };
+    if (at === "saving" || at === "pending") return { label: tr("app.saving"), title: more, alert: false };
+    return savedAt ? { label: tr("app.savedSavedat", { savedAt: formatWhen(savedAt) }), title: tr("app.autosavedAtSavedatMore", { savedAt: formatWhen(savedAt), more }), alert: false } : { label: tr("app.autosaveOn"), title: more, alert: false };
   })();
 
   /** Distraction-free: only the canvas. Everything else is hidden, never moved, so it all comes back as it was. */
@@ -3980,7 +4038,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               }}
               onSelect={setTool}
               side={ws.toolbarSide}
-              onStripMenu={(e) => openContextMenu(e, toolbarStripMenu(menuCtx), "Tools")}
+              onStripMenu={(e) => openContextMenu(e, toolbarStripMenu(menuCtx), tr("common.tools"))}
               onContextMenu={(e, t) =>
                 openContextMenu(
                   e,
@@ -3989,28 +4047,28 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                     ? [
                         ...shapeItems(menuCtx, ws.toolDefaults.shape.kind),
                         { kind: "separator" as const },
-                        { label: "Reset tool defaults", onSelect: () => setToolDefaults("shape", DEFAULT_TOOL_DEFAULTS.shape) },
+                        { label: tr("app.resetToolDefaults"), onSelect: () => setToolDefaults("shape", DEFAULT_TOOL_DEFAULTS.shape) },
                       ]
                     : buildToolMenu(menuCtx, t, () =>
                         t === "text" || t === "number" || t === "brush"
                           ? setToolDefaults(t, DEFAULT_TOOL_DEFAULTS[t])
                           : undefined
                       ),
-                  t === "shape" ? "Shapes" : familyOf(t)?.label ?? "Tool actions"
+                  t === "shape" ? tr("common.shapes") : familyOf(t)?.label ?? tr("app.toolActions")
                 )
               }
             />
   ) : null;
 
   return (
-    <>
+    <GamutContext.Provider value={colorManaged ? color.check : null}>
       {/* ---------- Screen UI (hidden when printing) ---------- */}
       <div className="screen-only flex h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
         {/* Hidden inputs. Import comes first: it is the long-standing entry point. */}
         <input
           ref={importRef}
           type="file"
-          aria-label="Import designs or an image as a new design"
+          aria-label={tr("app.importDesignsOrAnImageAs")}
           accept="application/json,.json,.labelproj,image/*"
           className="sr-only"
           tabIndex={-1}
@@ -4023,7 +4081,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         <input
           ref={projectRef}
           type="file"
-          aria-label="Open a project file"
+          aria-label={tr("app.openAProjectFile")}
           accept=".labelproj,application/json,.json"
           className="sr-only"
           tabIndex={-1}
@@ -4036,7 +4094,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         <input
           ref={placeRef}
           type="file"
-          aria-label="Choose images to place"
+          aria-label={tr("app.chooseImagesToPlace")}
           accept="image/*"
           multiple
           className="sr-only"
@@ -4080,11 +4138,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           >
             #
           </span>
-          <h1 className="sr-only">Label Studio</h1>
+          <h1 className="sr-only">{tr("app.labelStudio")}</h1>
           <button
             type="button"
-            title="Home — recent projects and new project"
-            aria-label="Home"
+            title={tr("app.homeRecentProjectsAndNewProject")}
+            aria-label={tr("common.home")}
             onClick={goHome}
             className="flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
           >
@@ -4095,8 +4153,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           <div className="ml-auto flex items-center gap-1">
             <button
               type="button"
-              title={canUndo && undoLabel ? `Undo ${undoLabel} (Ctrl+Z)` : "Undo (Ctrl+Z)"}
-              aria-label="Undo"
+              title={canUndo && undoLabel ? tr("app.undoUndolabelCtrlZ", { undoLabel }) : tr("app.undoCtrlZ")}
+              aria-label={tr("common.undo")}
               disabled={!canUndo && !transform}
               onClick={cmd.undo}
               className="flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:opacity-30"
@@ -4105,8 +4163,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             </button>
             <button
               type="button"
-              title={canRedo && redoLabel ? `Redo ${redoLabel} (Ctrl+Shift+Z)` : "Redo (Ctrl+Shift+Z)"}
-              aria-label="Redo"
+              title={canRedo && redoLabel ? tr("app.redoRedolabelCtrlShiftZ", { redoLabel }) : tr("app.redoCtrlShiftZ")}
+              aria-label={tr("common.redo")}
               disabled={!canRedo && !transform}
               onClick={cmd.redo}
               className="flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:opacity-30"
@@ -4116,19 +4174,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             <span aria-hidden="true" className="mx-1 h-5 w-px bg-[var(--border)]" />
             <button
               type="button"
-              title={theme.prefs.mode === "dark" ? "Switch to light" : "Switch to dark"}
-              aria-label={theme.prefs.mode === "dark" ? "Switch to light" : "Switch to dark"}
+              title={theme.appearance.mode === "light" ? tr("app.switchToDark") : tr("app.switchToLight")}
+              aria-label={theme.appearance.mode === "light" ? tr("app.switchToDark") : tr("app.switchToLight")}
               onClick={theme.toggleMode}
               className="flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             >
-              {theme.prefs.mode === "dark" ? "☀" : "☾"}
+              {theme.appearance.mode === "light" ? "☾" : "☀"}
             </button>
             <WorkspaceSwitcher prefs={ws} items={workspaceItems(menuCtx)} />
-            <Button variant="ghost" onClick={() => setDialog("appearance")} title="Appearance & workspace">
-              Appearance
+            <Button variant="ghost" onClick={() => setDialog("appearance")} title={tr("app.appearanceWorkspace")}>
+              {tr("app.appearance")}
             </Button>
             <Button variant="primary" disabled={printing} onClick={() => void handlePrint()}>
-              {printing ? "Preparing…" : `Print ${runCount}`}
+              {printing ? tr("app.preparing") : tr("app.printRuncount", { runCount })}
             </Button>
           </div>
         </header>
@@ -4137,7 +4195,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         {ws.showOptionsBar && !bare && (
           <OptionsBar
             overflow={ws.optionsBarOverflow}
-            onBarMenu={(e) => openContextMenu(e, optionsBarMenu(menuCtx), "Tool options bar")}
+            onBarMenu={(e) => openContextMenu(e, optionsBarMenu(menuCtx), tr("app.toolOptionsBar"))}
             tool={tool}
             selected={selected}
             selectedCount={alignBoxes.length}
@@ -4305,7 +4363,6 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 snap={snap}
                 fontsReady={fontsReady}
                 tool={effectiveTool}
-                backdrop={ws.canvasBackdrop}
                 viewportRef={viewportRef}
                 crop={crop}
                 onCropChange={(next) => crop && setCrop({ ...crop, crop: next })}
@@ -4336,6 +4393,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 canvasCrop={cropTool.canvas}
                 viewFilter={viewFilterCss(channels.view.shown)}
                 channelOverlays={channelOverlays}
+                proof={colorManaged ? { table: color.table, proof: ws.color.proof, gamut: ws.color.gamutWarning, warning: ws.color.warningColor } : null}
                 selection={{
                   outline: sel.outline,
                   grid: { width: sel.size.width, height: sel.size.height },
@@ -4367,8 +4425,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   onChange: setGuides,
                   onShow: () => setGuidePrefs({ showGuides: true }),
                   onEdit: (id) => setDialog({ kind: "newGuide", editId: id }),
-                  onGuideMenu: (e, id) => openContextMenu(e, guideMenuItems(menuCtx, id), "Guide"),
-                  onRulerMenu: (e) => openContextMenu(e, rulerMenuItems(menuCtx), "Rulers"),
+                  onGuideMenu: (e, id) => openContextMenu(e, guideMenuItems(menuCtx, id), tr("app.guide")),
+                  onRulerMenu: (e) => openContextMenu(e, rulerMenuItems(menuCtx), tr("common.rulers")),
                 }}
                 colorRange={sel.colorRange ? { eyedropper: sel.colorRange.eyedropper, onSample: sel.sampleColorRange } : null}
                 slices={{
@@ -4377,7 +4435,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   selected: sliceSelected,
                   onSelect: setSlicePick,
                   onChange: setSlices,
-                  onMenu: (e, id) => openContextMenu(e, sliceMenuItems(menuCtx, id), "Slice"),
+                  onMenu: (e, id) => openContextMenu(e, sliceMenuItems(menuCtx, id), tr("app.slice")),
                 }}
                 annotations={{
                   data: annotations,
@@ -4385,7 +4443,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   selected: annotationSelected,
                   onSelect: setAnnotationPick,
                   onChange: setAnnotations,
-                  onMenu: (e, ref) => openContextMenu(e, annotationMenuItems(menuCtx, ref), "Annotation"),
+                  onMenu: (e, ref) => openContextMenu(e, annotationMenuItems(menuCtx, ref), tr("app.annotation")),
                 }}
               />
               {/* What is rendering in the background, over a corner of the canvas — never over a panel. */}
@@ -4417,19 +4475,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               {designs.recording && recordTarget.current && (
                 <div
                   role="status"
-                  aria-label="Recording an action"
+                  aria-label={tr("app.recordingAnAction")}
                   className="pointer-events-auto absolute left-3 top-3 z-30 flex items-center gap-1.5 rounded-[10px] border border-[var(--danger)] bg-[var(--surface)] py-1 pl-2.5 pr-1 shadow-2xl"
                 >
                   <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-[var(--danger)]" />
                   <span className="text-[11px] font-medium text-[var(--text)]">
-                    Recording “{recordTarget.current.name}” · {liveSteps.length} {liveSteps.length === 1 ? "step" : "steps"}
+                    {tr("app.recordingNameCountStepSteps", { name: recordTarget.current.name, count: liveSteps.length })}
                   </span>
                   <button
                     type="button"
                     onClick={() => stopRecording(true)}
                     className="inline-flex h-6 items-center gap-1 rounded-[6px] bg-[var(--accent)] px-2 text-[11px] font-medium text-[var(--accent-text)] hover:brightness-110"
                   >
-                    <Icon name="stop" size={9} /> Stop
+                    <Icon name="stop" size={9} /> {tr("app.stop")}
                   </button>
                 </div>
               )}
@@ -4498,6 +4556,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             onMemory={() => openMemory("usage")}
             autosave={autosaveLabel}
             onAutosave={() => setDialog("autosave")}
+            proof={proofStatus}
+            onProof={() => setDialog("proofSetup")}
           />
         )}
         </>
@@ -4510,7 +4570,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             templates={PRESETS}
             onSavePreset={(label, settings) => {
               const preset = savedPresets.save(label, settings);
-              notify("info", `Saved the preset "${preset.label}".`);
+              notify("info", tr("app.savedThePresetLabel", { label: preset.label }));
               return preset;
             }}
             onDeletePreset={savedPresets.remove}
@@ -4551,7 +4611,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             prefs={ws}
             onSave={(name) => {
               workspaces.saveAs(name);
-              notify("info", `Saved the panels as the workspace “${name}”. Switch back to it from Window ▸ Workspace or the menu bar.`);
+              notify("info", tr("app.savedThePanelsAsWorkspaceName", { name }));
             }}
             onClose={() => setDialog(null)}
           />
@@ -4562,10 +4622,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
         {dialog === "appearance" && (
           <AppearanceDialog
-            theme={theme.prefs}
-            onMode={theme.setMode}
-            onAccent={theme.setAccent}
-            onCustomAccent={theme.setCustomAccent}
+            theme={theme}
             workspace={ws}
             onWorkspace={updateWs}
             onTogglePanel={togglePanel}
@@ -4578,19 +4635,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         {playing && (
           // Playing: the editor waits, so nothing done meanwhile lands in the middle of the action.
           <div className="fixed inset-0 z-[90] flex items-start justify-center bg-black/10 pt-24" onPointerDown={(e) => e.preventDefault()}>
-            <div role="dialog" aria-label="Playing an action" className="flex min-w-[18rem] flex-col gap-2 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 shadow-2xl">
+            <div role="dialog" aria-label={tr("app.playingAnAction")} className="flex min-w-[18rem] flex-col gap-2 rounded-[var(--radius)] border border-[var(--border-strong)] bg-[var(--surface)] p-3 shadow-2xl">
               <span className="flex items-center gap-2 text-[12px] font-semibold text-[var(--text)]">
                 <span aria-hidden="true" className="ai-spinner" />
-                Playing “{playing.name}”
+                {tr("app.playingName", { name: playing.name })}
               </span>
               <span role="status" className="text-[11px] text-[var(--text-dim)]">
-                Step {playing.step} of {playing.total}: {playing.label}
+                {tr("app.stepStepOfTotalLabel", { step: playing.step, total: playing.total, label: playing.label })}
               </span>
               <div className="h-1 overflow-hidden rounded-full bg-[var(--surface-3)]">
                 <div className="h-full bg-[var(--accent)] transition-[width]" style={{ width: `${(playing.step / playing.total) * 100}%` }} />
               </div>
               <span className="flex justify-end">
-                <Button onClick={() => (stopRequested.current = true)}>Stop after this step</Button>
+                <Button onClick={() => (stopRequested.current = true)}>{tr("app.stopAfterThisStep")}</Button>
               </span>
             </div>
           </div>
@@ -4639,6 +4696,16 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               />
             );
           })()}
+        {dialog === "proofSetup" && (
+          <ProofSetupDialog
+            prefs={ws.color}
+            onChange={setColorPrefs}
+            color={color}
+            design={activeDesign}
+            onPullBack={pullColorsBack}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {dialog === "autosave" && (
           <AutosaveDialog
             autosave={autosave}
@@ -4654,7 +4721,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             print={state.print}
             onApply={(data) => {
               setPrint({ data });
-              notify("info", `${data.rows.length} label${data.rows.length === 1 ? "" : "s"} from ${data.fileName}. Nothing prints until you press Print.`);
+              notify("info", tr("app.countLabelFromFilenameNothingPrints", { count: data.rows.length, fileName: data.fileName }));
             }}
             onClose={() => setDialog(null)}
           />
@@ -4725,7 +4792,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         )}
         {typeof dialog === "object" && dialog?.kind === "fillPath" && (
           <FillDialog
-            title="Fill Path"
+            title={tr("app.fillPath3")}
             path
             initial={fillSettings}
             colors={{ foreground: brush.color, background: brush.secondaryColor }}
@@ -4844,7 +4911,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
       {/* ---------- Print output ---------- */}
       <PrintSheet design={activeDesign} print={state.print} fontsReady={fontsReady} annotations={printMarks} />
-    </>
+    </GamutContext.Provider>
   );
 }
 

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 /**
  * The brush engine.
  *
@@ -32,30 +33,30 @@ export type BlendMode =
   | "luminosity";
 
 export const BLEND_MODES: { value: BlendMode; label: string }[] = [
-  { value: "normal", label: "Normal" },
-  { value: "multiply", label: "Multiply" },
-  { value: "screen", label: "Screen" },
-  { value: "overlay", label: "Overlay" },
-  { value: "darken", label: "Darken" },
-  { value: "lighten", label: "Lighten" },
-  { value: "color-dodge", label: "Colour dodge" },
-  { value: "color-burn", label: "Colour burn" },
-  { value: "hard-light", label: "Hard light" },
-  { value: "soft-light", label: "Soft light" },
-  { value: "difference", label: "Difference" },
-  { value: "exclusion", label: "Exclusion" },
-  { value: "hue", label: "Hue" },
-  { value: "saturation", label: "Saturation" },
-  { value: "color", label: "Colour" },
-  { value: "luminosity", label: "Luminosity" },
+  { value: "normal", get label() { return tr("common.normal"); } },
+  { value: "multiply", get label() { return tr("brush.multiply"); } },
+  { value: "screen", get label() { return tr("brush.screen"); } },
+  { value: "overlay", get label() { return tr("common.overlay"); } },
+  { value: "darken", get label() { return tr("common.darken"); } },
+  { value: "lighten", get label() { return tr("brush.lighten"); } },
+  { value: "color-dodge", get label() { return tr("brush.colourDodge"); } },
+  { value: "color-burn", get label() { return tr("brush.colourBurn"); } },
+  { value: "hard-light", get label() { return tr("brush.hardLight"); } },
+  { value: "soft-light", get label() { return tr("brush.softLight"); } },
+  { value: "difference", get label() { return tr("brush.difference"); } },
+  { value: "exclusion", get label() { return tr("brush.exclusion"); } },
+  { value: "hue", get label() { return tr("common.hue"); } },
+  { value: "saturation", get label() { return tr("common.saturation"); } },
+  { value: "color", get label() { return tr("common.colour"); } },
+  { value: "luminosity", get label() { return tr("brush.luminosity"); } },
 ];
 
 export const BRUSH_TIPS: { value: BrushTip; label: string }[] = [
-  { value: "round", label: "Round" },
-  { value: "square", label: "Square" },
-  { value: "chalk", label: "Chalk" },
-  { value: "spray", label: "Spray" },
-  { value: "bristle", label: "Bristle" },
+  { value: "round", get label() { return tr("common.round"); } },
+  { value: "square", get label() { return tr("common.square"); } },
+  { value: "chalk", get label() { return tr("brush.chalk"); } },
+  { value: "spray", get label() { return tr("brush.spray"); } },
+  { value: "bristle", get label() { return tr("brush.bristle"); } },
 ];
 
 export interface BrushSettings {
@@ -178,33 +179,33 @@ export interface BrushPreset {
 
 /** Starting points; picking one keeps the current colours. */
 export const BRUSH_PRESETS: BrushPreset[] = [
-  { key: "hard", label: "Hard round", settings: { tip: "round", hardness: 100, spacing: 8 } },
-  { key: "soft", label: "Soft round", settings: { tip: "round", hardness: 0, spacing: 10 } },
-  { key: "airbrush", label: "Airbrush", settings: { tip: "round", hardness: 0, flow: 8, airbrush: true, size: 80 } },
-  { key: "pencil", label: "Pencil", settings: { tip: "square", hardness: 100, size: 3, spacing: 25, smoothing: 0 } },
+  { key: "hard", get label() { return tr("brush.hardRound"); }, settings: { tip: "round", hardness: 100, spacing: 8 } },
+  { key: "soft", get label() { return tr("brush.softRound"); }, settings: { tip: "round", hardness: 0, spacing: 10 } },
+  { key: "airbrush", get label() { return tr("brush.airbrush"); }, settings: { tip: "round", hardness: 0, flow: 8, airbrush: true, size: 80 } },
+  { key: "pencil", get label() { return tr("brush.pencil"); }, settings: { tip: "square", hardness: 100, size: 3, spacing: 25, smoothing: 0 } },
   {
     key: "calligraphy",
-    label: "Calligraphy",
+    get label() { return tr("brush.calligraphy"); },
     settings: { tip: "round", hardness: 95, roundness: 22, angle: 45, spacing: 4, size: 24 },
   },
   {
     key: "marker",
-    label: "Marker",
+    get label() { return tr("brush.marker"); },
     settings: { tip: "square", hardness: 75, opacity: 70, roundness: 60, blendMode: "multiply", size: 40 },
   },
   {
     key: "chalk",
-    label: "Chalk",
+    get label() { return tr("brush.chalk"); },
     settings: { tip: "chalk", hardness: 60, spacing: 18, angleJitter: 100, sizeJitter: 15, size: 40 },
   },
   {
     key: "spray",
-    label: "Spray",
+    get label() { return tr("brush.spray"); },
     settings: { tip: "spray", hardness: 100, spacing: 30, scatter: 60, count: 3, countJitter: 40, size: 60 },
   },
   {
     key: "bristle",
-    label: "Dry bristle",
+    get label() { return tr("brush.dryBristle"); },
     settings: { tip: "bristle", hardness: 70, spacing: 6, angleFollowsDirection: true, opacityJitter: 20, size: 45 },
   },
 ];

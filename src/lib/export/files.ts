@@ -1,10 +1,12 @@
 /**
  * The bytes of an export that the browser's own encoders don't write: the
  * resolution inside a PNG or JPEG (so it opens at its physical size in print
- * software, not at 72 or 96 DPI), a PDF holding one picture per page, and a
- * zip of several files.
+ * software, not at 72 or 96 DPI), the colour profile inside a PNG, JPEG or
+ * WebP (so its numbers mean one colour everywhere), a PDF holding one
+ * picture per page, and a zip of several files.
  */
 import { crc32 } from "../selection/pixels";
+import { tr } from "../../i18n";
 
 type Part = Uint8Array | Blob;
 // By shape, not `instanceof`: bytes made in another realm (a worker, a frame) are still bytes.
@@ -74,7 +76,7 @@ export const withJpegDpi = (jpeg: Uint8Array, dpi: number): Uint8Array => {
   const view = new DataView(app0.buffer);
   view.setUint16(0, 0xffe0);
   view.setUint16(2, 16);
-  app0.set(ascii("JFIF\0"), 4);
+  app0.set(ascii(tr("export.files.jfif")), 4);
   app0[9] = 1;
   app0[10] = 1; // version 1.1
   app0[11] = 1;
@@ -84,13 +86,191 @@ export const withJpegDpi = (jpeg: Uint8Array, dpi: number): Uint8Array => {
 };
 
 /* -------------------------------------------------------------------------
+ * Colour profile
+ * ---------------------------------------------------------------------- */
+
+const adler32 = (bytes: Uint8Array) => {
+  let a = 1;
+  let b = 0;
+  for (let i = 0; i < bytes.length; i += 1) {
+    a = (a + bytes[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+};
+
+/** Bytes as a zlib stream of stored (uncompressed) blocks: what a PNG's profile chunk must be wrapped in. */
+const zlibStored = (bytes: Uint8Array): Uint8Array => {
+  const parts: Uint8Array[] = [new Uint8Array([0x78, 0x01])];
+  for (let at = 0; at < bytes.length || at === 0; at += 0xffff) {
+    const block = bytes.subarray(at, at + 0xffff);
+    const head = new Uint8Array(5);
+    head[0] = at + 0xffff >= bytes.length ? 1 : 0;
+    head[1] = block.length & 0xff;
+    head[2] = block.length >> 8;
+    head[3] = ~block.length & 0xff;
+    head[4] = (~block.length >> 8) & 0xff;
+    parts.push(head, block);
+  }
+  const sum = new Uint8Array(4);
+  new DataView(sum.buffer).setUint32(0, adler32(bytes));
+  parts.push(sum);
+  return concat(parts);
+};
+
+/** Chunks that say what a PNG's colours are: the profile replaces them all. */
+const PNG_COLOUR_CHUNKS = ["iCCP", "sRGB", "gAMA", "cHRM"];
+
+/**
+ * A PNG carrying an ICC profile (an iCCP chunk, straight after the header:
+ * it has to come before the pixels). Anything it already said about its
+ * colours is replaced. Anything that is not a PNG comes back as it was.
+ */
+export const withPngProfile = (png: Uint8Array, profile: Uint8Array, name: string): Uint8Array => {
+  if (png.length < AFTER_IHDR || PNG_SIGNATURE.some((b, i) => png[i] !== b) || !matches(png, 12, "IHDR")) return png;
+  // 1–79 Latin-1 characters, a zero, the compression method (0), the stream.
+  const label = ascii(name.replace(/[^\x20-\x7e]/g, "").trim().slice(0, 79) || tr("export.files.iccProfile"));
+  const stream = zlibStored(profile);
+  const length = label.length + 2 + stream.length;
+  const chunk = new Uint8Array(12 + length);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, length);
+  chunk.set(ascii("iCCP"), 4);
+  chunk.set(label, 8);
+  chunk.set(stream, 8 + label.length + 2);
+  view.setUint32(8 + length, crc32(chunk, 4, 8 + length));
+
+  const source = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  const parts: Uint8Array[] = [png.subarray(0, AFTER_IHDR), chunk];
+  for (let at = AFTER_IHDR; at + 12 <= png.length; ) {
+    const end = at + 12 + source.getUint32(at);
+    if (end > png.length) return png;
+    if (!PNG_COLOUR_CHUNKS.some((type) => matches(png, at + 4, type))) parts.push(png.subarray(at, end));
+    at = end;
+  }
+  return concat(parts);
+};
+
+const JPEG_PROFILE_TAG = "ICC_PROFILE\0";
+/** A JPEG segment holds 65 533 bytes; the tag and two counters take 14 of them. */
+const JPEG_PROFILE_PIECE = 0xffff - 2 - 14;
+
+/**
+ * A JPEG carrying an ICC profile (APP2 segments, as many as it takes, after
+ * the JFIF header). A profile already there is replaced.
+ */
+export const withJpegProfile = (jpeg: Uint8Array, profile: Uint8Array): Uint8Array => {
+  if (jpeg.length < 4 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return jpeg;
+  const view = new DataView(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength);
+  // The segments before the picture itself, without any profile among them.
+  const kept: Uint8Array[] = [];
+  let at = 2;
+  let after = 0;
+  while (at + 4 <= jpeg.length && jpeg[at] === 0xff && jpeg[at + 1] >= 0xe0 && jpeg[at + 1] <= 0xef) {
+    const end = at + 2 + view.getUint16(at + 2);
+    if (end > jpeg.length) return jpeg;
+    const isProfile = jpeg[at + 1] === 0xe2 && matches(jpeg, at + 4, JPEG_PROFILE_TAG);
+    if (!isProfile) kept.push(jpeg.subarray(at, end));
+    // The profile goes after JFIF, which must stay first.
+    if (jpeg[at + 1] === 0xe0 && at === 2) after = 1;
+    at = end;
+  }
+  const count = Math.ceil(profile.length / JPEG_PROFILE_PIECE);
+  if (count < 1 || count > 255) return jpeg;
+  const pieces: Uint8Array[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const data = profile.subarray(i * JPEG_PROFILE_PIECE, (i + 1) * JPEG_PROFILE_PIECE);
+    const segment = new Uint8Array(4 + 14 + data.length);
+    const sv = new DataView(segment.buffer);
+    sv.setUint16(0, 0xffe2);
+    sv.setUint16(2, 2 + 14 + data.length);
+    segment.set(ascii(JPEG_PROFILE_TAG), 4);
+    segment[16] = i + 1;
+    segment[17] = count;
+    segment.set(data, 18);
+    pieces.push(segment);
+  }
+  return concat([jpeg.subarray(0, 2), ...kept.slice(0, after), ...pieces, ...kept.slice(after), jpeg.subarray(at)]);
+};
+
+const riffChunk = (type: string, data: Uint8Array): Uint8Array => {
+  const out = new Uint8Array(8 + data.length + (data.length & 1));
+  out.set(ascii(type), 0);
+  new DataView(out.buffer).setUint32(4, data.length, true);
+  out.set(data, 8);
+  return out;
+};
+
+/**
+ * A WebP carrying an ICC profile: the file in its extended layout (a VP8X
+ * header saying what it holds), with the profile ahead of the picture.
+ */
+export const withWebpProfile = (webp: Uint8Array, profile: Uint8Array): Uint8Array => {
+  if (webp.length < 30 || !matches(webp, 0, "RIFF") || !matches(webp, 8, "WEBP")) return webp;
+  const view = new DataView(webp.buffer, webp.byteOffset, webp.byteLength);
+  const chunks: { type: string; bytes: Uint8Array }[] = [];
+  for (let at = 12; at + 8 <= webp.length; ) {
+    const size = view.getUint32(at + 4, true);
+    const end = Math.min(webp.length, at + 8 + size + (size & 1));
+    chunks.push({ type: String.fromCharCode(webp[at], webp[at + 1], webp[at + 2], webp[at + 3]), bytes: webp.subarray(at, end) });
+    at = end;
+  }
+  const first = chunks[0];
+  if (!first) return webp;
+  let vp8x: Uint8Array;
+  let rest = chunks;
+  if (first.type === "VP8X" && first.bytes.length >= 18) {
+    vp8x = new Uint8Array(first.bytes);
+    rest = chunks.slice(1).filter((c) => c.type !== "ICCP");
+  } else {
+    // A plain file: its size and whether it has transparency are in the picture's own header.
+    let width: number;
+    let height: number;
+    let alpha = false;
+    const d = first.bytes;
+    if (first.type === "VP8 " && d.length >= 18 && d[11] === 0x9d && d[12] === 0x01 && d[13] === 0x2a) {
+      width = (d[14] | (d[15] << 8)) & 0x3fff;
+      height = (d[16] | (d[17] << 8)) & 0x3fff;
+    } else if (first.type === "VP8L" && d.length >= 13 && d[8] === 0x2f) {
+      const bits = d[9] | (d[10] << 8) | (d[11] << 16) | (d[12] << 24);
+      width = (bits & 0x3fff) + 1;
+      height = ((bits >> 14) & 0x3fff) + 1;
+      alpha = ((bits >> 28) & 1) === 1;
+    } else return webp;
+    const body = new Uint8Array(10);
+    body[0] = alpha ? 0x10 : 0;
+    body[4] = (width - 1) & 0xff;
+    body[5] = ((width - 1) >> 8) & 0xff;
+    body[6] = ((width - 1) >> 16) & 0xff;
+    body[7] = (height - 1) & 0xff;
+    body[8] = ((height - 1) >> 8) & 0xff;
+    body[9] = ((height - 1) >> 16) & 0xff;
+    vp8x = riffChunk("VP8X", body);
+  }
+  vp8x[8] |= 0x20; // has a colour profile
+  const body = concat([ascii("WEBP"), vp8x, riffChunk("ICCP", profile), ...rest.map((c) => c.bytes)]);
+  const head = new Uint8Array(8);
+  head.set(ascii("RIFF"), 0);
+  new DataView(head.buffer).setUint32(4, body.length, true);
+  return concat([head, body]);
+};
+
+/** A picture file of this type carrying the profile; a type with no place for one comes back as it was. */
+export const withProfile = (bytes: Uint8Array, mime: string, profile: Uint8Array, name: string): Uint8Array =>
+  mime === "image/png"
+    ? withPngProfile(bytes, profile, name)
+    : mime === "image/jpeg"
+      ? withJpegProfile(bytes, profile)
+      : mime === "image/webp"
+        ? withWebpProfile(bytes, profile)
+        : bytes;
+
+/* -------------------------------------------------------------------------
  * PDF
  * ---------------------------------------------------------------------- */
 
-export interface PdfPage {
-  /** A baseline RGB JPEG, as a canvas writes it. */
-  jpeg: Part;
-  /** The JPEG's pixels. */
+interface PdfPageSize {
+  /** The picture's pixels. */
   width: number;
   height: number;
   /** The page it fills, edge to edge. */
@@ -98,7 +278,30 @@ export interface PdfPage {
   heightMm: number;
 }
 
+export type PdfPage = PdfPageSize &
+  (
+    | {
+        /** A baseline RGB JPEG, as a canvas writes it. */
+        jpeg: Part;
+      }
+    | {
+        /** Process colour: rows of C M Y K bytes (255 is full ink), as a zlib stream. */
+        cmyk: Part;
+      }
+  );
+
+/** What a PDF says about the colours of its pictures. */
+export interface PdfColor {
+  /** The ICC profile the pictures' numbers are in: sRGB for JPEG pages, the press's for CMYK pages. Without it they are "device" colour: whatever the reader assumes. */
+  profile?: Uint8Array;
+  /** The printing the file is made for (a PDF/X output intent): a registered name such as "FOGRA39", or the profile's own. */
+  condition?: { identifier: string; info: string; registered: boolean };
+}
+
 const pt = (mm: number) => String(Math.round(((mm * 72) / 25.4) * 1000) / 1000);
+
+/** Text as a PDF string: plain ASCII, with the characters that mean something escaped. */
+const pdfString = (value: string) => `(${value.replace(/[^\x20-\x7e]/g, "").replace(/[\\()]/g, "\\$&")})`;
 
 /**
  * A PDF with one page per picture, each page exactly the picture's physical
@@ -106,7 +309,7 @@ const pt = (mm: number) => String(Math.round(((mm * 72) / 25.4) * 1000) / 1000);
  * Returned in pieces (ready for `new Blob(parts)`), so the pictures are never
  * copied.
  */
-export const pdfParts = (pages: PdfPage[]): Part[] => {
+export const pdfParts = (pages: PdfPage[], color: PdfColor = {}): Part[] => {
   const parts: Part[] = [];
   const offsets: number[] = [];
   let length = 0;
@@ -129,9 +332,15 @@ export const pdfParts = (pages: PdfPage[]): Part[] => {
   push("%PDF-1.4\n");
   // A comment of high bytes marks the file as binary for anything that sniffs it.
   push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
-  // 1: catalog, 2: page tree, then page / contents / picture for each page.
+  // 1: catalog, 2: page tree, then page / contents / picture for each page, then the colour profile if there is one.
   const pageId = (i: number) => 3 + i * 3;
-  object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  const profileId = color.profile ? 3 + pages.length * 3 : 0;
+  const process = pages.some((page) => "cmyk" in page);
+  const intent = color.condition
+    ? ` /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier ${pdfString(color.condition.identifier)} /Info ${pdfString(color.condition.info)}` +
+      `${color.condition.registered ? " /RegistryName (http://www.color.org)" : ""}${profileId && process ? ` /DestOutputProfile ${profileId} 0 R` : ""} >>]`
+    : "";
+  object(1, `<< /Type /Catalog /Pages 2 0 R${intent} >>`);
   object(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageId(i)} 0 R`).join(" ")}] /Count ${pages.length} >>`);
   pages.forEach((page, i) => {
     const id = pageId(i);
@@ -143,13 +352,16 @@ export const pdfParts = (pages: PdfPage[]): Part[] => {
     );
     const draw = ascii(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`);
     object(id + 1, `<< /Length ${draw.length} >>`, draw);
+    const data = "cmyk" in page ? page.cmyk : page.jpeg;
+    const space = profileId ? `[/ICCBased ${profileId} 0 R]` : "cmyk" in page ? "/DeviceCMYK" : "/DeviceRGB";
     object(
       id + 2,
-      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${sizeOf(page.jpeg)} >>`,
-      page.jpeg
+      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace ${space} /BitsPerComponent 8 /Filter ${"cmyk" in page ? "/FlateDecode" : "/DCTDecode"} /Length ${sizeOf(data)} >>`,
+      data
     );
   });
-  const count = 3 + pages.length * 3;
+  if (color.profile) object(profileId, `<< /N ${process ? 4 : 3} /Alternate ${process ? "/DeviceCMYK" : "/DeviceRGB"} /Length ${color.profile.length} >>`, color.profile);
+  const count = 3 + pages.length * 3 + (color.profile ? 1 : 0);
   const xref = length;
   push(`xref\n0 ${count}\n0000000000 65535 f \n`);
   for (let id = 1; id < count; id += 1) push(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);

@@ -8,6 +8,7 @@
 import type { AiApi } from "./ai/useAi";
 import type { Pixels } from "./filters";
 import { decodeToGray, encodeRgbaPng } from "./selection/pixels";
+import { tr } from "../i18n";
 
 export interface FaceBox {
   x: number;
@@ -83,10 +84,10 @@ export const liquifyFaceFinder = (ai: AiApi): ((img: Pixels) => Promise<FaceBox[
       flat[i + 2] = img.data[i + 2] * a + 255 * (1 - a);
       flat[i + 3] = 255;
     }
-    const out = await ai.run("segment_text", { image: encodeRgbaPng({ width: img.width, height: img.height, data: flat }), prompt: "face" }, "Liquify: Detect faces");
+    const out = await ai.run("segment_text", { image: encodeRgbaPng({ width: img.width, height: img.height, data: flat }), prompt: "face" }, tr("liquifyAi.liquifyDetectFaces"));
     if (out.found === false) return [];
     const gray = await decodeToGray(out.mask, img.width, img.height);
-    if (!gray) throw new Error("The AI server returned a mask this browser could not read.");
+    if (!gray) throw new Error(tr("liquifyAi.theAiServerReturnedAMask"));
     return maskBoxes(gray, img.width, img.height);
   };
 };

@@ -6,6 +6,8 @@ import type { PointSnap, Pt } from "../lib/annotations/model";
 import { clampToLabel, MAX_SLICES, MIN_SLICE_MM, readingOrder, sliceLabel } from "../lib/slices";
 import { fromMm, newId, round } from "../lib/units";
 import { track } from "../lib/track";
+import { tr } from "../i18n";
+import { numberText } from "../i18n/format";
 
 /** The slices on the canvas: what there is, and what changing them does. */
 export interface CanvasSlices {
@@ -162,7 +164,7 @@ export const useSliceTool = ({
           cur?.onSelect(null);
           return;
         }
-        commit(drawn, "slice-add", "New Slice");
+        commit(drawn, "slice-add", tr("sliceTool.newSlice"));
         cur?.onSelect(drawn.id);
       }
     );
@@ -200,7 +202,7 @@ export const useSliceTool = ({
       },
       () => {
         setDraft(null);
-        if (moved) commit(moved, `slice-move-${slice.id}`, "Move Slice");
+        if (moved) commit(moved, `slice-move-${slice.id}`, tr("sliceTool.moveSlice"));
       }
     );
   };
@@ -228,7 +230,7 @@ export const useSliceTool = ({
       },
       () => {
         setDraft(null);
-        if (resized) commit(resized, `slice-resize-${slice.id}`, "Resize Slice");
+        if (resized) commit(resized, `slice-resize-${slice.id}`, tr("sliceTool.resizeSlice"));
       }
     );
   };
@@ -252,7 +254,7 @@ export const useSliceTool = ({
         c.onChange(
           c.data.filter((s) => s.id !== slice.id),
           `slice-remove:${Date.now()}`,
-          "Delete Slice"
+          tr("sliceTool.deleteSlice")
         );
       } else if (event.key === "Escape") c.onSelect(null);
       else if (nudge[event.key]) {
@@ -264,7 +266,7 @@ export const useSliceTool = ({
         c.onChange(
           c.data.map((s) => (s.id === slice.id ? { ...s, x: round(x, 3), y: round(y, 3) } : s)),
           `slice-nudge-${slice.id}`,
-          "Nudge Slice"
+          tr("sliceTool.nudgeSlice")
         );
       } else return;
       event.preventDefault();
@@ -282,7 +284,7 @@ export const useSliceTool = ({
     if (draft) list = list.some((s) => s.id === draft.id) ? list.map((s) => (s.id === draft.id ? draft : s)) : [...list, draft];
     const ordered = readingOrder(list);
     const count = ordered.length;
-    const fmt = (mm: number) => `${round(fromMm(mm, unit), unit === "cm" ? 2 : 1)}`;
+    const fmt = (mm: number) => numberText(round(fromMm(mm, unit), unit === "cm" ? 2 : 1));
     const menu = (id: string) => (e: React.MouseEvent) => {
       if (!active || !slices.onMenu) return;
       e.preventDefault();
@@ -317,13 +319,13 @@ export const useSliceTool = ({
                 strokeDasharray={picked || live ? undefined : "5 3"}
                 pointerEvents={active ? "all" : "none"}
                 role={active ? "button" : undefined}
-                aria-label={active ? `Slice ${name}` : undefined}
+                aria-label={active ? tr("sliceTool.sliceName", { name }) : undefined}
                 aria-pressed={active ? picked : undefined}
                 style={{ cursor: active ? "move" : undefined }}
                 onPointerDown={active ? (e) => pressSlice(e, s) : undefined}
                 onContextMenu={menu(s.id)}
               >
-                {active && <title>Drag to move · Alt-drag to draw a slice over it · Delete removes</title>}
+                {active && <title>{tr("sliceTool.dragToMoveAltDragDraw")}</title>}
               </rect>
               <rect x={x + 1} y={y + 1} width={badgeW} height={14} rx={2} fill={colour} pointerEvents="none" />
               <text x={x + 5} y={y + 11.5} fontSize={10} fontWeight={600} fill="#ffffff" pointerEvents="none" style={{ fontFamily: "system-ui, sans-serif" }}>
@@ -353,7 +355,7 @@ export const useSliceTool = ({
                     <rect
                       key={hd}
                       role="button"
-                      aria-label={`Resize slice ${name} (${hd})`}
+                      aria-label={tr("sliceTool.resizeSliceNameHd", { name, hd })}
                       x={hx - HANDLE}
                       y={hy - HANDLE}
                       width={HANDLE * 2}

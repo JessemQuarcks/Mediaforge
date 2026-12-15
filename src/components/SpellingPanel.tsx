@@ -14,6 +14,7 @@ import { SPELL_LANGUAGES, issueContext, issueId, languageLabel } from "../lib/sp
 import { addUserWords, exportUserWords, removeUserWord, setIgnoreUppercase, splitWords } from "../lib/spelling/userDictionary";
 import { Button } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 export interface SpellingPanelProps {
   design: LabelDesign;
@@ -54,8 +55,8 @@ const WordList = ({ label, words, empty, onRemove }: { label: string; words: str
           <span className="max-w-[10rem] truncate">{w}</span>
           <button
             type="button"
-            aria-label={`Remove ${w}`}
-            title="Remove"
+            aria-label={tr("spellingPanel.removeW", { w })}
+            title={tr("common.remove")}
             onClick={() => onRemove(w)}
             className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-faint)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
           >
@@ -91,32 +92,32 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
     const result = addUserWords(words);
     if (!result.ok) return notify("error", result.message);
     setAdding("");
-    if (result.added.length < words.length) notify("info", `${words.length - result.added.length} of those were in the custom dictionary already.`);
+    if (result.added.length < words.length) notify("info", tr("spellingPanel.countOfThoseWereInThe", { count: words.length - result.added.length }));
   };
 
   const summary =
     status === "off"
-      ? "Spell check is off for this design."
+      ? tr("spellingPanel.spellCheckIsOffForThis")
       : status === "error"
-        ? `Spell check couldn't load the ${languageLabel(settings.language)} dictionary.`
+        ? tr("spellingPanel.spellCheckCouldntLoadTheLanguage", { language: languageLabel(settings.language) })
         : status === "loading"
-          ? `Loading the ${languageLabel(settings.language)} dictionary…`
+          ? tr("spellingPanel.loadingTheLanguageDictionary", { language: languageLabel(settings.language) })
           : status === "checking"
-            ? "Checking…"
+            ? tr("common.checking")
             : issues.length === 0
-              ? "No spelling problems."
-              : `${issues.length} ${issues.length === 1 ? "word" : "words"} to review in ${layers} ${layers === 1 ? "layer" : "layers"}.`;
+              ? tr("spellingPanel.noSpellingProblems")
+              : tr("spellingPanel.countWordToReviewInLayers", { count: issues.length, layers });
 
   return (
     <div className="flex flex-col gap-2.5 p-2.5">
       <div className="flex items-center gap-2">
         <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-[11.5px] text-[var(--text)]">
           <input type="checkbox" checked={settings.enabled} onChange={(e) => spelling.setEnabled(e.target.checked)} />
-          <span className="truncate">Check spelling in this design</span>
+          <span className="truncate">{tr("spellingPanel.checkSpellingInThisDesign")}</span>
         </label>
         <select
-          aria-label="Spelling language"
-          title="The dictionary this design is checked against"
+          aria-label={tr("spellingPanel.spellingLanguage")}
+          title={tr("spellingPanel.theDictionaryThisDesignIsChecked")}
           value={settings.language}
           disabled={!settings.enabled}
           onChange={(e) => spelling.setLanguage(e.target.value as SpellLanguage)}
@@ -131,32 +132,32 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
       </div>
 
       <div className="flex items-center gap-2">
-        <p role="status" aria-label="Spelling status" className={`min-w-0 flex-1 text-[11.5px] ${status === "error" ? "text-[var(--danger)]" : "text-[var(--text-dim)]"}`}>
+        <p role="status" aria-label={tr("spellingPanel.spellingStatus")} className={`min-w-0 flex-1 text-[11.5px] ${status === "error" ? "text-[var(--danger)]" : "text-[var(--text-dim)]"}`}>
           {summary}
         </p>
-        {status === "error" && <Button onClick={spelling.retry}>Try again</Button>}
+        {status === "error" && <Button onClick={spelling.retry}>{tr("spellingPanel.tryAgain")}</Button>}
       </div>
       {settings.enabled && (
-        <Button variant={current ? "default" : "primary"} disabled={status === "error"} onClick={spelling.start} title="Go through every word it doesn't know, from the first layer to the last">
-          Check whole document
+        <Button variant={current ? "default" : "primary"} disabled={status === "error"} onClick={spelling.start} title={tr("spellingPanel.goThroughEveryWordItDoesnt")}>
+          {tr("spellingPanel.checkWholeDocument")}
         </Button>
       )}
       {settings.enabled && !underlines && status === "ready" && issues.length > 0 && (
-        <p className={small}>This browser can't underline words on the canvas; the panel still lists them.</p>
+        <p className={small}>{tr("spellingPanel.thisBrowserCantUnderlineWordsOn")}</p>
       )}
 
       {current && ctx && (
-        <section aria-label="Misspelled word" className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-2">
+        <section aria-label={tr("spellingPanel.misspelledWord")} className="flex flex-col gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-2">
           <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-faint)]">
             <span className="min-w-0 truncate" data-testid="spelling-layer">
               {current.layerName}
               {current.field !== "text" && ` (${current.field})`}
-              {hidden && " · hidden layer"}
+              {hidden && tr("spellingPanel.hiddenLayer")}
             </span>
             <span className="flex shrink-0 items-center gap-0.5 tabular-nums">
               <button
                 type="button"
-                aria-label="Previous word"
+                aria-label={tr("spellingPanel.previousWord")}
                 disabled={position <= 0}
                 onClick={spelling.previous}
                 className="flex h-5 w-5 items-center justify-center rounded-[4px] hover:bg-[var(--surface-3)] disabled:opacity-30"
@@ -170,7 +171,7 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
               </span>
               <button
                 type="button"
-                aria-label="Next word"
+                aria-label={tr("spellingPanel.nextWord")}
                 disabled={position >= issues.length - 1}
                 onClick={spelling.next}
                 className="flex h-5 w-5 items-center justify-center rounded-[4px] hover:bg-[var(--surface-3)] disabled:opacity-30"
@@ -187,16 +188,16 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
             {ctx.after}
           </p>
           <div className="flex flex-col gap-1">
-            <span className={small}>Suggestions</span>
+            <span className={small}>{tr("spellingPanel.suggestions")}</span>
             {suggestions === null ? (
-              <span className={small}>Looking…</span>
+              <span className={small}>{tr("spellingPanel.looking")}</span>
             ) : suggestions.length ? (
-              <div role="group" aria-label="Suggestions" className="flex flex-wrap gap-1">
+              <div role="group" aria-label={tr("spellingPanel.suggestions")} className="flex flex-wrap gap-1">
                 {suggestions.map((s) => (
                   <button
                     key={s}
                     type="button"
-                    title={`Change “${current.word}” to “${s}”`}
+                    title={tr("spellingPanel.changeWordToS", { word: current.word, s })}
                     onClick={() => spelling.change(s)}
                     className="rounded-[5px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[11.5px] text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
                   >
@@ -205,13 +206,13 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
                 ))}
               </div>
             ) : (
-              <span className={small}>None. Type the right spelling below, or ignore it.</span>
+              <span className={small}>{tr("spellingPanel.noneTypeTheRightSpellingBelow")}</span>
             )}
           </div>
           <div className="flex items-center gap-1">
             <input
-              aria-label="Change to"
-              placeholder="Change to…"
+              aria-label={tr("spellingPanel.changeTo")}
+              placeholder={tr("spellingPanel.changeTo2")}
               value={changeTo}
               onChange={(e) => setChangeTo(e.target.value)}
               onKeyDown={(e) => {
@@ -219,44 +220,44 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
               }}
               className={`${field} flex-1`}
             />
-            <Button disabled={!changeTo.trim()} onClick={() => spelling.change(changeTo.trim())} title="Change this word">
-              Change
+            <Button disabled={!changeTo.trim()} onClick={() => spelling.change(changeTo.trim())} title={tr("spellingPanel.changeThisWord")}>
+              {tr("spellingPanel.change")}
             </Button>
-            <Button disabled={!changeTo.trim()} onClick={() => spelling.changeAll(changeTo.trim())} title={`Change every “${current.word}” in this design`}>
-              All
+            <Button disabled={!changeTo.trim()} onClick={() => spelling.changeAll(changeTo.trim())} title={tr("spellingPanel.changeEveryWordInThisDesign", { word: current.word })}>
+              {tr("common.all")}
             </Button>
           </div>
           <div className="flex flex-wrap gap-1">
-            <Button onClick={spelling.next} title="Leave it as it is and go on to the next word">
-              Skip
+            <Button onClick={spelling.next} title={tr("spellingPanel.leaveItAsIsAndGo")}>
+              {tr("spellingPanel.skip")}
             </Button>
-            <Button onClick={() => spelling.ignore()} title={`Stop flagging “${current.word}” in this design`}>
-              Ignore
+            <Button onClick={() => spelling.ignore()} title={tr("spellingPanel.stopFlaggingWordInThisDesign", { word: current.word })}>
+              {tr("spellingPanel.ignore")}
             </Button>
-            <Button onClick={() => spelling.addToDictionary()} title={`Add “${current.word}” to the custom dictionary: no design flags it again`}>
-              Add to dictionary
+            <Button onClick={() => spelling.addToDictionary()} title={tr("spellingPanel.addWordToTheCustomDictionary", { word: current.word })}>
+              {tr("spellingPanel.addToDictionary")}
             </Button>
           </div>
         </section>
       )}
       {finished && (
-        <p role="status" aria-label="Spell check finished" className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-[11.5px] text-[var(--text)]">
-          {issues.length ? `End of the document. ${issues.length} skipped ${issues.length === 1 ? "word is" : "words are"} still underlined.` : "Spell check complete: nothing left to look at."}{" "}
+        <p role="status" aria-label={tr("spellingPanel.spellCheckFinished")} className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 text-[11.5px] text-[var(--text)]">
+          {tr("spellingPanel.endOfTheDocumentCountSkipped", { count: issues.length ? issues.length : "", count2: !!(issues.length) })}
           {issues.length > 0 && (
             <button type="button" className="text-[var(--accent)] hover:underline" onClick={spelling.start}>
-              Start again
+              {tr("spellingPanel.startAgain")}
             </button>
           )}
         </p>
       )}
 
       <details className="flex flex-col gap-1.5 border-t border-[var(--border)] pt-2">
-        <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-dim)]">Custom dictionary ({spelling.prefs.words.length})</summary>
-        <p className={`${small} mt-1`}>Brand terms and product names: never flagged in any design or language, whatever their capitals.</p>
+        <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-dim)]">{tr("spellingPanel.customDictionaryCount", { count: spelling.prefs.words.length })}</summary>
+        <p className={`${small} mt-1`}>{tr("spellingPanel.brandTermsAndProductNamesNever")}</p>
         <div className="mt-1 flex items-center gap-1">
           <input
-            aria-label="Add words to the custom dictionary"
-            placeholder="Add words (commas or spaces between)"
+            aria-label={tr("spellingPanel.addWordsToTheCustomDictionary")}
+            placeholder={tr("spellingPanel.addWordsCommasOrSpacesBetween")}
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
             onKeyDown={(e) => {
@@ -265,52 +266,52 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
             className={`${field} flex-1`}
           />
           <Button disabled={!adding.trim()} onClick={() => addWords(adding)}>
-            Add
+            {tr("common.add")}
           </Button>
         </div>
         <div className="mt-1">
-          <WordList label="Custom dictionary" words={spelling.prefs.words} empty="Nothing yet." onRemove={(w) => removeUserWord(w)} />
+          <WordList label={tr("spellingPanel.customDictionary")} words={spelling.prefs.words} empty={tr("spellingPanel.nothingYet")} onRemove={(w) => removeUserWord(w)} />
         </div>
         <div className="mt-1 flex gap-1">
-          <Button onClick={() => fileRef.current?.click()} title="Add the words of a text file, one to a line (or separated by commas)">
-            Import…
+          <Button onClick={() => fileRef.current?.click()} title={tr("spellingPanel.addTheWordsOfAText")}>
+            {tr("common.import2")}
           </Button>
-          <Button disabled={!spelling.prefs.words.length} onClick={() => onSaveFile(exportUserWords(), "custom-dictionary.txt")} title="Save the custom dictionary as a text file, one word to a line">
-            Export…
+          <Button disabled={!spelling.prefs.words.length} onClick={() => onSaveFile(exportUserWords(), "custom-dictionary.txt")} title={tr("spellingPanel.saveTheCustomDictionaryAsA")}>
+            {tr("spellingPanel.export")}
           </Button>
         </div>
         <input
           ref={fileRef}
           type="file"
           hidden
-          aria-label="Custom dictionary file"
+          aria-label={tr("spellingPanel.customDictionaryFile")}
           accept=".txt,.dic,text/plain"
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
             if (!file) return;
-            if (file.size > 1_000_000) return notify("error", "That file is too big to be a word list.");
+            if (file.size > 1_000_000) return notify("error", tr("spellingPanel.thatFileIsTooBigTo"));
             const reader = new FileReader();
             reader.onload = () => {
               // A Hunspell .dic starts with its word count and may carry flags after a slash.
               const words = splitWords(String(reader.result ?? "").replace(/^\d+\s*$/m, "").replace(/\/\S*/g, ""));
               const result = addUserWords(words);
               if (!result.ok) notify("error", result.message);
-              else notify("info", `Added ${result.added.length} ${result.added.length === 1 ? "word" : "words"} to the custom dictionary.`);
+              else notify("info", tr("spellingPanel.addedCountWordToTheCustom", { count: result.added.length }));
             };
             reader.readAsText(file);
           }}
         />
         <label className="mt-1.5 flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text)]">
           <input type="checkbox" checked={spelling.prefs.ignoreUppercase} onChange={(e) => setIgnoreUppercase(e.target.checked)} />
-          Ignore words in CAPITALS (all designs)
+          {tr("spellingPanel.ignoreWordsInCapitalsAllDesigns")}
         </label>
       </details>
 
       <details className="flex flex-col gap-1.5">
-        <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-dim)]">Ignored in this design ({settings.ignored.length})</summary>
+        <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-dim)]">{tr("spellingPanel.ignoredInThisDesignCount", { count: settings.ignored.length })}</summary>
         <div className="mt-1">
-          <WordList label="Ignored in this design" words={settings.ignored} empty="Nothing ignored." onRemove={(w) => spelling.unignore(w)} />
+          <WordList label={tr("spellingPanel.ignoredInThisDesign")} words={settings.ignored} empty={tr("spellingPanel.nothingIgnored")} onRemove={(w) => spelling.unignore(w)} />
         </div>
       </details>
     </div>

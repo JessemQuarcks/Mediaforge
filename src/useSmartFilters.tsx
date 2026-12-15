@@ -70,6 +70,7 @@ import { measureImage, readImageFile } from "./lib/imageFiles";
 import { newId } from "./lib/units";
 import { buildSmartFilterMenu } from "./lib/menus";
 import type { SmartPanelActions } from "./components/SmartObjectPanel";
+import { tr } from "./i18n";
 
 type Designs = ReturnType<typeof useDesigns>;
 
@@ -242,7 +243,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
         `smart-filter-add:${Date.now()}`,
         filterLabel(s)
       ));
-      notify("info", `Added ${filterLabel(s)} as a smart filter on "${el.name}". Switch it off or edit it in the Layers panel.`);
+      notify("info", tr("useSmartFilters.addedSAsASmartFilter", { s: filterLabel(s), name: el.name }));
       return true;
     }
     if (target === "pixels" && (el.type === "raster" || el.type === "image")) {
@@ -251,20 +252,20 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
         // In a worker, with its progress (and Cancel) in the indicator: the editor stays usable while it runs.
         const patch = await withActivity(filterLabel(s), el.name, (io) => filterLayerPixels(el, s, selection, io));
         if (!patch) {
-          notify("error", "Couldn't read this layer's pixels in this browser.");
+          notify("error", tr("useSmartFilters.couldntReadThisLayersPixelsIn"));
           return false;
         }
         // The layer may have been edited, moved or deleted meanwhile: the result is of a picture that is no longer there.
         const now = designRef.current.elements.find((e) => e.id === el.id);
         if (!now || (now.type !== "raster" && now.type !== "image") || now.src !== el.src || now.x !== el.x || now.y !== el.y || now.width !== el.width || now.height !== el.height) {
-          notify("info", `"${el.name}" changed while ${filterLabel(s)} was running, so the filter was not applied.`);
+          notify("info", tr("useSmartFilters.nameChangedWhileSWasRunning", { name: el.name, s: filterLabel(s) }));
           return false;
         }
         rec({ type: "filter", settings: s }, () => designs.patchElement(el.id, patch as Partial<LabelElement>, filterLabel(s)));
         return true;
       } catch (error) {
-        if (isCancelled(error)) notify("info", `${filterLabel(s)} cancelled — "${el.name}" is as it was.`);
-        else notify("error", `${filterLabel(s)} failed: ${error instanceof Error ? error.message : "unknown error"}`);
+        if (isCancelled(error)) notify("info", tr("useSmartFilters.sCancelledNameIsAsIt", { s: filterLabel(s), name: el.name }));
+        else notify("error", tr("useSmartFilters.sFailedMessageUnknownError", { s: filterLabel(s), message: error instanceof Error ? error.message : "", error: error instanceof Error }));
         return false;
       } finally {
         releaseLayerPixels();
@@ -281,15 +282,15 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   const applyRecorded = async (el: LabelElement | null, settings: FilterSettings): Promise<string | null> => {
     if (!el) return "it needs one selected layer";
     const target = filterTarget(el);
-    if (target === "none") return `“${el.name}” has no pixels for ${filterLabel(settings)} to work on`;
-    if (target === "needsConversion") return `“${el.name}” is a ${el.type} layer — record Convert to Smart Object or Rasterize before the filter`;
+    if (target === "none") return tr("useSmartFilters.nameHasNoPixelsForSettings", { name: el.name, settings: filterLabel(settings) });
+    if (target === "needsConversion") return tr("useSmartFilters.nameIsATypeLayerRecord", { name: el.name, type: el.type });
     if (settings.kind === "filterGallery") {
       const avail = filterGalleryAvailability(colorMode);
       if (!avail.ok) return avail.reason;
     }
     // Each run gets its own grain, as it does from the menu.
     const s = "seed" in settings ? ({ ...settings, seed: newSeed() } as FilterSettings) : settings;
-    return (await applyNow(el, s)) ? null : `${filterLabel(settings)} didn’t apply`;
+    return (await applyNow(el, s)) ? null : tr("useSmartFilters.settingsDidntApply", { settings: filterLabel(settings) });
   };
 
   /**
@@ -299,7 +300,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   const galleryReady = (): boolean => {
     const avail = filterGalleryAvailability(colorMode);
     if (avail.ok) return true;
-    if (deps.setColorMode && window.confirm(`${avail.reason}\n\nConvert this design to RGB Color, 8 bits/channel, and continue?`)) {
+    if (deps.setColorMode && window.confirm(tr("useSmartFilters.reasonConvertThisDesignToRgb", { reason: avail.reason }))) {
       deps.setColorMode({ model: "rgb", depth: 8 });
       return true;
     }
@@ -326,7 +327,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   const runFilter = (kind: FilterKind, el: LabelElement | null = single, given?: FilterSettings, tool?: BlurGalleryTool, galleryFilter?: GalleryFilterId) => {
     const target = filterTarget(el);
     if (!el || target === "none") {
-      notify("info", el ? `"${el.name}" has no pixels for a filter to work on.` : "Select one layer to filter.");
+      notify("info", el ? tr("useSmartFilters.nameHasNoPixelsForA", { name: el.name }) : tr("useSmartFilters.selectOneLayerToFilter"));
       return;
     }
     if (kind === "filterGallery" && !galleryReady()) return;
@@ -424,7 +425,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     const f = el?.filters?.find((x) => x.id === filterId);
     if (!el || !f) return;
     if (!filterDef(f.settings.kind).hasDialog) {
-      notify("info", `${filterLabel(f.settings)} has no settings to edit.`);
+      notify("info", tr("useSmartFilters.settingsHasNoToEdit", { settings: filterLabel(f.settings) }));
       return;
     }
     if (f.settings.kind === "filterGallery" && !galleryReady()) return;
@@ -443,7 +444,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     // A warp committed with nothing moved changes nothing: no smart filter, no undo step.
     if (cur.mode === "add" && ((isPuppetWarp(s) && !puppetActive(s)) || (isPerspectiveWarp(s) && !perspectiveActive(s)))) {
       remember(s);
-      notify("info", isPuppetWarp(s) ? "Puppet Warp: no pin was moved, so the layer is as it was." : "Perspective Warp: no corner was moved in the Warp step, so the layer is as it was.");
+      notify("info", isPuppetWarp(s) ? tr("useSmartFilters.puppetWarpNoPinWasMoved") : tr("useSmartFilters.perspectiveWarpNoCornerWasMoved"));
       return;
     }
     if (cur.mode === "edit") {
@@ -553,7 +554,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     const start = () => {
       if (!live) return;
       const draft = session.draft;
-      const job = withActivity(`${filterLabel(draft)} preview`, el.name, ({ signal, onProgress }) => {
+      const job = withActivity(tr("useSmartFilters.draftPreview", { draft: filterLabel(draft) }), el.name, ({ signal, onProgress }) => {
         // Cancel in the indicator stops this preview too.
         signal.addEventListener("abort", () => stop.abort(), { once: true });
         return filterLayerPixels(el, draft, selection, { signal: stop.signal, onProgress, priority: "interactive" });
@@ -668,7 +669,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     const m = smartById(id)?.filterMask;
     if (!m) return;
     const px = await decodeToGray(m.src, m.pxWidth, m.pxHeight);
-    if (!px) return notify("error", "Couldn't read the filter mask in this browser.");
+    if (!px) return notify("error", tr("useSmartFilters.couldntReadTheFilterMaskIn"));
     setFilterMask(id, { ...maskFromPixels(invertPixels(px), m.pxWidth, m.pxHeight), enabled: m.enabled }, "filter-mask-invert");
   };
 
@@ -683,7 +684,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     if (!el?.filterMask) return;
     if (event.shiftKey) return toggleFilterMask(id);
     if (event.ctrlKey || event.metaKey) return deps.loadMaskAsSelection({ ...el, mask: el.filterMask }, event.altKey ? "subtract" : "new");
-    notify("info", "Filter mask: white shows the smart filters, black hides them. Ctrl-click loads it as a selection; Shift-click disables it.");
+    notify("info", tr("useSmartFilters.filterMaskWhiteShowsTheSmart"));
   };
 
   const filterMenu = (event: React.MouseEvent, id: string, filterId: string | null) => {
@@ -711,7 +712,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
         },
         { enabled: f?.enabled, allEnabled: el.filtersEnabled !== false, hasMask: !!el.filterMask, maskEnabled: !!el.filterMask?.enabled }
       ),
-      f ? "Smart filter actions" : "Smart filters actions"
+      f ? tr("useSmartFilters.smartFilterActions") : tr("useSmartFilters.smartFiltersActions")
     );
   };
 
@@ -721,25 +722,25 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   const smartSource = selectedSmart ? findSource(design.smartObjects, selectedSmart.sourceId) : null;
 
   const convertToSmartObject = () => {
-    if (!selectedIds.length) return notify("info", "Select the layers to put in a smart object.");
+    if (!selectedIds.length) return notify("info", tr("useSmartFilters.selectTheLayersToPutIn"));
     const id = rec({ type: "convertToSmartObject" }, () => designs.convertSelectionToSmartObject(selectedIds));
-    if (id) notify("info", "Converted to a smart object. The original layers are kept inside — Layer ▸ Smart Objects ▸ Edit Contents.");
+    if (id) notify("info", tr("useSmartFilters.convertedToASmartObjectThe"));
   };
 
   const rasterize = async (el: LabelElement | null = single) => {
-    if (!el) return notify("info", "Select one layer to rasterize.");
-    if (el.type === "image" || el.type === "raster") return notify("info", `"${el.name}" is already pixels.`);
-    if (isAdjustmentLayer(el)) return notify("info", "Adjustment layers have no pixels of their own to rasterize.");
+    if (!el) return notify("info", tr("useSmartFilters.selectOneLayerToRasterize"));
+    if (el.type === "image" || el.type === "raster") return notify("info", tr("useSmartFilters.nameIsAlreadyPixels", { name: el.name }));
+    if (isAdjustmentLayer(el)) return notify("info", tr("useSmartFilters.adjustmentLayersHaveNoPixelsOf"));
     setBusy(true);
-    const activity = startActivity("Rasterize", { detail: el.name });
+    const activity = startActivity(tr("common.rasterize"), { detail: el.name });
     try {
       const raster = await rasterizeLayer(el, design, number);
       if (!raster) {
-        notify("error", "Couldn't rasterize in this browser.");
+        notify("error", tr("useSmartFilters.couldntRasterizeInThisBrowser"));
         return null;
       }
       rec({ type: "rasterize" }, () => designs.replaceElement(el.id, raster, "rasterize"));
-      notify("info", `Rasterized "${el.name}" into a pixel layer.`);
+      notify("info", tr("useSmartFilters.rasterizedNameIntoAPixelLayer", { name: el.name }));
       return raster;
     } finally {
       activity.end();
@@ -750,15 +751,15 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   const convertToLayers = () => {
     if (!selectedSmart) return;
     const losses = convertLosses(selectedSmart);
-    if (losses.length && !window.confirm(`Convert "${selectedSmart.name}" to layers? Its ${losses.join(", ")} will be discarded.`)) return;
-    if (!designs.smartObjectToLayers(selectedSmart.id)) notify("error", "Couldn't take the layers out (too many layers in this design?).");
+    if (losses.length && !window.confirm(tr("useSmartFilters.convertNameToLayersItsLosses", { name: selectedSmart.name, losses: losses.join(", ") }))) return;
+    if (!designs.smartObjectToLayers(selectedSmart.id)) notify("error", tr("useSmartFilters.couldntTakeTheLayersOutToo"));
   };
 
   const editContents = (id = selectedSmart?.id) => {
     if (!id) return;
     const el = smartById(id);
     if (designs.openSmartContents(id) && el) {
-      notify("info", `Editing the contents of "${el.name}". Every change updates the smart object — close the tab when you're done.`);
+      notify("info", tr("useSmartFilters.editingTheContentsOfNameEvery", { name: el.name }));
     }
   };
 
@@ -777,13 +778,13 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
         width,
         height,
         elements: [
-          { id: newId(), type: "image", name: file.name.replace(/\.[^.]+$/, "") || "Image", x: 0, y: 0, width, height, rotation: 0, visible: true, src, fit: "fill" },
+          { id: newId(), type: "image", name: file.name.replace(/\.[^.]+$/, "") || tr("common.image"), x: 0, y: 0, width, height, rotation: 0, visible: true, src, fit: "fill" },
         ],
         groups: undefined,
       });
-      notify("info", `Replaced the contents of "${el.name}". Its transform and smart filters are kept.`);
+      notify("info", tr("useSmartFilters.replacedTheContentsOfNameIts", { name: el.name }));
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : "Could not read that image.");
+      notify("error", error instanceof Error ? error.message : tr("useSmartFilters.couldNotReadThatImage"));
     }
   };
 
@@ -815,7 +816,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
       if (!selectedSmart || !smartSource) return;
       deps.exportDesign({ ...contentDesign(smartSource, design), id: newId(), name: smartSource.name });
     },
-    resetSmartTransform: () => selectedSmart && smartSource && designs.patchElement(selectedSmart.id, resetTransformPatch(selectedSmart, smartSource), "Reset Transform"),
+    resetSmartTransform: () => selectedSmart && smartSource && designs.patchElement(selectedSmart.id, resetTransformPatch(selectedSmart, smartSource), tr("common.resetTransform")),
     convertToLayers,
     rasterize: () => void rasterize(),
     filter: (kind) => runFilter(kind),
@@ -824,7 +825,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     lastFilter: () => lastFilter && runFilter(lastFilter.kind, single, lastFilter),
     convertForSmartFilters: () => {
       if (!single || isSmartObject(single)) return;
-      if (designs.convertSelectionToSmartObject([single.id])) notify("info", "Converted for smart filters: filters now stay editable.");
+      if (designs.convertSelectionToSmartObject([single.id])) notify("info", tr("useSmartFilters.convertedForSmartFiltersNowStay"));
     },
   };
 
@@ -870,7 +871,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
         type="file"
         accept="image/*"
         hidden
-        aria-label="Replace smart object contents"
+        aria-label={tr("useSmartFilters.replaceSmartObjectContents")}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
@@ -884,8 +885,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           tool={session.tool}
           target={
             session.target === "smart"
-              ? `${session.mode === "edit" ? "Editing the smart filter" : "A smart filter"} on "${sessionEl.name}" — the contents stay untouched`
-              : `Changes the pixels of "${sessionEl.name}"${selection ? " inside the selection" : ""}`
+              ? `${session.mode === "edit" ? tr("useSmartFilters.editingTheSmartFilter") : tr("useSmartFilters.aSmartFilter")} on "${sessionEl.name}" — the contents stay untouched`
+              : tr("useSmartFilters.changesThePixelsOfNameInside", { name: sessionEl.name, selection: !!(selection) })
           }
           sample={sample?.px ?? null}
           sampleScale={sample?.scale}
@@ -904,8 +905,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           settings={session.draft}
           target={
             session.target === "smart"
-              ? `${session.mode === "edit" ? "Editing the smart filter" : "A smart filter"} on "${sessionEl.name}" — the contents stay untouched`
-              : `Changes the pixels of "${sessionEl.name}"${selection ? " inside the selection" : ""}`
+              ? `${session.mode === "edit" ? tr("useSmartFilters.editingTheSmartFilter") : tr("useSmartFilters.aSmartFilter")} on "${sessionEl.name}" — the contents stay untouched`
+              : tr("useSmartFilters.changesThePixelsOfNameInside", { name: sessionEl.name, selection: !!(selection) })
           }
           sample={sample?.px ?? null}
           sampleScale={sample?.scale}
@@ -926,8 +927,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           settings={session.draft}
           target={
             session.target === "smart"
-              ? `${session.mode === "edit" ? "Editing the smart filter" : "A smart filter"} on "${sessionEl.name}" — the contents stay untouched`
-              : `Changes the pixels of "${sessionEl.name}"${selection ? " inside the selection" : ""}`
+              ? `${session.mode === "edit" ? tr("useSmartFilters.editingTheSmartFilter") : tr("useSmartFilters.aSmartFilter")} on "${sessionEl.name}" — the contents stay untouched`
+              : tr("useSmartFilters.changesThePixelsOfNameInside", { name: sessionEl.name, selection: !!(selection) })
           }
           sample={sample?.px ?? null}
           sampleScale={sample?.scale}
@@ -953,8 +954,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           settings={session.draft}
           target={
             session.target === "smart"
-              ? `${session.mode === "edit" ? "Editing the smart filter" : "A smart filter"} on "${sessionEl.name}" — the contents stay untouched, and every edit can be changed later`
-              : `Changes the pixels of "${sessionEl.name}"${selection ? " inside the selection" : ""}`
+              ? `${session.mode === "edit" ? tr("useSmartFilters.editingTheSmartFilter") : tr("useSmartFilters.aSmartFilter")} on "${sessionEl.name}" — the contents stay untouched, and every edit can be changed later`
+              : tr("useSmartFilters.changesThePixelsOfNameInside", { name: sessionEl.name, selection: !!(selection) })
           }
           sample={sample?.px ?? null}
           sampleScale={sample?.scale}
@@ -974,8 +975,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           settings={session.draft}
           target={
             session.target === "smart"
-              ? `${session.mode === "edit" ? "Editing the smart filter" : "A smart filter"} on "${sessionEl.name}" — the contents stay untouched, and the pins can be moved again later`
-              : `Changes the pixels of "${sessionEl.name}"${selection ? " inside the selection" : ""}`
+              ? `${session.mode === "edit" ? tr("useSmartFilters.editingTheSmartFilter") : tr("useSmartFilters.aSmartFilter")} on "${sessionEl.name}" — the contents stay untouched, and the pins can be moved again later`
+              : tr("useSmartFilters.changesThePixelsOfNameInside", { name: sessionEl.name, selection: !!(selection) })
           }
           sample={sample?.px ?? null}
           sampleScale={sample?.scale}
@@ -995,8 +996,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           settings={session.draft}
           target={
             session.target === "smart"
-              ? `${session.mode === "edit" ? "Editing the smart filter" : "A smart filter"} on "${sessionEl.name}" — the contents stay untouched, and the planes can be moved again later`
-              : `Changes the pixels of "${sessionEl.name}"${selection ? " inside the selection" : ""}`
+              ? `${session.mode === "edit" ? tr("useSmartFilters.editingTheSmartFilter") : tr("useSmartFilters.aSmartFilter")} on "${sessionEl.name}" — the contents stay untouched, and the planes can be moved again later`
+              : tr("useSmartFilters.changesThePixelsOfNameInside", { name: sessionEl.name, selection: !!(selection) })
           }
           sample={sample?.px ?? null}
           sampleScale={sample?.scale}
@@ -1016,8 +1017,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           settings={session.draft}
           target={
             session.target === "smart"
-              ? `${session.mode === "edit" ? "Editing the smart filter" : "A smart filter"} on "${sessionEl.name}" — the contents stay untouched`
-              : `Changes the pixels of "${sessionEl.name}"${selection ? " inside the selection" : ""}`
+              ? `${session.mode === "edit" ? tr("useSmartFilters.editingTheSmartFilter") : tr("useSmartFilters.aSmartFilter")} on "${sessionEl.name}" — the contents stay untouched`
+              : tr("useSmartFilters.changesThePixelsOfNameInside", { name: sessionEl.name, selection: !!(selection) })
           }
           sample={sample?.px ?? null}
           sampleScale={sample?.scale}
@@ -1035,7 +1036,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
         <FilterDialog
           key={sessionKey ?? ""}
           settings={session.draft}
-          target={session.target === "smart" ? `Smart filter on "${sessionEl.name}" — the contents stay untouched` : `Changes the pixels of "${sessionEl.name}"${selection ? " inside the selection" : ""}`}
+          target={session.target === "smart" ? tr("useSmartFilters.smartFilterOnNameTheContents", { name: sessionEl.name }) : tr("useSmartFilters.changesThePixelsOfNameInside", { name: sessionEl.name, selection: !!(selection) })}
           sample={sample?.px ?? null}
           sampleScale={sample?.scale}
           sampleFit={sample?.fit}

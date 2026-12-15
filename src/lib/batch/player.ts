@@ -35,6 +35,7 @@ import { convertToSmartObject, isSmartObject, pruneSources } from "../smartObjec
 import { MAX_ELEMENTS } from "../storage";
 import { fitPointText } from "../textLayout";
 import { newId } from "../units";
+import { tr } from "../../i18n";
 
 /** A document as an action sees it: the design, the selected layers and groups, and the pixel selection. */
 export interface BatchDoc {
@@ -133,8 +134,8 @@ const runCommand = async (doc: BatchDoc, c: ActionCommand, opts: PlayOptions): P
     case "filter": {
       if (!one) return NEEDS_LAYER;
       const target = filterTarget(one);
-      if (target === "none") return `“${one.name}” has no pixels for ${filterLabel(c.settings)} to work on`;
-      if (target === "needsConversion") return `“${one.name}” is a ${layerTypeName(one.type)} layer — record Convert to Smart Object or Rasterize before the filter`;
+      if (target === "none") return tr("batch.player.nameHasNoPixelsForSettings", { name: one.name, settings: filterLabel(c.settings) });
+      if (target === "needsConversion") return tr("batch.player.nameIsATypeLayerRecord", { name: one.name, type: layerTypeName(one.type) });
       if (c.settings.kind === "filterGallery") {
         const avail = filterGalleryAvailability(colorModeOf(design));
         if (!avail.ok) return avail.reason;
@@ -145,7 +146,7 @@ const runCommand = async (doc: BatchDoc, c: ActionCommand, opts: PlayOptions): P
         const mask = !one.filterMask ? filterMaskFromSelection(one, doc.selection) : null;
         return patchOne(doc, one.id, { filters: [...(one.filters ?? []), newSmartFilter(s)], ...(mask ? { filterMask: mask } : {}) } as Partial<LabelElement>);
       }
-      if (one.type !== "raster" && one.type !== "image") return `“${one.name}” has no pixels for ${filterLabel(c.settings)} to work on`;
+      if (one.type !== "raster" && one.type !== "image") return tr("batch.player.nameHasNoPixelsForSettings", { name: one.name, settings: filterLabel(c.settings) });
       try {
         // Behind anything the editor itself asks the workers for.
         const patch = await filterLayerPixels(one, s, doc.selection, { signal: opts.signal, priority: "background" });
@@ -156,7 +157,7 @@ const runCommand = async (doc: BatchDoc, c: ActionCommand, opts: PlayOptions): P
       }
     }
     case "fill":
-      return "Fill can’t run in a batch";
+      return tr("batch.player.fillCantRunInABatch");
     case "reselect":
       return "there is no earlier selection to bring back";
     case "selectAll":
@@ -198,7 +199,7 @@ const runCommand = async (doc: BatchDoc, c: ActionCommand, opts: PlayOptions): P
     case "applyMask":
     case "deleteMask": {
       if (!one) return NEEDS_LAYER;
-      if (!one.mask) return `“${one.name}” has no layer mask`;
+      if (!one.mask) return tr("batch.player.nameHasNoLayerMask", { name: one.name });
       if (c.type === "deleteMask") return patchOne(doc, one.id, { mask: undefined });
       if (c.type === "invertMask") {
         const mask = await invertMask(one);
@@ -226,9 +227,9 @@ const runCommand = async (doc: BatchDoc, c: ActionCommand, opts: PlayOptions): P
     case "rasterize": {
       if (!one) return NEEDS_LAYER;
       if (one.type === "image" || one.type === "raster") return doc;
-      if (one.type === "adjustment") return `“${one.name}” is an adjustment layer: it has no pixels of its own to rasterize`;
+      if (one.type === "adjustment") return tr("batch.player.nameIsAnAdjustmentLayerIt", { name: one.name });
       const raster: RasterElement | null = await rasterizeLayer(one, design, opts.number ?? 1);
-      if (!raster) return `“${one.name}” couldn’t be rasterized`;
+      if (!raster) return tr("batch.player.nameCouldntBeRasterized", { name: one.name });
       return { ...doc, design: pruneSources({ ...design, elements: design.elements.map((e) => (e.id === one.id ? raster : e)) }) };
     }
     case "convertToSmartObject": {
@@ -253,7 +254,7 @@ const runCommand = async (doc: BatchDoc, c: ActionCommand, opts: PlayOptions): P
     case "groupLayers": {
       if (doc.selectedIds.length === 0) return NEEDS_LAYERS;
       const layers = layersOf(design);
-      const group: LayerGroup = { id: newId(), name: `Group ${layers.groups.length + 1}`, visible: true, collapsed: false };
+      const group: LayerGroup = { id: newId(), name: tr("batch.player.groupCount", { count: layers.groups.length + 1 }), visible: true, collapsed: false };
       return { ...doc, design: withLayers(design, groupItems(layers, doc.selectedIds, group)), selectedIds: [group.id] };
     }
     case "ungroupLayers": {
@@ -364,9 +365,9 @@ export const playAction = async (doc: BatchDoc, action: ActionDef, opts: PlayOpt
         result = await runOp(current, op, opts);
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") throw e;
-        result = e instanceof Error && e.message ? e.message : "something went wrong";
+        result = e instanceof Error && e.message ? e.message : tr("batch.player.somethingWentWrong");
       }
-      if (typeof result === "string") throw new PlayError(`Step ${index + 1}, “${step.label}”: ${result.replace(/\.$/, "")}.`);
+      if (typeof result === "string") throw new PlayError(tr("batch.player.stepIndexLabelResult", { index: index + 1, label: step.label, result: result.replace(/\.$/, "") }));
       // Point text and its box stay in step, as after any edit in the editor.
       current = result.design === current.design ? result : { ...result, design: fitPointText(current.design, result.design) };
     }

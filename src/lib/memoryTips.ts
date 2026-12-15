@@ -5,6 +5,7 @@
  */
 import type { MemoryReport, Picture } from "./memory";
 import { decodedBytes, formatBytes, printPixels } from "./memory";
+import { tr } from "../i18n";
 
 export type TipAction = "clearHistory" | "clearAlternatives" | "unloadModels" | "scratchSettings";
 
@@ -54,9 +55,9 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "save-failed",
       scope: "app",
       tone: "warn",
-      title: "Browser storage is full — recent changes are not being saved",
+      title: tr("memoryTips.browserStorageIsFullRecentChanges"),
       detail:
-        "Export your work now (File ▸ Export all designs…), then delete projects you no longer need or replace large images with smaller copies.",
+        tr("memoryTips.exportYourWorkNowFileAll"),
     });
   }
 
@@ -66,11 +67,11 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "history-big",
       scope: "app",
       tone: "warn",
-      title: `Undo history is holding ${formatBytes(historyMem)} of images`,
+      title: tr("memoryTips.undoHistoryIsHoldingHistorymemOf", { historyMem: formatBytes(historyMem) }),
       detail: ctx.scratchOn
-        ? `These are the ${ctx.keepRecent} most recent steps (kept in memory for fast undo) or steps waiting for a scratch disk with room. Clearing the history frees it all, but you can no longer undo past this point.`
-        : "Images you replaced or deleted stay in memory so you can undo. Turn on a scratch disk to move old steps out of memory, or clear the history (you can't undo past this point afterwards).",
-      action: { kind: "clearHistory", label: "Clear undo history" },
+        ? tr("memoryTips.theseAreTheKeeprecentMostRecent", { keepRecent: ctx.keepRecent })
+        : tr("memoryTips.imagesYouReplacedOrDeletedStay"),
+      action: { kind: "clearHistory", label: tr("memoryTips.clearUndoHistory") },
     });
   }
 
@@ -79,19 +80,19 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "scratch-full",
       scope: "app",
       tone: "warn",
-      title: "Every scratch disk is full",
-      detail: "Old undo steps are staying in memory. Switch on another drive, free up space, or lower “Keep free on each disk”.",
-      action: { kind: "scratchSettings", label: "Scratch disks…" },
+      title: tr("memoryTips.everyScratchDiskIsFull"),
+      detail: tr("memoryTips.oldUndoStepsAreStayingIn"),
+      action: { kind: "scratchSettings", label: tr("memoryTips.scratchDisks") },
     });
   } else if (!ctx.scratchOn) {
     add({
       id: "scratch-off",
       scope: "app",
       tone: historyMem >= BIG_HISTORY ? "warn" : "suggest",
-      title: "Use a scratch disk for undo history",
+      title: tr("memoryTips.useAScratchDiskForUndo"),
       detail:
-        "With a scratch disk on, all but the most recent undo steps move their images out of memory and are read back only when you undo that far.",
-      action: { kind: "scratchSettings", label: "Scratch disks…" },
+        tr("memoryTips.withAScratchDiskOnAll"),
+      action: { kind: "scratchSettings", label: tr("memoryTips.scratchDisks") },
     });
   }
 
@@ -102,8 +103,8 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: `big-picture-${p.layerId}`,
       scope: "app",
       tone: "warn",
-      title: `“${p.layerName}” in “${p.designName}” is ${p.width} × ${p.height} px (${formatBytes(decodedBytes(p))} on screen)`,
-      detail: `It prints ${Math.round(p.widthMm)} × ${Math.round(p.heightMm)} mm, so ${over.needW} × ${over.needH} px is plenty at 300 dpi. Resize it in a photo app and use Image ▸ Replace image… to swap in the smaller copy.`,
+      title: tr("memoryTips.layernameInDesignnameIsWidthHeight", { layerName: p.layerName, designName: p.designName, width: p.width, height: p.height, p: formatBytes(decodedBytes(p)) }),
+      detail: tr("memoryTips.itPrintsWidthmmHeightmmMmSo", { widthMm: Math.round(p.widthMm), heightMm: Math.round(p.heightMm), needW: over.needW, needH: over.needH }),
     });
     if (tips.filter((t) => t.id.startsWith("big-picture-")).length >= 3) break;
   }
@@ -113,10 +114,10 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "alternatives",
       scope: "app",
       tone: "warn",
-      title: `${r.alternatives.images} unused AI result${r.alternatives.images === 1 ? "" : "s"} kept for flipping (${formatBytes(r.alternatives.chars)})`,
+      title: tr("memoryTips.imagesUnusedAiResultKeptFor", { images: r.alternatives.images, chars: formatBytes(r.alternatives.chars) }),
       detail:
-        "The results you picked stay on their layers. “Generate more” still works afterwards — it rebuilds the request from the layers underneath.",
-      action: { kind: "clearAlternatives", label: "Clear unused results" },
+        tr("memoryTips.theResultsYouPickedStayOn"),
+      action: { kind: "clearAlternatives", label: tr("memoryTips.clearUnusedResults") },
     });
   }
 
@@ -129,8 +130,8 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "designs-big",
       scope: "app",
       tone: "warn",
-      title: `Your ${r.designs.count} projects take ${formatBytes(r.designs.chars)}`,
-      detail: `Every project stays in memory, even with its tab closed. The largest: ${top}. Export the ones you are done with (File ▸ Export this design…) and delete them; you can import them again later.`,
+      title: tr("memoryTips.yourCountProjectsTakeChars", { count: r.designs.count, chars: formatBytes(r.designs.chars) }),
+      detail: tr("memoryTips.everyProjectStaysInMemoryEven", { top }),
     });
   }
 
@@ -140,9 +141,9 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "models-loaded",
       scope: "app",
       tone: "warn",
-      title: `${models.length} AI model${models.length === 1 ? " is" : "s are"} loaded on the AI server`,
-      detail: `${models.map((m) => (m.size ? `${m.name} (${m.size})` : m.name)).join(", ")}. They stay in memory between requests so the next one starts fast; unload them when you are done with AI tools. They load again on next use.`,
-      action: { kind: "unloadModels", label: "Unload models" },
+      title: tr("memoryTips.countAiModelIsLoadedOn", { count: models.length }),
+      detail: tr("memoryTips.modelsTheyStayInMemoryBetween", { models: models.map((m) => (m.size ? `${m.name} (${m.size})` : m.name)).join(", ") }),
+      action: { kind: "unloadModels", label: tr("memoryTips.unloadModels") },
     });
   }
 
@@ -152,8 +153,8 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "ram-low",
       scope: "computer",
       tone: "warn",
-      title: `Only ${formatBytes(sys.available)} of ${formatBytes(sys.total)} memory is free on this computer`,
-      detail: "Close programs you are not using. When memory runs out the computer starts swapping to disk and everything slows down.",
+      title: tr("memoryTips.onlyAvailableOfTotalMemoryIs", { available: formatBytes(sys.available), total: formatBytes(sys.total) }),
+      detail: tr("memoryTips.closeProgramsYouAreNotUsing"),
     });
   }
 
@@ -164,26 +165,26 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "history",
       scope: "app",
       tone: "suggest",
-      title: "Clear the undo history after heavy image work",
-      detail: "Every replaced or erased image stays in the undo history. Once you are happy with a result, clearing it frees that memory.",
-      action: { kind: "clearHistory", label: "Clear undo history" },
+      title: tr("memoryTips.clearTheUndoHistoryAfterHeavy"),
+      detail: tr("memoryTips.everyReplacedOrErasedImageStays"),
+      action: { kind: "clearHistory", label: tr("memoryTips.clearUndoHistory") },
     });
   }
   add({
     id: "resize-before-placing",
     scope: "app",
     tone: "suggest",
-    title: "Resize photos before placing them",
+    title: tr("memoryTips.resizePhotosBeforePlacingThem"),
     detail:
-      "A label rarely needs more than 300 pixels per inch of print: about 1200 px across for a 10 cm label. A phone photo is often 4000 px or more and takes 50–100 MB on screen.",
+      tr("memoryTips.aLabelRarelyNeedsMoreThan"),
   });
   if (!tips.some((t) => t.id === "designs-big")) {
     add({
       id: "delete-projects",
       scope: "app",
       tone: "suggest",
-      title: "Keep only the projects you are working on",
-      detail: "All projects are loaded at start-up, open in a tab or not. Export finished ones and delete them from the editor.",
+      title: tr("memoryTips.keepOnlyTheProjectsYouAre"),
+      detail: tr("memoryTips.allProjectsAreLoadedAtStart"),
     });
   }
   if (r.server) {
@@ -191,8 +192,8 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
       id: "server-flags",
       scope: "app",
       tone: "suggest",
-      title: "Start the AI server with smaller settings",
-      detail: `Run it with --max-loaded 1 to keep only one large model in memory (now ${r.server.maxLoaded}), and --profile lite on computers without a big graphics card${r.server.profile === "lite" ? "" : ` (now “${r.server.profile}”)`}. Generation models range from about 2 GB (SD 1.5) to 34 GB (FLUX) and more.`,
+      title: tr("memoryTips.startTheAiServerWithSmaller"),
+      detail: tr("memoryTips.runItWithMaxLoaded1", { maxLoaded: r.server.maxLoaded, profile: r.server.profile === "lite" ? "" : r.server.profile, isLite: r.server.profile === "lite" }),
     });
   }
 
@@ -202,39 +203,39 @@ export const buildTips = (r: MemoryReport, ctx: TipContext): Tip[] => {
     id: "close-tabs",
     scope: "computer",
     tone: "suggest",
-    title: "Close other browser tabs and heavy programs",
+    title: tr("memoryTips.closeOtherBrowserTabsAndHeavy"),
     detail:
-      "Every tab has its own memory, and so do other image editors, games and virtual machines. Turning on your browser's tab-sleeping feature (Chrome: Settings ▸ Performance ▸ Memory Saver; Edge: Sleeping tabs) helps too.",
+      tr("memoryTips.everyTabHasItsOwnMemory"),
   });
   add({
     id: "restart-browser",
     scope: "computer",
     tone: "suggest",
-    title: "Restart the browser after long sessions",
-    detail: "Browsers do not always give memory back. Your work is saved as you go, so a restart is safe and often frees hundreds of megabytes.",
+    title: tr("memoryTips.restartTheBrowserAfterLongSessions"),
+    detail: tr("memoryTips.browsersDoNotAlwaysGiveMemory"),
   });
   add({
     id: "disk-space",
     scope: "computer",
     tone: "suggest",
-    title: "Keep free space on your drives, and put scratch on the fastest one",
+    title: tr("memoryTips.keepFreeSpaceOnYourDrives"),
     detail:
-      "The operating system swaps to disk when memory runs low and needs free space to do it. Put your fastest drive (an SSD) first in the scratch-disk list and a roomy one after it.",
+      tr("memoryTips.theOperatingSystemSwapsToDisk"),
   });
   add({
     id: "stop-server",
     scope: "computer",
     tone: "suggest",
-    title: "Stop the AI server when you are not using AI tools",
-    detail: "Press Ctrl+C in its terminal. It frees everything the models were using, including graphics-card memory. Note: undo steps kept on its drives are lost when it stops.",
+    title: tr("memoryTips.stopTheAiServerWhenYou"),
+    detail: tr("memoryTips.pressCtrlCInItsTerminal"),
   });
   if (r.server?.gpu) {
     add({
       id: "gpu",
       scope: "computer",
       tone: "suggest",
-      title: "Close other programs that use the graphics card",
-      detail: `Games, video editors and other AI tools share the ${formatBytes(r.server.gpu.total)} on ${r.server.gpu.device}. When it runs short, large models fall back to slower offloading.`,
+      title: tr("memoryTips.closeOtherProgramsThatUseThe"),
+      detail: tr("memoryTips.gamesVideoEditorsAndOtherAi", { total: formatBytes(r.server.gpu.total), device: r.server.gpu.device }),
     });
   }
 

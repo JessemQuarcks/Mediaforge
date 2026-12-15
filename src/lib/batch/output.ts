@@ -12,6 +12,7 @@
 import { zipBlobParts, zipCrc, ZIP_MAX_FILES } from "../export/files";
 import type { ExistsPolicy } from "./plan";
 import { numberedName } from "./plan";
+import { tr } from "../../i18n";
 
 /** A file ready for the user to save: a zip of the batch (or part of it). */
 export interface BatchDownload {
@@ -86,7 +87,7 @@ export const folderDestination = (dir: DirectoryHandle, reserved: ReadonlySet<st
   const taken = new Set<string>();
   return {
     kind: "folder",
-    label: `the folder “${dir.name}”`,
+    label: tr("batch.output.theFolderName", { name: dir.name }),
     write: async (name, blob, policy) => {
       let target = name;
       if (policy !== "overwrite" && (await exists(dir, target))) {
@@ -95,7 +96,7 @@ export const folderDestination = (dir: DirectoryHandle, reserved: ReadonlySet<st
           target = numberedName(name, n);
           const key = target.toLowerCase();
           if (!taken.has(key) && !reserved.has(key) && !(await exists(dir, target))) break;
-          if (n > 9999) throw new Error(`Couldn’t find a free name for “${name}” in the folder.`);
+          if (n > 9999) throw new Error(tr("batch.output.couldntFindAFreeNameFor", { name }));
         }
       }
       taken.add(target.toLowerCase());
@@ -125,7 +126,7 @@ const bytesOf = (blob: Blob): Promise<Uint8Array> => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
-    reader.onerror = () => reject(reader.error ?? new Error("The file couldn’t be read back."));
+    reader.onerror = () => reject(reader.error ?? new Error(tr("batch.output.theFileCouldntBeReadBack")));
     reader.readAsArrayBuffer(blob);
   });
 };
@@ -145,7 +146,7 @@ export const zipDestination = (baseName: string, partBytes = ZIP_PART_BYTES): De
   };
   return {
     kind: "zip",
-    label: "a zip download",
+    label: tr("batch.output.aZipDownload"),
     write: async (name, blob) => {
       if (entries.length > 0 && (bytes + blob.size > partBytes || entries.length >= ZIP_MAX_FILES)) close();
       // The checksum needs the bytes once; after that only the Blob is kept.

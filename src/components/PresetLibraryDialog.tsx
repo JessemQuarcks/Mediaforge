@@ -29,6 +29,7 @@ import { gradientPreviewCss } from "../lib/gradients";
 import { Modal } from "./Dialogs";
 import { Button, inputClass } from "./controls";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 type KindFilter = "all" | PresetKind;
 
@@ -118,21 +119,20 @@ export const PresetPreview = ({ preset }: { preset: LibraryPreset }) => {
   }
 };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The outcome of an import, in a sentence or two. */
 const importSummary = (result: ImportResult, problems: ImportProblem[]): string => {
   const parts: string[] = [];
-  if (result.added) parts.push(`${result.added} added`);
-  if (result.replaced) parts.push(`${result.replaced} replaced`);
-  if (result.skipped) parts.push(`${result.skipped} skipped`);
-  if (result.identical) parts.push(`${result.identical} already in your library, unchanged`);
-  let text = parts.length ? `Import finished: ${parts.join(", ")}.` : "Nothing was imported.";
+  if (result.added) parts.push(tr("presetLibraryDialog.addedAdded", { added: result.added }));
+  if (result.replaced) parts.push(tr("presetLibraryDialog.replacedReplaced", { replaced: result.replaced }));
+  if (result.skipped) parts.push(tr("presetLibraryDialog.skippedSkipped", { skipped: result.skipped }));
+  if (result.identical) parts.push(tr("presetLibraryDialog.identicalAlreadyInYourLibraryUnchanged", { identical: result.identical }));
+  let text = parts.length ? tr("presetLibraryDialog.importFinishedParts", { parts: parts.join(", ") }) : tr("presetLibraryDialog.nothingWasImported");
   if (result.overLimit.length) {
     const kinds = [...new Set(result.overLimit.map((p) => kindInfo(p.kind).noun))].join(", ");
-    text += ` ${plural(result.overLimit.length, "preset")} left out because the library is full (${kinds}).`;
+    text += tr("presetLibraryDialog.countPresetLeftOutBecauseThe", { count: result.overLimit.length, kinds });
   }
-  if (problems.length) text += ` ${plural(problems.length, "entry", "entries")} couldn’t be read.`;
+  if (problems.length) text += tr("presetLibraryDialog.countEntryCouldntBeReadEntries", { count: problems.length });
   return text;
 };
 
@@ -215,7 +215,7 @@ const PresetLibraryDialog = ({
 
   const startExport = (presets: LibraryPreset[], name: string) => {
     setNotice(null);
-    if (presets.length === 0) return say("info", "There is nothing of your own to export here yet.");
+    if (presets.length === 0) return say("info", tr("presetLibraryDialog.thereIsNothingOfYourOwn"));
     setExporting({ ids: presets.map((p) => p.id), name });
   };
 
@@ -226,9 +226,9 @@ const PresetLibraryDialog = ({
     const filename = presetSetFileName(exporting.name);
     try {
       onSaveFile(serializePresetSet(exporting.name, presets), filename);
-      say("info", `Exported ${plural(presets.length, "preset")} to “${filename}”.`);
+      say("info", tr("presetLibraryDialog.exportedCountPresetToFilenamePresets", { count: presets.length, filename }));
     } catch {
-      say("error", "The file couldn’t be saved.");
+      say("error", tr("presetLibraryDialog.theFileCouldntBeSaved"));
     }
     setExporting(null);
   };
@@ -241,7 +241,7 @@ const PresetLibraryDialog = ({
     try {
       parsed = await readPresetFiles(files);
     } catch {
-      parsed = { presets: [], problems: files.map((f) => ({ file: f.name, reason: "The file couldn’t be read." })), notes: [] };
+      parsed = { presets: [], problems: files.map((f) => ({ file: f.name, reason: tr("presetLibraryDialog.theFileCouldntBeRead") })), notes: [] };
     }
     setReading(false);
     setSession({ parsed, plan: planImport(library, parsed.presets), decisions: {} });
@@ -264,53 +264,53 @@ const PresetLibraryDialog = ({
 
     const run = () => {
       const result = applyImport(plan, decisions);
-      if (!result.ok) return say("error", result.error ?? "The import couldn’t be saved.");
+      if (!result.ok) return say("error", result.error ?? tr("presetLibraryDialog.theImportCouldntBeSaved"));
       setSession(null);
       setPicked(new Set());
       say(result.overLimit.length ? "error" : "info", importSummary(result, parsed.problems));
     };
 
     const ACTIONS: { action: ConflictAction; label: string; title: string }[] = [
-      { action: "replace", label: "Replace", title: "Swap the one in your library for the incoming one" },
-      { action: "keepBoth", label: "Keep both", title: "Keep yours, and add the incoming one under another name" },
-      { action: "skip", label: "Skip", title: "Leave your library as it is; don’t import this one" },
+      { action: "replace", label: tr("common.replace"), title: tr("presetLibraryDialog.swapTheOneInYourLibrary") },
+      { action: "keepBoth", label: tr("presetLibraryDialog.keepBoth"), title: tr("presetLibraryDialog.keepYoursAndAddTheIncoming") },
+      { action: "skip", label: tr("presetLibraryDialog.skip"), title: tr("presetLibraryDialog.leaveYourLibraryAsItIs") },
     ];
 
     return (
-      <div className="flex flex-col gap-3" aria-label="Import presets" role="region">
+      <div className="flex flex-col gap-3" aria-label={tr("presetLibraryDialog.importPresets")} role="region">
         <div className="flex flex-col gap-1">
-          <h3 className="text-[12px] font-semibold">Import presets</h3>
+          <h3 className="text-[12px] font-semibold">{tr("presetLibraryDialog.importPresets")}</h3>
           <p role="status" className="text-[11.5px] text-[var(--text-dim)]">
             {nothing && plan.identical.length === 0
-              ? "Nothing in what you chose can be imported."
+              ? tr("presetLibraryDialog.nothingInWhatYouChoseCan")
               : [
-                  plan.fresh.length ? `${plan.fresh.length} new` : "",
-                  plan.conflicts.length ? `${plural(plan.conflicts.length, "conflict")} to decide` : "",
-                  plan.identical.length ? `${plan.identical.length} already in your library, unchanged` : "",
-                  parsed.problems.length ? `${plural(parsed.problems.length, "entry", "entries")} couldn’t be read` : "",
+                  plan.fresh.length ? tr("presetLibraryDialog.countNew", { count: plan.fresh.length }) : "",
+                  plan.conflicts.length ? tr("presetLibraryDialog.countConflictToDecideConflicts", { count: plan.conflicts.length }) : "",
+                  plan.identical.length ? tr("presetLibraryDialog.countAlreadyInYourLibraryUnchanged", { count: plan.identical.length }) : "",
+                  parsed.problems.length ? tr("presetLibraryDialog.countEntryCouldntBeReadEntries2", { count: parsed.problems.length }) : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
           </p>
-          <p className="text-[10.5px] text-[var(--text-faint)]">Nothing changes in your library until you press Import.</p>
+          <p className="text-[10.5px] text-[var(--text-faint)]">{tr("presetLibraryDialog.nothingChangesInYourLibraryUntil")}</p>
         </div>
 
         {parsed.problems.length > 0 && (
           <details open={nothing} className="rounded-[var(--radius)] border border-[var(--border)] p-2 text-[11px]">
             <summary className="cursor-pointer select-none font-medium text-[var(--danger)]">
-              {plural(parsed.problems.length, "entry", "entries")} couldn’t be read and will be left out
+              {tr("presetLibraryDialog.countEntryCouldntBeReadAnd", { count: parsed.problems.length })}
             </summary>
-            <ul aria-label="Unreadable entries" className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto">
+            <ul aria-label={tr("presetLibraryDialog.unreadableEntries")} className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto">
               {parsed.problems.map((p, i) => (
                 <li key={i} className="text-[var(--text-dim)]">
-                  <span className="text-[var(--text)]">{p.item ? `${p.item} in ${p.file}` : p.file}</span>: {p.reason}
+                  <span className="text-[var(--text)]">{p.item ? tr("presetLibraryDialog.itemInFile", { item: p.item, file: p.file }) : p.file}</span>: {p.reason}
                 </li>
               ))}
             </ul>
           </details>
         )}
         {[...parsed.notes, ...plan.notes].length > 0 && (
-          <ul aria-label="Import notes" className="flex flex-col gap-0.5 text-[10.5px] text-[var(--text-dim)]">
+          <ul aria-label={tr("presetLibraryDialog.importNotes")} className="flex flex-col gap-0.5 text-[10.5px] text-[var(--text-dim)]">
             {[...parsed.notes, ...plan.notes].map((n, i) => (
               <li key={i}>{n}</li>
             ))}
@@ -318,18 +318,18 @@ const PresetLibraryDialog = ({
         )}
 
         {plan.conflicts.length > 0 && (
-          <section aria-label="Conflicts" className="flex flex-col gap-2">
+          <section aria-label={tr("presetLibraryDialog.conflicts")} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2">
               <span className="text-[11.5px] text-[var(--text)]">
                 {plan.conflicts.length === 1
-                  ? "1 incoming preset has the same name as one of yours, with different settings."
-                  : `${plan.conflicts.length} incoming presets have the same name as one of yours, with different settings.`}
+                  ? tr("presetLibraryDialog.n1IncomingPresetHasTheSame")
+                  : tr("presetLibraryDialog.countIncomingPresetsHaveTheSame", { count: plan.conflicts.length })}
               </span>
-              <span role="group" aria-label="Apply to all conflicts" className="flex items-center gap-1.5">
-                <span className="text-[10.5px] text-[var(--text-faint)]">Apply to all:</span>
+              <span role="group" aria-label={tr("presetLibraryDialog.applyToAllConflicts")} className="flex items-center gap-1.5">
+                <span className="text-[10.5px] text-[var(--text-faint)]">{tr("presetLibraryDialog.applyToAll")}</span>
                 {ACTIONS.map((a) => (
-                  <Button key={a.action} title={`${a.title} — for every conflict`} onClick={() => decideAll(a.action)}>
-                    {a.label} all
+                  <Button key={a.action} title={tr("presetLibraryDialog.titleForEveryConflict", { title: a.title })} onClick={() => decideAll(a.action)}>
+                    {tr("presetLibraryDialog.labelAll", { label: a.label })}
                   </Button>
                 ))}
               </span>
@@ -351,20 +351,20 @@ const PresetLibraryDialog = ({
                           <span className="flex min-w-0 items-center gap-1.5">
                             <PresetPreview preset={c.existing} />
                             <span className="min-w-0 truncate" title={describePreset(c.existing)}>
-                              <span className="text-[var(--text-faint)]">Yours: </span>
+                              <span className="text-[var(--text-faint)]">{tr("presetLibraryDialog.yours")} </span>
                               {describePreset(c.existing)}
                             </span>
                           </span>
                           <span className="flex min-w-0 items-center gap-1.5">
                             <PresetPreview preset={{ ...c.existing, data: c.incoming.data }} />
                             <span className="min-w-0 truncate" title={describePreset({ ...c.existing, data: c.incoming.data })}>
-                              <span className="text-[var(--text-faint)]">Incoming: </span>
+                              <span className="text-[var(--text-faint)]">{tr("presetLibraryDialog.incoming")} </span>
                               {describePreset({ ...c.existing, data: c.incoming.data })}
                             </span>
                           </span>
                         </span>
                       </span>
-                      <span role="radiogroup" aria-label={`What to do with ${label}`} className="flex shrink-0 gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-0.5">
+                      <span role="radiogroup" aria-label={tr("presetLibraryDialog.whatToDoWithLabel", { label })} className="flex shrink-0 gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-0.5">
                         {ACTIONS.map((a) => (
                           <button
                             key={a.action}
@@ -384,9 +384,9 @@ const PresetLibraryDialog = ({
                     </div>
                     {d?.action === "keepBoth" && (
                       <label className="flex items-center gap-2 text-[10.5px] text-[var(--text-dim)]">
-                        Import the incoming one as
+                        {tr("presetLibraryDialog.importTheIncomingOneAs")}
                         <input
-                          aria-label={`New name for the incoming ${label}`}
+                          aria-label={tr("presetLibraryDialog.newNameForTheIncomingLabel", { label })}
                           aria-invalid={!!error}
                           className={smallInput}
                           value={d.name ?? c.suggestedName}
@@ -394,7 +394,7 @@ const PresetLibraryDialog = ({
                         />
                       </label>
                     )}
-                    {d?.action === "replace" && <p className="text-[10.5px] text-[var(--text-faint)]">Your “{c.existing.name}” will be replaced. This can’t be undone.</p>}
+                    {d?.action === "replace" && <p className="text-[10.5px] text-[var(--text-faint)]">{tr("presetLibraryDialog.yourNameWillBeReplacedThis", { name: c.existing.name })}</p>}
                     {error && (
                       <p role="alert" className="text-[10.5px] text-[var(--danger)]">
                         {error}
@@ -409,8 +409,8 @@ const PresetLibraryDialog = ({
 
         {plan.fresh.length > 0 && (
           <details className="rounded-[var(--radius)] border border-[var(--border)] p-2 text-[11px]">
-            <summary className="cursor-pointer select-none font-medium text-[var(--text)]">{plural(plan.fresh.length, "new preset")} will be added</summary>
-            <ul aria-label="New presets" className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto">
+            <summary className="cursor-pointer select-none font-medium text-[var(--text)]">{tr("presetLibraryDialog.countNewPresetWillBeAdded", { count: plan.fresh.length })}</summary>
+            <ul aria-label={tr("presetLibraryDialog.newPresets")} className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto">
               {plan.fresh.map((p) => (
                 <li key={p.key} className="flex items-center gap-2 text-[var(--text-dim)]">
                   <span className="text-[var(--text)]">{p.name}</span>
@@ -427,20 +427,20 @@ const PresetLibraryDialog = ({
         <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
           <span role="status" className="text-[11px] text-[var(--text-dim)]">
             {undecided > 0
-              ? `${plural(undecided, "conflict")} still ${undecided === 1 ? "needs" : "need"} a choice.`
+              ? tr("presetLibraryDialog.undecidedConflictStillNeedsAChoice", { undecided })
               : blocked > 0
-                ? `${plural(blocked, "name")} ${blocked === 1 ? "needs" : "need"} fixing.`
+                ? tr("presetLibraryDialog.blockedNameNeedsFixingNamesNeed", { blocked })
                 : nothing
                   ? ""
-                  : `Ready: ${willAdd} to add, ${willReplace} to replace.`}
+                  : tr("presetLibraryDialog.readyWilladdToAddWillreplaceReplace", { willAdd, willReplace })}
           </span>
           <span className="flex gap-2">
             <Button variant="ghost" onClick={() => setSession(null)}>
-              {nothing ? "Back" : "Cancel import"}
+              {nothing ? tr("presetLibraryDialog.back") : tr("presetLibraryDialog.cancelImport")}
             </Button>
             {!nothing && (
-              <Button variant="primary" disabled={blocked > 0} onClick={run} title={blocked > 0 ? "Decide every conflict first" : undefined}>
-                Import
+              <Button variant="primary" disabled={blocked > 0} onClick={run} title={blocked > 0 ? tr("presetLibraryDialog.decideEveryConflictFirst") : undefined}>
+                {tr("common.import")}
               </Button>
             )}
           </span>
@@ -459,14 +459,14 @@ const PresetLibraryDialog = ({
           {p.builtIn ? (
             <span className="w-[13px] shrink-0" />
           ) : (
-            <input type="checkbox" aria-label={`Select ${p.name}`} className="shrink-0" checked={picked.has(p.id)} onChange={(e) => toggle([p.id], e.target.checked)} />
+            <input type="checkbox" aria-label={tr("presetLibraryDialog.selectName", { name: p.name })} className="shrink-0" checked={picked.has(p.id)} onChange={(e) => toggle([p.id], e.target.checked)} />
           )}
           <PresetPreview preset={p} />
           {editing ? (
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <input
                 autoFocus
-                aria-label={`New name for ${p.name}`}
+                aria-label={tr("presetLibraryDialog.newNameFor", { name: p.name })}
                 aria-invalid={!!editing.error}
                 className={smallInput}
                 value={editing.name}
@@ -478,10 +478,10 @@ const PresetLibraryDialog = ({
                 }}
               />
               <Button variant="primary" onClick={commitRename}>
-                Save
+                {tr("common.save")}
               </Button>
               <Button variant="ghost" onClick={() => setRenaming(null)}>
-                Cancel
+                {tr("common.cancel")}
               </Button>
             </span>
           ) : (
@@ -496,14 +496,14 @@ const PresetLibraryDialog = ({
               </span>
               {!p.builtIn && (
                 <span className="flex shrink-0 items-center gap-0.5">
-                  <button type="button" className={linkButton} aria-label={`Rename ${p.name}`} onClick={() => setRenaming({ id: p.id, name: p.name })}>
-                    Rename
+                  <button type="button" className={linkButton} aria-label={tr("presetLibraryDialog.renameName", { name: p.name })} onClick={() => setRenaming({ id: p.id, name: p.name })}>
+                    {tr("common.rename")}
                   </button>
                   <button
                     type="button"
                     className={`${linkButton} hover:!text-[var(--danger)]`}
-                    aria-label={`Delete ${p.name}`}
-                    title="Delete"
+                    aria-label={tr("presetLibraryDialog.deleteName", { name: p.name })}
+                    title={tr("common.delete")}
                     onClick={() => setConfirm({ what: "presets", ids: [p.id] })}
                   >
                     <Icon name="trash" size={12} />
@@ -529,7 +529,7 @@ const PresetLibraryDialog = ({
       <section key={title} aria-label={title} className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           {items.length > 0 && (
-            <input type="checkbox" aria-label={`Select everything in ${title}`} checked={all} onChange={(e) => toggle(ids, e.target.checked)} />
+            <input type="checkbox" aria-label={tr("presetLibraryDialog.selectEverythingInTitle", { title })} checked={all} onChange={(e) => toggle(ids, e.target.checked)} />
           )}
           <h3 className={heading}>
             {title} <span className="font-normal normal-case tracking-normal">({items.length})</span>
@@ -541,7 +541,7 @@ const PresetLibraryDialog = ({
           <ul className="flex flex-col rounded-[var(--radius)] border border-[var(--border)]">{items.map((p) => row(p))}</ul>
         ) : (
           <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] px-2.5 py-2 text-[11px] text-[var(--text-faint)]">
-            {filtering ? "Nothing here matches." : group ? "Empty. Select presets and choose this group under “Move to”." : "Nothing here."}
+            {filtering ? tr("presetLibraryDialog.nothingHereMatches") : group ? tr("presetLibraryDialog.emptySelectPresetsAndChooseThis") : tr("presetLibraryDialog.nothingHere")}
           </p>
         )}
       </section>
@@ -551,14 +551,14 @@ const PresetLibraryDialog = ({
   const groupTools = (g: string, items: LibraryPreset[]) =>
     groupEdit?.from === g ? null : (
       <span className="flex items-center gap-0.5">
-        <button type="button" className={linkButton} aria-label={`Export group ${g}`} disabled={items.length === 0} onClick={() => startExport(items, g)}>
-          Export
+        <button type="button" className={linkButton} aria-label={tr("presetLibraryDialog.exportGroupG", { g })} disabled={items.length === 0} onClick={() => startExport(items, g)}>
+          {tr("common.export")}
         </button>
-        <button type="button" className={linkButton} aria-label={`Rename group ${g}`} onClick={() => setGroupEdit({ from: g, name: g })}>
-          Rename
+        <button type="button" className={linkButton} aria-label={tr("presetLibraryDialog.renameGroupG", { g })} onClick={() => setGroupEdit({ from: g, name: g })}>
+          {tr("common.rename")}
         </button>
-        <button type="button" className={`${linkButton} hover:!text-[var(--danger)]`} aria-label={`Delete group ${g}`} onClick={() => setConfirm({ what: "group", name: g })}>
-          Delete group
+        <button type="button" className={`${linkButton} hover:!text-[var(--danger)]`} aria-label={tr("presetLibraryDialog.deleteGroupG", { g })} onClick={() => setConfirm({ what: "group", name: g })}>
+          {tr("presetLibraryDialog.deleteGroup")}
         </button>
       </span>
     );
@@ -571,7 +571,7 @@ const PresetLibraryDialog = ({
             autoFocus
             aria-label={label}
             aria-invalid={!!groupEdit.error}
-            placeholder="Group name"
+            placeholder={tr("presetLibraryDialog.groupName")}
             className={smallInput}
             value={groupEdit.name}
             onChange={(e) => setGroupEdit({ ...groupEdit, name: e.target.value, error: undefined })}
@@ -581,10 +581,10 @@ const PresetLibraryDialog = ({
             }}
           />
           <Button variant="primary" onClick={commitGroup}>
-            {groupEdit.from === null ? (groupEdit.moveSelection ? "Create and move" : "Create group") : "Save"}
+            {groupEdit.from === null ? (groupEdit.moveSelection ? tr("presetLibraryDialog.createAndMove") : tr("presetLibraryDialog.createGroup")) : tr("common.save")}
           </Button>
           <Button variant="ghost" onClick={() => setGroupEdit(null)}>
-            Cancel
+            {tr("common.cancel")}
           </Button>
         </div>
         {groupEdit.error && (
@@ -603,20 +603,20 @@ const PresetLibraryDialog = ({
         <div className="flex items-center gap-2">
           <input
             type="search"
-            aria-label="Search presets"
-            placeholder="Search presets by name"
+            aria-label={tr("presetLibraryDialog.searchPresets")}
+            placeholder={tr("presetLibraryDialog.searchPresetsByName")}
             className={inputClass}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           {query && (
             <Button variant="ghost" onClick={() => setQuery("")}>
-              Clear
+              {tr("common.clear")}
             </Button>
           )}
         </div>
-        <div role="group" aria-label="Kind" className="flex flex-wrap gap-1">
-          {[{ kind: "all" as KindFilter, title: "All" }, ...PRESET_KINDS].map((k) => {
+        <div role="group" aria-label={tr("common.kind")} className="flex flex-wrap gap-1">
+          {[{ kind: "all" as KindFilter, title: tr("common.all") }, ...PRESET_KINDS].map((k) => {
             const n = k.kind === "all" ? total : library.presets.filter((p) => p.kind === k.kind).length;
             return (
               <button
@@ -638,7 +638,7 @@ const PresetLibraryDialog = ({
 
         {filtering && (
           <p role="status" className="text-[10.5px] text-[var(--text-faint)]">
-            Showing {shown.length} of {plural(total, "preset")} of your own{shownBuiltIns.length ? `, and ${shownBuiltIns.length} built-in` : ""}.
+            {tr("presetLibraryDialog.showingCountOfTotalPresetYour", { count: shown.length, total, count2: shownBuiltIns.length ? shownBuiltIns.length : "", count3: !!(shownBuiltIns.length) })}
           </p>
         )}
 
@@ -654,10 +654,10 @@ const PresetLibraryDialog = ({
         )}
 
         {selected.length > 0 && !confirm && !exporting && (
-          <div role="toolbar" aria-label="Selected presets" className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1.5">
-            <span className="text-[11.5px] font-medium text-[var(--text)]">{selected.length} selected</span>
+          <div role="toolbar" aria-label={tr("presetLibraryDialog.selectedPresets")} className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1.5">
+            <span className="text-[11.5px] font-medium text-[var(--text)]">{tr("presetLibraryDialog.countSelected", { count: selected.length })}</span>
             <select
-              aria-label="Move selected to group"
+              aria-label={tr("presetLibraryDialog.moveSelectedToGroup")}
               className={`${inputClass} !w-auto cursor-pointer !py-1`}
               value=""
               onChange={(e) => {
@@ -667,34 +667,34 @@ const PresetLibraryDialog = ({
                 else if (v) report(movePresets(selectedIds, v));
               }}
             >
-              <option value="">Move to…</option>
-              <option value="__none">No group</option>
+              <option value="">{tr("presetLibraryDialog.moveTo")}</option>
+              <option value="__none">{tr("presetLibraryDialog.noGroup")}</option>
               {groups.map((g) => (
                 <option key={g} value={g}>
                   {g}
                 </option>
               ))}
-              <option value="__new">New group…</option>
+              <option value="__new">{tr("presetLibraryDialog.newGroup")}</option>
             </select>
-            <Button onClick={() => startExport(selected, "My presets")}>Export selected</Button>
+            <Button onClick={() => startExport(selected, tr("presetLibraryDialog.myPresets"))}>{tr("presetLibraryDialog.exportSelected")}</Button>
             <Button variant="danger" onClick={() => setConfirm({ what: "presets", ids: selectedIds })}>
-              Delete selected
+              {tr("presetLibraryDialog.deleteSelected")}
             </Button>
             <span className="flex-1" />
             <Button variant="ghost" onClick={() => setPicked(new Set())}>
-              Clear selection
+              {tr("presetLibraryDialog.clearSelection")}
             </Button>
           </div>
         )}
 
         {confirm && (
-          <div role="alertdialog" aria-label="Confirm" className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1.5 text-[11.5px] text-[var(--text)]">
+          <div role="alertdialog" aria-label={tr("presetLibraryDialog.confirm")} className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-[var(--danger)] bg-[var(--danger-soft)] px-2.5 py-1.5 text-[11.5px] text-[var(--text)]">
             <span className="min-w-0 flex-1">
               {confirm.what === "group"
-                ? `Delete the group “${confirm.name}”? Its presets are kept, ungrouped.`
+                ? tr("presetLibraryDialog.deleteTheGroupNameItsPresets", { name: confirm.name })
                 : confirm.ids.length === 1
-                  ? `Delete “${library.presets.find((p) => p.id === confirm.ids[0])?.name ?? "this preset"}”? This can’t be undone.`
-                  : `Delete ${confirm.ids.length} presets? This can’t be undone.`}
+                  ? tr("presetLibraryDialog.deleteNameThisCantBeUndone", { name: library.presets.find((p) => p.id === confirm.ids[0])?.name ?? tr("presetLibraryDialog.thisPreset") })
+                  : tr("presetLibraryDialog.deleteCountPresetsThisCantBe", { count: confirm.ids.length })}
             </span>
             <Button
               variant="danger"
@@ -702,16 +702,16 @@ const PresetLibraryDialog = ({
                 if (confirm.what === "group") report(deleteGroup(confirm.name));
                 else {
                   const result = deletePresets(confirm.ids);
-                  if (report(result) && result.ok) say("info", `Deleted ${plural(result.count, "preset")}.`);
+                  if (report(result) && result.ok) say("info", tr("presetLibraryDialog.deletedCountPresetPresets", { count: result.count }));
                   toggle(confirm.ids, false);
                 }
                 setConfirm(null);
               }}
             >
-              {confirm.what === "group" ? "Delete group" : "Delete"}
+              {confirm.what === "group" ? tr("presetLibraryDialog.deleteGroup") : tr("common.delete")}
             </Button>
             <Button variant="ghost" onClick={() => setConfirm(null)}>
-              Cancel
+              {tr("common.cancel")}
             </Button>
           </div>
         )}
@@ -719,10 +719,10 @@ const PresetLibraryDialog = ({
         {exporting && (
           <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5">
             <label className="flex min-w-0 flex-1 items-center gap-2 text-[11.5px] text-[var(--text)]">
-              Export {plural(exporting.ids.length, "preset")} as
+              {tr("presetLibraryDialog.exportCountPresetAsPresets", { count: exporting.ids.length })}
               <input
                 autoFocus
-                aria-label="Set name"
+                aria-label={tr("presetLibraryDialog.setName")}
                 className={smallInput}
                 value={exporting.name}
                 onFocus={(e) => e.target.select()}
@@ -734,20 +734,19 @@ const PresetLibraryDialog = ({
               />
             </label>
             <Button variant="primary" onClick={commitExport}>
-              Save file
+              {tr("presetLibraryDialog.saveFile")}
             </Button>
             <Button variant="ghost" onClick={() => setExporting(null)}>
-              Cancel
+              {tr("common.cancel")}
             </Button>
           </div>
         )}
 
-        {groupEdit?.from === null && groupForm("New group name")}
+        {groupEdit?.from === null && groupForm(tr("presetLibraryDialog.newGroupName"))}
 
         {total === 0 && !filtering && (
           <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] px-3 py-4 text-center text-[11.5px] leading-relaxed text-[var(--text-dim)]">
-            You haven’t saved any presets yet. Save one from the Brush settings panel, a gradient editor, the Layer Style dialog or Camera Raw, define
-            a pattern with Edit ▸ Define Pattern… — or import a set below. The built-in presets are listed underneath for reference.
+            {tr("presetLibraryDialog.youHaventSavedAnyPresetsYet")}
           </p>
         )}
 
@@ -756,22 +755,22 @@ const PresetLibraryDialog = ({
           if (filtering && items.length === 0) return null;
           return (
             <div key={g} className="flex flex-col gap-1">
-              {groupEdit?.from === g && groupForm(`New name for group ${g}`)}
+              {groupEdit?.from === g && groupForm(tr("presetLibraryDialog.newNameForGroupG", { g }))}
               {section(g, items, groupTools(g, items), g)}
             </div>
           );
         })}
-        {(ungrouped.length > 0 || (groups.length > 0 && !filtering)) && section(groups.length ? "Ungrouped" : "Your presets", ungrouped)}
+        {(ungrouped.length > 0 || (groups.length > 0 && !filtering)) && section(groups.length ? tr("presetLibraryDialog.ungrouped") : tr("presetLibraryDialog.yourPresets"), ungrouped)}
         {filtering && shown.length === 0 && total > 0 && (
-          <p className="py-3 text-center text-[11.5px] text-[var(--text-faint)]">None of your presets match.</p>
+          <p className="py-3 text-center text-[11.5px] text-[var(--text-faint)]">{tr("presetLibraryDialog.noneOfYourPresetsMatch")}</p>
         )}
 
         {shownBuiltIns.length > 0 && (
           <details className="text-[11.5px]" open={tokens.length > 0}>
             <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-dim)]">
-              Built-in presets ({shownBuiltIns.length}) — part of the editor; they can’t be changed or exported
+              {tr("presetLibraryDialog.builtInPresetsCountPartOf", { count: shownBuiltIns.length })}
             </summary>
-            <ul aria-label="Built-in presets" className="mt-1.5 flex flex-col rounded-[var(--radius)] border border-[var(--border)]">
+            <ul aria-label={tr("presetLibraryDialog.builtInPresets")} className="mt-1.5 flex flex-col rounded-[var(--radius)] border border-[var(--border)]">
               {shownBuiltIns.map((p) => row(p, true))}
             </ul>
           </details>
@@ -779,22 +778,22 @@ const PresetLibraryDialog = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
           <span className="flex flex-wrap gap-2">
-            <Button onClick={() => fileRef.current?.click()} disabled={reading} title="Bring in one or more preset set files">
-              {reading ? "Reading…" : "Import…"}
+            <Button onClick={() => fileRef.current?.click()} disabled={reading} title={tr("presetLibraryDialog.bringInOneOrMorePreset")}>
+              {reading ? tr("common.reading") : tr("common.import2")}
             </Button>
             <Button
-              onClick={() => startExport(filtering ? shown : library.presets, "My presets")}
+              onClick={() => startExport(filtering ? shown : library.presets, tr("presetLibraryDialog.myPresets"))}
               disabled={total === 0}
-              title={filtering ? "Export the presets shown" : "Export every preset of your own"}
+              title={filtering ? tr("presetLibraryDialog.exportThePresetsShown") : tr("presetLibraryDialog.exportEveryPresetOfYourOwn")}
             >
-              {filtering ? `Export shown (${shown.length})` : "Export all"}
+              {filtering ? tr("presetLibraryDialog.exportShownCount", { count: shown.length }) : tr("presetLibraryDialog.exportAll")}
             </Button>
             <Button variant="ghost" onClick={() => setGroupEdit({ from: null, name: "" })}>
-              <Icon name="folderPlus" size={12} /> New group
+              <Icon name="folderPlus" size={12} /> {tr("presetLibraryDialog.newGroup2")}
             </Button>
           </span>
           <Button variant="primary" onClick={onClose}>
-            Done
+            {tr("common.done")}
           </Button>
         </div>
       </div>
@@ -803,11 +802,11 @@ const PresetLibraryDialog = ({
 
   const busy = !!session || !!renaming || !!groupEdit || !!confirm || !!exporting || reading;
   return (
-    <Modal title="Preset library" onClose={onClose} width="52rem" escapeCloses={!busy}>
+    <Modal title={tr("presetLibraryDialog.presetLibrary")} onClose={onClose} width="52rem" escapeCloses={!busy}>
       <input
         ref={fileRef}
         type="file"
-        aria-label="Preset set files"
+        aria-label={tr("presetLibraryDialog.presetSetFiles")}
         accept=".json,application/json"
         multiple
         hidden

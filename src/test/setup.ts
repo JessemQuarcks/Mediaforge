@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 import { preloadLazyComponents } from "../lib/lazyComponent";
+import { getLocale, getLocaleChoice, setLocale, tr } from "../i18n";
 
 /**
  * jsdom implements neither of these. Both are layout APIs the editor uses for
@@ -77,6 +78,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  // Every test starts in English, whatever language the one before it left the editor in.
+  if (getLocale() !== "en" || getLocaleChoice() !== "auto" || tr("common.cancel") !== "Cancel") void setLocale("auto", { remember: false });
   localStorage.clear();
   vi.unstubAllGlobals();
 });

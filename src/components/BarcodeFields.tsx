@@ -25,6 +25,7 @@ import { pictureReason, pictureWarning } from "../lib/barcode/print";
 import { MAX_SIZE_MM } from "../lib/storage";
 import { fromMm, round, stepFor, toMm } from "../lib/units";
 import { NumberInput, Select, TextArea, TextInput, Toggle } from "./controls";
+import { tr } from "../i18n";
 
 const TYPED = "typed";
 const SERIAL = "serial";
@@ -50,11 +51,11 @@ const BarcodeFields = ({
 
   const sourceKey = !from ? TYPED : from.kind === "serial" ? SERIAL : layerKey(from.id);
   const sources = [
-    { label: "A value typed here", value: TYPED },
-    { label: "The serial number", value: SERIAL },
-    ...layers.map((l: LabelElement) => ({ label: `Layer: ${l.name}${l.type === "number" ? " (serial number)" : ""}`, value: layerKey(l.id) })),
+    { label: tr("barcodeFields.aValueTypedHere"), value: TYPED },
+    { label: tr("barcodeFields.theSerialNumber"), value: SERIAL },
+    ...layers.map((l: LabelElement) => ({ label: tr("barcodeFields.layerNameSerialNumber", { name: l.name, isNumber: l.type === "number" }), value: layerKey(l.id) })),
     // A tie to a layer that is gone still shows, as what it is.
-    ...(from?.kind === "layer" && !isSourceLayer(tied) ? [{ label: "A layer that was deleted", value: sourceKey }] : []),
+    ...(from?.kind === "layer" && !isSourceLayer(tied) ? [{ label: tr("barcodeFields.aLayerThatWasDeleted"), value: sourceKey }] : []),
   ];
   const pickSource = (key: string) => {
     if (key === TYPED) {
@@ -84,10 +85,10 @@ const BarcodeFields = ({
 
   return (
     <div className="flex flex-col gap-3">
-      <Select label="Kind" value={el.symbology} options={SYMBOLOGIES.map((s) => ({ label: s.label, value: s.id }))} onChange={(next) => onChange(symbologyPatch(el, next, design))} hint={def.holds} />
+      <Select label={tr("common.kind")} value={el.symbology} options={SYMBOLOGIES.map((s) => ({ label: s.label, value: s.id }))} onChange={(next) => onChange(symbologyPatch(el, next, design))} hint={def.holds} />
 
       <Select
-        label="Value from"
+        label={tr("barcodeFields.valueFrom")}
         value={sourceKey}
         options={sources}
         onChange={pickSource}
@@ -95,88 +96,88 @@ const BarcodeFields = ({
           !from
             ? undefined
             : from.kind === "serial"
-              ? "Each printed label gets the code for its own number."
+              ? tr("barcodeFields.eachPrintedLabelGetsTheCode")
               : isSourceLayer(tied)
-                ? `The code is remade from whatever “${tied.name}” prints — on every label of a run, and for every row of a CSV.`
+                ? tr("barcodeFields.theCodeIsRemadeFromWhatever", { name: tied.name })
                 : undefined
         }
       />
       {!from &&
         (def.kind === "matrix" ? (
-          <TextArea label="Value" value={el.value} onChange={(v) => onChange({ value: v.slice(0, MAX_BARCODE_VALUE) })} />
+          <TextArea label={tr("barcodeFields.value")} value={el.value} onChange={(v) => onChange({ value: v.slice(0, MAX_BARCODE_VALUE) })} />
         ) : (
-          <TextInput label="Value" value={el.value} onChange={(v) => onChange({ value: v.slice(0, MAX_BARCODE_VALUE) })} />
+          <TextInput label={tr("barcodeFields.value")} value={el.value} onChange={(v) => onChange({ value: v.slice(0, MAX_BARCODE_VALUE) })} />
         ))}
       {from?.kind === "serial" && (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <TextInput label="Prefix" value={from.prefix} onChange={(prefix) => onChange({ valueFrom: { ...from, prefix: prefix.slice(0, 40) } })} />
-            <TextInput label="Suffix" value={from.suffix} onChange={(suffix) => onChange({ valueFrom: { ...from, suffix: suffix.slice(0, 40) } })} />
+            <TextInput label={tr("common.prefix")} value={from.prefix} onChange={(prefix) => onChange({ valueFrom: { ...from, prefix: prefix.slice(0, 40) } })} />
+            <TextInput label={tr("barcodeFields.suffix")} value={from.suffix} onChange={(suffix) => onChange({ valueFrom: { ...from, suffix: suffix.slice(0, 40) } })} />
           </div>
           <NumberInput
-            label="Pad to digits"
+            label={tr("barcodeFields.padToDigits")}
             value={from.padTo}
             min={0}
             max={12}
             step={1}
             integer
             allowMin
-            hint={el.symbology === "ean13" ? "EAN-13 needs 12 digits in all: pad to 12, less the prefix." : undefined}
+            hint={el.symbology === "ean13" ? tr("barcodeFields.ean13Needs12DigitsIn") : undefined}
             onChange={(padTo) => onChange({ valueFrom: { ...from, padTo } })}
           />
         </>
       )}
 
       {def.kind === "matrix" ? (
-        sizeField("Size", Math.min(el.width, el.height), (mm) => onChange({ width: mm, height: mm }))
+        sizeField(tr("common.size"), Math.min(el.width, el.height), (mm) => onChange({ width: mm, height: mm }))
       ) : (
         <div className="grid grid-cols-2 gap-2">
-          {sizeField("Width", el.width, (width) => onChange({ width }))}
-          {sizeField("Height", el.height, (height) => onChange({ height }))}
+          {sizeField(tr("common.width"), el.width, (width) => onChange({ width }))}
+          {sizeField(tr("common.height"), el.height, (height) => onChange({ height }))}
         </div>
       )}
       <NumberInput
-        label="Quiet zone"
-        suffix="modules"
+        label={tr("barcodeFields.quietZone")}
+        suffix={tr("barcodeFields.modules")}
         value={el.quietZone}
         min={0}
         max={MAX_QUIET_ZONE}
         step={1}
         integer
         allowMin
-        hint={`The clear margin on each side${view.ok ? `: ${round(el.quietZone * view.layout.moduleMm, 2)} mm here` : ""}. ${def.label} asks for at least ${def.minQuiet}.`}
+        hint={tr("barcodeFields.theClearMarginOnEachSide", { quietZone: view.ok ? round(el.quietZone * view.layout.moduleMm, 2) : "", ok: view.ok, label: def.label, minQuiet: def.minQuiet })}
         onChange={(quietZone) => onChange({ quietZone })}
       />
       {def.kind === "matrix" ? (
         <Select
-          label="Error correction"
+          label={tr("barcodeFields.errorCorrection")}
           value={errorLevelOf(el)}
           options={QR_ERROR_LEVELS}
-          hint="How much of the code can be damaged or covered and still scan. More makes a denser code."
+          hint={tr("barcodeFields.howMuchOfTheCodeCan")}
           onChange={(level) => onChange({ errorLevel: level === "M" ? undefined : level })}
         />
       ) : (
-        <Toggle label="Print the value under the bars" checked={showsText(el)} onChange={(on) => onChange({ showText: on ? undefined : false })} />
+        <Toggle label={tr("barcodeFields.printTheValueUnderBars")} checked={showsText(el)} onChange={(on) => onChange({ showText: on ? undefined : false })} />
       )}
 
       <div data-testid="barcode-status" className="flex flex-col gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2 text-[11px] leading-snug">
         {view.value !== null && (
           <p className="text-[var(--text-dim)]">
-            {from ? `On label #${previewNumber} it says ` : "Says "}
+            {from ? tr("barcodeFields.onLabelPreviewnumberItSays", { previewNumber }) : tr("barcodeFields.says")}
             <span data-testid="barcode-value" className="break-all font-medium text-[var(--text)]">
-              {view.value === "" ? "(nothing)" : view.value.length > 120 ? `${view.value.slice(0, 120)}…` : view.value}
+              {view.value === "" ? tr("barcodeFields.nothing") : view.value.length > 120 ? `${view.value.slice(0, 120)}…` : view.value}
             </span>
           </p>
         )}
         {view.ok ? (
           <p className="text-[var(--text-faint)]">
             {def.kind === "matrix"
-              ? `Version ${view.symbol.kind === "matrix" ? view.symbol.qr.version : ""} · ${view.layout.modules.across} × ${view.layout.modules.down} modules of ${round(view.layout.moduleMm, 3)} mm`
-              : `${view.layout.modules.across} modules · narrowest bar ${round(view.layout.moduleMm, 3)} mm`}
+              ? tr("barcodeFields.versionVersionAcrossDownModulesOf", { version: view.symbol.kind === "matrix" ? view.symbol.qr.version : "", isMatrix: view.symbol.kind === "matrix", across: view.layout.modules.across, down: view.layout.modules.down, moduleMm: round(view.layout.moduleMm, 3) })
+              : tr("barcodeFields.acrossModulesNarrowestBarModulemmMm", { across: view.layout.modules.across, moduleMm: round(view.layout.moduleMm, 3) })}
           </p>
         ) : (
           <p role="alert" className="text-[var(--danger)]">
-            {view.error} Nothing is printed for this layer until it is fixed.
+            {tr("barcodeFields.errorNothingIsPrintedForThis", { error: view.error })}
           </p>
         )}
         {warnings.map((w) => (
@@ -184,7 +185,7 @@ const BarcodeFields = ({
             {w}
           </p>
         ))}
-        {view.ok && warnings.length === 0 && <p className="text-[var(--text-faint)]">Drawn as vectors: it prints at the printer's full resolution.</p>}
+        {view.ok && warnings.length === 0 && <p className="text-[var(--text-faint)]">{tr("barcodeFields.drawnAsVectorsItPrintsAt")}</p>}
       </div>
     </div>
   );
