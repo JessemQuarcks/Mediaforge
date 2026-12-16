@@ -23,7 +23,7 @@ import type {
 } from "../types";
 import type { Matrix } from "./filterGraph";
 import { clamp, FilterGraph, filterMarkup, hex, hexToRgb, LUMA } from "./filterGraph";
-import { DEFAULT_PATTERN, gradientFillCss, gradientPreset, patternSvg, reverseGradient, sampleGradient } from "./gradients";
+import { DEFAULT_PATTERN, gradientFillCss, gradientPreset, gradientSpanImage, lineToSpan, patternSvg, reverseGradient, sampleGradient } from "./gradients";
 import { PX_PER_MM } from "./units";
 import type { CSSProperties } from "react";
 import { tr } from "../i18n";
@@ -901,6 +901,14 @@ export const fillLayerStyle = (el: AdjustmentElement): CSSProperties | null => {
     case "solidColor":
       return { backgroundColor: hex(a.color) };
     case "gradientFill":
+      // Dragged out with the Gradient tool: it runs along its line. Otherwise it is fitted to the box.
+      if (a.line) {
+        return {
+          backgroundImage: `url("${gradientSpanImage(a.gradient, a.style, a.reverse, el.width, el.height, lineToSpan(a.line, el.width, el.height))}")`,
+          backgroundSize: "100% 100%",
+          backgroundRepeat: "no-repeat",
+        };
+      }
       return gradientFillCss(a.gradient, a.style, a.angle, a.scale, a.reverse);
     case "patternFill":
       return {

@@ -8,6 +8,7 @@ import type { FilterSettings } from "../../types";
 import { blendPixels, maskMix } from "./blend";
 import type { Pixels } from "./noise";
 import { addNoise, despeckle, dustAndScratches, medianFilter, reduceNoise } from "./noise";
+import { smartSharpen } from "./sharpen";
 import {
   averageBlur,
   blurLight,
@@ -143,6 +144,9 @@ export const applyFilter = (img: Pixels, s: FilterSettings, pxScale = 1, ctx: Fi
     case "reduceNoise":
       // Scaled so a high-resolution layer is smoothed over the same distance.
       return reduceNoise(img, { ...s, scale: pxScale });
+    case "smartSharpen":
+      // Scaled so a high-resolution layer is sharpened over the same distance.
+      return smartSharpen(img, { ...s, scale: pxScale });
   }
 };
 

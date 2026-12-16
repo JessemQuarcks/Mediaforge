@@ -21,6 +21,7 @@ export type ToolId =
   | "dodge"
   | "burn"
   | "sponge"
+  | "gradient"
   | "paint-bucket"
   | "remove"
   | "crop"
@@ -229,6 +230,12 @@ export const TOOLS: ToolDef[] = [
     get hint() { return tr("tools.spongeHint"); },
   },
   {
+    id: "gradient",
+    get label() { return tr("common.gradient"); },
+    shortcut: "G",
+    get hint() { return tr("tools.gradientHint"); },
+  },
+  {
     id: "paint-bucket",
     get label() { return tr("tools.paintBucket"); },
     shortcut: "G",
@@ -303,6 +310,8 @@ export const TOOL_FAMILIES: ToolFamily[] = [
   { id: "pathSelect", get label() { return tr("tools.pathSelectionTools"); }, tools: ["path-select", "direct-select"] },
   { id: "heal", get label() { return tr("tools.healingTools"); }, tools: ["spot-heal", "remove"] },
   { id: "toning", get label() { return tr("tools.toningTools"); }, tools: ["dodge", "burn", "sponge"] },
+  // Its id is the Paint Bucket's own, so a key set for the bucket still picks the slot.
+  { id: "paint-bucket", get label() { return tr("tools.fillTools"); }, tools: ["gradient", "paint-bucket"] },
   // Its id is the Crop tool's own, so a key set for Crop still picks the slot.
   { id: "crop", get label() { return tr("tools.cropAndSliceTools"); }, tools: ["crop", "slice"] },
   { id: "annotate", get label() { return tr("tools.measureCountAndNoteTools"); }, tools: ["measure", "count", "note"] },

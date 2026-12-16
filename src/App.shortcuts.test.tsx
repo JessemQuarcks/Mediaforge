@@ -70,7 +70,11 @@ describe("keyboard shortcuts dialog", () => {
     await userEvent.keyboard("k");
     expect(toolButton("Brush")).toHaveAttribute("aria-pressed", "true");
     // Tooltips and the options bar show the new key.
-    expect(toolButton("Brush")).toHaveAttribute("title", "Brush tool (K)");
+    fireEvent.pointerOver(toolButton("Brush"));
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent(/^Brush tool/);
+    expect(within(tip).getByText("K")).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
     expect(toolButton("Brush")).toHaveAttribute("aria-keyshortcuts", "K");
 
     unmount();
@@ -121,7 +125,9 @@ describe("keyboard shortcuts dialog", () => {
 
     await userEvent.keyboard("v");
     expect(toolButton("Brush")).toHaveAttribute("aria-pressed", "true");
-    expect(toolButton("Move")).toHaveAttribute("title", "Move tool");
+    fireEvent.pointerOver(toolButton("Move"));
+    // No key left to show: the tooltip is the name alone.
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Move tool$/);
   });
 
   it("flags conflicts that came from elsewhere (another tab, an old version)", async () => {

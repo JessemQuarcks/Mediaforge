@@ -2,6 +2,8 @@ import type { FillSettings } from "./fill/settings";
 import type { CropToolSettings } from "./crop/canvasCrop";
 import { DEFAULT_CROP_SETTINGS, normalizeCropSettings } from "./crop/canvasCrop";
 import { DEFAULT_FILL, normalizeFill } from "./fill/settings";
+import type { GradientToolSettings } from "./gradient/settings";
+import { defaultGradientTool, normalizeGradientTool } from "./gradient/settings";
 import { useCallback, useEffect, useState } from "react";
 import type { BarcodeSymbology, Border, BorderStyle, PathOp, ShapeKind, Typography } from "../types";
 import { SYMBOLOGIES } from "./barcode";
@@ -146,6 +148,8 @@ export interface ToolDefaults {
   pen: PenToolDefaults;
   /** Edit ▸ Fill, the quick-fill keys, Fill Path and the Paint Bucket share these. */
   fill: FillSettings;
+  /** The Gradient tool: its gradient, style, blending, and whether it leaves an editable fill layer. */
+  gradient: GradientToolSettings;
   /** The Crop tool on the canvas: its ratio, and whether cropped pixels are deleted or only hidden. */
   crop: CropToolSettings;
   /** The Barcode tool: the kind of code the next one dropped will be. */
@@ -404,6 +408,7 @@ export const DEFAULT_TOOL_DEFAULTS: ToolDefaults = {
     traceMode: "normal",
   },
   fill: DEFAULT_FILL,
+  gradient: defaultGradientTool(),
   crop: DEFAULT_CROP_SETTINGS,
   barcode: { symbology: "qr" },
 };
@@ -691,6 +696,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
       select: normalizeSelect(td.select),
       pen: normalizePen(td.pen),
       fill: normalizeFill(td.fill),
+      gradient: normalizeGradientTool(td.gradient),
       crop: normalizeCropSettings(td.crop),
       barcode: { symbology: asEnum(isRecord(td.barcode) ? td.barcode.symbology : undefined, SYMBOLOGIES.map((s) => s.id), d.barcode.symbology) },
     },

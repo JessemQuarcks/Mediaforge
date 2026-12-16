@@ -103,6 +103,12 @@ const setup = async () => {
   await userEvent.click(within(layers).getByRole("button", { name: "Paint" }));
 };
 
+/** The Paint Bucket shares G with the Gradient tool, which the slot shows first: Shift+G steps to the bucket. */
+const pickBucket = async () => {
+  await userEvent.keyboard("{Shift>}g{/Shift}");
+  expect(toolButton("Paint bucket")).toHaveAttribute("aria-pressed", "true");
+};
+
 /** Select the left half of the label with the rectangular marquee. */
 const selectLeftHalf = async () => {
   await userEvent.keyboard("m");
@@ -214,8 +220,13 @@ describe("quick fills", () => {
 });
 
 describe("Paint Bucket", () => {
-  it("is G, fills what it is clicked on, and shares blending with the Fill dialog", async () => {
+  it("is behind the Gradient tool on G, fills what it is clicked on, and shares blending with the Fill dialog", async () => {
     await setup();
+    await userEvent.keyboard("g");
+    expect(toolButton("Gradient")).toHaveAttribute("aria-pressed", "true");
+    await pickBucket();
+    // Once used, it is the tool G comes back to.
+    await userEvent.keyboard("v");
     await userEvent.keyboard("g");
     expect(toolButton("Paint bucket")).toHaveAttribute("aria-pressed", "true");
     // Options bar: the same opacity the Fill dialog uses.
@@ -233,7 +244,7 @@ describe("Paint Bucket", () => {
   it("stays inside the selection", async () => {
     await setup();
     await selectLeftHalf();
-    await userEvent.keyboard("g");
+    await pickBucket();
     fireEvent.pointerDown(viewport(), { button: 0, clientX: at(5), clientY: at(5) });
     await waitFor(() => expect(lastFill()).toBeDefined());
     expect(pixel(5, 5)[3]).toBe(255);
@@ -242,7 +253,7 @@ describe("Paint Bucket", () => {
 
   it("reads every layer with All layers on: a stripe of the label fills alone", async () => {
     await setup();
-    await userEvent.keyboard("g");
+    await pickBucket();
     await userEvent.click(screen.getByRole("switch", { name: "All layers" }));
     await userEvent.click(screen.getByRole("switch", { name: "Anti-alias" }));
     fireEvent.pointerDown(viewport(), { button: 0, clientX: at(0.1), clientY: at(5) });
@@ -301,7 +312,7 @@ describe("Define Pattern", () => {
     await userEvent.selectOptions(within(dialog()).getByLabelText("Contents"), "pattern");
     expect(within(dialog()).getByRole("radio", { name: "Defined pattern: Stripy" })).toHaveAttribute("aria-checked", "true");
     await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
-    await userEvent.keyboard("g");
+    await pickBucket();
     await userEvent.selectOptions(screen.getByLabelText("Fill"), "pattern");
     expect((screen.getByLabelText("Pattern") as HTMLSelectElement).value).toMatch(/^custom:/);
   });
@@ -450,7 +461,7 @@ describe("the pattern library", () => {
     await userEvent.click(within(dialog()).getByRole("radio", { name: "Stripes" }));
     setAmount("Pattern scale", 400);
     await userEvent.click(within(dialog()).getByRole("button", { name: "OK" }));
-    await userEvent.keyboard("g");
+    await pickBucket();
     await userEvent.selectOptions(screen.getByLabelText("Fill"), "pattern");
     await userEvent.selectOptions(screen.getByLabelText("Pattern"), `custom:${storedPatterns()[0].id}`);
     await openMenu("Edit", /^Fill…/);
@@ -589,7 +600,7 @@ describe("Fill Path", () => {
 });
 
 describe("shortcuts", () => {
-  it("moves View ▸ Grid to Ctrl+' now that G is the Paint Bucket", async () => {
+  it("moves View ▸ Grid to Ctrl+' now that G is the Gradient tool and the Paint Bucket", async () => {
     await setup();
     await userEvent.click(screen.getByRole("menuitem", { name: "View" }));
     expect(await screen.findByRole("menuitemcheckbox", { name: /Grid/ })).toHaveTextContent("'");

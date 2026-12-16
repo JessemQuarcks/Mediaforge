@@ -322,7 +322,7 @@ export const bilateralPlane = (
   return out;
 };
 
-const planes = (img: Pixels) => {
+export const planes = (img: Pixels) => {
   const n = img.width * img.height;
   const r = new Float32Array(n);
   const g = new Float32Array(n);

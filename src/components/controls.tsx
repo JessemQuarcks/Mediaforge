@@ -538,6 +538,7 @@ export const Button = ({
   onClick,
   variant = "default",
   title,
+  helpId,
   disabled,
   type = "button",
   full = false,
@@ -546,6 +547,8 @@ export const Button = ({
   onClick?: () => void;
   variant?: "default" | "primary" | "danger" | "ghost";
   title?: string;
+  /** A `data-help` tooltip, with the keys from the keymap, in place of the plain title. */
+  helpId?: string;
   disabled?: boolean;
   type?: "button" | "submit";
   full?: boolean;
@@ -563,7 +566,8 @@ export const Button = ({
   return (
     <button
       type={type}
-      title={title}
+      title={helpId ? undefined : title}
+      data-help={helpId}
       disabled={disabled}
       onClick={onClick}
       className={`ui-btn inline-flex items-center justify-center gap-1.5 whitespace-nowrap border px-2.5 py-1.5 text-[11px] font-medium transition-all disabled:cursor-not-allowed disabled:opacity-35 ${variants[variant]} ${full ? "w-full" : ""}`}
@@ -769,6 +773,7 @@ export const InlineColor = ({
 export const ToolButton = ({
   children,
   title,
+  helpId,
   onClick,
   pressed,
   disabled,
@@ -777,6 +782,8 @@ export const ToolButton = ({
 }: {
   children: ReactNode;
   title: string;
+  /** A `data-help` tooltip, with the keys from the keymap, in place of the plain title. */
+  helpId?: string;
   onClick?: () => void;
   pressed?: boolean;
   disabled?: boolean;
@@ -785,7 +792,8 @@ export const ToolButton = ({
 }) => (
   <button
     type="button"
-    title={title}
+    title={helpId ? undefined : title}
+    data-help={helpId}
     aria-label={title}
     aria-pressed={pressed}
     disabled={disabled}

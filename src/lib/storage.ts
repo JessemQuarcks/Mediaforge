@@ -433,12 +433,35 @@ export const normalizeFilterSettings = (value: unknown): FilterSettings | null =
       const anyChannel = perChannel && [perChannel.red, perChannel.green, perChannel.blue].some((c) => c.strength > 0);
       return {
         kind,
-        strength: Math.round(within(value.strength, 6, 0, 10)),
+        // Tenths: the Luminance slider moves in whole percent.
+        strength: Math.round(within(value.strength, 6, 0, 10) * 10) / 10,
         preserveDetails: Math.round(within(value.preserveDetails, 60, 0, 100)),
         reduceColorNoise: Math.round(within(value.reduceColorNoise, 45, 0, 100)),
         sharpenDetails: Math.round(within(value.sharpenDetails, 25, 0, 100)),
         removeJpegArtifact: asBoolean(value.removeJpegArtifact, false),
         ...(perChannel && anyChannel ? { perChannel } : {}),
+      };
+    }
+    case "smartSharpen": {
+      const tonal = (v: unknown) => {
+        const t = isRecord(v) ? v : {};
+        return {
+          fade: Math.round(within(t.fade, 0, 0, 100)),
+          tonalWidth: Math.round(within(t.tonalWidth, 50, 0, 100)),
+          radius: Math.round(within(t.radius, 1, 1, 100)),
+        };
+      };
+      return {
+        kind,
+        amount: Math.round(within(value.amount, 200, 1, 500)),
+        radius: Math.round(within(value.radius, 1, 0.1, 64) * 10) / 10,
+        reduceNoise: Math.round(within(value.reduceNoise, 10, 0, 100)),
+        remove: asEnum(value.remove, ["gaussian", "lens", "motion"] as const, "lens"),
+        angle: Math.round(within(value.angle, 0, -180, 180)),
+        lightHalos: Math.round(within(value.lightHalos, 0, 0, 100)),
+        darkHalos: Math.round(within(value.darkHalos, 0, 0, 100)),
+        shadows: tonal(value.shadows),
+        highlights: tonal(value.highlights),
       };
     }
     case "convertToAlpha": {

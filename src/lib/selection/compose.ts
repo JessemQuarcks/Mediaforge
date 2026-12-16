@@ -9,7 +9,7 @@
  * label. Text is an approximation (canvas has no CSS layout), which is fine
  * for analysis but is never used for print.
  */
-import { gradientSvg, patternSvg } from "../gradients";
+import { gradientSpanImage, gradientSvg, lineToSpan, patternSvg } from "../gradients";
 import type { LabelDesign, LabelElement, Typography } from "../../types";
 import type { Rect } from "../imageEdit";
 import { cropOf, fullFrame } from "../imageEdit";
@@ -263,7 +263,9 @@ const drawLayer = async (
         const src =
           a.kind === "patternFill"
             ? patternSvg(a.pattern, W, H, a.pattern.scale * pxPerMm)
-            : gradientSvg(a.gradient, a.style === "radial" || a.style === "reflected" ? a.style : "linear", a.angle, a.scale, a.reverse, W, H);
+            : a.line
+              ? gradientSpanImage(a.gradient, a.style, a.reverse, W, H, lineToSpan(a.line, W, H))
+              : gradientSvg(a.gradient, a.style === "radial" || a.style === "reflected" ? a.style : "linear", a.angle, a.scale, a.reverse, W, H);
         const img = await loadImage(src);
         if (!img) return null;
         cctx.drawImage(img, 0, 0, W, H);

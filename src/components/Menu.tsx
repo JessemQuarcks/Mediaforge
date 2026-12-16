@@ -22,6 +22,8 @@ export type MenuEntry =
 export interface MenuDef {
   label: string;
   items: MenuEntry[];
+  /** A stable name for the menu, as `data-menu` (the tour and the help index find it by it). */
+  id?: string;
 }
 
 /**
@@ -219,7 +221,7 @@ export const MenuBar = ({ menus }: { menus: MenuDef[] }) => {
   return (
     <div ref={barRef} role="menubar" aria-label={tr("menu.mainMenu")} className="flex items-center">
       {menus.map((menu, index) => (
-        <div key={menu.label} className="relative">
+        <div key={menu.label} className="relative" data-menu={menu.id}>
           <button
             type="button"
             role="menuitem"

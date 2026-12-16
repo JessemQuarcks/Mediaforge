@@ -4,7 +4,7 @@ import { familyOf, TOOLS } from "../lib/tools";
 import type { ShapeToolId } from "../lib/shapes";
 import { CUSTOM_SHAPE_KINDS, DEFAULT_CUSTOM_SHAPE, SHAPE_ICONS, SHAPE_TOOLS, shapeDef, shapeToolFor } from "../lib/shapes";
 import { Icon } from "./icons";
-import { ariaShortcuts, shortcutLabel, toolActionId, toolShortcut, useKeymap } from "../lib/shortcuts";
+import { ariaShortcuts, toolActionId, toolShortcut, useKeymap } from "../lib/shortcuts";
 import type { IconName } from "./icons";
 import { tr } from "../i18n";
 
@@ -23,6 +23,7 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
   dodge: "dodge",
   burn: "burn",
   sponge: "sponge",
+  gradient: "gradient",
   "paint-bucket": "paintBucket",
   crop: "crop",
   slice: "slice",
@@ -58,7 +59,7 @@ const GROUPS: (ToolId[] | "vector")[] = [
   ["marquee-rect", "lasso", "object-select"],
   ["text", "number", "barcode"],
   "vector",
-  ["brush", "eraser", "clone-stamp", "spot-heal", "dodge", "paint-bucket"],
+  ["brush", "eraser", "clone-stamp", "spot-heal", "dodge", "gradient"],
   ["crop", "measure"],
 ];
 
@@ -76,7 +77,9 @@ const More = () => (
 
 /**
  * The tool strip. Each tool's key is shown in its tooltip and as a small
- * badge, so the shortcut is learnt by using the button.
+ * badge, so the shortcut is learnt by using the button. The tooltips are
+ * `data-help` ones (see HelpTooltips): name, key, and — with the learning
+ * aids on — what the tool does, all from the tool list and the keymap.
  *
  * The Vector section holds everything that draws or edits outlines rather
  * than pixels: a button for each shape tool, the Pen tools and the path
@@ -140,13 +143,11 @@ const Toolbar = ({
     if (!def) return null;
     const active = tool === id;
     const key = toolShortcut(id, keymap);
-    const own = key ? ` (${key})` : "";
-    const cycle = family ? shortcutLabel(`toolCycle.${family.id}`, keymap) : "";
     return (
       <button
         key={slot}
         type="button"
-        title={family ? tr("toolbar.labelToolOwnRightClickOr", { label: def.label, own, cycle: cycle ? cycle : "", cycle2: !!(cycle), label2: family.label.toLowerCase() }) : tr("toolbar.labelToolOwn", { label: def.label, own })}
+        data-help={`tool:${id}`}
         aria-label={tr("toolbar.labelTool", { label: def.label })}
         aria-keyshortcuts={ariaShortcuts(toolActionId(id), keymap)}
         aria-pressed={active}
@@ -171,8 +172,6 @@ const Toolbar = ({
     );
   };
 
-  const shapeKey = toolShortcut("shape", keymap);
-  const nextShapeKey = shortcutLabel("tool.nextShape", keymap);
   const vector = (
     <div role="group" aria-label={tr("toolbar.vectorTools")} className="flex shrink-0 flex-col items-center gap-0.5 rounded-[7px] bg-[var(--surface-2)] px-px pb-0.5 pt-1">
       <span aria-hidden="true" className="text-[7px] font-semibold uppercase leading-none tracking-[0.08em] text-[var(--text-faint)]">
@@ -183,7 +182,8 @@ const Toolbar = ({
           <button
             key={t.id}
             type="button"
-            title={tr("toolbar.labelToolShapekeyDragToDraw", { label: t.label, shapeKey: shapeKey ? shapeKey : "", shapeKey2: !!(shapeKey) })}
+            data-help="shape"
+            data-help-title={tr("toolbar.labelTool", { label: t.label })}
             aria-label={tr("toolbar.labelTool", { label: t.label })}
             aria-pressed={drawing === t.id}
             onClick={() => onShapeTool?.(t.id)}
@@ -198,7 +198,8 @@ const Toolbar = ({
         ))}
         <button
           type="button"
-          title={tr("toolbar.labelToolShapekeyRightClickOr", { label: shapeDef(custom).label, shapeKey: shapeKey ? shapeKey : "", shapeKey2: !!(shapeKey), nextShapeKey: nextShapeKey ? nextShapeKey : "", nextShapeKey2: !!(nextShapeKey) })}
+          data-help="shape"
+          data-help-title={tr("toolbar.labelTool", { label: shapeDef(custom).label })}
           aria-label={tr("toolbar.shapeTool")}
           aria-keyshortcuts={ariaShortcuts(toolActionId("shape"), keymap)}
           aria-pressed={customActive}
@@ -221,6 +222,9 @@ const Toolbar = ({
   <nav
     aria-label={tr("common.tools")}
     data-toolbar-side={side}
+    data-tour="toolbar"
+    // Tooltips open towards the canvas.
+    data-help-side={side === "left" ? "right" : "left"}
     onContextMenu={(e) => {
       if ((e.target as HTMLElement).closest("button, label, input") || !onStripMenu) return;
       e.preventDefault();
@@ -242,7 +246,7 @@ const Toolbar = ({
     <div className="mt-auto flex shrink-0 flex-col items-center gap-1 pb-1 pt-3">
       <div className="relative h-9 w-9">
         <label
-          title={tr("common.backgroundColour")}
+          data-help="control:background"
           className="absolute bottom-0 right-0 h-5 w-5 cursor-pointer rounded-[3px] border border-[var(--border-strong)] shadow"
           style={{ background: colors.background }}
         >
@@ -255,7 +259,7 @@ const Toolbar = ({
           />
         </label>
         <label
-          title={tr("toolbar.foregroundBrushColour")}
+          data-help="control:foreground"
           className="absolute left-0 top-0 h-5 w-5 cursor-pointer rounded-[3px] border border-[var(--border-strong)] shadow"
           style={{ background: colors.foreground }}
         >
@@ -271,7 +275,8 @@ const Toolbar = ({
       <div className="flex gap-0.5">
         <button
           type="button"
-          title={tr("toolbar.swapColoursX")}
+          data-help="action:edit.swapColors"
+          aria-keyshortcuts={ariaShortcuts("edit.swapColors", keymap)}
           aria-label={tr("toolbar.swapColours")}
           onClick={colors.onSwap}
           className="flex h-4 w-4 items-center justify-center rounded text-[var(--text-faint)] hover:text-[var(--text)]"
@@ -280,7 +285,8 @@ const Toolbar = ({
         </button>
         <button
           type="button"
-          title={tr("toolbar.defaultColoursD")}
+          data-help="action:edit.defaultColors"
+          aria-keyshortcuts={ariaShortcuts("edit.defaultColors", keymap)}
           aria-label={tr("toolbar.defaultColours")}
           onClick={colors.onReset}
           className="flex h-4 w-4 items-center justify-center rounded text-[9px] font-bold text-[var(--text-faint)] hover:text-[var(--text)]"

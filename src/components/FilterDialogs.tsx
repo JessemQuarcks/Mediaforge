@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { BlendMode, DisplacePreset, DistortEdge, FilterSettings, ReduceNoiseChannel, ShapeBlurShape } from "../types";
+import type { BlendMode, DisplacePreset, DistortEdge, FilterSettings, ReduceNoiseChannel, ShapeBlurShape, SharpenTonalFade } from "../types";
 import { Modal } from "./Dialogs";
-import { Button, ColorInput, inputClass, NumberInput, SegmentedControl, Select, Slider } from "./controls";
+import { Button, ColorInput, Disclosure, inputClass, NumberInput, SegmentedControl, Select, Slider } from "./controls";
 import type { Pixels } from "../lib/filters";
 import { runFilters } from "../lib/filters/runner";
 import {
@@ -13,10 +13,13 @@ import {
   FILTER_LIMITS,
   filterDef,
   IRIS_SHAPES,
+  luminancePercent,
   newSeed,
   OTHER_LIMITS,
   POLAR_MODE_LABELS,
   RIPPLE_SIZE_LABELS,
+  SHARPEN_LIMITS,
+  SHARPEN_REMOVE_LABELS,
   SPHERIZE_MODE_LABELS,
   WAVE_TYPE_LABELS,
   ZIGZAG_STYLE_LABELS,
@@ -404,16 +407,31 @@ const ReduceNoiseControls = ({
     set({ perChannel: any ? next : undefined });
   };
   const defaults = defaultSettings("reduceNoise") as typeof s;
+  // Luminance and colour noise, each with a slider of its own: grain in the tones, and blotches of colour.
   const overall = (
     <>
-      <Slider label={tr("common.strength")} value={s.strength} min={0} max={10} step={1} onChange={(v) => set({ strength: Math.round(v) })} resetTo={defaults.strength} />
-      <PctSlider label={tr("filterDialogs.preserveDetails")} value={s.preserveDetails} onChange={(v) => set({ preserveDetails: v })} resetTo={defaults.preserveDetails} />
-      <PctSlider label={tr("filterDialogs.reduceColorNoise")} value={s.reduceColorNoise} onChange={(v) => set({ reduceColorNoise: v })} resetTo={defaults.reduceColorNoise} />
-      <PctSlider label={tr("filterDialogs.sharpenDetails")} value={s.sharpenDetails} onChange={(v) => set({ sharpenDetails: v })} resetTo={defaults.sharpenDetails} />
-      <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
-        <input type="checkbox" checked={s.removeJpegArtifact} onChange={(e) => set({ removeJpegArtifact: e.target.checked })} />
-        {tr("filterDialogs.removeJpegArtifact")}
-      </label>
+      <fieldset className="flex flex-col gap-2">
+        <Legend>{tr("filterDialogs.luminanceNoise")}</Legend>
+        <PctSlider
+          label={tr("filterDialogs.luminance")}
+          value={luminancePercent(s.strength)}
+          onChange={(v) => set({ strength: v / 10 })}
+          resetTo={luminancePercent(defaults.strength)}
+        />
+        <PctSlider label={tr("filterDialogs.preserveDetails")} value={s.preserveDetails} onChange={(v) => set({ preserveDetails: v })} resetTo={defaults.preserveDetails} />
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <Legend>{tr("filterDialogs.colourNoise")}</Legend>
+        <PctSlider label={tr("filterDialogs.colour")} value={s.reduceColorNoise} onChange={(v) => set({ reduceColorNoise: v })} resetTo={defaults.reduceColorNoise} />
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <Legend>{tr("common.detail")}</Legend>
+        <PctSlider label={tr("filterDialogs.sharpenDetails")} value={s.sharpenDetails} onChange={(v) => set({ sharpenDetails: v })} resetTo={defaults.sharpenDetails} />
+        <label className="flex items-center gap-2 text-[11px] text-[var(--text-dim)]">
+          <input type="checkbox" checked={s.removeJpegArtifact} onChange={(e) => set({ removeJpegArtifact: e.target.checked })} />
+          {tr("filterDialogs.removeJpegArtifact")}
+        </label>
+      </fieldset>
     </>
   );
   return (
@@ -462,6 +480,82 @@ const ReduceNoiseControls = ({
           </p>
         </>
       )}
+    </div>
+  );
+};
+
+/** Angles wrap into −180…180°. */
+const wrapAngle = (deg: number) => Math.round(((((deg + 180) % 360) + 360) % 360) - 180);
+
+/** One of Smart Sharpen's Shadows or Highlights groups. */
+const TonalFade = ({ legend, value, onChange }: { legend: string; value: SharpenTonalFade; onChange: (v: SharpenTonalFade) => void }) => (
+  <fieldset className="flex flex-col gap-2">
+    <Legend>{legend}</Legend>
+    <PctSlider label={tr("filterDialogs.fadeAmount")} value={value.fade} onChange={(fade) => onChange({ ...value, fade })} resetTo={0} />
+    <PctSlider label={tr("filterDialogs.tonalWidth")} value={value.tonalWidth} onChange={(tonalWidth) => onChange({ ...value, tonalWidth })} resetTo={50} />
+    <Slider
+      label={tr("common.radius")}
+      value={value.radius}
+      min={SHARPEN_LIMITS.tonalRadius.min}
+      max={SHARPEN_LIMITS.tonalRadius.max}
+      suffix=" px"
+      onChange={(v) => onChange({ ...value, radius: Math.round(v) })}
+      resetTo={1}
+    />
+  </fieldset>
+);
+
+/**
+ * Smart Sharpen: Amount, Radius, Reduce Noise and the blur to Remove, then
+ * the edge halos, light and dark apart. Shadows and Highlights, which are
+ * wanted less often, fold away.
+ */
+const SmartSharpenControls = ({ s, set }: { s: Of<"smartSharpen">; set: (patch: Partial<Of<"smartSharpen">>) => void }) => {
+  const d = defaultSettings("smartSharpen") as Of<"smartSharpen">;
+  return (
+    <div className="flex flex-col gap-3">
+      <ValueField label={tr("common.amount")} suffix="%" value={s.amount} {...SHARPEN_LIMITS.amount} resetTo={d.amount} onChange={(amount) => set({ amount })} />
+      <ValueField
+        label={tr("common.radius")}
+        suffix="px"
+        value={s.radius}
+        {...SHARPEN_LIMITS.radius}
+        sliderMax={10}
+        step={0.1}
+        resetTo={d.radius}
+        hint={PX_HINT()}
+        onChange={(radius) => set({ radius })}
+      />
+      <PctSlider label={tr("filterDialogs.reduceNoise")} value={s.reduceNoise} onChange={(reduceNoise) => set({ reduceNoise })} resetTo={d.reduceNoise} />
+      <Select label={tr("filterDialogs.remove")} value={s.remove} onChange={(remove) => set({ remove })} options={asOptions(SHARPEN_REMOVE_LABELS)} />
+      {s.remove === "motion" && (
+        <div className="flex items-end gap-3">
+          <div className="min-w-0 flex-1">
+            <NumberInput
+              label={tr("common.angle")}
+              suffix="°"
+              value={s.angle}
+              min={SHARPEN_LIMITS.angle.min}
+              allowMin
+              max={SHARPEN_LIMITS.angle.max}
+              step={1}
+              integer
+              onChange={(v) => set({ angle: wrapAngle(v) })}
+            />
+          </div>
+          <AngleDial value={s.angle} onChange={(angle) => set({ angle: wrapAngle(angle) })} />
+        </div>
+      )}
+      <fieldset className="flex flex-col gap-2">
+        <Legend>{tr("filterDialogs.edgeHalos")}</Legend>
+        <PctSlider label={tr("filterDialogs.reduceLightHalos")} value={s.lightHalos} onChange={(lightHalos) => set({ lightHalos })} resetTo={d.lightHalos} />
+        <PctSlider label={tr("filterDialogs.reduceDarkHalos")} value={s.darkHalos} onChange={(darkHalos) => set({ darkHalos })} resetTo={d.darkHalos} />
+        <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">{tr("filterDialogs.edgeHalosHint")}</p>
+      </fieldset>
+      <Disclosure label={tr("filterDialogs.shadowsHighlights")} defaultOpen={s.shadows.fade > 0 || s.highlights.fade > 0}>
+        <TonalFade legend={tr("common.shadows")} value={s.shadows} onChange={(shadows) => set({ shadows })} />
+        <TonalFade legend={tr("common.highlights")} value={s.highlights} onChange={(highlights) => set({ highlights })} />
+      </Disclosure>
     </div>
   );
 };
@@ -920,6 +1014,9 @@ export const FilterDialog = ({
     case "reduceNoise":
       controls = <ReduceNoiseControls s={s} set={(patch) => set<"reduceNoise">(patch)} />;
       break;
+    case "smartSharpen":
+      controls = <SmartSharpenControls s={s} set={(patch) => set<"smartSharpen">(patch)} />;
+      break;
     case "boxBlur":
       controls = (
         <ValueField
@@ -1327,7 +1424,7 @@ export const FilterDialog = ({
   const wide = s.kind === "lensBlur";
 
   return (
-    <Modal title={def.label} onClose={onCancel} width={wide ? "44rem" : s.kind === "reduceNoise" || s.kind === "custom" || s.kind === "wave" || s.kind === "displace" ? "34rem" : "30rem"}>
+    <Modal title={def.label} onClose={onCancel} width={wide ? "44rem" : s.kind === "reduceNoise" || s.kind === "smartSharpen" || s.kind === "custom" || s.kind === "wave" || s.kind === "displace" ? "34rem" : "30rem"}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

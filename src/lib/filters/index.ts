@@ -26,12 +26,13 @@ export type { Pixels } from "./noise";
  * "distort" shares Filter ▸ Distort with the Filter Gallery's folder of that name.
  * "puppetWarp" and "perspectiveWarp" are in the Edit menu, as in Photoshop: on a smart object they are smart filters all the same.
  */
-export type FilterGroup = "blur" | "blurGallery" | "cameraRaw" | "filterGallery" | "liquify" | "vanishingPoint" | "puppetWarp" | "perspectiveWarp" | "noise" | "other" | "distort";
+export type FilterGroup = "blur" | "blurGallery" | "cameraRaw" | "filterGallery" | "liquify" | "vanishingPoint" | "puppetWarp" | "perspectiveWarp" | "noise" | "sharpen" | "other" | "distort";
 
 export const FILTER_GROUPS: { group: FilterGroup; label: string }[] = [
   { group: "blur", get label() { return tr("filters.index.groupBlur"); } },
   { group: "distort", get label() { return tr("filters.index.groupDistort"); } },
   { group: "noise", get label() { return tr("filters.index.groupNoise"); } },
+  { group: "sharpen", get label() { return tr("filters.index.groupSharpen"); } },
   { group: "other", get label() { return tr("filters.index.other"); } },
 ];
 
@@ -210,6 +211,13 @@ export const FILTER_DEFS: FilterDef[] = [
     get description() { return tr("filters.index.smoothsLuminanceAndColourNoiseWhile"); },
   },
   {
+    kind: "smartSharpen",
+    get label() { return tr("filters.index.smartSharpen"); },
+    hasDialog: true,
+    group: "sharpen",
+    get description() { return tr("filters.index.smartSharpenDescription"); },
+  },
+  {
     kind: "convertToAlpha",
     get label() { return tr("filters.index.convertToAlpha"); },
     hasDialog: true,
@@ -360,6 +368,21 @@ export const FILTER_LIMITS = {
   percent: { min: 0, max: 100, step: 1 },
 } as const;
 
+/** Numeric limits of Smart Sharpen's controls: Photoshop's, and the halo sliders' own. */
+export const SHARPEN_LIMITS = {
+  amount: { min: 1, max: 500 },
+  radius: { min: 0.1, max: 64 },
+  angle: { min: -180, max: 180 },
+  tonalRadius: { min: 1, max: 100 },
+} as const;
+
+/** Smart Sharpen ▸ Remove, as the dialog lists it. */
+export const SHARPEN_REMOVE_LABELS = {
+  get gaussian() { return tr("filters.index.gaussianBlur"); },
+  get lens() { return tr("common.lensBlur"); },
+  get motion() { return tr("filters.index.motionBlur"); },
+} as const;
+
 /** Numeric limits of the Filter ▸ Other dialogs' controls, as in Photoshop. */
 export const OTHER_LIMITS = {
   highPassRadius: { min: 0.1, max: 1000 },
@@ -397,6 +420,9 @@ export const ZIGZAG_STYLE_LABELS = { get aroundCenter() { return tr("filters.ind
 const COLOR_TRIPLE_LABELS = { rgb: "RGB", hsb: "HSB", hsl: "HSL" } as const;
 const OFFSET_EDGE_LABELS = { get transparent() { return tr("filters.index.setToTransparent"); }, get repeat() { return tr("filters.index.repeatEdgePixels"); }, get wrap() { return tr("filters.index.wrapAround"); } } as const;
 
+/** Reduce Noise's luminance setting (Strength, 0–10) as the percentage its slider shows. */
+export const luminancePercent = (strength: number) => Math.round(strength * 10);
+
 export const newSeed = () => (Math.random() * 0xffffffff) >>> 0 || 1;
 
 /** Photoshop's factory settings for each filter. */
@@ -412,6 +438,20 @@ export const defaultSettings = (kind: FilterKind): FilterSettings => {
       return { kind, radius: 1 };
     case "reduceNoise":
       return { kind, strength: 6, preserveDetails: 60, reduceColorNoise: 45, sharpenDetails: 25, removeJpegArtifact: false };
+    case "smartSharpen":
+      return {
+        kind,
+        amount: 200,
+        radius: 1,
+        reduceNoise: 10,
+        remove: "lens",
+        angle: 0,
+        // Off by default, so the factory result is ordinary Smart Sharpen.
+        lightHalos: 0,
+        darkHalos: 0,
+        shadows: { fade: 0, tonalWidth: 50, radius: 1 },
+        highlights: { fade: 0, tonalWidth: 50, radius: 1 },
+      };
     case "convertToAlpha":
       return { kind, color: "#ffffff", transparencyThreshold: 0, opacityThreshold: 100 };
     case "custom":
@@ -526,7 +566,19 @@ export const settingsSummary = (s: FilterSettings): string => {
     case "median":
       return tr("filters.index.radiusRadiusPx", { radius: s.radius });
     case "reduceNoise":
-      return tr("filters.index.strengthStrengthPreservePreservedetails", { strength: s.strength, preserveDetails: s.preserveDetails, reduceColorNoise: s.reduceColorNoise, sharpenDetails: s.sharpenDetails, removeJpegArtifact: s.removeJpegArtifact });
+      return tr("filters.index.reduceNoiseSummary", {
+        luminance: luminancePercent(s.strength),
+        preserveDetails: s.preserveDetails,
+        color: s.reduceColorNoise,
+        sharpenDetails: s.sharpenDetails,
+        removeJpegArtifact: s.removeJpegArtifact,
+      });
+    case "smartSharpen":
+      return [
+        tr("filters.index.smartSharpenSummary", { amount: s.amount, radius: s.radius, reduceNoise: s.reduceNoise }),
+        SHARPEN_REMOVE_LABELS[s.remove],
+        ...(s.lightHalos > 0 || s.darkHalos > 0 ? [tr("filters.index.smartSharpenHalos", { light: s.lightHalos, dark: s.darkHalos })] : []),
+      ].join(" · ");
     case "convertToAlpha":
       return [
         s.color.toUpperCase(),

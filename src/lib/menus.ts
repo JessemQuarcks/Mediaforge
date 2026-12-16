@@ -201,6 +201,12 @@ export interface MenuCommands {
   /** Rename and delete saved workspaces. */
   manageWorkspaces: () => void;
   shortcuts: () => void;
+  /** Help ▸ Help index…: search topics, tools, commands and keys. */
+  helpIndex: () => void;
+  /** Help ▸ Take the tour. */
+  tour: () => void;
+  /** Help ▸ Explain controls in tooltips: the learning aids on or off. */
+  toggleLearningAids: () => void;
   /** Edit ▸ Preset library… */
   presetLibrary: () => void;
   /** Edit ▸ Find and replace… */
@@ -330,6 +336,8 @@ export interface MenuCommands {
 }
 
 export interface MenuContext {
+  /** Help ▸ Explain controls in tooltips is on. */
+  learningAids?: boolean;
   /** The selected group, if the primary selection is a group. */
   groupSelected: boolean;
   designs: LabelDesign[];
@@ -1350,7 +1358,12 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
     },
     {
       label: tr("menus.help"),
+      id: "help",
       items: [
+        { label: tr("help.helpIndexMenu"), shortcut: sc("help.index"), onSelect: cmd.helpIndex },
+        { label: tr("help.takeTheTour"), shortcut: sc("help.tour"), onSelect: cmd.tour },
+        { label: tr("help.explainControls"), checked: ctx.learningAids, onSelect: cmd.toggleLearningAids },
+        sep,
         { label: tr("common.keyboardShortcuts"), shortcut: sc("help.shortcuts"), onSelect: cmd.shortcuts },
         { label: tr("menus.reduceMemoryUse"), onSelect: () => cmd.memory("tips") },
         sep,

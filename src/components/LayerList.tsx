@@ -193,9 +193,14 @@ const IconTip = ({
   disabled,
   danger,
   end,
+  helpId,
+  helpTitle,
 }: {
   label: string;
   icon: IconName;
+  /** A `data-help` tooltip (with its keys) in place of the plain one. */
+  helpId?: string;
+  helpTitle?: string;
   onClick: () => void;
   pressed?: boolean;
   disabled?: boolean;
@@ -207,10 +212,12 @@ const IconTip = ({
     type="button"
     aria-label={label}
     aria-pressed={pressed}
-    data-tip={label}
+    data-tip={helpId ? undefined : label}
+    data-help={helpId}
+    data-help-title={helpTitle}
     disabled={disabled}
     onClick={onClick}
-    className={`tip ${end ? "tip-end" : ""} flex h-6 w-6 items-center justify-center rounded-[5px] transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
+    className={`${helpId ? "" : `tip ${end ? "tip-end" : ""}`} flex h-6 w-6 items-center justify-center rounded-[5px] transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
       pressed
         ? "bg-[var(--accent-soft)] text-[var(--accent)]"
         : danger
@@ -1124,15 +1131,15 @@ const LayerList = ({
         </div>
       )}
 
-      <div className="flex shrink-0 items-center gap-0.5 border-t border-[var(--border)] px-2 py-1.5">
+      <div data-help-side="top" className="flex shrink-0 items-center gap-0.5 border-t border-[var(--border)] px-2 py-1.5">
         <span className="mr-auto pl-1 text-[10.5px] text-[var(--text-faint)]">
           {tr("layerList.countLayerFilteredLayers", { count: elements.length, filtering })}
         </span>
-        <IconTip end label={tr("layerList.groupSelectedLayersCtrlG")} icon="folderPlus" onClick={onGroup} disabled={selectedIds.length === 0} />
+        <IconTip end label={tr("shortcuts.groupLayers")} helpId="action:layer.group" icon="folderPlus" onClick={onGroup} disabled={selectedIds.length === 0} />
         {onBlendingOptions && (
           <IconTip end label={tr("layerList.blendingOptionsLayerStyle")} icon="fx" onClick={onBlendingOptions} disabled={!selectedLayer} />
         )}
-        <IconTip end label={tr("layerList.addLayerMaskFromTheSelection")} icon="mask" onClick={onAddMask} disabled={!selectedLayer} />
+        <IconTip end label={tr("layerList.addLayerMaskFromTheSelection")} helpId="control:addMask" icon="mask" onClick={onAddMask} disabled={!selectedLayer} />
         {onNewAdjustment && (
           <button
             type="button"
@@ -1145,8 +1152,8 @@ const LayerList = ({
             <Icon name="adjust" size={13} />
           </button>
         )}
-        <IconTip end label={tr("layerList.newPixelLayer")} icon="newLayer" onClick={onNewPixelLayer} />
-        <IconTip end label={tr("layerList.deleteSelectedLayers")} icon="trash" onClick={onDelete} disabled={selectedIds.length === 0} danger />
+        <IconTip end label={tr("layerList.newPixelLayer")} helpId="control:newPixelLayer" icon="newLayer" onClick={onNewPixelLayer} />
+        <IconTip end label={tr("layerList.deleteSelectedLayers")} helpId="action:edit.delete" helpTitle={tr("layerList.deleteSelectedLayers")} icon="trash" onClick={onDelete} disabled={selectedIds.length === 0} danger />
       </div>
 
       {optionsOpen && onOptions && (

@@ -171,10 +171,10 @@ describe("the Vector section of the tool strip", () => {
     fireEvent.contextMenu(tool("Shape").parentElement?.querySelector('[aria-label="Shape tool"]') as HTMLElement);
     await userEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Heart" }));
     expect(screen.getByRole("button", { name: "Shape tool" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Shape tool" })).toHaveAttribute("title", expect.stringMatching(/^Heart tool/));
+    expect(screen.getByRole("button", { name: "Shape tool" })).toHaveAttribute("data-help-title", "Heart tool");
     // Away to another shape tool and back: it is still the heart.
     await userEvent.click(tool("Ellipse"));
-    expect(screen.getByRole("button", { name: "Shape tool" })).toHaveAttribute("title", expect.stringMatching(/^Heart tool/));
+    expect(screen.getByRole("button", { name: "Shape tool" })).toHaveAttribute("data-help-title", "Heart tool");
     await userEvent.click(screen.getByRole("button", { name: "Shape tool" }));
     drag([10, 10], [30, 30]);
     await waitFor(() => expect(named("Heart")?.shape).toBe("heart"));

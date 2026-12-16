@@ -396,7 +396,7 @@ describe("shapes", () => {
     expect(screen.getByRole("button", { name: "Ellipse tool" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.keyboard("{Shift>}u{/Shift}");
     // …then the shapes that share the custom slot.
-    expect(tool()).toHaveAttribute("title", expect.stringMatching(/^Triangle tool/));
+    expect(tool()).toHaveAttribute("data-help-title", "Triangle tool");
     expect(tool()).toHaveAttribute("aria-pressed", "true");
   });
 

@@ -22,6 +22,16 @@ import type { PanelChrome } from "./components/Dock";
 import { ContextMenu, MenuBar } from "./components/Menu";
 import type { ContextMenuState } from "./components/Menu";
 import ShortcutsDialog from "./components/ShortcutsDialog";
+import HelpIndexDialog from "./components/HelpIndexDialog";
+import GradientWindow from "./components/GradientWindow";
+import type { GradientBinding } from "./components/GradientWindow";
+import { gradientFillLayer, useGradientTool } from "./lib/gradient/useGradientTool";
+import HelpTooltips from "./components/HelpTooltips";
+import Tour, { TourInvite } from "./components/Tour";
+import { audienceOf, setHelpPrefs, useHelpPrefs } from "./lib/help/prefs";
+import { buildHelpIndex } from "./lib/help/helpIndex";
+import type { TourStep, TourStepId } from "./lib/help/tour";
+import { tourSteps } from "./lib/help/tour";
 import { ManageWorkspacesDialog, SaveWorkspaceDialog, WorkspaceSwitcher } from "./components/WorkspaceDialogs";
 import { useSavedWorkspaces } from "./lib/workspaces";
 import { DistractionFreeExit } from "./components/DistractionFree";
@@ -216,7 +226,7 @@ import { isPathTool, isToningTool, TONING_TOOLS } from "./lib/tools";
 import type { Rgba } from "./lib/selection/wand";
 
 /** The tools that put pixels down: what the Channels panel's target decides the destination of. */
-const PAINT_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "paint-bucket"];
+const PAINT_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "gradient", "paint-bucket"];
 /** The brush-tip tools that can work on a layer's mask as well as its pixels. */
 const MASK_BRUSH_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS];
 
@@ -344,7 +354,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const [newProject, setNewProject] = useState<{ initial?: PresetChoice } | null>(null);
   const [homeSettings, setHomeSettings] = useState(false);
   // Menus show the user's shortcuts, so they rebuild when the keymap changes (here or in another tab).
-  useKeymap();
+  const keymap = useKeymap();
+  const helpPrefs = useHelpPrefs();
+  /** The tour running now: the whole of it, or the one area the help index's "Show me" asked for. */
+  const [tour, setTour] = useState<TourStep[] | null>(null);
+  /** The first-run offer of the tour. Shown once, the first time a new user reaches the editor. */
+  const [tourInvite, setTourInvite] = useState(false);
 
   const [tool, setToolState] = useState<ToolId>("move");
   const [spaceHeld, setSpaceHeld] = useState(false);
@@ -366,6 +381,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const [dialog, setDialog] = useState<
     | "appearance"
     | "shortcuts"
+    | "help"
     | "presets"
     | { kind: "presets"; show: PresetKind }
     | "describe"
@@ -399,6 +415,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const [guidePreview, setGuidePreview] = useState<Guide[] | null>(null);
   /** What the open Layer Style dialog is showing on the canvas, before OK. */
   const [stylePreview, setStylePreview] = useState<{ id: string; draft: LayerStyleDraft } | null>(null);
+  /**
+   * The Gradient window, when open. `fresh`: the gradient fill layer it was
+   * opened to make (Cancel takes it away again). `tool`: the tool to go back
+   * to when it closes.
+   */
+  const [gradientWindow, setGradientWindow] = useState<{ fresh: string | null; tool: ToolId | null } | null>(null);
   /** The tool each family slot (marquees, lassos, selection tools) shows. */
   const [familyTools, setFamilyTools] = useState<Record<string, ToolId>>(() =>
     Object.fromEntries(TOOL_FAMILIES.map((f) => [f.id, f.tools[0]]))
@@ -1535,6 +1557,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       notify("error", tr("app.thisDesignHasReachedItsLayer"));
       return;
     }
+    if (adjustmentKind === "gradientFill") {
+      // Choosing the gradient is what comes next: its window opens beside the canvas, and a drag there lays it out.
+      setCategory("adjustment", "adjustment");
+      setGradientWindow({ fresh: id, tool });
+      setTool("gradient");
+      return;
+    }
     openProperties("adjustment", "adjustment");
   };
 
@@ -1720,6 +1749,68 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     aiRemove: ai.can("remove") || ai.can("inpaint") ? () => void gen.remove() : null,
     asCommand: designs.asCommand,
   });
+
+  /* ---------- the Gradient tool ---------- */
+
+  const gradientSettings = ws.toolDefaults.gradient;
+  /** The brush is on a layer mask or an alpha channel: a gradient goes there too. */
+  const gradientOnMask = !!(maskLayer?.mask || channels.targetAlpha);
+  const gradientTool = useGradientTool({
+    design: activeDesign,
+    selected: selectedCount === 1 ? selected : null,
+    sel,
+    settings: gradientSettings,
+    onMask: gradientOnMask,
+    beginPaint: () => beginPaint(false),
+    commitPaint,
+    addElement,
+    patchElements,
+    batch,
+    notify,
+  });
+  /** The gradient fill layer the tool's options and the Gradient window edit, when one is selected. */
+  const gradientLayer = gradientOnMask ? null : gradientFillLayer(selectedCount === 1 ? selected : null);
+  const gradientBinding: GradientBinding = gradientLayer
+    ? {
+        layerName: gradientLayer.name,
+        gradient: gradientLayer.adjustment.gradient,
+        style: gradientLayer.adjustment.style,
+        reverse: gradientLayer.adjustment.reverse,
+        fit: gradientLayer.adjustment.line ? null : { angle: gradientLayer.adjustment.angle, scale: gradientLayer.adjustment.scale },
+        onFit: gradientLayer.adjustment.line
+          ? () => {
+              const { line: _line, ...fitted } = gradientLayer.adjustment;
+              void _line;
+              patchElement(gradientLayer.id, { adjustment: fitted } as Partial<LabelElement>, tr("gradient.fitToLayer"));
+            }
+          : null,
+        set: (patch) => patchElement(gradientLayer.id, { adjustment: { ...gradientLayer.adjustment, ...patch } } as Partial<LabelElement>, tr("common.gradient")),
+      }
+    : {
+        layerName: null,
+        gradient: gradientSettings.gradient,
+        style: gradientSettings.style,
+        reverse: gradientSettings.reverse,
+        fit: null,
+        onFit: null,
+        set: ({ gradient, style, reverse }) =>
+          setToolDefaults("gradient", { ...(gradient ? { gradient } : {}), ...(style ? { style } : {}), ...(reverse !== undefined ? { reverse } : {}) }),
+      };
+  /** The fill layer the Gradient window was opened for is still the one it shows. */
+  const gradientFresh = !!gradientWindow?.fresh && gradientLayer?.id === gradientWindow.fresh;
+  /** Close the Gradient window. `keep` false takes away the fill layer it was opened to make. */
+  const closeGradientWindow = (keep: boolean) => {
+    const w = gradientWindow;
+    setGradientWindow(null);
+    if (!w) return;
+    if (!keep && w.fresh && gradientLayer?.id === w.fresh) deleteElement(w.fresh);
+    // Back to the tool in use before the window took over the canvas.
+    if (w.tool && tool === "gradient") setTool(w.tool);
+  };
+  // Another layer was picked while the window was open on a new fill layer: that layer is kept, as it is.
+  useEffect(() => {
+    if (gradientWindow?.fresh && gradientLayer?.id !== gradientWindow.fresh) setGradientWindow({ fresh: null, tool: null });
+  }, [gradientWindow, gradientLayer?.id]);
 
   /** What a fill would land on, in words, for the Fill dialog. */
   const fillTargetLabel = (area: "selection" | "path") => {
@@ -2272,6 +2363,40 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     setView("editor");
     notify("info", tr("app.createdNameWidthHeightMm", { name: design.name, width: design.width, height: design.height }));
   };
+
+  /**
+   * The tour, or one of its areas on its own. The editor's layout is put
+   * back as it was afterwards: a panel the tour opened to point at closes
+   * again, and focus mode comes back.
+   */
+  const tourRestore = useRef<Pick<typeof ws, "panels" | "activeTabs" | "flyout" | "focusMode"> | null>(null);
+  const startTour = (only?: TourStepId) => {
+    const all = tourSteps(getKeymap());
+    const steps = only ? all.filter((s) => s.id === only) : all;
+    if (steps.length === 0) return;
+    tourRestore.current = { panels: ws.panels, activeTabs: ws.activeTabs, flyout: ws.flyout, focusMode: ws.focusMode };
+    if (ws.focusMode) updateWs({ focusMode: false });
+    setContextMenu(null);
+    setDialog(null);
+    setTourInvite(false);
+    if (!only) setHelpPrefs({ invited: true });
+    setTour(steps);
+  };
+  const endTour = (finished: boolean) => {
+    const before = tourRestore.current;
+    tourRestore.current = null;
+    if (before) updateWs(before);
+    if (finished && tour && tour.length > 1) setHelpPrefs({ toured: true });
+    setTour(null);
+  };
+
+  // A new user's first time in the editor: offer the tour, once. The offer
+  // counts as made as soon as it shows, so it never comes back.
+  useEffect(() => {
+    if (view !== "editor" || audienceOf(helpPrefs) !== "new") return;
+    setTourInvite(true);
+    setHelpPrefs({ invited: true });
+  }, [view, helpPrefs]);
 
   const goHome = () => {
     // Pending crops and transforms are kept, as switching tools keeps them.
@@ -2935,6 +3060,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     newWorkspace: () => setDialog("newWorkspace"),
     manageWorkspaces: () => setDialog("manageWorkspaces"),
     shortcuts: () => setDialog("shortcuts"),
+    helpIndex: () => setDialog("help"),
+    tour: () => startTour(),
+    toggleLearningAids: () => setHelpPrefs({ aids: !helpPrefs.aids }),
     presetLibrary: () => setDialog("presets"),
     findReplace: () => setFindOpen(true),
     checkSpelling,
@@ -3008,6 +3136,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   };
 
   const menuCtx: MenuContext = {
+    learningAids: helpPrefs.aids,
     batchRunning: batchRun?.status === "running",
     selectedIds,
     groupSelected: !!selectedGroup,
@@ -3390,6 +3519,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return bracket(1, true);
       case "help.shortcuts":
         return run(() => setDialog("shortcuts"));
+      case "help.index":
+        return run(() => setDialog("help"));
+      case "help.tour":
+        return run(() => startTour());
       default:
         return false;
     }
@@ -4208,7 +4341,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           <h1 className="sr-only">{tr("app.labelStudio")}</h1>
           <button
             type="button"
-            title={tr("app.homeRecentProjectsAndNewProject")}
+            data-help="control:home"
             aria-label={tr("common.home")}
             onClick={goHome}
             className="flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
@@ -4220,7 +4353,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           <div className="ml-auto flex items-center gap-1">
             <button
               type="button"
-              title={canUndo && undoLabel ? tr("app.undoUndolabelCtrlZ", { undoLabel }) : tr("app.undoCtrlZ")}
+              data-help="action:edit.undo"
+              data-help-title={canUndo && undoLabel ? tr("menus.undoUndolabel", { undoLabel }) : undefined}
               aria-label={tr("common.undo")}
               disabled={!canUndo && !transform}
               onClick={cmd.undo}
@@ -4230,7 +4364,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             </button>
             <button
               type="button"
-              title={canRedo && redoLabel ? tr("app.redoRedolabelCtrlShiftZ", { redoLabel }) : tr("app.redoCtrlShiftZ")}
+              data-help="action:edit.redo"
+              data-help-title={canRedo && redoLabel ? tr("menus.redoRedolabel", { redoLabel }) : undefined}
               aria-label={tr("common.redo")}
               disabled={!canRedo && !transform}
               onClick={cmd.redo}
@@ -4349,6 +4484,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onDeselect: sel.deselect,
             }}
             fill={{ patterns: fills.patterns, busy: fills.busy, onOpenDialog: () => openFill() }}
+            gradient={{ binding: gradientBinding, onOpen: () => setGradientWindow((w) => w ?? { fresh: null, tool: null }) }}
             slices={{
               slices: designSlices,
               selectedId: sliceSelected,
@@ -4416,9 +4552,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 newMenu={newDesignItems(menuCtx)}
               />
             )}
-            <div className="relative min-h-0 flex-1">
+            <div data-tour="canvas" className="relative min-h-0 flex-1">
               <Canvas
-                design={smart.applyPreview(canvasDesign)}
+                design={gradientTool.applyPreview(smart.applyPreview(canvasDesign))}
+                gradient={{ line: gradientTool.line, onDrag: gradientTool.onDrag, onCancel: gradientTool.onCancel }}
                 previewNumber={state.print.startNumber}
                 highlightId={
                   (findOpen && findMark?.designId === activeDesign.id ? findMark.elementId : null) ??
@@ -4700,6 +4837,35 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           />
         )}
         {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
+        {dialog === "help" && (
+          <HelpIndexDialog
+            entries={buildHelpIndex({ menus: buildMenuBar(menuCtx), keymap, setTool })}
+            onClose={() => setDialog(null)}
+            onShow={(id) => startTour(id)}
+            onTour={() => startTour()}
+            onShortcuts={() => setDialog("shortcuts")}
+          />
+        )}
+        {tour && <Tour steps={tour} onPrepare={(step) => step.panel && revealPanel(step.panel)} onEnd={endTour} />}
+        {tourInvite && !tour && view === "editor" && (
+          <TourInvite
+            onStart={() => {
+              setTourInvite(false);
+              startTour();
+            }}
+            onDismiss={() => setTourInvite(false)}
+          />
+        )}
+        {gradientWindow && view === "editor" && (
+          <GradientWindow
+            binding={gradientBinding}
+            colors={paintColors}
+            fresh={gradientFresh}
+            onOk={() => closeGradientWindow(true)}
+            onCancel={() => closeGradientWindow(!gradientFresh)}
+          />
+        )}
+        <HelpTooltips />
         {playing && (
           // Playing: the editor waits, so nothing done meanwhile lands in the middle of the action.
           <div className="fixed inset-0 z-[90] flex items-start justify-center bg-black/10 pt-24" onPointerDown={(e) => e.preventDefault()}>

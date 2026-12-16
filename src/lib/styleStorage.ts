@@ -23,6 +23,7 @@ import type {
   PatternKind,
   PatternSpec,
   SelectiveRange,
+  GradientLine,
 } from "../types";
 import { ADJUSTMENT_DEFS, createAdjustment, HUE_RANGES, LOOKS, SELECTIVE_RANGES } from "./adjustments";
 import { DEFAULT_PATTERN, PATTERNS } from "./gradients";
@@ -220,6 +221,16 @@ const mixer = (v: unknown, fallback: MixerRow): MixerRow =>
     : fallback;
 
 
+/** A dragged gradient's line, or undefined when it isn't one (or has no length). */
+export const normalizeGradientLine = (v: unknown): GradientLine | undefined => {
+  if (!isRec(v)) return undefined;
+  const at = (k: string) => (typeof v[k] === "number" && Number.isFinite(v[k]) ? Math.min(Math.max(v[k] as number, -20), 20) : null);
+  const [x1, y1, x2, y2] = [at("x1"), at("y1"), at("x2"), at("y2")];
+  if (x1 === null || y1 === null || x2 === null || y2 === null) return undefined;
+  if (x1 === x2 && y1 === y2) return undefined;
+  return { x1, y1, x2, y2 };
+};
+
 export const normalizeAdjustment = (v: unknown): Adjustment | null => {
   if (!isRec(v)) return null;
   const kind = pick(v.kind, KINDS, "solidColor");
@@ -236,6 +247,7 @@ export const normalizeAdjustment = (v: unknown): Adjustment | null => {
         angle: n(v.angle, d.angle, -360, 360),
         scale: n(v.scale, 100, 10, 150),
         reverse: b(v.reverse, false),
+        ...(normalizeGradientLine(v.line) ? { line: normalizeGradientLine(v.line) } : {}),
       };
     case "patternFill":
       return { kind: d.kind, pattern: normalizePattern(v.pattern) };

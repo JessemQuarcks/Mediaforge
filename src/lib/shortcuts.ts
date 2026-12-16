@@ -194,6 +194,8 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "tool.nextShape", get label() { return tr("shortcuts.nextShapeForTheShapeTool"); }, category: "Tools", defaults: ["Shift+U"] },
 
   { id: "help.shortcuts", get label() { return tr("common.keyboardShortcuts"); }, category: "Help", defaults: ["Shift+/"], get keywords() { return tr("shortcuts.helpKeys"); } },
+  { id: "help.index", get label() { return tr("help.helpIndex"); }, category: "Help", defaults: ["F1"], get keywords() { return tr("help.keywordsIndex"); } },
+  { id: "help.tour", get label() { return tr("help.takeTheTour"); }, category: "Help", defaults: [], get keywords() { return tr("help.keywordsTour"); } },
 ];
 
 const ACTION_BY_ID = new Map(SHORTCUT_ACTIONS.map((a) => [a.id, a]));

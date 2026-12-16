@@ -218,7 +218,7 @@ const Navigator = ({ design, number, scale, isFit, viewportRef, onZoom, onStep, 
         <button
           type="button"
           aria-label={tr("common.zoomOut")}
-          title={tr("common.zoomOut2")}
+          data-help="action:view.zoomOut"
           disabled={scale <= MIN_ZOOM + 0.001}
           onClick={() => onStep(-1)}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
@@ -241,7 +241,7 @@ const Navigator = ({ design, number, scale, isFit, viewportRef, onZoom, onStep, 
         <button
           type="button"
           aria-label={tr("common.zoomIn")}
-          title={tr("common.zoomIn2")}
+          data-help="action:view.zoomIn"
           disabled={scale >= MAX_ZOOM - 0.001}
           onClick={() => onStep(1)}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
@@ -251,7 +251,7 @@ const Navigator = ({ design, number, scale, isFit, viewportRef, onZoom, onStep, 
         <button
           type="button"
           aria-pressed={isFit}
-          title={tr("common.fitOnScreenCtrl0")}
+          data-help="action:view.fit"
           onClick={onFit}
           className={`h-6 shrink-0 rounded-[5px] px-2 text-[11px] ${
             isFit ? "bg-[var(--accent)] text-[var(--accent-text)]" : "text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"

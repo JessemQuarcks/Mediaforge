@@ -10,11 +10,11 @@ import { numberText } from "../i18n/format";
 
 const fmt = (mm: number, unit: Unit) => numberText(round(fromMm(mm, unit), unit === "cm" ? 2 : 1));
 
-const ZoomButton = ({ label, title, icon, disabled, onClick }: { label: string; title: string; icon: IconName; disabled?: boolean; onClick: () => void }) => (
+const ZoomButton = ({ label, helpId, icon, disabled, onClick }: { label: string; helpId: string; icon: IconName; disabled?: boolean; onClick: () => void }) => (
   <button
     type="button"
     aria-label={label}
-    title={title}
+    data-help={helpId}
     disabled={disabled}
     onClick={onClick}
     className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] hover:bg-[var(--surface-3)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-30"
@@ -123,13 +123,13 @@ const StatusBar = ({
         {memory ? tr("statusBar.memoryMemory", { memory }) : tr("statusBar.memory")}
       </button>
       <div role="group" aria-label={tr("common.zoom")} className="flex shrink-0 items-center gap-0.5">
-        <ZoomButton label={tr("common.zoomOut")} title={tr("common.zoomOut2")} icon="zoomOut" disabled={zoom.scale <= MIN_ZOOM + 0.001} onClick={() => zoom.onStep(-1)} />
+        <ZoomButton label={tr("common.zoomOut")} helpId="action:view.zoomOut" icon="zoomOut" disabled={zoom.scale <= MIN_ZOOM + 0.001} onClick={() => zoom.onStep(-1)} />
         <ZoomField scale={zoom.scale} onZoom={zoom.onZoom} onStep={zoom.onStep} />
-        <ZoomButton label={tr("common.zoomIn")} title={tr("common.zoomIn2")} icon="zoom" disabled={zoom.scale >= MAX_ZOOM - 0.001} onClick={() => zoom.onStep(1)} />
+        <ZoomButton label={tr("common.zoomIn")} helpId="action:view.zoomIn" icon="zoom" disabled={zoom.scale >= MAX_ZOOM - 0.001} onClick={() => zoom.onStep(1)} />
         <button
           type="button"
           aria-pressed={zoom.isFit}
-          title={tr("common.fitOnScreenCtrl0")}
+          data-help="action:view.fit"
           onClick={zoom.onFit}
           className={`ml-0.5 h-[18px] shrink-0 rounded-[4px] px-1.5 ${
             zoom.isFit ? "bg-[var(--accent-soft)] text-[var(--text)]" : "hover:bg-[var(--surface-3)] hover:text-[var(--text)]"

@@ -320,6 +320,19 @@ export interface Gradient {
 
 export type GradientStyle = "linear" | "radial" | "angle" | "reflected" | "diamond";
 
+/**
+ * Where a gradient was dragged: from (x1, y1) to (x2, y2), each a fraction
+ * of the layer's box (0 is its left/top edge, 1 its right/bottom; a drag may
+ * start or end outside it). A linear gradient runs from the first point to
+ * the second; the other styles are centred on the first and reach the second.
+ */
+export interface GradientLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export type PatternKind = "checker" | "stripes" | "diagonal" | "dots" | "grid" | "crosshatch" | "waves" | "triangles";
 
 export interface PatternSpec {
@@ -653,6 +666,11 @@ export type Adjustment =
       /** 10–150 percent */
       scale: number;
       reverse: boolean;
+      /**
+       * Set once the gradient has been dragged out with the Gradient tool:
+       * it then runs along this line, and `angle` and `scale` are not used.
+       */
+      line?: GradientLine;
     }
   | { kind: "patternFill"; pattern: PatternSpec }
   | { kind: "brightnessContrast"; brightness: number; contrast: number; legacy: boolean }
@@ -1602,7 +1620,10 @@ export type FilterSettings =
     }
   | {
       kind: "reduceNoise";
-      /** 0–10 */
+      /**
+       * Luminance noise: 0–10, in steps of 0.1 (shown as 0–100 %). Older
+       * saves hold whole numbers, which mean the same.
+       */
       strength: number;
       /** 0–100 % */
       preserveDetails: number;
@@ -1613,6 +1634,32 @@ export type FilterSettings =
       removeJpegArtifact: boolean;
       /** Advanced ▸ Per Channel. Optional: unset means every channel at 0. */
       perChannel?: { red: ReduceNoiseChannel; green: ReduceNoiseChannel; blue: ReduceNoiseChannel };
+    }
+  // Filter ▸ Sharpen
+  | {
+      kind: "smartSharpen";
+      /** 1–500 % */
+      amount: number;
+      /** 0.1–64 px: how wide the detail sharpened is. */
+      radius: number;
+      /** 0–100 %: detail smaller than this much contrast is left alone, so grain isn't sharpened. */
+      reduceNoise: number;
+      /** The blur the sharpening undoes. */
+      remove: SmartSharpenRemove;
+      /** −180…180°, anticlockwise from horizontal: the direction of a Motion Blur to remove. */
+      angle: number;
+      /**
+       * 0–100 %: how much of the bright rim sharpening draws beside an edge
+       * is held back. 100 % keeps every pixel within the brightest of its
+       * neighbours (no light halo at all); 0 % is plain sharpening.
+       */
+      lightHalos: number;
+      /** 0–100 %: the same for the dark rim on the other side of an edge. */
+      darkHalos: number;
+      /** Less sharpening in the shadows… */
+      shadows: SharpenTonalFade;
+      /** …and in the highlights, where it shows most as noise or clipping. */
+      highlights: SharpenTonalFade;
     }
   // Filter ▸ Blur
   | { kind: "average" }
@@ -1825,6 +1872,19 @@ export type FilterSettings =
   | PerspectiveWarpSettings;
 
 export type FilterKind = FilterSettings["kind"];
+
+/** Smart Sharpen ▸ Remove: the blur sharpening undoes. */
+export type SmartSharpenRemove = "gaussian" | "lens" | "motion";
+
+/** Smart Sharpen's Shadows or Highlights: how much less to sharpen in those tones. */
+export interface SharpenTonalFade {
+  /** 0–100 %: how much the sharpening is reduced there. 0 leaves it as it is. */
+  fade: number;
+  /** 0–100 %: how far into the midtones the tones counted as shadows (or highlights) reach. */
+  tonalWidth: number;
+  /** 1–100 px: the size of the area a pixel's tone is judged by. */
+  radius: number;
+}
 
 /** Maximum and Minimum's Preserve: look in a square around each pixel, or in a disc. */
 export type MorphShape = "squareness" | "roundness";

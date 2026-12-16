@@ -1,4 +1,4 @@
-import type { Gradient, GradientStop, GradientStyle, PatternKind, PatternSpec } from "../types";
+import type { Gradient, GradientLine, GradientStop, GradientStyle, PatternKind, PatternSpec } from "../types";
 import { clamp, hex, hexToRgb, num } from "./filterGraph";
 import { tr } from "../i18n";
 
@@ -80,6 +80,12 @@ export const gradientPreviewCss = (gr: Gradient): string =>
   `linear-gradient(90deg, ${sortedStops(gr)
     .map((s) => `${rgba(s)} ${num(s.offset * 100, 2)}%`)
     .join(", ")})`;
+
+/** A gradient as a strip (a swatch, a preview bar), over a checkerboard where it is see-through. */
+export const gradientStripStyle = (gr: Gradient): { backgroundImage: string; backgroundSize: string } => ({
+  backgroundImage: `${gradientPreviewCss(gr)}, repeating-conic-gradient(#ccc 0 25%, #fff 0 50%)`,
+  backgroundSize: "100% 100%, 8px 8px",
+});
 
 /**
  * A gradient fill layer as CSS backgrounds. Angles follow Photoshop:
@@ -180,36 +186,34 @@ const bands = (gr: Gradient, count: number, at: (i: number) => number = (i) => (
  * the box's farthest corners. Radial, angle and diamond gradients reach the
  * box's corners. `offset` moves the centre, as a fraction of the box.
  */
-export const gradientImage = (
-  gradient: Gradient,
-  style: GradientStyle,
-  angle: number,
-  scale: number,
-  reverse: boolean,
-  frame: GradientFrame,
-  offset: [number, number] = [0, 0]
-): string => {
-  const gr = reverse ? reverseGradient(gradient) : gradient;
+/** Where a gradient sits, for `gradientBody`: its centre, its direction (a unit vector) and how far it reaches. */
+interface GradientGeometry {
+  cx: number;
+  cy: number;
+  ux: number;
+  uy: number;
+  /** Linear and reflected: half the gradient's length, either side of the centre. */
+  half: number;
+  /** Radial, angle and diamond: how far from the centre the last stop is. */
+  radius: number;
+  /** Far enough from the centre to cover the whole image. */
+  cover: number;
+}
+
+/** The SVG that draws a gradient of `style` at `geo`. */
+const gradientBody = (gr: Gradient, style: GradientStyle, geo: GradientGeometry): string => {
   const stops = sortedStops(gr);
-  const k = clamp(scale / 100, 0.1, 1.5);
-  const { x, y, width: bw, height: bh } = frame.box;
-  const cx = x + bw / 2 + offset[0] * bw;
-  const cy = y + bh / 2 + offset[1] * bh;
-  const rad = (angle * Math.PI) / 180;
-  const ux = Math.cos(rad);
-  const uy = -Math.sin(rad);
-  // Far enough from the centre to cover the image, wherever the box puts it.
-  const cover = 4 * Math.hypot(bw, bh) + 2 * Math.hypot(frame.width, frame.height) + 1;
+  const { cx, cy, ux, uy, cover } = geo;
+  const half = Math.max(geo.half, 0.01);
+  const radius = Math.max(geo.radius, 0.01);
+  const rad = Math.atan2(-uy, ux);
   const coverRect = `<rect x="${num(cx - cover)}" y="${num(cy - cover)}" width="${num(cover * 2)}" height="${num(cover * 2)}"`;
   const stopTags = (list: GradientStop[]) =>
     list.map((s) => `<stop offset="${num(clamp(s.offset))}" stop-color="${hex(s.color)}" stop-opacity="${num(clamp((s.opacity ?? 100) / 100))}"/>`).join("");
-  const radius = Math.max((k * Math.hypot(bw, bh)) / 2, 0.01);
   const pt = (r: number, dx: number, dy: number) => `${num(cx + dx * r)} ${num(cy + dy * r)}`;
 
   let body: string;
   if (style === "linear" || style === "reflected") {
-    // The box's extent along the gradient's direction.
-    const half = Math.max(((Math.abs(bw * ux) + Math.abs(bh * uy)) * k) / 2, 0.01);
     const list =
       style === "linear"
         ? stops
@@ -245,11 +249,197 @@ export const gradientImage = (
         .map(([from, to, fill]) => `<path d="${diamond(radius * to)}${from > 0 ? diamond(radius * from) : ""}" fill-rule="evenodd" ${fill}/>`)
         .join("") + `<path d="${diamond(cover * 2)}${diamond(radius)}" fill-rule="evenodd" ${rgbFill(sampleGradient(gr, 1))}/>`;
   }
-  const crisp = style === "angle" || style === "diamond" ? ` shape-rendering="crispEdges"` : "";
-  const content = frame.transform ? `<g transform="${frame.transform}"${crisp}>${body}</g>` : crisp ? `<g${crisp}>${body}</g>` : body;
+  return style === "angle" || style === "diamond" ? `<g shape-rendering="crispEdges">${body}</g>` : body;
+};
+
+export const gradientImage = (
+  gradient: Gradient,
+  style: GradientStyle,
+  angle: number,
+  scale: number,
+  reverse: boolean,
+  frame: GradientFrame,
+  offset: [number, number] = [0, 0]
+): string => {
+  const gr = reverse ? reverseGradient(gradient) : gradient;
+  const k = clamp(scale / 100, 0.1, 1.5);
+  const { x, y, width: bw, height: bh } = frame.box;
+  const rad = (angle * Math.PI) / 180;
+  const ux = Math.cos(rad);
+  const uy = -Math.sin(rad);
+  const body = gradientBody(gr, style, {
+    cx: x + bw / 2 + offset[0] * bw,
+    cy: y + bh / 2 + offset[1] * bh,
+    ux,
+    uy,
+    // The box's extent along the gradient's direction.
+    half: ((Math.abs(bw * ux) + Math.abs(bh * uy)) * k) / 2,
+    radius: (k * Math.hypot(bw, bh)) / 2,
+    // Far enough from the centre to cover the image, wherever the box puts it.
+    cover: 4 * Math.hypot(bw, bh) + 2 * Math.hypot(frame.width, frame.height) + 1,
+  });
+  const content = frame.transform ? `<g transform="${frame.transform}">${body}</g>` : body;
   const w = num(frame.width, 3);
   const h = num(frame.height, 3);
   return svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${content}</svg>`);
+};
+
+/* -------------------------------------------------------------------------
+ * Gradients between two points: the Gradient tool, and fill layers it drew
+ * ---------------------------------------------------------------------- */
+
+/** A gradient's two ends, in whatever units the caller draws in. */
+export interface GradientSpan {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+}
+
+/**
+ * How far along the gradient (0–1) a point is, for a gradient dragged from A
+ * to B. Linear runs from A to B. The others are centred on A and reach B:
+ * radial by distance, reflected by distance along the line either way, angle
+ * by the turn counter-clockwise from the line, diamond as a square on its
+ * corner.
+ */
+export const gradientPosition = (style: GradientStyle, { ax, ay, bx, by }: GradientSpan): ((x: number, y: number) => number) => {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-12) return () => (style === "linear" ? 1 : 0);
+  const len = Math.sqrt(len2);
+  switch (style) {
+    case "linear":
+      return (x, y) => clamp(((x - ax) * dx + (y - ay) * dy) / len2);
+    case "reflected":
+      return (x, y) => clamp(Math.abs((x - ax) * dx + (y - ay) * dy) / len2);
+    case "radial":
+      return (x, y) => clamp(Math.hypot(x - ax, y - ay) / len);
+    case "diamond":
+      return (x, y) => clamp((Math.abs((x - ax) * dx + (y - ay) * dy) + Math.abs((y - ay) * dx - (x - ax) * dy)) / len2);
+    case "angle": {
+      const from = Math.atan2(-dy, dx);
+      const turn = 2 * Math.PI;
+      return (x, y) => {
+        const t = (Math.atan2(-(y - ay), x - ax) - from) / turn;
+        return t - Math.floor(t);
+      };
+    }
+  }
+};
+
+const LUT_SIZE = 2048;
+
+/** The gradient as a table of colours (RGBA, 0–255, not premultiplied), 0 → 1. */
+const gradientLut = (gr: Gradient): Uint8ClampedArray => {
+  const lut = new Uint8ClampedArray(LUT_SIZE * 4);
+  for (let i = 0; i < LUT_SIZE; i++) {
+    const [r, g2, b, a] = sampleGradient(gr, i / (LUT_SIZE - 1));
+    lut[i * 4] = Math.round(r * 255);
+    lut[i * 4 + 1] = Math.round(g2 * 255);
+    lut[i * 4 + 2] = Math.round(b * 255);
+    lut[i * 4 + 3] = Math.round(a * 255);
+  }
+  return lut;
+};
+
+/**
+ * A gradient as pixels: `width`×`height`, dragged from A to B (in pixels).
+ * Only `bounds` is painted when given (x1/y1 exclusive); the rest stays clear.
+ */
+export const renderGradient = (
+  width: number,
+  height: number,
+  gradient: Gradient,
+  style: GradientStyle,
+  reverse: boolean,
+  span: GradientSpan,
+  bounds?: { x0: number; y0: number; x1: number; y1: number }
+): { width: number; height: number; data: Uint8ClampedArray } => {
+  const data = new Uint8ClampedArray(width * height * 4);
+  const lut = gradientLut(reverse ? reverseGradient(gradient) : gradient);
+  const at = gradientPosition(style, span);
+  const b = bounds ?? { x0: 0, y0: 0, x1: width, y1: height };
+  for (let y = Math.max(0, b.y0); y < Math.min(height, b.y1); y++) {
+    let o = (y * width + Math.max(0, b.x0)) * 4;
+    for (let x = Math.max(0, b.x0); x < Math.min(width, b.x1); x++, o += 4) {
+      // Pixel centres, so a gradient is the same whatever the resolution.
+      const i = Math.round(at(x + 0.5, y + 0.5) * (LUT_SIZE - 1)) * 4;
+      data[o] = lut[i];
+      data[o + 1] = lut[i + 1];
+      data[o + 2] = lut[i + 2];
+      data[o + 3] = lut[i + 3];
+    }
+  }
+  return { width, height, data };
+};
+
+/** A fill layer's line as a span in its box's own units (`width`×`height`). */
+export const lineToSpan = (line: GradientLine, width: number, height: number): GradientSpan => ({
+  ax: line.x1 * width,
+  ay: line.y1 * height,
+  bx: line.x2 * width,
+  by: line.y2 * height,
+});
+
+/**
+ * Where a fill layer's gradient runs, in its box's own units: the line it
+ * was dragged along, or — for one still fitted to the layer by angle and
+ * scale — the line that fit amounts to.
+ */
+export const gradientFillSpan = (
+  fill: { style: GradientStyle; angle: number; scale: number; line?: GradientLine },
+  width: number,
+  height: number
+): GradientSpan => {
+  if (fill.line) return lineToSpan(fill.line, width, height);
+  const k = clamp(fill.scale / 100, 0.1, 1.5);
+  const rad = (fill.angle * Math.PI) / 180;
+  const ux = Math.cos(rad);
+  const uy = -Math.sin(rad);
+  const cx = width / 2;
+  const cy = height / 2;
+  const half = ((Math.abs(width * ux) + Math.abs(height * uy)) * k) / 2;
+  if (fill.style === "linear") return { ax: cx - ux * half, ay: cy - uy * half, bx: cx + ux * half, by: cy + uy * half };
+  const reach = fill.style === "reflected" ? half : (k * Math.hypot(width, height)) / 2;
+  return { ax: cx, ay: cy, bx: cx + ux * reach, by: cy + uy * reach };
+};
+
+/**
+ * A gradient dragged from A to B across a `width`×`height` box, as an SVG
+ * image that fills the box: what a fill layer with a line paints, at any
+ * size (it is vectors, so it prints as sharply as it shows).
+ */
+export const gradientSpanImage = (
+  gradient: Gradient,
+  style: GradientStyle,
+  reverse: boolean,
+  width: number,
+  height: number,
+  span: GradientSpan
+): string => {
+  const gr = reverse ? reverseGradient(gradient) : gradient;
+  const dx = span.bx - span.ax;
+  const dy = span.by - span.ay;
+  const len = Math.max(Math.hypot(dx, dy), 1e-6);
+  const linear = style === "linear";
+  const cx = linear ? (span.ax + span.bx) / 2 : span.ax;
+  const cy = linear ? (span.ay + span.by) / 2 : span.ay;
+  const body = gradientBody(gr, style, {
+    cx,
+    cy,
+    ux: dx / len,
+    uy: dy / len,
+    half: linear ? len / 2 : len,
+    radius: len,
+    cover: 2 * Math.hypot(width, height) + Math.hypot(cx - width / 2, cy - height / 2) + len + 1,
+  });
+  const w = num(width, 3);
+  const h = num(height, 3);
+  return svgDataUrl(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${body}</svg>`
+  );
 };
 
 /**

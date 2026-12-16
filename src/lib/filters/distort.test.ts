@@ -380,7 +380,7 @@ describe("Displace", () => {
 
 describe("the Distort filters in the catalogue", () => {
   it("are a group of nine, in Photoshop's order", () => {
-    expect(FILTER_GROUPS.map((g) => g.label)).toEqual(["Blur", "Distort", "Noise", "Other"]);
+    expect(FILTER_GROUPS.map((g) => g.label)).toEqual(["Blur", "Distort", "Noise", "Sharpen", "Other"]);
     expect(FILTER_DEFS.filter((d) => d.group === "distort").map((d) => d.label)).toEqual([
       "Displace",
       "Pinch",

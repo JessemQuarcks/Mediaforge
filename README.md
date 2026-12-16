@@ -63,6 +63,38 @@ and File ▸ Home bring it back):
 Home preferences and saved presets are stored separately from the workspace, so
 *Reset workspace* keeps them.
 
+## Help: the tour, tooltips and the help index
+
+Help stays out of the way of anyone who already knows the editor. What you get depends on
+who you are:
+
+| | New user (first run) | Learning aids on | Everyone else |
+|---|---|---|---|
+| Tour | offered **once**, by a small card in the corner | from the Help menu | from the Help menu |
+| Tooltips | name, keys **and what it does** | name, keys and what it does | name and keys |
+
+A *new user* is a browser with nothing of the editor's in it. Anyone who used the editor
+before this version is treated as knowing it, and is never offered the tour. **Help ▸
+Explain controls in tooltips** turns the longer tooltips on or off for anyone.
+
+- **Help ▸ Take the tour** lights up the main areas one at a time: the tool strip, the
+  tool options bar, the canvas, the Layers panel, the Print run panel and the Help menu.
+  *Next*/*Back* (or → / ←) step through it, and *Skip tour* (or Esc) leaves it. A step for
+  an area that is hidden (the tool strip switched off, say) is left out. A closed panel is
+  opened to point at it and closed again afterwards, so the tour never changes your layout.
+- **Help ▸ Help index…** (F1) searches the help topics, every tool, every menu command
+  (with its menu path) and every key, including the fixed keys and mouse gestures. Type
+  words or a key ("ctrl+shift+e"). Enter does what the result says: runs the command,
+  picks the tool, or for a topic about an area, lights that area up.
+- **Tooltips** show a tool's or button's key as you have it set. Change a key in Help ▸
+  Keyboard shortcuts and every tooltip, menu, tour step and help-index entry shows the
+  new one.
+
+For developers: give a control `data-help="tool:<id>"`, `"action:<shortcut id>"` or
+`"control:<id>"` (see `src/lib/help/tips.ts`) instead of a `title`, and its tooltip gets
+the name, description and keys from the tool list and the shortcut registry. Don't write
+a key into a label ("Undo (Ctrl+Z)"): it goes stale as soon as someone changes it.
+
 ## Print runs & labels from a CSV
 
 The **Print run** panel prints a numbered run: *Start at*, *How many* and the gap
@@ -410,7 +442,9 @@ pixels: a tool for each shape, the Pen tools and the path selection tools.
 
 **Edit ▸ Fill…** (Shift+F5) fills the selected pixel layer — or the selection on it, a path
 (Fill Path), or a new layer — with a colour, Content-Aware, or a **pattern**. The Paint
-Bucket (G) fills with the same settings, and a fill is recorded in actions.
+Bucket fills with the same settings, and a fill is recorded in actions. The bucket shares
+its toolbar slot and key with the Gradient tool, which the slot shows first: **G** picks
+whichever of the two was used last, **Shift+G** (or a right-click on the slot) the other.
 
 - **Define a pattern.** Select an area and choose **Edit ▸ Define Pattern…** (or *Define*
   at the bottom of the Fill dialog): what is visible inside the selection becomes a tile,
@@ -445,6 +479,36 @@ Bucket (G) fills with the same settings, and a fill is recorded in actions.
 A fill is pixels once made: changing a pattern or its saved tiling afterwards does not
 change layers already filled. Scattered layouts (Random, Spiral) place separate tiles, so
 they have no offsets or seamless edges.
+
+## Gradients
+
+The **Gradient tool** (G) lays a gradient where you drag: it starts where you press and
+ends where you let go, and the fill is shown as you drag, before anything is written.
+Shift keeps the line to 45° steps; Esc abandons the drag.
+
+- **Options bar**: the gradient (click the swatch for the Gradient window), the **style**
+  — Linear, Radial, Angle, Reflected, Diamond — **Reverse**, and the **Mode** and
+  **Opacity** it is laid down with. Linear runs from the press to the release; the other
+  styles are centred on the press and reach the release.
+- **Where it lands**: on the selected pixel layer (a new one if none is selected), inside
+  the selection if there is one. With a layer mask or an alpha channel targeted, it goes
+  into the mask as greys — the usual way to fade a layer out.
+- **Editable fill layer**: with this on, a drag leaves a *gradient fill layer* instead of
+  pixels, masked to the selection and carrying the tool's mode and opacity. It keeps its
+  line: select it and, with the Gradient tool, drag again to lay it out afresh, or drag
+  either end of the line shown on it. Its gradient, style and Reverse are in the options
+  bar while it is selected.
+
+**Layer ▸ New fill layer ▸ Gradient…** (and the Layers panel's fill button) makes a
+gradient fill layer and opens the **Gradient window** beside the canvas, with the Gradient
+tool ready: pick a swatch, a style and Reverse, and drag on the canvas to set direction
+and length. *Edit colours and stops* unfolds the stop editor; Angle and Scale are offered
+only until the layer has been dragged (*Fit to layer* brings them back). OK keeps the
+layer, Cancel removes it, and either returns to the tool in use before. The Properties
+panel still edits the same layer.
+
+A gradient laid into pixels is pixels; a gradient fill layer stays vectors and prints at
+full sharpness.
 
 ## Animation (Timeline panel)
 
@@ -1541,7 +1605,38 @@ All of Photoshop's noise filters, with their settings. Radii are in document pix
 | **Despeckle** | none — blurs everything except edges |
 | **Dust & Scratches…** | Radius 1–500 px, Threshold 0–255 levels |
 | **Median…** | Radius 1–500 px |
-| **Reduce Noise…** | Basic: Strength 0–10, Preserve Details, Reduce Color Noise, Sharpen Details, Remove JPEG Artifact. Advanced ▸ Per Channel: Strength and Preserve Details for Red, Green and Blue |
+| **Reduce Noise…** | **Luminance Noise**: Luminance 0–100 %, Preserve Details. **Colour Noise**: Colour 0–100 %. **Detail**: Sharpen Details, Remove JPEG Artifact. Advanced ▸ Per Channel: Strength and Preserve Details for Red, Green and Blue |
+
+Reduce Noise treats the two kinds of noise apart: *Luminance* smooths grain in the tones
+with an edge-preserving blur (*Preserve Details* keeps more texture), *Colour* blurs only
+the colour, removing coloured blotches without softening the picture. Luminance is
+Photoshop's Strength shown as a percentage (Strength 6 is 60 %); projects saved before
+read the same.
+
+### Filter ▸ Sharpen
+
+**Smart Sharpen…** sharpens by undoing a blur:
+
+- **Amount** 1–500 %, **Radius** 0.1–64 px (document pixels), **Reduce Noise** 0–100 % —
+  detail of less contrast than this is left alone, so grain doesn't turn gritty.
+- **Remove**: *Gaussian Blur* (classic unsharp masking), *Lens Blur* (the default: finer
+  edges) or *Motion Blur*, with its **Angle**.
+- **Edge Halos** — not in Photoshop. Sharpening draws a bright rim on the light side of an
+  edge and a dark rim on the other. **Reduce Light Halos** and **Reduce Dark Halos** hold
+  each back on its own: at 100 % no pixel goes brighter (or darker) than the brightest (or
+  darkest) pixel beside it within the radius. Both are 0 % by default, so the factory
+  result is ordinary Smart Sharpen. Edges stay crisp at 100 %, but much of what reads as
+  "sharp" is the overshoot itself, so middle values are often the best balance — light
+  halos usually show more than dark ones.
+- **Shadows / Highlights** (folded away): *Fade Amount*, *Tonal Width* and *Radius* for
+  each, to sharpen the darkest and lightest tones less.
+
+Only luminance is sharpened — the same change goes into red, green and blue — so edges get
+crisper without coloured fringes. See-through pixels are left as they are.
+
+Like every filter, both work on the selected pixel layer or image (inside the selection,
+if there is one, as one undo step), or as a smart filter on a smart object; the dialog has
+the live preview square and the Preview checkbox that shows the result on the canvas.
 
 ### Filter ▸ Distort
 
@@ -1745,6 +1840,7 @@ src/components/ProofOverlay.tsx      the label as it prints, drawn over the live
 src/components/ProofSetupDialog.tsx  View ▸ Proof Setup…
 src/lib/filters/
   noise.ts             Add Noise, Despeckle, Dust & Scratches, Median, Reduce Noise (pure)
+  sharpen.ts           Smart Sharpen, with light and dark halo control (pure)
   blur.ts              Average, Blur, Blur More, Box, Gaussian, Lens, Motion, Radial, Shape, Smart, Surface (pure)
   blend.ts             blend modes and mask mixing on pixels
   galleryCatalog.ts    the Filter Gallery's folders and 47 filters, with their controls (pure)

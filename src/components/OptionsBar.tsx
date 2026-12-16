@@ -52,7 +52,10 @@ import type { FillSettings } from "../lib/fill/settings";
 import { FILL_BLEND_MODES, PATTERN_SCRIPTS } from "../lib/fill/settings";
 import type { CustomPattern } from "../lib/fill/patterns";
 import { pickCustomPattern } from "../lib/fill/patterns";
-import { PATTERNS } from "../lib/gradients";
+import { gradientStripStyle, PATTERNS } from "../lib/gradients";
+import type { GradientToolSettings } from "../lib/gradient/settings";
+import { GRADIENT_STYLES } from "../lib/gradient/settings";
+import type { GradientBinding } from "./GradientWindow";
 import { tr } from "../i18n";
 import { numberText } from "../i18n/format";
 
@@ -157,6 +160,8 @@ export interface OptionsBarProps {
   shapeOps?: ShapeOpsProps;
   /** The Paint Bucket: patterns defined so far, Edit ▸ Fill…, and whether a fill is running. */
   fill?: { patterns: CustomPattern[]; busy: string | null; onOpenDialog: () => void };
+  /** The Gradient tool: what its options edit (the tool's gradient, or the selected gradient fill layer's), and the way into the Gradient window. */
+  gradient?: { binding: GradientBinding; onOpen: () => void };
   /** When the options don't fit one row: wrap (the default) or scroll sideways. */
   overflow?: OptionsBarOverflow;
   /** Right-click on the bar's background. */
@@ -313,6 +318,7 @@ const OptionsBar = ({
   slices,
   shapeOps,
   fill,
+  gradient,
   overflow = "wrap",
   onBarMenu,
 }: OptionsBarProps) => {
@@ -453,7 +459,7 @@ const OptionsBar = ({
                 <BarDivider />
               </>
             )}
-            <ToolButton size="sm" title={tr("common.zoomOut2")} onClick={() => zoom.onStep(-1)}>
+            <ToolButton size="sm" title={tr("common.zoomOut")} helpId="action:view.zoomOut" onClick={() => zoom.onStep(-1)}>
               <Icon name="zoomOut" />
             </ToolButton>
             <ZoomField
@@ -463,11 +469,11 @@ const OptionsBar = ({
               label={tr("optionsBar.zoomPercentage")}
               className="!h-6 border-[var(--border)] bg-[var(--surface-2)]"
             />
-            <ToolButton size="sm" title={tr("common.zoomIn2")} onClick={() => zoom.onStep(1)}>
+            <ToolButton size="sm" title={tr("common.zoomIn")} helpId="action:view.zoomIn" onClick={() => zoom.onStep(1)}>
               <Icon name="zoom" />
             </ToolButton>
             <BarDivider />
-            <Button variant={zoom.isFit ? "primary" : "default"} onClick={zoom.onFit} title={tr("common.fitOnScreenCtrl0")}>
+            <Button variant={zoom.isFit ? "primary" : "default"} onClick={zoom.onFit} helpId="action:view.fit">
               {tr("optionsBar.fitScreen")}
             </Button>
             {ZOOM_PRESETS.map((pct) => {
@@ -855,6 +861,40 @@ const OptionsBar = ({
         );
       }
 
+      case "gradient": {
+        if (!gradient) return null;
+        const g = gradient.binding;
+        const tool = toolDefaults.gradient;
+        const setTool = (patch: Partial<GradientToolSettings>) => onToolDefaults("gradient", patch);
+        return (
+          <>
+            {g.layerName && <Target name={g.layerName} />}
+            <button
+              type="button"
+              aria-label={tr("gradient.chooseGradient")}
+              title={tr("gradient.chooseGradient")}
+              aria-haspopup="dialog"
+              onClick={gradient.onOpen}
+              className="h-6 w-24 shrink-0 rounded-[5px] border border-[var(--border)] hover:border-[var(--border-strong)]"
+              style={gradientStripStyle(g.gradient)}
+            />
+            <InlineSelect label={tr("common.style")} hideLabel width="6.5rem" value={g.style} options={GRADIENT_STYLES} onChange={(style) => g.set({ style })} />
+            <Toggle label={tr("common.reverse")} checked={g.reverse} onChange={(reverse) => g.set({ reverse })} />
+            {/* A fill layer's blending is its own, on its row in the Layers panel. */}
+            {!g.layerName && (
+              <>
+                <BarDivider />
+                <InlineSelect label={tr("common.mode")} width="7rem" value={tool.blendMode} options={FILL_BLEND_MODES} onChange={(blendMode) => setTool({ blendMode })} />
+                <InlineNumber label={tr("common.opacity")} suffix="%" value={tool.opacity} min={1} max={100} integer onChange={(opacity) => setTool({ opacity })} />
+                <BarDivider />
+                <Toggle label={tr("gradient.editableFillLayer")} checked={tool.fillLayer} onChange={(fillLayer) => setTool({ fillLayer })} />
+              </>
+            )}
+            <span className="text-[10.5px] text-[var(--text-faint)]">{g.layerName ? tr("gradient.dragToRelay") : tr("gradient.dragToLay")}</span>
+          </>
+        );
+      }
+
       case "paint-bucket": {
         const b = fillSettings.bucket;
         const ref = fillSettings.pattern.pattern;
@@ -1212,6 +1252,7 @@ const OptionsBar = ({
       role="toolbar"
       aria-label={tr("optionsBar.toolnameToolOptions", { toolName })}
       data-overflow={overflow}
+      data-tour="options"
       onContextMenu={(e) => {
         // Right-click on the bar itself (not on one of its controls): how it lays out.
         if ((e.target as HTMLElement).closest("button, input, select, label, [role=switch]") || !onBarMenu) return;

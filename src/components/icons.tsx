@@ -100,6 +100,7 @@ export type IconName =
   | "objectSelect"
   | "quickSelect"
   | "magicWand"
+  | "gradient"
   | "paintBucket"
   | "remove"
   | "sparkle"
@@ -399,6 +400,13 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   magicWand: (
     <path d="M2.5 13.5l7-7 M8.5 5.5l2 2 M11 1.5v2 M13.5 4.5h-2 M13 2l-1.4 1.4 M8.5 1.8l.6 1.2 M14.2 7l-1.2-.6" />
+  ),
+  gradient: (
+    <>
+      <rect x="2" y="3.5" width="12" height="9" rx="1.2" />
+      <path d="M5 3.5v9M7.4 3.5v9M9.4 3.5v9" strokeWidth="1.6" opacity="0.75" />
+      <path d="M11.2 3.5v9" opacity="0.45" />
+    </>
   ),
   paintBucket: (
     <>
