@@ -30,7 +30,7 @@ import { decodePixels, encodePng, renderPixels } from "./jobs/render";
 import { fullFrame, isCropped } from "./imageEdit";
 import { maskFromPixels, maskFrame, maskPixelSize, selectionToMaskPixels } from "./masks";
 import { NO_BORDER } from "./defaults";
-import { RASTER_MAX_PX, rasterPixelSize } from "./raster";
+import { designResolution, RASTER_MAX_PX, rasterPixelSize } from "./raster";
 import type { Selection } from "./selection/mask";
 import { isEmptySelection, sampleGray } from "./selection/mask";
 import { isAdjustmentLayer } from "./adjustments";
@@ -278,7 +278,7 @@ export const rasterizeLayer = async (el: LabelElement, design: LabelDesign, numb
   const marginY = bleed ? bleed.y * el.height : 0;
   const margin = Math.max(marginX, marginY);
   const box = { x: el.x - margin, y: el.y - margin, width: el.width + 2 * margin, height: el.height + 2 * margin };
-  const { pxWidth, pxHeight } = rasterPixelSize(box.width, box.height);
+  const { pxWidth, pxHeight } = rasterPixelSize(box.width, box.height, designResolution(design));
   const alone = isolate(el, design, margin);
   await ensureSmartRenders(alone, number);
   const px = await rasterizeDesign(alone, { width: pxWidth, height: pxHeight, number });

@@ -2437,6 +2437,13 @@ export interface LabelDesign {
   height: number;
   /** the unit the editor displays geometry in */
   unit: Unit;
+  /**
+   * Image ▸ Image Size: the document's resolution, pixels per inch. Its pixel
+   * dimensions are the print size at this resolution (exactly as an export at
+   * this DPI); new pixel layers are made at it, and Export starts at it.
+   * Optional: unset means 300.
+   */
+  resolution?: number;
   background: string;
   border: Border;
   elements: LabelElement[];

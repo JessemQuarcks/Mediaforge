@@ -59,7 +59,7 @@ import type { ColorPrefs } from "./lib/color/prefs";
 import { useColorManagement } from "./lib/color/useColorManagement";
 import ProofSetupDialog from "./components/ProofSetupDialog";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { AppearanceDialog, AutosaveDialog, BatchDialog, DataMergeDialog, ExportDialog, GifExportDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, ExportDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -198,6 +198,9 @@ import type { ChannelSource } from "./lib/channels/useChannels";
 import { COLOR_CHANNEL_NAMES, colorRestriction, nextChannelName, viewFilterCss } from "./lib/channels/channels";
 import { channelStandIn, holdToChannels } from "./lib/channels/paint";
 import { useCanvasCropSession } from "./lib/crop/useCanvasCrop";
+import type { ImageSizePlan } from "./lib/imageSize/model";
+import { applyImageSize } from "./lib/imageSize/apply";
+import type { ImageSizeResult } from "./lib/imageSize/apply";
 import { newBarcodeFields, symbologyDef } from "./lib/barcode";
 import { checkRun } from "./lib/barcode/run";
 import { pictureReason, pictureWarning } from "./lib/barcode/print";
@@ -209,11 +212,13 @@ import { MakeSelectionDialog, MakeWorkPathDialog, PathNameDialog, StrokePathDial
 import type { StrokePathOptions } from "./components/PathDialogs";
 import { featherSelection } from "./lib/selection/morph";
 import type { SelectionMode } from "./lib/selection/mask";
-import { isPathTool } from "./lib/tools";
+import { isPathTool, isToningTool, TONING_TOOLS } from "./lib/tools";
 import type { Rgba } from "./lib/selection/wand";
 
 /** The tools that put pixels down: what the Channels panel's target decides the destination of. */
-const PAINT_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket"];
+const PAINT_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "paint-bucket"];
+/** The brush-tip tools that can work on a layer's mask as well as its pixels. */
+const MASK_BRUSH_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS];
 
 const shapeLabel = (kind: Parameters<typeof shapeDef>[0]) => shapeDef(kind).label;
 import { stepBrushSize } from "./lib/brush";
@@ -372,6 +377,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | "guideOptions"
     | "batch"
     | "gifExport"
+    | "imageSize"
+    | "canvasSize"
     | "dataMerge"
     | "autosave"
     | "proofSetup"
@@ -1582,6 +1589,17 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       notify("info", tr("app.selectAPixelLayerToErase"));
       return null;
     }
+    if (retouch && isToningTool(retouch.tool)) {
+      // Toning changes what is there: an empty new layer would have nothing to tone.
+      const name = toolById(retouch.tool).label;
+      notify(
+        "info",
+        selectedCount === 1 && selected && selected.type !== "raster"
+          ? tr("app.toningWorksOnPixelsRasterize", { name, name2: selected.name })
+          : tr("app.selectAPixelLayerToTone", { name })
+      );
+      return null;
+    }
     if (retouch) {
       const name = retouch.tool === "clone-stamp" ? tr("app.cloneStamp") : tr("app.spotHealingBrush");
       if (selectedCount === 1 && selected && selected.type !== "raster") {
@@ -1642,6 +1660,47 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       });
     }
     commit(src);
+  };
+
+  /* ---------- Image Size and Canvas Size ---------- */
+
+  /** The design on screen, as it is now: what a long-running resize checks it is still working on. */
+  const activeRef = useRef(activeDesign);
+  activeRef.current = activeDesign;
+
+  /** Open Image Size or Canvas Size, finishing a transform or crop in progress first. */
+  const openSizeDialog = (which: "imageSize" | "canvasSize") => {
+    if (transform) commitTransform();
+    if (crop) commitCrop();
+    setContextMenu(null);
+    setDialog(which);
+  };
+
+  /** Apply Image Size: one undo step, the selection following the label. */
+  const runImageSize = async (plan: ImageSizePlan): Promise<void> => {
+    const d = activeDesign;
+    const selection = sel.hasSelection ? sel.selection : null;
+    const label = tr("imageSize.imageSize");
+    let result: ImageSizeResult;
+    try {
+      result = await applyImageSize(d, plan, selection);
+    } catch {
+      notify("error", tr("imageSize.couldntResize"));
+      return;
+    }
+    // The design moved on while its pixels were being resampled: this was a resize of something else.
+    if (activeRef.current !== d) {
+      notify("error", tr("imageSize.designChangedMeanwhile"));
+      return;
+    }
+    batch(label, () => {
+      // Every layer moves and scales; linked layers on other designs stay as they are.
+      void editDesigns((x) => (x.id === d.id ? result.design : x), `imageSize:${Date.now()}`, label, { sync: false });
+      if (selection) sel.setSelection(result.selection, label);
+    });
+    const names = (list: string[]) => list.slice(0, 3).map((n) => `"${n}"`).join(", ") + (list.length > 3 ? ` +${list.length - 3}` : "");
+    if (result.capped.length) notify("info", tr("imageSize.layersCapped", { names: names(result.capped), count: result.capped.length }));
+    if (result.failed.length) notify("error", tr("imageSize.layersNotResampled", { names: names(result.failed), count: result.failed.length }));
   };
 
   /* ---------- fills ---------- */
@@ -1729,7 +1788,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     // The mask is what gets painted now, not an alpha channel.
     if (channels.targetAlpha) channels.showComposite();
     // The retouching tools work on a mask too; anything else switches to the Brush.
-    if (tool !== "brush" && tool !== "eraser" && tool !== "clone-stamp" && tool !== "spot-heal") setTool("brush");
+    if (!MASK_BRUSH_TOOLS.includes(tool)) setTool("brush");
     notify("info", tr("app.paintingOnTheMaskOfName", { name: el.name }));
   };
 
@@ -2781,6 +2840,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       setTool("crop");
     },
     revealAll: () => void cropTool.revealAll(),
+    imageSize: () => openSizeDialog("imageSize"),
+    canvasSize: () => openSizeDialog("canvasSize"),
     clearCrop: () => patchSelectedImage((el) => clearCrop(el)),
     effects: () => effectTarget && openEffects(effectTarget.id),
     addEffect: (kind) => addEffect(kind),
@@ -3148,7 +3209,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         setToolDefaults("select", { [field]: next });
         return true;
       }
-      if (tool === "brush" || tool === "eraser" || tool === "clone-stamp" || tool === "spot-heal") {
+      if (MASK_BRUSH_TOOLS.includes(tool)) {
         if (hardness) setBrush({ hardness: Math.min(Math.max(brush.hardness + dir * 25, 0), 100) });
         else setBrush({ size: stepBrushSize(brush.size, dir) });
         return true;
@@ -3309,6 +3370,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(cmd.toggleGuides);
       case "view.lockGuides":
         return run(cmd.toggleLockGuides);
+      case "image.imageSize":
+        return run(cmd.imageSize);
+      case "image.canvasSize":
+        return run(cmd.canvasSize);
       case "view.snapGuides":
         return run(cmd.toggleSnapGuides);
       case "view.smartGuides":
@@ -3983,6 +4048,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       ? tr("app.paintingOnTheMaskOfName2", { name: maskLayer.name })
       : maskLayer && (effectiveTool === "clone-stamp" || effectiveTool === "spot-heal")
         ? tr("app.retouchingTheMaskOfNameAlt", { name: maskLayer.name, isCloneStamp: effectiveTool === "clone-stamp" })
+      : maskLayer && isToningTool(effectiveTool)
+        ? tr("app.toningTheMaskOfName", { name: maskLayer.name, tool: toolById(effectiveTool).label })
       : effectiveTool === "move" && !moveTool.autoSelect
         ? tr("app.autoSelectIsOffDragAnywhere")
         : toolById(effectiveTool).hint;
@@ -4415,6 +4482,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 retouch={{
                   clone: ws.toolDefaults.clone,
                   heal: ws.toolDefaults.heal,
+                  toning: ws.toolDefaults.toning,
                   clip: (target) => (sel.hasSelection && sel.selection ? selectionCoverage(target, sel.selection) : null),
                   notify,
                 }}
@@ -4730,6 +4798,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           <ExportDialog job={dialog.job} initialSource={dialog.source} notify={notify} onClose={() => setDialog(null)} />
         )}
         {dialog === "batch" && <BatchDialog notify={notify} onClose={() => setDialog(null)} />}
+        {dialog === "imageSize" && (
+          <ImageSizeDialog design={activeDesign} onApply={runImageSize} onClose={() => setDialog(null)} />
+        )}
+        {dialog === "canvasSize" && (
+          <CanvasSizeDialog design={activeDesign} onApply={(box, deletePixels) => cropTool.resizeCanvas(box, deletePixels)} onClose={() => setDialog(null)} />
+        )}
         {dialog === "gifExport" && <GifExportDialog design={activeDesign} onExport={(settings) => void runGifExport(settings)} onClose={() => setDialog(null)} />}
         {dialog === "guideLayout" && (
           <GuideLayoutDialog

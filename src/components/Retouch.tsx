@@ -1,5 +1,6 @@
 /**
- * The Clone Stamp and the Spot Healing Brush on the canvas.
+ * The Clone Stamp, the Spot Healing Brush and the toning tools (Dodge, Burn,
+ * Sponge) on the canvas.
  *
  * Both paint with the brush engine: a stroke is laid down as coverage with
  * the brush's tip, size, hardness, spacing, flow, smoothing and dynamics,
@@ -13,8 +14,12 @@
  *   mode. Aligned keeps the source-to-brush offset from stroke to stroke.
  * - Spot Healing Brush: the brushed area is rebuilt from its surroundings
  *   when the stroke ends (see lib/retouch/heal.ts).
+ * - Dodge, Burn, Sponge: the brushed area is lightened, darkened or
+ *   (de)saturated, each pixel by its coverage's share of one stroke at the
+ *   tool's Exposure or Strength (see lib/retouch/tone.ts). Transparency is
+ *   kept as it is; on a mask, Dodge and Burn lighten and darken its greys.
  *
- * Either stays inside the pixel selection when there is one.
+ * Each stays inside the pixel selection when there is one.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject, RefObject } from "react";
@@ -23,7 +28,7 @@ import type { ToolId } from "../lib/tools";
 import type { BrushSettings } from "../lib/brush";
 import { BrushStroke } from "../lib/brush";
 import { PX_PER_MM } from "../lib/units";
-import { decodeRaster, pxPerMm, RASTER_DPI } from "../lib/raster";
+import { decodeRaster, designResolution, pxPerMm } from "../lib/raster";
 import { track } from "../lib/track";
 import type { CloneSettings, HealSettings } from "../lib/retouch/settings";
 import type { Affine, CloneSource, Pt } from "../lib/retouch/clone";
@@ -31,6 +36,8 @@ import { applyAffine, cloneMap, hoverMap, invertAffine, multiplyAffine, scaleAff
 import type { SourceImage } from "../lib/retouch/source";
 import { cropGrey, cropRgba, pasteRgba, regionToLabel, regionTransform, sourceImage, sourceInGrid, targetCanvas } from "../lib/retouch/source";
 import { healMargin, spotHeal } from "../lib/retouch/heal";
+import type { ToningSettings, ToningTool } from "../lib/retouch/tone";
+import { toneOp, toneRgba } from "../lib/retouch/tone";
 import { gridOf, coverageBounds } from "../lib/fill/engine";
 import { compositeFill, greyRgba } from "../lib/fill/blend";
 import { context2d, encodeRgbaPng, makeCanvas } from "../lib/selection/pixels";
@@ -41,6 +48,7 @@ import { tr } from "../i18n";
 export interface CanvasRetouch {
   clone: CloneSettings;
   heal: HealSettings;
+  toning: ToningSettings;
   /** The pixel selection in the target's pixels (0–255), or null when nothing is selected. */
   clip?: (target: PaintTarget) => Uint8ClampedArray | null;
   notify: (tone: "info" | "error", message: string) => void;
@@ -48,7 +56,7 @@ export interface CanvasRetouch {
 
 /** Sent with `onBeginPaint` so the App can pick (or make) the right target. */
 export interface RetouchBegin {
-  tool: "clone-stamp" | "spot-heal";
+  tool: "clone-stamp" | "spot-heal" | ToningTool;
   /** The tool reads more than the target layer, so an empty new layer is a fine place to paint. */
   sampleAll: boolean;
 }
@@ -93,6 +101,15 @@ const geometryOf = (target: PaintTarget) => {
   const pxHeight = isMask ? target.pxHeight : target.element.pxHeight;
   return { isMask, rect, pxWidth, pxHeight, strokeKey: isMask ? `${el.id}:mask` : el.id };
 };
+
+/** Pointer events to the target's pixels; a pen's pressure counts, a mouse's is full. */
+const pointerToPx =
+  (pointToMm: Deps["pointToMm"], g: ReturnType<typeof geometryOf>) =>
+  (e: { clientX: number; clientY: number; pressure?: number; pointerType?: string }) => {
+    const p = pointToMm(e.clientX, e.clientY);
+    const pressure = e.pointerType === "pen" && e.pressure ? e.pressure : 1;
+    return { x: ((p.x - g.rect.x) * g.pxWidth) / g.rect.width, y: ((p.y - g.rect.y) * g.pxHeight) / g.rect.height, pressure };
+  };
 
 /** A 0–255 coverage as a canvas whose alpha is that coverage. */
 const coverageCanvas = (cov: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement | null => {
@@ -181,8 +198,8 @@ export const useRetouch = (deps: Deps) => {
   /* ---------- the crosshair and overlay ---------- */
 
   const brushCss = () => {
-    const { brush, selectedRaster, scale: z } = latest.current;
-    const perMm = selectedRaster ? pxPerMm(selectedRaster).x : RASTER_DPI / 25.4;
+    const { brush, selectedRaster, scale: z, design: d } = latest.current;
+    const perMm = selectedRaster ? pxPerMm(selectedRaster).x : designResolution(d) / 25.4;
     return Math.max(3, (brush.size / perMm) * PX_PER_MM * z);
   };
 
@@ -256,7 +273,7 @@ export const useRetouch = (deps: Deps) => {
     let live = true;
     // With nothing selected, a composite sample still shows: read it as if for a new layer on top.
     const t: PaintTarget =
-      target ?? { kind: "layer", element: { id: "", type: "raster", name: "", x: 0, y: 0, width: design.width, height: design.height, rotation: 0, visible: true, src: "", pxWidth: Math.round((design.width / 25.4) * RASTER_DPI), pxHeight: Math.round((design.height / 25.4) * RASTER_DPI) } as RasterElement };
+      target ?? { kind: "layer", element: { id: "", type: "raster", name: "", x: 0, y: 0, width: design.width, height: design.height, rotation: 0, visible: true, src: "", pxWidth: Math.round((design.width / 25.4) * designResolution(design)), pxHeight: Math.round((design.height / 25.4) * designResolution(design)) } as RasterElement };
     void sourceFor(t, retouch.clone.sample, retouch.clone.ignoreAdjustments).then((img) => {
       if (!live) return;
       overlaySource.current = img;
@@ -323,11 +340,7 @@ export const useRetouch = (deps: Deps) => {
     const map = cloneMap(src.point, dest, s);
     strokeMap.current = map;
 
-    const toPx = (e: { clientX: number; clientY: number; pressure?: number; pointerType?: string }) => {
-      const p = d.pointToMm(e.clientX, e.clientY);
-      const pressure = e.pointerType === "pen" && e.pressure ? e.pressure : 1;
-      return { x: ((p.x - g.rect.x) * g.pxWidth) / g.rect.width, y: ((p.y - g.rect.y) * g.pxHeight) / g.rect.height, pressure };
-    };
+    const toPx = pointerToPx(d.pointToMm, g);
     const settings = coverageBrush(d.brush, event.shiftKey, "#ffffff");
     const stroke = new BrushStroke(g.pxWidth, g.pxHeight, settings, false);
     const last = d.lastPaintPoint.current;
@@ -438,11 +451,7 @@ export const useRetouch = (deps: Deps) => {
     const target = d.onBeginPaint(false, { tool: "spot-heal", sampleAll: s.sampleAll });
     if (!target) return;
     const g = geometryOf(target);
-    const toPx = (e: { clientX: number; clientY: number; pressure?: number; pointerType?: string }) => {
-      const p = d.pointToMm(e.clientX, e.clientY);
-      const pressure = e.pointerType === "pen" && e.pressure ? e.pressure : 1;
-      return { x: ((p.x - g.rect.x) * g.pxWidth) / g.rect.width, y: ((p.y - g.rect.y) * g.pxHeight) / g.rect.height, pressure };
-    };
+    const toPx = pointerToPx(d.pointToMm, g);
     // The stroke shows as a dark wash until it is healed, as in Photoshop.
     const settings = coverageBrush(d.brush, event.shiftKey, "#202020");
     const stroke = new BrushStroke(g.pxWidth, g.pxHeight, settings, false);
@@ -572,8 +581,127 @@ export const useRetouch = (deps: Deps) => {
     );
   };
 
+  /**
+   * Dodge, Burn or Sponge. The target's pixels are toned once, at full
+   * strength, when the stroke starts; the stroke's coverage then decides how
+   * much of that shows where. It is laid on with source-atop over the
+   * target as it was, so the layer's transparency never changes, and what
+   * the stroke shows while painting is exactly what is written.
+   */
+  const startTone = (event: React.PointerEvent, kind: ToningTool) => {
+    event.preventDefault();
+    const d = latest.current;
+    const r = d.retouch;
+    if (!r) return;
+    const target = d.onBeginPaint(false, { tool: kind, sampleAll: false });
+    if (!target) return;
+    const g = geometryOf(target);
+    const toPx = pointerToPx(d.pointToMm, g);
+    const op = toneOp(kind, r.toning);
+    const settings = coverageBrush(d.brush, event.shiftKey, "#ffffff");
+    const stroke = new BrushStroke(g.pxWidth, g.pxHeight, settings, false);
+    const last = d.lastPaintPoint.current;
+    if (event.shiftKey && last && last.id === g.strokeKey) stroke.addPoint({ x: last.x, y: last.y, pressure: 1 });
+    const first = toPx(event);
+    stroke.addPoint(first);
+    let latestPoint = first;
+    d.setPaint({ id: target.element.id, rect: g.rect, pxWidth: g.pxWidth, pxHeight: g.pxHeight, mask: g.isMask });
+    setPainting(true);
+
+    // The target as it was, and as one full-strength stroke would leave it.
+    const ready = (async () => {
+      const base = await targetCanvas(target);
+      const bctx = base ? context2d(base) : null;
+      const full = makeCanvas(g.pxWidth, g.pxHeight);
+      const fctx = context2d(full);
+      if (!base || !bctx || !fctx) return null;
+      let pixels: ImageData;
+      try {
+        pixels = bctx.getImageData(0, 0, g.pxWidth, g.pxHeight);
+      } catch {
+        return null;
+      }
+      const toned = fctx.createImageData(g.pxWidth, g.pxHeight);
+      toned.data.set(toneRgba(pixels.data, op));
+      fctx.putImageData(toned, 0, 0);
+      const cov = r.clip?.(target) ?? null;
+      const clip = cov ? coverageCanvas(cov, g.pxWidth, g.pxHeight) : null;
+      return { base, full, clip, scratch: makeCanvas(g.pxWidth, g.pxHeight) };
+    })();
+    let parts: Awaited<typeof ready> = null;
+
+    let frame = 0;
+    const draw = () => {
+      frame = 0;
+      const display = d.paintCanvasRef.current;
+      const ctx = display ? context2d(display) : null;
+      if (!display || !ctx || !parts) return;
+      const t = context2d(parts.scratch);
+      if (!t) return;
+      // The toned pixels, as opaque as the stroke covers them.
+      t.globalCompositeOperation = "source-over";
+      t.clearRect(0, 0, parts.scratch.width, parts.scratch.height);
+      t.drawImage(parts.full, 0, 0);
+      t.globalCompositeOperation = "destination-in";
+      t.drawImage(stroke.stroke, 0, 0);
+      if (parts.clip) t.drawImage(parts.clip, 0, 0);
+      t.globalCompositeOperation = "source-over";
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, display.width, display.height);
+      ctx.drawImage(parts.base, 0, 0, display.width, display.height);
+      // source-atop: the colour moves, the alpha stays the target's.
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.drawImage(parts.scratch, 0, 0);
+      ctx.restore();
+      stroke.dirty = false;
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    void ready.then((p) => {
+      parts = p;
+      stroke.dirty = true;
+      schedule();
+    });
+    const airbrush = settings.airbrush ? window.setInterval(() => (stroke.tick(), schedule()), 40) : 0;
+
+    track(
+      (e) => {
+        latestPoint = toPx(e);
+        stroke.addPoint(latestPoint);
+        schedule();
+      },
+      () => {
+        window.clearInterval(airbrush);
+        d.lastPaintPoint.current = { id: g.strokeKey, x: latestPoint.x, y: latestPoint.y };
+        void ready.then((p) => {
+          if (frame) cancelAnimationFrame(frame);
+          parts = p;
+          draw();
+          setPainting(false);
+          const out = p ? dataUrl(d.paintCanvasRef.current) : "";
+          if (out.startsWith("data:image/png")) {
+            const label = kind === "dodge" ? tr("tools.dodge") : kind === "burn" ? tr("tools.burn") : tr("tools.sponge");
+            void Promise.resolve(d.onCommitPaint(target, out, label))
+              .then((final) => decodeRaster(final || out))
+              .catch(() => null)
+              .then(() => d.setPaint(null));
+          } else {
+            d.setPaint(null);
+          }
+        });
+      }
+    );
+  };
+
   /** Handle a press on the canvas; false when the tool isn't a retouching one. */
   const onPointerDown = (event: React.PointerEvent): boolean => {
+    if (tool === "dodge" || tool === "burn" || tool === "sponge") {
+      startTone(event, tool);
+      return true;
+    }
     if (tool === "clone-stamp") {
       startClone(event);
       return true;

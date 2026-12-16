@@ -46,7 +46,7 @@ import { MenuList } from "./Menu";
 import PathOptions from "./PathOptions";
 import SliceOptions from "./SliceOptions";
 import type { SliceOptionsProps } from "./SliceOptions";
-import { CloneOptions, HealOptions } from "./RetouchOptions";
+import { CloneOptions, DodgeBurnOptions, HealOptions, ProtectTonesToggle, SpongeOptions, VibranceToggle } from "./RetouchOptions";
 import type { PathOptionsProps } from "./PathOptions";
 import type { FillSettings } from "../lib/fill/settings";
 import { FILL_BLEND_MODES, PATTERN_SCRIPTS } from "../lib/fill/settings";
@@ -758,8 +758,15 @@ const OptionsBar = ({
       case "brush":
       case "eraser":
       case "clone-stamp":
-      case "spot-heal": {
-        const retouching = tool === "clone-stamp" || tool === "spot-heal";
+      case "spot-heal":
+      case "dodge":
+      case "burn":
+      case "sponge": {
+        const toning = tool === "dodge" || tool === "burn" || tool === "sponge";
+        const retouching = tool === "clone-stamp" || tool === "spot-heal" || toning;
+        const setTone = (patch: object) => {
+          if (tool === "dodge" || tool === "burn" || tool === "sponge") onToolDefaults("toning", { [tool]: { ...toolDefaults.toning[tool], ...patch } });
+        };
         return (
           <>
             <span className="relative">
@@ -815,8 +822,11 @@ const OptionsBar = ({
                 onChange={(mode) => onToolDefaults("clone", { mode })}
               />
             )}
+            {(tool === "dodge" || tool === "burn") && <DodgeBurnOptions settings={toolDefaults.toning[tool]} onChange={setTone} />}
+            {tool === "sponge" && <SpongeOptions settings={toolDefaults.toning.sponge} onChange={setTone} />}
             {tool === "spot-heal" && <BarDivider />}
-            <InlineNumber label={tr("common.opacity")} suffix="%" value={brush.opacity} min={1} max={100} integer onChange={(opacity) => setBrush({ opacity })} />
+            {/* The toning tools' Exposure or Strength takes the place of Opacity. */}
+            {!toning && <InlineNumber label={tr("common.opacity")} suffix="%" value={brush.opacity} min={1} max={100} integer onChange={(opacity) => setBrush({ opacity })} />}
             <InlineNumber label={tr("common.flow")} suffix="%" value={brush.flow} min={1} max={100} integer onChange={(flow) => setBrush({ flow })} />
             <ToolButton size="sm" title={tr("optionsBar.airbrushBuildUp")} pressed={brush.airbrush} onClick={() => setBrush({ airbrush: !brush.airbrush })}>
               <Icon name="drop" size={13} />
@@ -831,6 +841,8 @@ const OptionsBar = ({
               <Icon name="brush" size={13} />
             </ToolButton>
             {tool === "brush" && <InlineColor label={tr("common.colour")} value={brush.color} onChange={(color) => setBrush({ color })} />}
+            {(tool === "dodge" || tool === "burn") && <ProtectTonesToggle settings={toolDefaults.toning[tool]} onChange={setTone} />}
+            {tool === "sponge" && <VibranceToggle settings={toolDefaults.toning.sponge} onChange={setTone} />}
             {tool === "clone-stamp" && (
               <>
                 <BarDivider />

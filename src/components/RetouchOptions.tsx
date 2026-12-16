@@ -1,6 +1,6 @@
 /**
- * Options bar sections of the Clone Stamp and Spot Healing Brush: the
- * tool's own settings. The brush tip (size, hardness, opacity, flow…) sits
+ * Options bar sections of the Clone Stamp, Spot Healing Brush, Dodge, Burn
+ * and Sponge: the tool's own settings. The brush tip (size, hardness, opacity, flow…) sits
  * around them in the bar and is shared with the Brush tool; the Clone
  * Stamp's Mode is in the bar itself, before Opacity, as in Photoshop.
  */
@@ -16,6 +16,8 @@ import {
   SCALE_MAX,
   SCALE_MIN,
 } from "../lib/retouch/settings";
+import type { DodgeBurnSettings, SpongeSettings } from "../lib/retouch/tone";
+import { SPONGE_MODES, TONE_RANGES } from "../lib/retouch/tone";
 import { BarDivider, Button, InlineNumber, InlineSelect, Toggle, ToolButton } from "./controls";
 import { Icon } from "./icons";
 import { tr } from "../i18n";
@@ -143,4 +145,51 @@ export const HealOptions = ({ heal, onChange }: { heal: HealSettings; onChange: 
       onChange={(diffusion) => onChange({ diffusion })}
     />
   </>
+);
+
+/**
+ * Dodge and Burn: the tonal Range they work in, Exposure (how far one stroke
+ * goes) and Protect Tones. Exposure stands where the brush's Opacity would.
+ */
+export const DodgeBurnOptions = ({ settings, onChange }: { settings: DodgeBurnSettings; onChange: (patch: Partial<DodgeBurnSettings>) => void }) => (
+  <>
+    <InlineSelect label={tr("common.range")} width="7rem" value={settings.range} options={TONE_RANGES} onChange={(range) => onChange({ range })} />
+    <InlineNumber
+      label={tr("common.exposure")}
+      suffix="%"
+      value={settings.exposure}
+      min={1}
+      max={100}
+      integer
+      onChange={(exposure) => onChange({ exposure })}
+    />
+  </>
+);
+
+export const ProtectTonesToggle = ({ settings, onChange }: { settings: DodgeBurnSettings; onChange: (patch: Partial<DodgeBurnSettings>) => void }) => (
+  <span title={tr("tone.protectTonesHint")}>
+    <Toggle label={tr("tone.protectTones")} checked={settings.protectTones} onChange={(protectTones) => onChange({ protectTones })} />
+  </span>
+);
+
+/** Sponge: Saturate or Desaturate, Strength (how far one stroke goes). */
+export const SpongeOptions = ({ settings, onChange }: { settings: SpongeSettings; onChange: (patch: Partial<SpongeSettings>) => void }) => (
+  <>
+    <InlineSelect label={tr("common.mode")} width="7rem" value={settings.mode} options={SPONGE_MODES} onChange={(mode) => onChange({ mode })} />
+    <InlineNumber
+      label={tr("common.strength")}
+      suffix="%"
+      value={settings.strength}
+      min={1}
+      max={100}
+      integer
+      onChange={(strength) => onChange({ strength })}
+    />
+  </>
+);
+
+export const VibranceToggle = ({ settings, onChange }: { settings: SpongeSettings; onChange: (patch: Partial<SpongeSettings>) => void }) => (
+  <span title={tr("tone.vibranceHint")}>
+    <Toggle label={tr("common.vibrance")} checked={settings.vibrance} onChange={(vibrance) => onChange({ vibrance })} />
+  </span>
 );

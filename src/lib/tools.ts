@@ -18,6 +18,9 @@ export type ToolId =
   | "eraser"
   | "clone-stamp"
   | "spot-heal"
+  | "dodge"
+  | "burn"
+  | "sponge"
   | "paint-bucket"
   | "remove"
   | "crop"
@@ -208,6 +211,24 @@ export const TOOLS: ToolDef[] = [
     get hint() { return tr("tools.paintOverABlemishOrSpot"); },
   },
   {
+    id: "dodge",
+    get label() { return tr("tools.dodge"); },
+    shortcut: "O",
+    get hint() { return tr("tools.dodgeHint"); },
+  },
+  {
+    id: "burn",
+    get label() { return tr("tools.burn"); },
+    shortcut: "O",
+    get hint() { return tr("tools.burnHint"); },
+  },
+  {
+    id: "sponge",
+    get label() { return tr("tools.sponge"); },
+    shortcut: "O",
+    get hint() { return tr("tools.spongeHint"); },
+  },
+  {
     id: "paint-bucket",
     get label() { return tr("tools.paintBucket"); },
     shortcut: "G",
@@ -281,6 +302,7 @@ export const TOOL_FAMILIES: ToolFamily[] = [
   },
   { id: "pathSelect", get label() { return tr("tools.pathSelectionTools"); }, tools: ["path-select", "direct-select"] },
   { id: "heal", get label() { return tr("tools.healingTools"); }, tools: ["spot-heal", "remove"] },
+  { id: "toning", get label() { return tr("tools.toningTools"); }, tools: ["dodge", "burn", "sponge"] },
   // Its id is the Crop tool's own, so a key set for Crop still picks the slot.
   { id: "crop", get label() { return tr("tools.cropAndSliceTools"); }, tools: ["crop", "slice"] },
   { id: "annotate", get label() { return tr("tools.measureCountAndNoteTools"); }, tools: ["measure", "count", "note"] },
@@ -291,8 +313,13 @@ export const ANNOTATION_TOOLS: ToolId[] = ["measure", "count", "note"];
 
 export const isAnnotationTool = (tool: ToolId) => ANNOTATION_TOOLS.includes(tool);
 
+/** The toning tools: they paint with the brush tip and lighten, darken or (de)saturate what is there. */
+export const TONING_TOOLS: ToolId[] = ["dodge", "burn", "sponge"];
+
+export const isToningTool = (tool: ToolId): tool is "dodge" | "burn" | "sponge" => TONING_TOOLS.includes(tool);
+
 /** The retouching tools: they paint with the brush tip but take their pixels from the picture. */
-export const RETOUCH_TOOLS: ToolId[] = ["clone-stamp", "spot-heal"];
+export const RETOUCH_TOOLS: ToolId[] = ["clone-stamp", "spot-heal", ...TONING_TOOLS];
 
 export const isRetouchTool = (tool: ToolId) => RETOUCH_TOOLS.includes(tool);
 

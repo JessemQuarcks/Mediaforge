@@ -36,7 +36,7 @@ import { newId } from "./units";
 import { isCropped, MIN_CROP_FRACTION } from "./imageEdit";
 import { EFFECT_DEFS, effectDef, migrateAdjustments } from "./effects";
 import { SHAPE_KINDS } from "./shapes";
-import { RASTER_MAX_PX } from "./raster";
+import { normalizeResolution, RASTER_MAX_PX } from "./raster";
 import { canonicalize } from "./layers";
 import { isMaskSrc, MASK_MAX_PX } from "./masks";
 import { hasDistort, isFlatGrid, WARP_STYLES } from "./transform";
@@ -856,6 +856,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     width: Math.min(Math.max(asPositive(value.width, 120), MIN_SIZE_MM), MAX_SIZE_MM),
     height: Math.min(Math.max(asPositive(value.height, 90), MIN_SIZE_MM), MAX_SIZE_MM),
     unit: asEnum(value.unit, UNITS, "mm"),
+    ...(normalizeResolution(value.resolution) !== undefined ? { resolution: normalizeResolution(value.resolution) } : {}),
     background: asCssValue(value.background, "#ffffff"),
     border: normalizeBorder(value.border),
     elements: repaired.elements,

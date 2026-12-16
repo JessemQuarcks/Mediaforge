@@ -20,6 +20,9 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
   eraser: "eraser",
   "clone-stamp": "cloneStamp",
   "spot-heal": "spotHeal",
+  dodge: "dodge",
+  burn: "burn",
+  sponge: "sponge",
   "paint-bucket": "paintBucket",
   crop: "crop",
   slice: "slice",
@@ -55,7 +58,7 @@ const GROUPS: (ToolId[] | "vector")[] = [
   ["marquee-rect", "lasso", "object-select"],
   ["text", "number", "barcode"],
   "vector",
-  ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket"],
+  ["brush", "eraser", "clone-stamp", "spot-heal", "dodge", "paint-bucket"],
   ["crop", "measure"],
 ];
 

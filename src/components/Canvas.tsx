@@ -21,7 +21,7 @@ import { expandSelection, isEffectivelyVisible, outermostGroupOf } from "../lib/
 import { boundsOf } from "../lib/align";
 import type { BrushSettings } from "../lib/brush";
 import { BrushStroke } from "../lib/brush";
-import { decodeRaster, pxPerMm, rasterHit, RASTER_DPI } from "../lib/raster";
+import { decodeRaster, designResolution, pxPerMm, rasterHit } from "../lib/raster";
 import { effectsToCss } from "../lib/effects";
 import { OVERLAY_FILTER_ID } from "../lib/channels/channels";
 import ProofOverlay from "./ProofOverlay";
@@ -52,7 +52,7 @@ import SmartGuidesOverlay from "./SmartGuidesOverlay";
 import RulersAndGuides, { RULER_PX } from "./RulersAndGuides";
 import type { CanvasPaths } from "./PathTools";
 import { usePathTools } from "./PathTools";
-import { ANNOTATION_TOOLS, isPathTool, PATH_TOOLS } from "../lib/tools";
+import { ANNOTATION_TOOLS, isPathTool, PATH_TOOLS, TONING_TOOLS } from "../lib/tools";
 import type { CanvasRetouch, RetouchBegin } from "./Retouch";
 import { useRetouch } from "./Retouch";
 import { maskStyle } from "../lib/masks";
@@ -248,9 +248,9 @@ const snapTo = (value: number, on: boolean) =>
 
 const PAINT_TOOLS: ToolId[] = ["brush", "eraser"];
 /** Tools that work anywhere on the label, never on a layer's box (pixels, and the path tools). */
-const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", "slice", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
+const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", "slice", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
 /** Tools with a round brush cursor. */
-const ROUND_CURSOR: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", "remove", "quick-select"];
+const ROUND_CURSOR: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "remove", "quick-select"];
 
 /** Screen px within which a polygonal lasso click closes on its start. */
 const CLOSE_PX = 8;
@@ -261,6 +261,9 @@ const TOOL_CURSOR: Partial<Record<ToolId, string>> = {
   eraser: "none",
   "clone-stamp": "none",
   "spot-heal": "none",
+  dodge: "none",
+  burn: "none",
+  sponge: "none",
   remove: "none",
   "quick-select": "none",
   "marquee-rect": "crosshair",
@@ -1129,7 +1132,7 @@ const Canvas = ({
     const target = design.elements.find(
       (e): e is RasterElement => e.type === "raster" && expandedIds.length === 1 && e.id === expandedIds[0]
     );
-    const perMm = target ? pxPerMm(target).x : RASTER_DPI / 25.4;
+    const perMm = target ? pxPerMm(target).x : designResolution(design) / 25.4;
     const d = Math.max(3, (mmBrush ?? brush.size / perMm) * PX_PER_MM * scale);
     const roundness = mmBrush ? 1 : brush.roundness / 100;
     node.style.width = `${d}px`;

@@ -115,7 +115,9 @@ const ExportDialog = ({
     const wanted = initialSource ?? stored.source;
     // What isn't there to export (no selection, no slices) falls back to the whole label.
     const source = (wanted === "selection" && !selected) || (wanted === "slices" && !hasSlices(job.design)) ? "composite" : wanted;
-    return { ...stored, format, source };
+    // A design given a resolution (Image Size) exports at it to begin with: its pixel dimensions are what the dialog said.
+    const dpi = job.design.resolution ?? stored.dpi;
+    return { ...stored, format, source, dpi };
   });
   const patch = (next: Partial<ExportSettings>) => setSettings((prev) => ({ ...prev, ...next }));
   useEffect(() => {

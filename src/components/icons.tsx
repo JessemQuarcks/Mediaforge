@@ -75,6 +75,9 @@ export type IconName =
   | "eraser"
   | "cloneStamp"
   | "spotHeal"
+  | "dodge"
+  | "burn"
+  | "sponge"
   | "pixels"
   | "swap"
   | "straighten"
@@ -280,6 +283,21 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M2.9 9.7l6.8-6.8a2.4 2.4 0 013.4 3.4l-6.8 6.8a2.4 2.4 0 01-3.4-3.4z M6.2 6.4l3.4 3.4" />
       <path d="M7.5 7.6v.1 M8.4 8.5v.1 M2.2 2.2l.9.9 M2.2 4.6h1.2 M4.6 2.2v1.2" />
+    </>
+  ),
+  // A paddle on a stick, as darkroom printers held back light with.
+  dodge: (
+    <>
+      <circle cx="9.5" cy="6.5" r="3.5" />
+      <path d="M7 9l-5 5" />
+    </>
+  ),
+  // A hand cupped to let light through.
+  burn: <path d="M3.5 13.5V8.2c0-.8.6-1.3 1.3-1.3s1.2.6 1.2 1.3V5c0-.8.6-1.3 1.3-1.3S8.5 4.3 8.5 5v-.8c0-.8.6-1.3 1.3-1.3s1.2.6 1.2 1.3v1c0-.7.6-1.2 1.2-1.2s1.3.5 1.3 1.2v4.6c0 2.6-2 4.7-4.6 4.7H3.5z M8.5 5v3.5 M11 5.2v3.3" />,
+  sponge: (
+    <>
+      <path d="M3.2 4.5c1.6-1.5 3.2.4 4.8-.9s3.3-.6 4.8.4c.6 2.5.4 5.4-.5 7.6-1.8 1.4-4 .9-5.6 1.6-1.5.6-2.8.2-3.8-.6-.6-2.7-.5-5.6.3-8.1z" />
+      <path d="M5.5 7.2v.1 M8.3 6.6v.1 M10.6 8.3v.1 M6.6 10.1v.1 M9.4 10.7v.1" />
     </>
   ),
   pixels: (

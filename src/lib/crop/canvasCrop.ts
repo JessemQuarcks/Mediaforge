@@ -12,6 +12,7 @@
  *   a fixed `pivot`, while the crop box stays level on screen. The box must
  *   stay inside the turned stage.
  */
+import { moveDesignExtras } from "../imageSize/scale";
 import { cropSlices } from "../slices";
 import type { Guide, LabelDesign, LabelElement } from "../../types";
 import type { Rect } from "../imageEdit";
@@ -422,17 +423,20 @@ const moveElement = (el: LabelElement, map: (p: Pt) => Pt, angle: number): Label
  * everything on it — layers, guides, saved paths — moves (and, straightened,
  * turns) to stay where it was in the picture. Nothing is deleted: what now
  * hangs over the edges is simply hidden by them. (Guides stay level; alpha
- * channels and the selection are pixels, moved by `cropGray`.)
+ * channels and the selection are pixels, moved by `cropGray`.) Annotations
+ * and animation frames move with the artwork too.
  */
 export const cropDesign = (design: LabelDesign, draft: Pick<CanvasCropDraft, "box" | "angle" | "pivot">): LabelDesign => {
   const map = cropMap(draft);
   const { box, angle } = draft;
+  const elements = design.elements.map((el) => moveElement(el, map, angle));
   const next: LabelDesign = {
     ...design,
     width: r3(Math.max(MIN_CROP_MM, box.width)),
     height: r3(Math.max(MIN_CROP_MM, box.height)),
-    elements: design.elements.map((el) => moveElement(el, map, angle)),
+    elements,
   };
+  if (design.annotations || design.animation) Object.assign(next, moveDesignExtras(design, map, design.elements, elements));
   if (design.guides?.length) {
     next.guides = design.guides.map(
       (g): Guide => ({ ...g, position: r3(g.position - (g.orientation === "vertical" ? box.x : box.y)) })

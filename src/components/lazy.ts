@@ -21,6 +21,8 @@ export const NewProjectDialog = lazyComponent(() => import("./NewProjectDialog")
 export const HomeSettingsDialog = lazyComponent(() => import("./HomeSettingsDialog").then((m) => m.default));
 export const AdjustmentEditor = lazyComponent(() => import("./AdjustmentEditor").then((m) => m.default));
 export const DataMergeDialog = lazyComponent(() => import("./DataMergeDialog").then((m) => m.default));
+export const ImageSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.ImageSizeDialog));
+export const CanvasSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.CanvasSizeDialog));
 export const ExportDialog = lazyComponent(() => import("./ExportDialog").then((m) => m.default));
 export const PresetLibraryDialog = lazyComponent(() => import("./PresetLibraryDialog").then((m) => m.default));
 export const FindReplaceDialog = lazyComponent(() => import("./FindReplaceDialog").then((m) => m.default));

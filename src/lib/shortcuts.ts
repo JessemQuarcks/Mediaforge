@@ -53,7 +53,7 @@ export interface ShortcutAction {
 
 /** The categories, by the names the actions carry (which are not shown: `shortcutCategoryLabel` is). */
 // i18n-ignore
-export const SHORTCUT_CATEGORIES = ["File", "Edit", "Select", "Layer", "Filter", "View", "Brush", "Tools", "Help"] as const;
+export const SHORTCUT_CATEGORIES = ["File", "Edit", "Image", "Select", "Layer", "Filter", "View", "Brush", "Tools", "Help"] as const;
 export type ShortcutCategory = (typeof SHORTCUT_CATEGORIES)[number];
 
 /** A category's name in the language on screen. */
@@ -61,6 +61,7 @@ export const shortcutCategoryLabel = (category: ShortcutCategory): string =>
   ({
     File: tr("common.file"),
     Edit: tr("common.edit"),
+    Image: tr("common.image"),
     Select: tr("common.select"),
     Layer: tr("common.layer"),
     Filter: tr("common.filter"),
@@ -159,6 +160,9 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
 
   { id: "layer.nextLinked", get label() { return tr("shortcuts.nextLinkedLayerSameNextDesign"); }, category: "Layer", defaults: ["Alt+]"], repeat: true, get keywords() { return tr("shortcuts.artboardJumpLink"); } },
   { id: "layer.prevLinked", get label() { return tr("shortcuts.previousLinkedLayerSamePreviousDesign"); }, category: "Layer", defaults: ["Alt+["], repeat: true, get keywords() { return tr("shortcuts.artboardJumpLink"); } },
+
+  { id: "image.imageSize", get label() { return tr("imageSize.imageSizeMenu"); }, category: "Image", defaults: ["Mod+Alt+I"], get keywords() { return tr("imageSize.keywordsImageSize"); } },
+  { id: "image.canvasSize", get label() { return tr("imageSize.canvasSizeMenu"); }, category: "Image", defaults: ["Mod+Alt+C"], get keywords() { return tr("imageSize.keywordsCanvasSize"); } },
 
   { id: "filter.last", get label() { return tr("shortcuts.lastFilterAgain"); }, category: "Filter", defaults: ["Mod+Alt+F"], get keywords() { return tr("shortcuts.repeat"); } },
   { id: "filter.cameraRaw", get label() { return tr("shortcuts.cameraRawFilter"); }, category: "Filter", defaults: ["Mod+Shift+A"] },

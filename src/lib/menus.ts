@@ -110,6 +110,10 @@ export interface MenuCommands {
   cropCanvas: () => void;
   /** Image ▸ Reveal all: grow the label to show what hangs over its edges. */
   revealAll: () => void;
+  /** Image ▸ Image Size…: pixel dimensions, print size and resolution. */
+  imageSize: () => void;
+  /** Image ▸ Canvas Size…: the working area, the artwork left at its size. */
+  canvasSize: () => void;
   /** Open the Effects category for the selected layer. */
   effects: () => void;
   addEffect: (kind: (typeof EFFECT_DEFS)[number]["kind"]) => void;
@@ -1195,6 +1199,9 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
       label: tr("common.image"),
       items: [
         { kind: "submenu", label: tr("common.mode"), items: modeItems(ctx) },
+        sep,
+        { label: tr("imageSize.imageSizeMenu"), shortcut: sc("image.imageSize"), onSelect: ctx.cmd.imageSize },
+        { label: tr("imageSize.canvasSizeMenu"), shortcut: sc("image.canvasSize"), onSelect: ctx.cmd.canvasSize },
         sep,
         { label: tr("menus.cropCanvas"), shortcut: toolShortcut("crop"), onSelect: ctx.cmd.cropCanvas },
         { label: tr("menus.revealAll"), onSelect: ctx.cmd.revealAll, disabled: !ctx.hasHiddenContent },

@@ -9,7 +9,7 @@ import type {
   Typography,
 } from "../types";
 import { newId } from "./units";
-import { rasterPixelSize } from "./raster";
+import { designResolution, rasterPixelSize } from "./raster";
 import { newBarcodeFields, symbologyDef } from "./barcode";
 import { tr } from "../i18n";
 
@@ -55,7 +55,7 @@ const typography = (overrides: Partial<Typography> = {}): Typography => ({
 /** A new element, centred-ish on a label of the given size. */
 export const createElement = (
   type: ElementType,
-  design: Pick<LabelDesign, "width" | "height">
+  design: Pick<LabelDesign, "width" | "height" | "resolution">
 ): LabelElement => {
   const width = Math.min(40, design.width * 0.6);
   const height = Math.min(10, design.height * 0.25);
@@ -140,7 +140,7 @@ export const createElement = (
         width: design.width,
         height: design.height,
         src: "",
-        ...rasterPixelSize(design.width, design.height),
+        ...rasterPixelSize(design.width, design.height, designResolution(design)),
       };
     case "adjustment":
       // Fill and adjustment layers cover the whole label, as in Photoshop.

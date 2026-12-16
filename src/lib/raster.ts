@@ -1,14 +1,25 @@
 import type { RasterElement } from "../types";
 import { apply, labelToBox } from "./transform";
 
-/** Pixel layers are created at print resolution. */
+/** Pixel layers are created at print resolution: a design's own (Image Size), or this. */
 export const RASTER_DPI = 300;
 /** Upper bound per side, to keep saved designs within storage limits. */
 export const RASTER_MAX_PX = 4000;
 
-/** Pixel size for a pixel layer covering `widthMm` × `heightMm`. */
-export const rasterPixelSize = (widthMm: number, heightMm: number) => {
-  const raw = { w: (widthMm / 25.4) * RASTER_DPI, h: (heightMm / 25.4) * RASTER_DPI };
+/** The range a document's resolution may take, ppi — the same as Export's DPI. */
+export const MIN_RESOLUTION = 10;
+export const MAX_RESOLUTION = 2400;
+
+/** A design's resolution, ppi (Image ▸ Image Size). */
+export const designResolution = (design: { resolution?: number }): number => design.resolution ?? RASTER_DPI;
+
+/** A stored resolution read back: in range, or unset. */
+export const normalizeResolution = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(MAX_RESOLUTION, Math.max(MIN_RESOLUTION, value)) : undefined;
+
+/** Pixel size for a pixel layer covering `widthMm` × `heightMm`, at `dpi` (within the per-side limit). */
+export const rasterPixelSize = (widthMm: number, heightMm: number, dpi = RASTER_DPI) => {
+  const raw = { w: (widthMm / 25.4) * dpi, h: (heightMm / 25.4) * dpi };
   const shrink = Math.min(1, RASTER_MAX_PX / Math.max(raw.w, raw.h));
   return {
     pxWidth: Math.max(1, Math.round(raw.w * shrink)),

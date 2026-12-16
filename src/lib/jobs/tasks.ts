@@ -19,6 +19,8 @@ import type { ResizeSettings } from "../batch/size";
 import { targetSize } from "../batch/size";
 import { enterSpan, withProgress, withProgressAsync } from "./progress";
 import { encodeGifFrame } from "../animation/gif";
+import { resample } from "../imageSize/resample";
+import type { ResampleMethod } from "../imageSize/resample";
 import { tr } from "../../i18n";
 
 /** What a running job is given. */
@@ -226,6 +228,19 @@ const gifFrame = async (req: GifFrameRequest, ctx: TaskContext): Promise<{ data:
   return { data: withProgress(ctx.progress, () => encodeGifFrame(req.img, req.delay, req.transparent)) };
 };
 
+/** Image Size: a layer's pixels to a new pixel count, with the chosen filter. */
+export interface ResampleRequest {
+  img: Pixels;
+  width: number;
+  height: number;
+  method: ResampleMethod;
+}
+
+const resampleTask = async (req: ResampleRequest, ctx: TaskContext): Promise<Pixels> => {
+  await ctx.checkpoint();
+  return withProgress(ctx.progress, () => resample(req.img, req.width, req.height, req.method));
+};
+
 /** Every kind of job, with what goes in and what comes out. */
 export interface Jobs {
   render: { in: RenderRequest; out: RenderResult };
@@ -234,6 +249,7 @@ export interface Jobs {
   encode: { in: Pixels; out: string | null };
   convert: { in: ConvertRequest; out: ConvertResult | null };
   gifFrame: { in: GifFrameRequest; out: { data: Uint8Array } };
+  resample: { in: ResampleRequest; out: Pixels };
 }
 
 export type JobKind = keyof Jobs;
@@ -245,6 +261,7 @@ export const tasks: { [K in JobKind]: (payload: Jobs[K]["in"], ctx: TaskContext)
   encode,
   convert,
   gifFrame,
+  resample: resampleTask,
 };
 
 /** The buffers in a job's answer, to hand over rather than copy. */

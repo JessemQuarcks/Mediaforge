@@ -9,6 +9,8 @@ import type { BrushSettings } from "./brush";
 import { BLEND_MODES, BRUSH_MAX, BRUSH_MIN, BRUSH_TIPS, DEFAULT_BRUSH } from "./brush";
 import type { CloneSettings, HealSettings } from "./retouch/settings";
 import { DEFAULT_CLONE, DEFAULT_HEAL, normalizeClone, normalizeHeal } from "./retouch/settings";
+import type { ToningSettings } from "./retouch/tone";
+import { DEFAULT_TONING, normalizeToning } from "./retouch/tone";
 import { DEFAULT_INNER_RADIUS, DEFAULT_SIDES, SHAPE_KINDS } from "./shapes";
 import { asBoolean, asEnum, asNumber, asString, isRecord } from "./sanitize";
 import { TEXT_TRANSFORMS, TYPE_LIMITS, typographyExtras } from "./typography";
@@ -138,6 +140,8 @@ export interface ToolDefaults {
   clone: CloneSettings;
   /** Spot Healing Brush: mode, type, Sample All Layers, Diffusion. The tip is the brush's. */
   heal: HealSettings;
+  /** Dodge, Burn and Sponge: Range, Exposure, Protect Tones / Mode, Strength, Vibrance. The tip is the brush's. */
+  toning: ToningSettings;
   select: SelectToolDefaults;
   pen: PenToolDefaults;
   /** Edit ▸ Fill, the quick-fill keys, Fill Path and the Paint Bucket share these. */
@@ -374,6 +378,7 @@ export const DEFAULT_TOOL_DEFAULTS: ToolDefaults = {
   brush: { ...DEFAULT_BRUSH },
   clone: { ...DEFAULT_CLONE },
   heal: { ...DEFAULT_HEAL },
+  toning: normalizeToning(DEFAULT_TONING),
   select: {
     mode: "new",
     feather: 0,
@@ -682,6 +687,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
       brush: normalizeBrush(td.brush),
       clone: normalizeClone(td.clone),
       heal: normalizeHeal(td.heal),
+      toning: normalizeToning(td.toning),
       select: normalizeSelect(td.select),
       pen: normalizePen(td.pen),
       fill: normalizeFill(td.fill),

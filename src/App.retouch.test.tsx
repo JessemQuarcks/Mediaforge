@@ -207,3 +207,94 @@ describe("retouching tools", () => {
     expect(screen.getAllByText(/Retouching the mask of "Photo" · Alt-click to set the source/).length).toBeGreaterThan(0);
   });
 });
+
+describe("toning tools: Dodge, Burn and Sponge", () => {
+  it("O picks Dodge, Shift+O cycles to Burn and Sponge, all in one slot", async () => {
+    seed([photo()]);
+    render(<App />);
+    await userEvent.keyboard("o");
+    expect(toolButton("Dodge")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Paint to lighten/)).toBeInTheDocument();
+    await userEvent.keyboard("{Shift>}o{/Shift}");
+    expect(toolButton("Burn")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.keyboard("{Shift>}o{/Shift}");
+    expect(toolButton("Sponge")).toHaveAttribute("aria-pressed", "true");
+    // One slot: the others are behind it.
+    expect(screen.queryByRole("button", { name: "Dodge tool" })).toBeNull();
+  });
+
+  it("Dodge and Burn have the brush tip, Range, Exposure in place of Opacity, and Protect tones, each their own", async () => {
+    seed([photo()]);
+    render(<App />);
+    await userEvent.keyboard("o");
+    const bar = options("Dodge");
+    for (const label of ["Size", "Hardness", "Range", "Exposure", "Flow"]) expect(within(bar).getByLabelText(label)).toBeInTheDocument();
+    expect(within(bar).queryByLabelText("Opacity")).toBeNull();
+    expect(within(bar).getByRole("switch", { name: "Protect tones" })).toHaveAttribute("aria-checked", "true");
+
+    await userEvent.selectOptions(within(bar).getByLabelText("Range"), "highlights");
+    const exposure = within(bar).getByLabelText("Exposure") as HTMLInputElement;
+    await userEvent.clear(exposure);
+    await userEvent.type(exposure, "12{Enter}");
+    await userEvent.click(within(bar).getByRole("switch", { name: "Protect tones" }));
+    // [ and ] size the shared brush.
+    fireEvent.keyDown(window, { key: "]", code: "BracketRight" });
+
+    await userEvent.keyboard("{Shift>}o{/Shift}");
+    const burn = options("Burn");
+    // Burn keeps its own settings.
+    expect((within(burn).getByLabelText("Range") as HTMLSelectElement).value).toBe("midtones");
+    await userEvent.selectOptions(within(burn).getByLabelText("Range"), "shadows");
+
+    await waitFor(() =>
+      expect(savedWs().toolDefaults.toning).toMatchObject({
+        dodge: { range: "highlights", exposure: 12, protectTones: false },
+        burn: { range: "shadows", exposure: 30, protectTones: true },
+      })
+    );
+    expect(savedWs().toolDefaults.brush.size).toBe(35);
+  });
+
+  it("the Sponge has Mode, Strength and Vibrance", async () => {
+    seed([photo()]);
+    render(<App />);
+    await userEvent.keyboard("o{Shift>}o{/Shift}{Shift>}o{/Shift}");
+    const bar = options("Sponge");
+    expect(within(bar).queryByLabelText("Opacity")).toBeNull();
+    await userEvent.selectOptions(within(bar).getByLabelText("Mode"), "saturate");
+    const strength = within(bar).getByLabelText("Strength") as HTMLInputElement;
+    await userEvent.clear(strength);
+    await userEvent.type(strength, "65{Enter}");
+    await userEvent.click(within(bar).getByRole("switch", { name: "Vibrance" }));
+    await waitFor(() => expect(savedWs().toolDefaults.toning.sponge).toEqual({ mode: "saturate", strength: 65, vibrance: false }));
+  });
+
+  it("works on the selected pixel layer only: never makes a new layer, and asks to rasterize other kinds", async () => {
+    seed([art()]);
+    render(<App />);
+    await userEvent.keyboard("o");
+    press();
+    expect(await screen.findByText(/Select a pixel layer to use the Dodge tool on/)).toBeInTheDocument();
+    expect(saved()?.designs[0].elements).toHaveLength(1);
+
+    await userEvent.click(within(screen.getByRole("list", { name: "Layers" })).getByRole("button", { name: "Art" }));
+    press();
+    expect(await screen.findByText(/The Dodge tool works on pixels: rasterize "Art" first/)).toBeInTheDocument();
+    expect(saved()?.designs[0].elements).toHaveLength(1);
+  });
+
+  it("stays on a targeted layer mask, and says so", async () => {
+    seed([photo()]);
+    render(<App />);
+    const layers = screen.getByRole("list", { name: "Layers" });
+    await userEvent.click(within(layers).getByRole("button", { name: "Photo" }));
+    await openMenu("Layer", "Layer mask", "Reveal all");
+    await userEvent.keyboard("o{Shift>}o{/Shift}");
+    const thumb = await within(layers).findByRole("button", { name: "Mask of Photo" });
+    await userEvent.click(thumb);
+    expect(thumb).toHaveAttribute("aria-pressed", "true");
+    // Targeting the mask keeps Burn rather than switching to the Brush.
+    expect(toolButton("Burn")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByText(/Burn on the mask of "Photo"/).length).toBeGreaterThan(0);
+  });
+});

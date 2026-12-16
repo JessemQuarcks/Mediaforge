@@ -26,13 +26,18 @@ export const Modal = ({
   const ref = useRef<HTMLDivElement>(null);
   const escRef = useRef(escapeCloses);
   escRef.current = escapeCloses;
+  // Callers pass a new onClose on every render (`() => setDialog(null)`); the
+  // dialog takes focus once, when it opens, not again whenever the editor
+  // behind it re-renders — which would pull focus out of a field mid-typing.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && escRef.current) {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -40,7 +45,7 @@ export const Modal = ({
       window.removeEventListener("keydown", onKey, true);
       previous?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     // While the dialog keeps Esc for itself it is mid-task, so a stray click outside doesn't close it either.

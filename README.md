@@ -832,12 +832,77 @@ Resizing the label in Properties never has to stand in for it.
   and guides are showing), to the label's own edges and to the grid when Snap is on. After
   a crop the guides, saved paths, alpha channels and the selection have all moved with the
   picture, and the rulers measure from the new corner. Guides stay level through a
-  straighten.
+  straighten. Measurements, count markers, notes and animation frames move with it too.
 - A crop is one undo step, and it does not move linked layers on other designs.
 
 To crop **one image layer** instead (its own, always-reversible crop), select it and use
 *Crop this image* in the Crop tool's options, the Crop button in Properties, or
 Image ▸ Crop image layer.
+
+## Image Size & Canvas Size
+
+A label is physical: its print size is stored in millimetres, and its **resolution** (pixels
+per inch; 300 unless set) says how many pixels that is. Its pixel dimensions are never
+stored; they are always
+
+    pixels = round(print size in inches × resolution)
+
+which is exactly what **Export** writes at that DPI, so what the dialogs say is what you get.
+A design given a resolution exports at it to begin with, and new pixel layers are made at it.
+
+**Image ▸ Image Size…** (Ctrl+Alt+I) shows the **pixel dimensions** and the **print size and
+resolution** side by side. Print sizes take mm, cm, inches or points; resolution pixels/inch
+or pixels/cm; pixels may be typed as a percentage. The chain button keeps width and height
+in proportion.
+
+- **Resample on:** the pixel count may change. A new **resolution** keeps the print size and
+  gives pixel layers more (or fewer) pixels. A new **print size** keeps the resolution. New
+  **pixels** keep the resolution and move the print size, snapped to whole pixels.
+- **Resample off:** the pixels stay exactly as they are, so print size and resolution trade
+  against each other: 1181 px across is 100 mm at 300 ppi, or 50 mm at 600. Width and height
+  are always linked, and the pixel fields become a fixed readout. Turning Resample off puts
+  the original pixels back at the print width chosen, as Photoshop does.
+- **Resample method:**
+
+  | Method | Filter | For |
+  |---|---|---|
+  | Automatic | Preserve details enlarging, Bicubic sharper reducing | Most work |
+  | Preserve details (enlargement) | Lanczos, 3 lobes | The most detail; a faint halo can show beside hard edges |
+  | Bicubic smoother (enlargement) | Mitchell–Netravali (B = C = ⅓) | Smooth enlargements with no halo |
+  | Bicubic sharper (reduction) | Keys cubic, a = −0.75 | Crisp reductions; fine lines and small type stay legible |
+  | Bicubic (smooth gradients) | Catmull-Rom (Keys, a = −0.5) | A balanced all-rounder |
+  | Bilinear | Triangle | Simple and soft |
+  | Nearest neighbour (hard edges) | Copies whole pixels | Pixel art and hard-edged graphics |
+
+  Reducing, every filter except nearest neighbour is widened to cover each output pixel's
+  whole footprint, so fine patterns average out rather than alias into moiré. Colours are
+  mixed premultiplied by alpha, so soft edges against transparency keep their colour.
+- **What changes.** A new print size scales the whole design: every layer's place and box
+  (rotated, flipped and distorted layers exactly), type size, tracking and paragraph spacing,
+  borders and corner radii, effects, guides, slices, saved paths, alpha channels, the
+  selection, annotations and animation frames. **Scale styles** (on by default) scales layer
+  styles too: shadow and glow sizes and distances, strokes, bevels, pattern tiles.
+  Resampling gives **pixel layers and layer masks** their new pixel count with the chosen
+  filter, in the background workers. **Placed pictures and smart objects** keep their own
+  pixels: they are drawn from their originals at whatever resolution the label is printed,
+  so shrinking them would only lose detail.
+- Pixel layers hold at most 4000 px a side; the dialog warns, by name, of any that would stop
+  short and at what resolution. It also warns when the result is more than a browser can
+  export in one picture, and that enlarging adds pixels, not detail.
+- Not scaled: smart filter settings, which are in document pixels (1/300 inch), as Photoshop
+  leaves a smart filter's radius alone. Stretching width and height by different amounts
+  stretches boxes along each axis; lengths with no direction (type size, stroke width) take
+  the geometric mean, so a stretched label's type doesn't distort.
+- One undo step; linked layers on other designs don't move.
+
+**Image ▸ Canvas Size…** (Ctrl+Alt+C) changes the working area and leaves the artwork at its
+size. Type the new width and height (mm, cm, inches, points, pixels at the label's resolution,
+or percent), or turn on **Relative** to type how much to add (negative to take away). The
+**anchor** grid says which part stays put; its arrows show which way the label grows or is
+cut. New area shows the label's background colour. Shrinking offers **Delete cropped
+pixels**, off by default, as the Crop tool: off, what falls outside is only hidden and comes
+back if the label grows again. Layers, guides, slices, paths, alpha channels, the selection,
+annotations and animation frames all keep their place on the artwork.
 
 ## Measure, Count & Note: the working overlay
 
@@ -1037,6 +1102,37 @@ what it hides, while painting too, and a pixel selection limits the strokes to i
   and fine detail, high smooths it (skin); **Replace** keeps all the grain whatever the
   Diffusion. With **Sample all layers** and no pixel layer selected, it heals onto a new
   empty layer. Everything runs in the browser; no AI server is needed.
+
+## Toning: Dodge, Burn & Sponge
+
+**Dodge** lightens and **Burn** darkens where you paint; the **Sponge** pushes saturation up or
+down. All three share one tool slot (**O**; Shift+O cycles) and paint with the brush engine
+like the retouching tools: Size, Hardness, Flow, spacing, smoothing, airbrush, pressure and
+the shape dynamics all apply. They work on the **selected pixel layer** (rasterize other
+layers first), never making a new one, since there would be nothing on it to tone. A layer's
+mask keeps hiding what it hides while you paint; with the **mask thumbnail targeted**, Dodge
+and Burn lighten and darken the mask's greys instead. A pixel selection limits the strokes,
+and transparency is never changed: only the colour of what is already there moves.
+
+| Tool | Options |
+|---|---|
+| **Dodge** / **Burn** | **Range** (Shadows, Midtones, Highlights), **Exposure** 1–100 %, **Protect tones**. Each has its own settings |
+| **Sponge** | **Mode** (Desaturate, Saturate), **Strength** 1–100 %, **Vibrance** |
+
+- **It builds up.** Exposure (or Strength) is how far *one stroke* goes at the peak of the
+  range: 30 % on a midtone moves it 30 % of the way to white or black, and no further however
+  long you scrub. Paint again to go further. Flow and the airbrush build up *within* a stroke
+  towards that limit, so a low Flow gives very gentle, gradual work.
+- **Range** weights the change smoothly by tone: Shadows works most on the darks and fades out
+  to nothing at white, Highlights the other way round, Midtones most on middle greys.
+- **Protect tones** changes only brightness, keeping hue and saturation (a bright colour gives up
+  only as much colour as it must to stay in gamut). Off, each colour channel is toned on its
+  own, which shifts colours as darkroom-style dodging does.
+- The **Sponge** keeps brightness and hue; saturating stops at the most vivid colour that
+  brightness allows. **Vibrance** goes easy on colours already near where the stroke pushes
+  them: vivid ones when saturating, muted ones when desaturating.
+- Exposure and Strength stand where the brush's Opacity is for the Brush, so they never change
+  the Brush tool's opacity.
 
 ## Smart objects & smart filters
 
@@ -1593,6 +1689,13 @@ src/lib/crop/        the Crop tool on the canvas
   pixels.ts            Delete cropped pixels: what the canvas keeps of a layer, and cutting it down
   useCanvasCrop.ts     the crop in progress, applying it as one undo step, Reveal All
 src/components/CropTool.tsx   the crop box on the canvas: dragging, snapping, the thirds, the Straighten line
+src/lib/imageSize/   Image Size and Canvas Size
+  model.ts             units, the pixel rule (as Export's), the dialog's draft and every edit to it, what applying does (pure)
+  resample.ts          the resampler: Lanczos, Mitchell, Keys cubics, bilinear, nearest; premultiplied, filtered when reducing (pure)
+  scale.ts             a design at a new print size: boxes, type, borders, effects, styles, guides, paths, annotations, frames (pure)
+  canvasSize.ts        the anchor, units, relative sizes and the crop box Canvas Size applies (pure)
+  apply.ts             Image Size applied: scaled, pixel layers and masks resampled in the job pool, channels and selection moved
+src/components/ImageSizeDialogs.tsx   the Image Size and Canvas Size dialogs
 src/lib/animation/   frame animation (the Timeline panel)
   frames.ts            frames as snapshots of layer visibility and position; add, duplicate, move, delete, select (pure)
   gif.ts               the GIF encoder: 256 colours a frame (exact, or median cut), LZW, the file's blocks (pure)
@@ -1618,8 +1721,9 @@ src/lib/channels/    the Channels panel
   useChannels.ts       the view per document; saving, loading, duplicating and deleting alpha channels
 src/lib/textLayout.ts   type: the CSS a typography becomes, paragraphs, point text, type on a path
 src/lib/typography.ts   reading a typography back (clamped; optional settings kept only when on)
-src/lib/retouch/     the Clone Stamp and Spot Healing Brush
+src/lib/retouch/     the Clone Stamp, Spot Healing Brush, Dodge, Burn and Sponge
   settings.ts          their options and how stored ones are read back (pure)
+  tone.ts              Dodge, Burn and Sponge: ranges, Exposure, Protect Tones, Vibrance, their options (pure)
   clone.ts             where a brushed point copies from: source, aligned anchor, scale/rotate/flip (pure)
   heal.ts              spot healing: proximity match, texture, content-aware, the healing membrane (pure)
   source.ts            what they sample (the layer, or the label from it down or all of it) in any target's pixels
@@ -1695,7 +1799,7 @@ src/lib/workspaces.ts named workspaces: the presets, saving, switching, "changed
 src/components/LayerList.tsx, LayerThumb.tsx   the Layers panel's rows and their live thumbnails
 src/components/Dock.tsx, usePanelLayout.tsx    dock columns, icon strips, floating panels, tab groups and dragging between them
 src/components/WorkspaceDialogs.tsx             the workspace switcher, New workspace… and Manage workspaces…
-src/components/Retouch.tsx, RetouchOptions.tsx  Clone Stamp and Spot Healing on the canvas (strokes, Alt-click source, overlay) and their options
+src/components/Retouch.tsx, RetouchOptions.tsx  Clone Stamp, Spot Healing and the toning tools on the canvas (strokes, Alt-click source, overlay) and their options
 src/lib/ai/
   types.ts             capabilities, request/response shapes, the AiProvider interface
   http.ts              provider for the local server (sync calls + job queue, cancel)

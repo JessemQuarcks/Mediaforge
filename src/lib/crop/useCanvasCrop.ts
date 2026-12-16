@@ -54,7 +54,7 @@ interface Deps {
 }
 
 /** The alpha channels as they lie over the cropped label. One that can't be read here is left as it is. */
-const cropChannels = async (
+export const cropChannels = async (
   channels: AlphaChannel[],
   from: { width: number; height: number },
   to: { width: number; height: number },
@@ -214,6 +214,21 @@ export const useCanvasCropSession = ({ active, design, settings, setSettings, se
     if (await commit(d, startDraft(st), false, tr("crop.useCanvasCrop.revealAll"))) reset();
   }, [commit, notify, reset]);
 
+  /**
+   * Image ▸ Canvas Size: the label becomes `box` (old label mm; larger than
+   * the label where it grows), the artwork staying where it is on it.
+   */
+  const resizeCanvas = useCallback(
+    async (box: Rect, deletePixels: boolean): Promise<boolean> => {
+      const { design: d } = latest.current;
+      if (sameRect(box, labelRect(d), 1e-6)) return true;
+      const ok = await commit(d, startDraft(box), deletePixels, tr("imageSize.canvasSize"));
+      if (ok) reset();
+      return ok;
+    },
+    [commit, reset]
+  );
+
   const stageLabel = useMemo(() => (active ? stageDesign(design, stage) : null), [active, design, stage]);
 
   /** What the canvas needs while the Crop tool is on it. */
@@ -241,6 +256,7 @@ export const useCanvasCropSession = ({ active, design, settings, setSettings, se
     reset,
     apply,
     revealAll,
+    resizeCanvas,
   };
 };
 
