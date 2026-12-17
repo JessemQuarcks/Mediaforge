@@ -9,6 +9,7 @@ import type { SelectMode } from "../lib/useDesigns";
 import type { Rect } from "../lib/imageEdit";
 import { cropFromRect, cropRect, fullFrame, imageContentStyle } from "../lib/imageEdit";
 import { setPointerMm } from "../lib/pointerStore";
+import { setInfoGesture } from "../lib/info/store";
 import {
   intersects,
   MIN_ELEMENT_MM,
@@ -401,6 +402,17 @@ const Canvas = ({
   /** Where the last stroke ended, per layer, for Shift-click straight lines. */
   const lastPaintPoint = useRef<{ id: string; x: number; y: number } | null>(null);
   const [selDraft, setSelDraft] = useState<SelectionDraft | null>(null);
+
+  // The Info panel follows a box as it is dragged out: a new layer, a marquee, a selection.
+  const draggedBox = drawing?.rect ?? (selDraft && "rect" in selDraft ? selDraft.rect : null) ?? marquee;
+  useEffect(() => {
+    setInfoGesture("canvas-box", draggedBox ? { kind: "box", x: draggedBox.x, y: draggedBox.y, width: draggedBox.width, height: draggedBox.height } : null);
+  }, [draggedBox]);
+  useEffect(() => () => {
+    setInfoGesture("canvas-box", null);
+    setInfoGesture("canvas-move", null);
+  }, []);
+
   /** Smart guides showing while layers are dragged. */
   const [smartGuides, setSmartGuides] = useState<SmartHints | null>(null);
   /** Whether the pointer is over the Free Transform frame (for the cursor). */
@@ -674,6 +686,7 @@ const Canvas = ({
       origins.forEach((o, id) => {
         patches[id] = { x: round(o.x + sdx, 2), y: round(o.y + sdy, 2) };
       });
+      setInfoGesture("canvas-move", { kind: "move", dx: round(sdx, 2), dy: round(sdy, 2) });
       onPatch(patches, key);
     };
     const onKey = (k: KeyboardEvent) => {
@@ -698,6 +711,7 @@ const Canvas = ({
         window.removeEventListener("keydown", onKey);
         window.removeEventListener("keyup", onKey);
         setSmartGuides(null);
+        setInfoGesture("canvas-move", null);
         onEnd?.(moved);
       }
     );

@@ -259,6 +259,8 @@ export interface MenuCommands {
   // Free Transform.
   /** Start Free Transform on the selection, in a mode (or switch mode mid-transform). */
   transform: (mode: TransformMode) => void;
+  /** Edit ▸ Content-Aware Scale: scale the one selected pixel layer, carving the background rather than stretching. */
+  contentAwareScale: () => void;
   /** Rotate the selection (or the running transform) by 90/-90/180 degrees. */
   transformRotate: (deg: number) => void;
   transformFlip: (axis: "x" | "y") => void;
@@ -370,7 +372,7 @@ export interface MenuContext {
   /** A batch (File ▸ Batch process…) is running in the background. */
   batchRunning?: boolean;
   /** The running Free Transform, if any. */
-  transform: { mode: TransformMode; canWarp: boolean; warpStyle: WarpStyle | null } | null;
+  transform: { mode: TransformMode; canWarp: boolean; warpStyle: WarpStyle | null; contentAware?: boolean } | null;
   canReselect: boolean;
   /** Whether the local AI server can do this right now. */
   aiCan: (capability: Capability) => boolean;
@@ -710,7 +712,8 @@ const imageItems = (ctx: MenuContext): MenuEntry[] => {
  */
 export const transformItems = (ctx: MenuContext): MenuEntry[] => {
   const { cmd } = ctx;
-  const none = ctx.selectedCount === 0 && !ctx.transform;
+  // Content-Aware Scale only scales: nothing else joins it.
+  const none = (ctx.selectedCount === 0 && !ctx.transform) || !!ctx.transform?.contentAware;
   const multi = ctx.selectedCount > 1 || ctx.groupSelected;
   return [
     ...TRANSFORM_MODES.filter((m) => m.value !== "free").map((m) => ({
@@ -734,6 +737,14 @@ export const buildTransformMenu = (ctx: MenuContext): MenuEntry[] => {
   const { cmd } = ctx;
   const t = ctx.transform;
   if (!t) return [];
+  if (t.contentAware) {
+    return [
+      { kind: "heading", label: tr("contentAwareScale.title") },
+      { label: tr("common.reset"), onSelect: cmd.resetTransform },
+      { label: tr("common.apply"), shortcut: "Enter", onSelect: cmd.applyTransform },
+      { label: tr("common.cancel"), shortcut: "Esc", onSelect: cmd.cancelTransform },
+    ];
+  }
   return [
     { kind: "heading", label: tr("common.transform") },
     ...TRANSFORM_MODES.map((m) => ({
@@ -1169,13 +1180,21 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
           label: tr("common.freeTransform"),
           shortcut: sc("edit.transform"),
           onSelect: () => cmd.transform("free"),
-          disabled: nothing && !ctx.transform,
-          checked: ctx.transform ? ctx.transform.mode === "free" : undefined,
+          disabled: (nothing && !ctx.transform) || !!ctx.transform?.contentAware,
+          checked: ctx.transform && !ctx.transform.contentAware ? ctx.transform.mode === "free" : undefined,
         },
-        { kind: "submenu", label: tr("common.transform"), items: transformItems(ctx), disabled: nothing && !ctx.transform },
+        { kind: "submenu", label: tr("common.transform"), items: transformItems(ctx), disabled: (nothing && !ctx.transform) || !!ctx.transform?.contentAware },
         // As in Photoshop, the two mesh warps sit with the transforms. On a smart object each is a smart filter.
         { label: tr("common.puppetWarp"), onSelect: () => cmd.filter("puppetWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected },
         { label: tr("common.perspectiveWarp"), onSelect: () => cmd.filter("perspectiveWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected },
+        // Content-Aware Scale sits with the transforms too, after the warps.
+        {
+          label: tr("contentAwareScale.menuLabel"),
+          shortcut: sc("edit.contentAwareScale"),
+          onSelect: cmd.contentAwareScale,
+          disabled: ctx.transform ? !ctx.transform.contentAware : ctx.selectedCount !== 1 || ctx.groupSelected,
+          checked: ctx.transform?.contentAware ? true : undefined,
+        },
         sep,
         { label: tr("common.fill2"), shortcut: sc("edit.fill"), onSelect: () => cmd.fill() },
         { label: tr("menus.fillWithForegroundColour"), shortcut: sc("edit.fillForeground"), onSelect: () => cmd.quickFill("foreground") },
@@ -1321,6 +1340,7 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         { kind: "heading", label: tr("menus.panels") },
         ...(Object.keys(PANEL_TITLES) as PanelId[]).map((id) => ({
           label: PANEL_TITLES[id],
+          ...(id === "info" ? { shortcut: sc("view.info") } : {}),
           checked: ws.panels[id].visible && !ws.focusMode,
           onSelect: () => cmd.togglePanel(id),
         })),
@@ -1490,6 +1510,9 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
           { label: tr("common.puppetWarp"), onSelect: () => cmd.filter("puppetWarp") },
           { label: tr("common.perspectiveWarp"), onSelect: () => cmd.filter("perspectiveWarp") },
         ]
+      : []),
+    ...(!multi && !groupSelected && (selected?.type === "raster" || selected?.type === "image")
+      ? [{ label: tr("contentAwareScale.menuLabel"), shortcut: sc("edit.contentAwareScale"), onSelect: cmd.contentAwareScale }]
       : []),
     sep,
     ...((ctx.shapeOps?.combinable ?? 0) >= 2 || ctx.shapeOps?.mergeable ? [{ kind: "submenu" as const, label: tr("common.combineShapes"), items: combineShapeItems(ctx) }] : []),

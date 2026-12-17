@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { ToolId } from "../lib/tools";
 import type { Pt } from "../lib/annotations/model";
 import { PX_PER_MM } from "../lib/units";
 import { track } from "../lib/track";
+import { setInfoGesture } from "../lib/info/store";
 
 /** A gradient's line on the label, mm: from `a` to `b`. */
 export interface GradientDragLine {
@@ -64,6 +65,12 @@ export const useGradientDragTool = ({
   const [draft, setDraft] = useState<GradientDragLine | null>(null);
   const latest = useRef(gradient);
   latest.current = gradient;
+
+  // The Info panel shows the line's length and angle as it is dragged.
+  useEffect(() => {
+    setInfoGesture("gradient", draft ? { kind: "line", tool: "gradient", a: draft.a, b: draft.b } : null);
+    return () => setInfoGesture("gradient", null);
+  }, [draft]);
   const active = tool === "gradient" && !!gradient && !hidden;
 
   const onPointerDown = (event: React.PointerEvent): boolean => {

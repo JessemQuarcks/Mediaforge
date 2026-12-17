@@ -4,6 +4,8 @@ import { canWarp, frameFromValues, transformValues } from "../lib/freeTransform"
 import { WARP_STYLES } from "../lib/transform";
 import { BarDivider, Button, InlineNumber, InlineSelect, ToolButton } from "./controls";
 import { Icon } from "./icons";
+import ContentAwareScaleOptions from "./ContentAwareScaleOptions";
+import type { ContentAwareOptionsProps } from "./ContentAwareScaleOptions";
 import { tr } from "../i18n";
 
 export interface TransformOptionsProps {
@@ -16,6 +18,8 @@ export interface TransformOptionsProps {
   onReset: () => void;
   onApply: () => void;
   onCancel: () => void;
+  /** Set while the session is Content-Aware Scale: its own options take the bar. */
+  contentAware?: ContentAwareOptionsProps;
 }
 
 const MODES: { value: TransformMode; label: string; title: string }[] = [
@@ -39,7 +43,11 @@ const TransformOptions = ({
   onReset,
   onApply,
   onCancel,
+  contentAware,
 }: TransformOptionsProps) => {
+  if (session.contentAware && contentAware) {
+    return <ContentAwareScaleOptions session={session} options={contentAware} onChange={onChange} onReset={onReset} onApply={onApply} onCancel={onCancel} />;
+  }
   const values = transformValues(session);
   const setValue = (key: keyof TransformValues, v: number) => {
     if (!values) return;

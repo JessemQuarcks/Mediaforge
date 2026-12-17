@@ -583,7 +583,7 @@ whether blend mode and opacity show on every row. They are kept with the workspa
 
 ## Panels: docked, floating, icons or tabs — and workspaces
 
-Every panel (Layers, Channels, Properties, Navigator, Paths, History, Character, Fonts, Brush
+Every panel (Layers, Channels, Properties, Navigator, Info, Paths, History, Character, Fonts, Brush
 settings, Print run, Generative AI) can live in four ways, and a drag of its **title bar**
 moves it between them:
 
@@ -746,6 +746,37 @@ src/i18n/locales/de.json   a translation: the same keys
   Arabic) simply spells out more variants (`few`, `many`); the editor asks the language's own
   rules which one applies.
 
+## Info panel
+
+*Window ▸ Info* or **F8**; it starts as a tab behind the Navigator and docks, floats, folds
+to an icon or stacks as a tab like every other panel.
+
+- **Two colour readouts** for the pixel under the pointer. Click a readout's eyedropper to
+  choose what it says: Actual Colour, Proof Colour, Grayscale, RGB, Web (hex), HSB, CMYK,
+  Lab or Total Ink. CMYK and Total Ink are separated for the print condition chosen in
+  *View ▸ Proof Setup…*; a red **!** beside the values marks a colour that won't print.
+- **Pointer X / Y**, in the document's ruler unit or — from the crosshair — millimetres,
+  centimetres, inches, points or pixels (at the document's resolution).
+- **W / H** of what is being dragged out (a marquee, a new layer, a measurement), else of
+  the pixel selection, else of the selected layers.
+- **While dragging**, the second readout gives way to the drag's own numbers, as in
+  Photoshop: ΔX, ΔY, angle and distance while layers move; angle and length for a
+  measurement or a gradient; scale, angle and skew during Free Transform.
+- **Measure**: the picked measurement (else the last one made) — where it starts, W, H,
+  angle and length, or both lengths and the angle between them for a protractor — updated
+  live while it is drawn. Count markers are totalled here too.
+- **Layer**: the selected layer's name, position, size, kind, rotation, opacity, blend mode,
+  pixel size and effective resolution (pictures and pixel layers), font (type layers) and
+  whether it is hidden, masked, linked or flipped; several layers give their count and
+  combined bounds.
+- **Document** status and a **hint** for the tool in hand. The gear (*Info panel options*)
+  chooses the readouts, the units and which sections and status lines show: dimensions,
+  profile, flattened size and layer count, zoom, current tool.
+
+The numbers that follow the pointer are kept outside the editor's state, so moving the
+mouse redraws only those few numbers. The label's pixels are read only while the pointer
+is over the canvas, a moment after edits pause.
+
 ## Getting around: Navigator, zoom and Fit on screen
 
 - **Navigator panel** (*Window ▸ Navigator*, or *View ▸ Navigator*; open by default at the
@@ -816,6 +847,40 @@ Transforms are non-destructive and work on every layer type: flips, `distort` (a
 corner quad covering skew, distort and perspective) and `warp` are stored on the layer
 and rendered identically on screen, in print and in the pixel compositor
 (`src/lib/transform.ts`).
+
+## Content-Aware Scale
+
+*Edit ▸ Content-Aware Scale* (**Ctrl/⌘+Alt+Shift+C**, also on a pixel layer's right-click
+menu) scales one pixel layer or picture the way Photoshop's does: drag the frame's handles
+and the boring parts — flat colour, background, empty margins — give way while the subject
+keeps its shape. It works by taking out (or, to grow, doubling) one-pixel-wide "seams" that
+run through the lowest-energy parts of the picture: where nothing much happens, and where
+removing pixels creates the fewest new edges.
+
+- **Live preview.** The canvas shows the carved result in the layer's place (its opacity,
+  effects and mask still apply) and follows the handles as they move. The seams are found
+  in a background worker and kept, so reaching a size again — or shrinking a little further
+  — is near-instant.
+- **Handles and fields** behave as in Free Transform's scale: corners keep proportions
+  (Shift frees them), Alt scales from the centre, drag inside to move. The options bar has
+  X / Y, W / H % (with a link to keep them in proportion), and:
+  - **Amount** (0–100 %): how much of the change is content-aware; the rest is an ordinary
+    resize. 0 % is a plain scale.
+  - **Protect**: the current selection or an alpha channel (*Channels* panel). Seams stay
+    out of its white wherever they can.
+  - **Protect skin tones** (the person icon): seams avoid skin-coloured pixels.
+- **Enter applies, Esc cancels.** Applying carves the layer at full resolution in the
+  background (with progress in the status bar) and is one undo step. A layer mask is carved
+  through the same seams, so it still lines up. A picture becomes a plain picture filling its
+  box, its crop and flips baked in; it is carved at what the document's resolution calls for
+  (its own pixels if fewer), and anything is capped at 2400 px along the longer side.
+- Amount and skin-tone protection are remembered. It works on one layer at a time, and not
+  on text, shapes or smart objects (rasterize them first), nor on a distorted or warped
+  layer. Other transforms wait until it is applied or cancelled.
+
+Seam carving can only remove what is unimportant. On a picture with little background
+(text, say), once the margins are gone the next cheapest places are the gaps between
+things — protect what must keep its spacing, or lower the Amount.
 
 ## Barcodes & QR codes
 

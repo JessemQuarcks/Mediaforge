@@ -29,6 +29,7 @@ import {
   quadToQuad,
   sub,
 } from "./transform";
+import type { ContentAwareSettings } from "./contentAwareScale/settings";
 import { tr } from "../i18n";
 
 export type TransformMode = "free" | "scale" | "rotate" | "skew" | "distort" | "perspective" | "warp";
@@ -56,6 +57,11 @@ export interface TransformSession {
   warp: Warp | null;
   /** Which flip flag a newly mirrored layer toggles. */
   flipAxis: "x" | "y";
+  /**
+   * Set when the session is Content-Aware Scale (Edit ▸ Content-Aware
+   * Scale): a scale of one pixel layer whose result is carved, not stretched.
+   */
+  contentAware?: ContentAwareSettings;
 }
 
 /** Layers a transform can move: adjustment layers have no box of their own. */

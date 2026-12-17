@@ -235,7 +235,7 @@ describe("workspace presets", () => {
   it("Retouching gives the canvas the whole left side and stacks layers, channels, paths and history", () => {
     const p = switchWorkspace(defaultWorkspace(), "retouching");
     expect(column(p, "left")).toEqual([]);
-    expect(column(p, "right")).toEqual(["navigator", ["layers", "channels", "paths", "history"], ["brush", "properties"]]);
+    expect(column(p, "right")).toEqual([["navigator", "info"], ["layers", "channels", "paths", "history"], ["brush", "properties"]]);
     expect(column(p, "right", "icon")).toEqual(["ai"]);
     expect(p.panels.print.visible).toBe(false);
     expect(activeTab(p, "paths")).toBe("layers");
@@ -269,7 +269,7 @@ describe("switching and saving workspaces", () => {
     expect(workspaceModified(p)).toBe(true);
     p = resetToWorkspace(p);
     expect(workspaceModified(p)).toBe(false);
-    expect(column(p, "right")[0]).toBe("navigator");
+    expect(column(p, "right")[0]).toEqual(["navigator", "info"]);
   });
 
   it("saves the panels under a new name and makes it the one in use", () => {

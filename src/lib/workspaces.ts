@@ -101,7 +101,7 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
     get description() { return tr("workspaces.aWideCanvasForBrushesHealing"); },
     layout: () =>
       fromSpec({
-        right: ["navigator", ["layers", "channels", "paths", "history"], ["brush", "properties"]],
+        right: [["navigator", "info"], ["layers", "channels", "paths", "history"], ["brush", "properties"]],
         icons: { right: ["ai"] },
         dockWidth: { right: 320 },
       }),

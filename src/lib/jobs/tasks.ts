@@ -21,6 +21,8 @@ import { enterSpan, withProgress, withProgressAsync } from "./progress";
 import { encodeGifFrame } from "../animation/gif";
 import { resample } from "../imageSize/resample";
 import type { ResampleMethod } from "../imageSize/resample";
+import type { Planes } from "../contentAwareScale/carve";
+import { ContentAwareScaler } from "../contentAwareScale/carve";
 import { tr } from "../../i18n";
 
 /** What a running job is given. */
@@ -241,6 +243,30 @@ const resampleTask = async (req: ResampleRequest, ctx: TaskContext): Promise<Pix
   return withProgress(ctx.progress, () => resample(req.img, req.width, req.height, req.method));
 };
 
+/** Content-Aware Scale: a layer's pixels (and mask) carved to a new size. */
+export interface ContentAwareScaleRequest {
+  planes: Planes;
+  width: number;
+  height: number;
+  /** 0…1: how much of the change is content-aware. */
+  amount: number;
+  skin: boolean;
+}
+
+export interface ContentAwareScaleResult {
+  img: Pixels;
+  /** The layer mask through the same seams, when one went in. */
+  mask: Uint8ClampedArray | null;
+}
+
+const contentAwareScale = async (req: ContentAwareScaleRequest, ctx: TaskContext): Promise<ContentAwareScaleResult> => {
+  await ctx.checkpoint();
+  return withProgress(ctx.progress, () => {
+    const out = new ContentAwareScaler(req.planes, req.skin).resize(req.width, req.height, req.amount);
+    return { img: { width: out.width, height: out.height, data: out.data }, mask: out.extra };
+  });
+};
+
 /** Every kind of job, with what goes in and what comes out. */
 export interface Jobs {
   render: { in: RenderRequest; out: RenderResult };
@@ -250,6 +276,7 @@ export interface Jobs {
   convert: { in: ConvertRequest; out: ConvertResult | null };
   gifFrame: { in: GifFrameRequest; out: { data: Uint8Array } };
   resample: { in: ResampleRequest; out: Pixels };
+  contentAwareScale: { in: ContentAwareScaleRequest; out: ContentAwareScaleResult };
 }
 
 export type JobKind = keyof Jobs;
@@ -262,6 +289,7 @@ export const tasks: { [K in JobKind]: (payload: Jobs[K]["in"], ctx: TaskContext)
   convert,
   gifFrame,
   resample: resampleTask,
+  contentAwareScale,
 };
 
 /** The buffers in a job's answer, to hand over rather than copy. */
@@ -273,5 +301,7 @@ export const buffersOf = (result: unknown): ArrayBuffer[] => {
   };
   add(result);
   add((result as { img?: unknown } | null | undefined)?.img);
+  // A mask beside the picture (Content-Aware Scale).
+  add({ data: (result as { mask?: unknown } | null | undefined)?.mask });
   return out;
 };

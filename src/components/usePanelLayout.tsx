@@ -42,6 +42,7 @@ const PANEL_ICONS: Record<PanelId, IconName> = {
   channels: "channels",
   timeline: "timeline",
   spelling: "spelling",
+  info: "info",
 };
 
 const boxOf = (el: Element): Box => {

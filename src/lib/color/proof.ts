@@ -41,7 +41,7 @@ export const settingsFor = (condition: PrintCondition, settings: ProofSettings):
 };
 
 /** A function from a working-space colour to its proof, for one condition and settings. */
-const prover = (condition: PrintCondition, wanted: ProofSettings): ((r: number, g: number, b: number) => Proofed) => {
+export const prover = (condition: PrintCondition, wanted: ProofSettings): ((r: number, g: number, b: number) => Proofed) => {
   const settings = settingsFor(condition, wanted);
   // The darkest neutral the print has, as a share of the paper's light.
   const darkest = condition.toLab(condition.toDevice([0, 0, 0], "relative"))[0];

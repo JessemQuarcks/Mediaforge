@@ -129,6 +129,7 @@ export type IconName =
   | "history"
   | "character"
   | "navigator"
+  | "info"
   | "timeline"
   | "roundedRect"
   | "slice"
@@ -540,6 +541,13 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M2.5 3.5h6 M2.5 7h6 M2.5 10.5h4" />
       <path d="M10 8.5v5l4-2.5z" fill="currentColor" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 7.2v4" />
+      <circle cx="8" cy="4.9" r="0.6" fill="currentColor" />
     </>
   ),
   navigator: (

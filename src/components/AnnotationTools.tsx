@@ -15,6 +15,7 @@ import {
 } from "../lib/annotations/model";
 import { newId, round } from "../lib/units";
 import { track } from "../lib/track";
+import { setInfoGesture } from "../lib/info/store";
 import { AnnotationMarks } from "./AnnotationMarks";
 import { tr } from "../i18n";
 
@@ -83,6 +84,12 @@ export const useAnnotationTools = ({
 
   const latest = useRef(annotations);
   latest.current = annotations;
+
+  // The Info panel reads a measurement while it is still being dragged.
+  useEffect(() => {
+    setInfoGesture("measure", draft ? { kind: "line", tool: "measure", a: draft.a, b: draft.b, ...(draft.c ? { c: draft.c } : {}) } : null);
+    return () => setInfoGesture("measure", null);
+  }, [draft]);
   const active = isAnnotationTool(tool) && !!annotations && !hidden;
 
   const snapped = (e: { clientX: number; clientY: number; ctrlKey: boolean; metaKey: boolean }) =>

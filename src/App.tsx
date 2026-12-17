@@ -157,6 +157,7 @@ import {
   setWarpStyle,
   TRANSFORM_MODES,
   transformPatches,
+  transformValues,
 } from "./lib/freeTransform";
 import type { MoveToolPrefs } from "./lib/workspace";
 import HomeScreen from "./components/HomeScreen";
@@ -202,6 +203,11 @@ import { languageLabel, replaceIssue } from "./lib/spelling/text";
 import { useAnimation } from "./lib/animation/useAnimation";
 import type { GifSettings } from "./lib/animation/export";
 import { withActivity } from "./lib/jobs/activity";
+import type { ContentAwarePreview } from "./lib/contentAwareScale/useContentAwareScale";
+import { useContentAwareScale } from "./lib/contentAwareScale/useContentAwareScale";
+import type { ContentAwareSettings } from "./lib/contentAwareScale/settings";
+import { contentAwareProblem, withPreviewPixels } from "./lib/contentAwareScale/settings";
+import { applyContentAwareScale } from "./lib/contentAwareScale/apply";
 import { isCancelled } from "./lib/jobs/cancel";
 import { useChannels } from "./lib/channels/useChannels";
 import type { ChannelSource } from "./lib/channels/useChannels";
@@ -216,12 +222,14 @@ import { checkRun } from "./lib/barcode/run";
 import { pictureReason, pictureWarning } from "./lib/barcode/print";
 import CharacterPanel from "./components/CharacterPanel";
 import Navigator from "./components/Navigator";
+import InfoPanel from "./components/InfoPanel";
 import { clampZoom, nextZoomStep } from "./lib/zoom";
 import HistoryPanel from "./components/HistoryPanel";
 import { MakeSelectionDialog, MakeWorkPathDialog, PathNameDialog, StrokePathDialog } from "./components/PathDialogs";
 import type { StrokePathOptions } from "./components/PathDialogs";
 import { featherSelection } from "./lib/selection/morph";
 import type { SelectionMode } from "./lib/selection/mask";
+import { boundsToMm, selectionBounds } from "./lib/selection/mask";
 import { isPathTool, isToningTool, TONING_TOOLS } from "./lib/tools";
 import type { Rgba } from "./lib/selection/wand";
 
@@ -432,6 +440,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const [focusContentNonce, setFocusContentNonce] = useState(0);
   /** The running Free Transform (Ctrl+T), if any. */
   const [transform, setTransform] = useState<TransformSession | null>(null);
+  /** Content-Aware Scale being applied: its last preview stays on the canvas until the carved pixels are in. */
+  const [casApplying, setCasApplying] = useState<{ session: TransformSession; preview: ContentAwarePreview | null } | null>(null);
 
   const importRef = useRef<HTMLInputElement>(null);
   const placeRef = useRef<HTMLInputElement>(null);
@@ -491,6 +501,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     commit: designs.setSelectionOf,
     asCommand: designs.asCommand,
   });
+  const infoOpen = ws.panels.info.visible;
+  /** The pixel selection's bounds on the label, mm, for the Info panel. */
+  const selectionBox = useMemo(() => {
+    // Finding them reads every pixel of the selection: only while the panel is open.
+    const bounds = infoOpen && sel.hasSelection && sel.selection ? selectionBounds(sel.selection, 8) : null;
+    return bounds ? boundsToMm(sel.size, bounds) : null;
+  }, [infoOpen, sel.hasSelection, sel.selection, sel.size]);
   /* ---------- channels: what is shown, what edits land on, saved selections ---------- */
   const channels = useChannels({
     design: activeDesign,
@@ -890,6 +907,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const commitTransform = useCallback(
     (session: TransformSession | null = transform) => {
       if (!session) return;
+      if (session.contentAware) {
+        casCommit.current(session);
+        return;
+      }
       setTransform(null);
       if (session.designId !== activeDesign.id) return;
       // Layers that vanished meanwhile (deleted, undone) are left alone.
@@ -925,6 +946,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** Start Free Transform, or switch the running one to another mode. */
   const startTransform = (mode: TransformMode = "free") => {
+    if (transform?.contentAware) {
+      notify("info", tr("contentAwareScale.finishFirst"));
+      return;
+    }
     if (transform) {
       if (mode === "warp" && !canWarp(transform)) {
         notify("info", tr("app.warpWorksOnOneLayerAt"));
@@ -947,6 +972,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    * applies straight away, as Edit ▸ Transform ▸ Rotate 90° does.
    */
   const transformNow = (op: (s: TransformSession) => TransformSession) => {
+    if (transform?.contentAware) {
+      notify("info", tr("contentAwareScale.finishFirst"));
+      return;
+    }
     if (transform) {
       setTransform(op(transform));
       return;
@@ -963,10 +992,115 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     else if (transform.selectionKey !== selectionKey) commitTransform();
   }, [transform, activeDesign.id, selectionKey, commitTransform]);
 
+  /* ---------------------------------------------------------------------
+   * Content-Aware Scale (Edit ▸ Content-Aware Scale)
+   * ------------------------------------------------------------------ */
+
+  const cas = useContentAwareScale({
+    session: transform,
+    design: activeDesign,
+    number: state.print.startNumber,
+    selection: sel.hasSelection ? sel.selection : null,
+  });
+
+  /** Start Content-Aware Scale on the one selected pixel layer or picture. */
+  const startContentAwareScale = () => {
+    if (transform?.contentAware || casApplying) return;
+    if (transform) commitTransform();
+    if (crop) commitCrop();
+    const ids = expandSelection(selectedIds, layerState);
+    if (ids.length !== 1) {
+      notify("info", ids.length ? tr("contentAwareScale.oneLayerAtATime") : tr("contentAwareScale.selectALayer"));
+      return;
+    }
+    const el = activeDesign.elements.find((e) => e.id === ids[0]);
+    if (!el) return;
+    const problem = contentAwareProblem(el);
+    if (problem) {
+      notify("info", problem);
+      return;
+    }
+    const session = beginTransform(activeDesign.elements, ids, { designId: activeDesign.id, selectionKey, mode: "scale" });
+    if (!session) return;
+    setToolState("move");
+    setContextMenu(null);
+    setTransform({ ...session, contentAware: { amount: ws.contentAwareScale.amount, skin: ws.contentAwareScale.skin, protect: null } });
+  };
+
+  /** Change Content-Aware Scale's options; Amount and skin tones are remembered for next time. */
+  const setContentAware = (patch: Partial<ContentAwareSettings>) => {
+    setTransform((t) => (t?.contentAware ? { ...t, contentAware: { ...t.contentAware, ...patch } } : t));
+    if (patch.amount !== undefined || patch.skin !== undefined) {
+      updateWs((p) => ({
+        contentAwareScale: { amount: patch.amount ?? p.contentAwareScale.amount, skin: patch.skin ?? p.contentAwareScale.skin },
+      }));
+    }
+  };
+
+  /** Apply it: the layer carved at full size in the background, one undo step. */
+  const casCommit = useRef<(session: TransformSession) => void>(() => {});
+  casCommit.current = (session) => {
+    setTransform(null);
+    const settings = session.contentAware;
+    if (!settings || session.designId !== activeDesign.id) return;
+    const el = activeDesign.elements.find((e) => e.id === session.originals[0].id);
+    const geometry = el ? transformPatches(session)[el.id] : null;
+    if (!el || !geometry || !isChanged(session)) return;
+    setCasApplying({ session, preview: cas.preview });
+    const label = tr("contentAwareScale.title");
+    void withActivity(label, el.name, ({ signal, onProgress }) =>
+      applyContentAwareScale({
+        design: activeDesign,
+        element: el,
+        geometry,
+        settings,
+        selection: sel.hasSelection ? sel.selection : null,
+        number: state.print.startNumber,
+        signal,
+        onProgress,
+      })
+    )
+      .then((patch) => patchElements({ [el.id]: patch }, `content-aware-scale:${Date.now()}`, label))
+      .catch((error: unknown) => {
+        if (!isCancelled(error)) notify("error", error instanceof Error && error.message ? error.message : tr("contentAwareScale.failed"));
+      })
+      .finally(() => setCasApplying(null));
+  };
+
+  // A layer whose pixels can't be read (a picture from another site, say) can't be carved either.
+  const casFailed = cas.failed;
+  useEffect(() => {
+    if (!casFailed || !transform?.contentAware) return;
+    notify("error", casFailed === "unreadable" ? tr("contentAwareScale.couldntReadPixels", { name: transform.originals[0].name }) : casFailed);
+    setTransform(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per failure
+  }, [casFailed]);
+
+  /**
+   * A frame from the canvas or the options bar. Content-Aware Scale only
+   * scales: it never mirrors, and never squeezes to nothing.
+   */
+  const changeTransform = (next: TransformSession) => {
+    if (next.contentAware) {
+      const v = transformValues(next);
+      if (!v || v.width < 1 || v.height < 1 || v.width > 1000 || v.height > 1000) return;
+    }
+    setTransform(next);
+  };
+
   /** The design as the canvas should show it: with the transform, or the Layer Style dialog, previewed. */
   const canvasDesign = useMemo(() => {
+    // Content-Aware Scale shows the carved preview in the layer's place, while it runs and while it is applied.
+    const carving = transform?.contentAware ? { session: transform, preview: cas.preview } : casApplying;
+    const shown = transform ?? carving?.session ?? null;
+    let elements = shown ? previewElements(activeDesign.elements, shown) : activeDesign.elements;
+    if (carving?.preview) {
+      const id = carving.session.originals[0].id;
+      const preview = carving.preview;
+      elements = elements.map((e) => (e.id === id ? withPreviewPixels(e, preview) : e));
+    }
     // A playing animation shows each frame's pose in turn; the design itself stays on its current frame.
-    const design = poseFrame(transform ? { ...activeDesign, elements: previewElements(activeDesign.elements, transform) } : activeDesign);
+    const design = poseFrame(shown ? { ...activeDesign, elements } : activeDesign);
     if (!stylePreview) return design;
     const { id, draft } = stylePreview;
     return {
@@ -976,7 +1110,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         e.id === id ? { ...e, opacity: draft.opacity === 100 ? undefined : draft.opacity, layerStyle: draft.layerStyle } : e
       ),
     };
-  }, [activeDesign, transform, stylePreview, poseFrame]);
+  }, [activeDesign, transform, stylePreview, poseFrame, cas.preview, casApplying]);
 
   /** Open the Layer Style dialog for a layer, on Blending Options or a style's page. */
   const openLayerStyle = (id: string | undefined = selected?.id, page?: LayerStylePage) => {
@@ -3100,12 +3234,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     editMask: () => (maskLayer ? setMaskTarget(null) : editMask()),
 
     transform: (mode) => startTransform(mode),
+    contentAwareScale: startContentAwareScale,
     transformRotate: (deg) => transformNow((s) => rotateSession(s, deg)),
     transformFlip: (axis) => transformNow((s) => flipSession(s, axis)),
     applyTransform: () => commitTransform(),
     cancelTransform,
     resetTransform: () => transform && setTransform(resetSession(transform)),
-    warpStyle: (style) => transform && setTransform(setWarpStyle({ ...transform, mode: "warp" }, style)),
+    warpStyle: (style) => transform && !transform.contentAware && setTransform(setWarpStyle({ ...transform, mode: "warp" }, style)),
 
     fill: (contents) => openFill(contents),
     quickFill: (contents) => void fills.quickFill(contents, false),
@@ -3181,7 +3316,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       otherDesigns: documents.length > 1 && !isContentsDesign(activeDesign),
     },
     transform: transform
-      ? { mode: transform.mode, canWarp: canWarp(transform), warpStyle: transform.warp?.style ?? null }
+      ? { mode: transform.mode, canWarp: canWarp(transform), warpStyle: transform.warp?.style ?? null, contentAware: !!transform.contentAware }
       : null,
   };
 
@@ -3411,6 +3546,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return false;
       case "edit.transform":
         return run(() => startTransform("free"));
+      case "edit.contentAwareScale":
+        return run(startContentAwareScale);
       case "edit.fill":
         return run(() => openFill());
       case "edit.fillForeground":
@@ -3489,6 +3626,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(cmd.toggleRulers);
       case "view.annotations":
         return run(cmd.toggleAnnotations);
+      case "view.info":
+        return run(() => togglePanel("info"));
       case "view.proofColors":
         return run(cmd.toggleProof);
       case "view.gamutWarning":
@@ -3657,6 +3796,33 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     ? Object.keys(runData.mapping).filter((id) => !activeDesign.elements.some((e) => e.id === id && (e.type === "text" || e.type === "number"))).length
     : 0;
   const dataElsewhere = state.print.data && !runData ? state.designs.find((d) => d.id === state.print.data?.designId) : undefined;
+
+  /** What the tool in hand does, for the status bar and the Info panel. */
+  const hint = transform
+    ? transform.contentAware
+      ? tr("contentAwareScale.hint")
+      : transform.mode === "warp"
+      ? tr("app.warpDragThePointsToBend")
+      : tr("app.dragAHandleToScaleShift")
+    : crop
+    ? tr("app.dragTheHandlesToCropDrag")
+    : cropTool.canvas && cropTool.straighten
+    ? tr("app.straightenDragALineAlongSomething")
+    : cropTool.canvas && cropTool.changed
+    ? tr("app.cropDragTheHandlesOrInside", { deletePixels: ws.toolDefaults.crop.deletePixels })
+    : channels.targetAlpha && PAINT_TOOLS.includes(effectiveTool)
+      ? tr("app.paintingOnTheNameChannelWhite", { name: channels.targetAlpha.name })
+    : heldChannels && PAINT_TOOLS.includes(effectiveTool) && !maskLayer
+      ? tr("app.paintingInTheHeldnamesChannelOnly", { heldNames, count: heldChannels.length })
+    : maskLayer && (effectiveTool === "brush" || effectiveTool === "eraser")
+      ? tr("app.paintingOnTheMaskOfName2", { name: maskLayer.name })
+      : maskLayer && (effectiveTool === "clone-stamp" || effectiveTool === "spot-heal")
+        ? tr("app.retouchingTheMaskOfNameAlt", { name: maskLayer.name, isCloneStamp: effectiveTool === "clone-stamp" })
+      : maskLayer && isToningTool(effectiveTool)
+        ? tr("app.toningTheMaskOfName", { name: maskLayer.name, tool: toolById(effectiveTool).label })
+      : effectiveTool === "move" && !moveTool.autoSelect
+        ? tr("app.autoSelectIsOffDragAnywhere")
+        : toolById(effectiveTool).hint;
 
   const panelBody = (id: PanelId): PanelChrome => {
     const p = ws.panels[id];
@@ -3980,6 +4146,31 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             />
           ),
         };
+      case "info":
+        return {
+          id,
+          collapsed: p.collapsed,
+          content: (
+            <InfoPanel
+              design={canvasDesign}
+              number={state.print.startNumber}
+              selected={designs.selectedElements}
+              selectionBox={selectionBox}
+              transform={transform ? transformValues(transform) : null}
+              // The picked measurement, else the one made last (as the Measure tool's options bar reads).
+              measure={(annotationSelected?.kind === "measure" ? annotations.measures.find((m) => m.id === annotationSelected.id) : undefined) ?? annotations.measures[annotations.measures.length - 1] ?? null}
+              counts={annotations.counts.length}
+              toolLabel={toolById(effectiveTool).label}
+              hint={hint}
+              scale={scale}
+              condition={color.condition}
+              proofSettings={color.settings}
+              proofing={ws.color.proof}
+              prefs={ws.infoPanel}
+              onPrefs={(patch) => updateWs((w) => ({ infoPanel: { ...w.infoPanel, ...patch } }))}
+            />
+          ),
+        };
       case "history":
         return {
           id,
@@ -4163,29 +4354,6 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const panelLayout = usePanelLayout(ws, panelBody, { update: updateWs, patchPanel, movePanel, dropPanel, dropGroup });
 
-  const hint = transform
-    ? transform.mode === "warp"
-      ? tr("app.warpDragThePointsToBend")
-      : tr("app.dragAHandleToScaleShift")
-    : crop
-    ? tr("app.dragTheHandlesToCropDrag")
-    : cropTool.canvas && cropTool.straighten
-    ? tr("app.straightenDragALineAlongSomething")
-    : cropTool.canvas && cropTool.changed
-    ? tr("app.cropDragTheHandlesOrInside", { deletePixels: ws.toolDefaults.crop.deletePixels })
-    : channels.targetAlpha && PAINT_TOOLS.includes(effectiveTool)
-      ? tr("app.paintingOnTheNameChannelWhite", { name: channels.targetAlpha.name })
-    : heldChannels && PAINT_TOOLS.includes(effectiveTool) && !maskLayer
-      ? tr("app.paintingInTheHeldnamesChannelOnly", { heldNames, count: heldChannels.length })
-    : maskLayer && (effectiveTool === "brush" || effectiveTool === "eraser")
-      ? tr("app.paintingOnTheMaskOfName2", { name: maskLayer.name })
-      : maskLayer && (effectiveTool === "clone-stamp" || effectiveTool === "spot-heal")
-        ? tr("app.retouchingTheMaskOfNameAlt", { name: maskLayer.name, isCloneStamp: effectiveTool === "clone-stamp" })
-      : maskLayer && isToningTool(effectiveTool)
-        ? tr("app.toningTheMaskOfName", { name: maskLayer.name, tool: toolById(effectiveTool).label })
-      : effectiveTool === "move" && !moveTool.autoSelect
-        ? tr("app.autoSelectIsOffDragAnywhere")
-        : toolById(effectiveTool).hint;
 
   /** Colour management in the status bar, while the canvas is proofing or warning: against what, and how many of the design's colours won't print. */
   const proofStatus = ((): { label: string; title: string; alert: boolean } | null => {
@@ -4409,7 +4577,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               transform
                 ? {
                     session: transform,
-                    onChange: setTransform,
+                    onChange: changeTransform,
+                    contentAware: transform.contentAware
+                      ? {
+                          channels: (activeDesign.channels ?? []).map((c) => ({ id: c.id, name: c.name })),
+                          hasSelection: sel.hasSelection,
+                          preparing: cas.preparing,
+                          onSettings: setContentAware,
+                        }
+                      : undefined,
                     onMode: (m) => startTransform(m),
                     onWarpStyle: (style, bend) => setTransform(setWarpStyle({ ...transform, mode: "warp" }, style, bend)),
                     onRotate: (deg) => setTransform(rotateSession(transform, deg)),
@@ -4589,7 +4765,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 onDropFiles={(files, at, targetId) => void placeFiles(files, at, targetId)}
                 moveOptions={moveTool}
                 transform={transform}
-                onTransformChange={setTransform}
+                onTransformChange={changeTransform}
                 onTransformMenu={(e) => setPendingMenu({ x: e.clientX, y: e.clientY, target: "transform" })}
                 brush={paintBrush}
                 onBeginPaint={beginPaint}

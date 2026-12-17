@@ -29,6 +29,10 @@ import type { SlicePrefs } from "./slices";
 import { DEFAULT_SLICE_PREFS, normalizeSlicePrefs } from "./slices";
 import type { ColorPrefs } from "./color/prefs";
 import { DEFAULT_COLOR_PREFS, normalizeColorPrefs } from "./color/prefs";
+import type { ContentAwareScalePrefs } from "./contentAwareScale/settings";
+import { DEFAULT_CONTENT_AWARE_SCALE, normalizeContentAwareScale } from "./contentAwareScale/settings";
+import type { InfoPanelPrefs } from "./info/readouts";
+import { DEFAULT_INFO_PANEL, normalizeInfoPanel } from "./info/readouts";
 import { tr } from "../i18n";
 
 /**
@@ -38,7 +42,7 @@ import { tr } from "../i18n";
  */
 export const WORKSPACE_KEY = "label-number-generator:workspace:v1";
 
-export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling";
+export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling" | "info";
 export type DockSide = "left" | "right";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
@@ -56,6 +60,7 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   get channels() { return tr("common.channels"); },
   get timeline() { return tr("workspace.timeline"); },
   get spelling() { return tr("workspace.spelling"); },
+  get info() { return tr("workspace.info"); },
 };
 
 /**
@@ -288,6 +293,8 @@ export interface WorkspacePrefs {
   /** The icon-strip panel that is flown out, if any. */
   flyout: PanelId | null;
   layersPanel: LayersPanelPrefs;
+  /** The Info panel's options: what its readouts show, and in which units. */
+  infoPanel: InfoPanelPrefs;
   dockWidth: Record<DockSide, number>;
   showToolbar: boolean;
   showOptionsBar: boolean;
@@ -329,6 +336,8 @@ export interface WorkspacePrefs {
   slices: SlicePrefs;
   /** Colour management: soft-proofing, the gamut warning and the print condition they use. */
   color: ColorPrefs;
+  /** Content-Aware Scale's Amount and skin-tone protection, as last used. */
+  contentAwareScale: ContentAwareScalePrefs;
   /** Panel arrangements saved under a name (Window ▸ Workspace). The presets are built in, not stored. */
   workspaces: SavedWorkspace[];
   /** The workspace last picked or saved: a preset's id or a saved one's. */
@@ -420,7 +429,7 @@ export const DEFAULT_AI: AiPrefs = {
   negativePrompt: "",
 };
 
-export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling"];
+export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling", "info"];
 
 /** Where a panel first floats: each a step down and right of the last, so none hides another. */
 const defaultFloat = (id: PanelId): FloatRect => {
@@ -439,6 +448,8 @@ const docked = (id: PanelId, dock: DockSide, visible = true, collapsed = false):
 
 /** The tab group Layers and Channels start out in. */
 const LAYERS_GROUP = "layers-channels";
+/** The tab group Navigator and Info start out in, as they did in Photoshop. */
+const NAVIGATOR_GROUP = "navigator-info";
 
 export const defaultWorkspace = (): WorkspacePrefs => ({
   panels: {
@@ -460,7 +471,9 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
     // (and, with none selected, for the next one the Type tool makes).
     character: docked("character", "right", true, true),
     // Window ▸ Navigator: the whole label in miniature, to pan and zoom from.
-    navigator: docked("navigator", "right"),
+    navigator: { ...docked("navigator", "right"), group: NAVIGATOR_GROUP },
+    // Window ▸ Info: the colour under the pointer, where it is, and the sizes of what is selected, measured or dragged.
+    info: { ...docked("info", "right"), group: NAVIGATOR_GROUP },
     // Window ▸ Actions: record steps, and play them back on any document.
     actions: docked("actions", "right", false),
     // Window ▸ Timeline: frame animation — frames of layer visibility and position, played and exported as a GIF.
@@ -468,10 +481,11 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
     // Window ▸ Spelling (Edit ▸ Check spelling…): the words spell check doesn't know, one at a time.
     spelling: docked("spelling", "right", true, true),
   },
-  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling"],
+  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "info", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling"],
   activeTabs: {},
   flyout: null,
   layersPanel: { ...DEFAULT_LAYERS_PANEL },
+  infoPanel: { ...DEFAULT_INFO_PANEL, status: { ...DEFAULT_INFO_PANEL.status } },
   dockWidth: { left: 272, right: 304 },
   showToolbar: true,
   showOptionsBar: true,
@@ -493,6 +507,7 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
   annotations: { ...DEFAULT_ANNOTATION_PREFS },
   slices: { ...DEFAULT_SLICE_PREFS },
   color: { ...DEFAULT_COLOR_PREFS },
+  contentAwareScale: { ...DEFAULT_CONTENT_AWARE_SCALE },
   workspaces: [],
   activeWorkspace: DEFAULT_WORKSPACE_ID,
 });
@@ -567,6 +582,16 @@ export const normalizeLayout = (value: unknown, base: PanelLayout = layoutOf(def
     panels.channels = { ...panels.layers, float: { ...panels.layers.float } };
     const rest: PanelId[] = panelOrder.filter((id) => id !== "channels");
     rest.splice(rest.indexOf("layers") + 1, 0, "channels");
+    panelOrder = rest;
+  }
+
+  // An arrangement from before the Info panel: it arrives as a tab behind the Navigator, wherever that is.
+  if (isRecord(v.panels) && isRecord(v.panels.navigator) && !isRecord(v.panels.info)) {
+    const group = panels.navigator.group ?? NAVIGATOR_GROUP;
+    panels.navigator = { ...panels.navigator, group };
+    panels.info = { ...panels.navigator, float: { ...panels.navigator.float } };
+    const rest: PanelId[] = panelOrder.filter((id) => id !== "info");
+    rest.splice(rest.indexOf("navigator") + 1, 0, "info");
     panelOrder = rest;
   }
 
@@ -654,6 +679,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
       thumbColor: typeof lp.thumbColor === "string" && /^#[0-9a-f]{6}$/i.test(lp.thumbColor) ? lp.thumbColor : DEFAULT_LAYERS_PANEL.thumbColor,
       showBlending: asBoolean(lp.showBlending, DEFAULT_LAYERS_PANEL.showBlending),
     },
+    infoPanel: normalizeInfoPanel(value.infoPanel),
     optionsBarOverflow: asEnum(value.optionsBarOverflow, ["wrap", "scroll"] as const, base.optionsBarOverflow),
     autoCompact: asBoolean(value.autoCompact, base.autoCompact),
     focusMode: false,
@@ -708,6 +734,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
     annotations: normalizeAnnotationPrefs(value.annotations),
     slices: normalizeSlicePrefs(value.slices),
     color: normalizeColorPrefs(value.color),
+    contentAwareScale: normalizeContentAwareScale(value.contentAwareScale),
     workspaces: normalizeSavedWorkspaces(value.workspaces, layoutOf(base)),
     activeWorkspace: typeof value.activeWorkspace === "string" && /^(user:)?[\w-]{1,40}$/.test(value.activeWorkspace) ? value.activeWorkspace : DEFAULT_WORKSPACE_ID,
   };
@@ -1318,6 +1345,7 @@ export const useWorkspace = () => {
         // layout" should not lose work-in-progress context.
         openDesignIds: p.openDesignIds,
         toolDefaults: p.toolDefaults,
+        contentAwareScale: p.contentAwareScale,
         ai: p.ai,
         scratch: p.scratch,
         // Resetting the layout must never switch off what protects the work.
@@ -1325,6 +1353,7 @@ export const useWorkspace = () => {
         // The print condition is a choice about the printer, not about where panels sit.
         color: p.color,
         layersPanel: p.layersPanel,
+        infoPanel: p.infoPanel,
         // Saved workspaces are the user's own work too.
         workspaces: p.workspaces,
       })),

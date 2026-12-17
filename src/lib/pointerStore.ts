@@ -29,3 +29,11 @@ export const usePointerMm = (): Point =>
     () => current,
     () => null
   );
+
+/** Whether the pointer is over the canvas at all: changes when it comes and goes, not as it moves. */
+export const usePointerOver = (): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => current !== null,
+    () => false
+  );
