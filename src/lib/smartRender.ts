@@ -13,15 +13,19 @@
  * render.
  */
 import { useEffect, useReducer } from "react";
-import type { LabelDesign, SmartObjectElement, SmartObjectSource } from "../types";
+import type { FilterSettings, LabelDesign, LabelElement, NodeGraph, SmartObjectElement, SmartObjectSource } from "../types";
 import type { Pixels } from "./filters";
+import { isFillKind } from "./adjustments";
+import type { GraphEnv } from "./graph/evaluate";
+import { evaluateNode, nodeKeys } from "./graph/evaluate";
+import { MAIN_PORT, feedsOutput, inputOf, isOn, layerRefs, topoOrder } from "./graph/model";
 import { activeFilters, stackBleed } from "./filters";
 import { withActivity } from "./jobs/activity";
-import { isCancelled } from "./jobs";
-import { renderPixels } from "./jobs/render";
+import { isCancelled, runJob } from "./jobs";
+import { encodePng, renderPixels } from "./jobs/render";
 import { RASTER_DPI, RASTER_MAX_PX } from "./raster";
-import { composeCanvas } from "./selection/compose";
-import { context2d, makeCanvas } from "./selection/pixels";
+import { composeCanvas, composeRgba } from "./selection/compose";
+import { context2d, decodeToGray, makeCanvas } from "./selection/pixels";
 import { contentDesign, findSource, hasActiveFilters, isSmartObject, usesNumber } from "./smartObjects";
 import { isEffectivelyVisible } from "./layers";
 import { tr } from "../i18n";
@@ -131,7 +135,7 @@ const contentKey = (source: SmartObjectSource, sources: SmartObjectSource[] | un
   for (const e of source.elements) {
     if (!isSmartObject(e)) continue;
     const inner = findSource(sources, e.sourceId);
-    key += `(${inner ? contentKey(inner, sources, seen) : "-"}:${e.filters ? `${e.filtersEnabled === false ? "off" : ""}${filtersKey(e.filters)}` : ""}:${idOf(e.filterMask)})`;
+    key += `(${inner ? contentKey(inner, sources, seen) : "-"}:${e.filters ? `${e.filtersEnabled === false ? "off" : ""}${filtersKey(e.filters)}` : ""}:${idOf(e.filterMask)}:${e.graph ? `${e.filtersEnabled === false ? "off" : ""}${idOf(e.graph)}` : ""})`;
   }
   return key;
 };
@@ -155,8 +159,15 @@ export const renderSize = (el: Pick<SmartObjectElement, "width" | "height">) => 
  */
 export const smartBleed = (el: SmartObjectElement) => {
   const { width, height, pxScale } = renderSize(el);
-  const px = hasActiveFilters(el) ? stackBleed(activeFilters(el.filters, el.filtersEnabled !== false), pxScale, width, height) : 0;
+  const px = hasActiveFilters(el) ? stackBleed(spreading(el), pxScale, width, height) : 0;
   return { px, x: px / width, y: px / height };
+};
+
+/** The filters whose reach the margin has to hold: the list's, or every one the graph's output passes through. */
+const spreading = (el: SmartObjectElement): { settings: FilterSettings }[] => {
+  if (!el.graph) return activeFilters(el.filters, el.filtersEnabled !== false);
+  const used = feedsOutput(el.graph);
+  return el.graph.nodes.flatMap((n) => (n.kind === "filter" && isOn(n) && used.has(n.id) ? [{ settings: n.settings }] : []));
 };
 
 export type Bleed = Pick<ReturnType<typeof smartBleed>, "x" | "y">;
@@ -166,10 +177,298 @@ export const smartRenderKey = (el: SmartObjectElement, design: Pick<LabelDesign,
   const source = findSource(design.smartObjects, el.sourceId);
   if (!source || !hasActiveFilters(el)) return null;
   const { width, height } = renderSize(el);
+  if (el.graph) {
+    // The output node's key says everything: the graph, the contents, and each other layer and mask it draws on.
+    const out = el.graph.nodes.find((g) => g.kind === "output");
+    const env = graphEnv(el, design as LabelDesign, number);
+    return `G|${width}x${height}|${(out && nodeKeys(el.graph, env, settingsKey).get(out.id)) ?? "-"}`;
+  }
   const stack = activeFilters(el.filters, el.filtersEnabled !== false);
   const mask = el.filterMask?.enabled ? idOf(el.filterMask) : 0;
   const n = usesNumber(source, design.smartObjects) ? number : "";
   return `${contentKey(source, design.smartObjects)}|${width}x${height}|${n}|${mask}|${filtersKey(stack)}`;
+};
+
+/* -------------------------------------------------------------------------
+ * Filter graphs
+ * ---------------------------------------------------------------------- */
+
+const transparent = (width: number, height: number): Pixels => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
+
+/** A picture with `pad` transparent pixels added on every side. */
+const padded = (px: Pixels, pad: number): Pixels => {
+  if (pad <= 0) return px;
+  const out = transparent(px.width + 2 * pad, px.height + 2 * pad);
+  for (let y = 0; y < px.height; y += 1) out.data.set(px.data.subarray(y * px.width * 4, (y + 1) * px.width * 4), ((y + pad) * out.width + pad) * 4);
+  return out;
+};
+
+/** A picture at another size, nearest pixel (for the odd pixel of rounding, and for small previews of sharp sources). */
+const resized = (px: Pixels, width: number, height: number): Pixels => {
+  if (px.width === width && px.height === height) return px;
+  const out = transparent(width, height);
+  const src = new Uint32Array(px.data.buffer, px.data.byteOffset, px.width * px.height);
+  const dst = new Uint32Array(out.data.buffer);
+  for (let y = 0; y < height; y += 1) {
+    const sy = Math.min(px.height - 1, Math.floor(((y + 0.5) / height) * px.height));
+    for (let x = 0; x < width; x += 1) dst[y * width + x] = src[sy * px.width + Math.min(px.width - 1, Math.floor(((x + 0.5) / width) * px.width))];
+  }
+  return out;
+};
+
+/** A picture shrunk to `width` × `height` by averaging: what a preview of it should look like. */
+const shrunk = (px: Pixels, width: number, height: number): Pixels => {
+  if (px.width === width && px.height === height) return px;
+  const out = transparent(width, height);
+  const d = px.data;
+  for (let y = 0; y < height; y += 1) {
+    const y0 = Math.floor((y * px.height) / height);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * px.height) / height));
+    for (let x = 0; x < width; x += 1) {
+      const x0 = Math.floor((x * px.width) / width);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * px.width) / width));
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (let yy = y0; yy < y1; yy += 1) {
+        for (let xx = x0; xx < x1; xx += 1) {
+          const i = (yy * px.width + xx) * 4;
+          const al = d[i + 3];
+          r += d[i] * al;
+          g += d[i + 1] * al;
+          b += d[i + 2] * al;
+          a += al;
+        }
+      }
+      const o = (y * width + x) * 4;
+      if (a > 0) {
+        out.data[o] = Math.round(r / a);
+        out.data[o + 1] = Math.round(g / a);
+        out.data[o + 2] = Math.round(b / a);
+        out.data[o + 3] = Math.round(a / ((x1 - x0) * (y1 - y0)));
+      }
+    }
+  }
+  return out;
+};
+
+/** A mask (one byte per pixel) as an opaque grey picture. */
+const grayPicture = (gray: Uint8ClampedArray, width: number, height: number): Pixels => {
+  const out = transparent(width, height);
+  for (let i = 0; i < gray.length; i += 1) {
+    const p = i * 4;
+    out.data[p] = out.data[p + 1] = out.data[p + 2] = gray[i];
+    out.data[p + 3] = 255;
+  }
+  return out;
+};
+
+/** Does drawing `layer` need `el` drawn first — through its own graph, or one it leans on in turn? */
+const leansOn = (design: Pick<LabelDesign, "elements">, layer: LabelElement, el: SmartObjectElement, seen = new Set<string>()): boolean => {
+  if (layer.id === el.id) return true;
+  if (seen.has(layer.id) || !isSmartObject(layer) || !layer.graph) return false;
+  seen.add(layer.id);
+  return layerRefs(layer.graph).some((id) => {
+    const next = design.elements.find((e) => e.id === id);
+    return !!next && leansOn(design, next, el, seen);
+  });
+};
+
+/** The layers of a design a graph on `el` may bring in: any but itself and those that would go round in a circle. */
+export const graphLayerChoices = (el: SmartObjectElement, design: Pick<LabelDesign, "elements">): LabelElement[] =>
+  design.elements.filter((e) => e.type !== "adjustment" && !leansOn(design, e, el));
+
+export interface GraphEnvOptions {
+  /** Draw no larger than this on the longer side: the graph editor's previews. Unset: at print size. */
+  maxPx?: number;
+  /** How urgent the pixel jobs are. */
+  priority?: "interactive" | "background";
+  signal?: AbortSignal;
+  depth?: number;
+}
+
+/**
+ * Everything a smart object's graph needs from outside it, at a resolution:
+ * its contents, the other layers and the masks its nodes name, and the
+ * workers that run its filters. Making one costs nothing; pictures are
+ * fetched only when a node asks for them.
+ */
+export const graphEnv = (el: SmartObjectElement, design: LabelDesign, number: number, opts: GraphEnvOptions = {}): GraphEnv => {
+  const full = renderSize(el);
+  const k = opts.maxPx ? Math.min(1, opts.maxPx / Math.max(full.width, full.height)) : 1;
+  const inner = { width: Math.max(1, Math.round(full.width * k)), height: Math.max(1, Math.round(full.height * k)) };
+  const pxScale = full.pxScale * k;
+  const pad = el.graph || hasActiveFilters(el) ? stackBleed(spreading(el), pxScale, inner.width, inner.height) : 0;
+  const width = inner.width + 2 * pad;
+  const height = inner.height + 2 * pad;
+  /** Buffer pixels per mm of the label, each way. */
+  const sx = inner.width / Math.max(el.width, 1e-6);
+  const sy = inner.height / Math.max(el.height, 1e-6);
+  const source = findSource(design.smartObjects, el.sourceId);
+  const numbered = !!source && usesNumber(source, design.smartObjects);
+  const job = { priority: opts.priority ?? "background", signal: opts.signal } as const;
+  const box = `${el.x},${el.y},${el.width},${el.height}`;
+
+  /** A picture laid over the whole label (an alpha channel), seen through this layer's box and margin. */
+  const fromLabel = async (src: string, pxWidth: number, pxHeight: number): Promise<Pixels | null> => {
+    const gray = await decodeToGray(src, pxWidth, pxHeight);
+    if (!gray) return null;
+    const out = new Uint8ClampedArray(width * height);
+    for (let y = 0; y < height; y += 1) {
+      const cy = Math.floor(((el.y + (y - pad + 0.5) / sy) / design.height) * pxHeight);
+      if (cy < 0 || cy >= pxHeight) continue;
+      for (let x = 0; x < width; x += 1) {
+        const cx = Math.floor(((el.x + (x - pad + 0.5) / sx) / design.width) * pxWidth);
+        if (cx >= 0 && cx < pxWidth) out[y * width + x] = gray[cy * pxWidth + cx];
+      }
+    }
+    return grayPicture(out, width, height);
+  };
+  /** A mask over this layer's own box: its edge carries on into the margin. */
+  const fromBox = async (src: string): Promise<Pixels | null> => {
+    const gray = await decodeToGray(src, inner.width, inner.height);
+    if (!gray) return null;
+    const out = new Uint8ClampedArray(width * height);
+    for (let y = 0; y < height; y += 1) {
+      const cy = Math.min(inner.height - 1, Math.max(0, y - pad));
+      for (let x = 0; x < width; x += 1) out[y * width + x] = gray[cy * inner.width + Math.min(inner.width - 1, Math.max(0, x - pad))];
+    }
+    return grayPicture(out, width, height);
+  };
+
+  return {
+    width,
+    height,
+    pad,
+    pxScale,
+    source: {
+      key: source ? `${contentKey(source, design.smartObjects)}|${numbered ? number : ""}` : "-",
+      get: async () => {
+        const px = await smartContentPixels(el, design, number, opts.depth ?? 0);
+        return px ? padded(shrunk(px, inner.width, inner.height), pad) : null;
+      },
+    },
+    layer: (node) => {
+      const layer = design.elements.find((e) => e.id === node.layerId);
+      if (!layer || leansOn(design, layer, el)) return null;
+      const inside = isSmartObject(layer) ? findSource(design.smartObjects, layer.sourceId) : null;
+      // A layer that shows the serial number is a different picture on every label.
+      const perLabel = layer.type === "number" || layer.type === "barcode" || (!!inside && usesNumber(inside, design.smartObjects));
+      return {
+        key: `${idOf(layer)}|${inside ? contentKey(inside, design.smartObjects) : ""}|${node.fit}|${box}|${perLabel ? number : ""}`,
+        get: async () => {
+          // Drawn even when hidden: a hidden layer is the usual place to keep a texture or a mask.
+          const shown = { ...design, elements: design.elements.map((e) => (e.id === layer.id ? ({ ...e, visible: true } as LabelElement) : e)) };
+          const only = (e: LabelElement) => e.id === layer.id;
+          if (node.fit === "stretch") {
+            const scale = inner.width / Math.max(layer.width, 1e-6);
+            const px = await composeRgba(shown, { rect: { x: layer.x, y: layer.y, width: layer.width, height: layer.height }, pxPerMm: scale, include: only, background: false, number });
+            return px ? padded(resized(px, inner.width, inner.height), pad) : null;
+          }
+          const px = await composeRgba(shown, {
+            rect: { x: el.x - pad / sx, y: el.y - pad / sy, width: el.width + (2 * pad) / sx, height: el.height + (2 * pad) / sy },
+            pxPerMm: sx,
+            include: only,
+            background: false,
+            number,
+          });
+          return px ? resized(px, width, height) : null;
+        },
+      };
+    },
+    mask: (node) => {
+      if (node.from === "filterMask" || node.from === "layerMask") {
+        const mask = node.from === "filterMask" ? el.filterMask : el.mask;
+        // A mask that is switched off masks nothing.
+        if (!mask?.src || mask.enabled === false) return null;
+        return { key: `${idOf(mask)}`, get: () => fromBox(mask.src) };
+      }
+      const picture = node.from === "channel" ? design.channels?.find((c) => c.id === node.channelId) : node.own;
+      if (!picture?.src) return null;
+      return { key: `${idOf(picture)}|${box}|${design.width}x${design.height}`, get: () => fromLabel(picture.src, picture.pxWidth, picture.pxHeight) };
+    },
+    filter: async (img, entry) => {
+      const out = await renderPixels({ img, stack: [entry], pxScale, pad }, job);
+      return out.img ?? img;
+    },
+    adjust: async (img, adjustment) => {
+      const fill = isFillKind(adjustment.kind);
+      if (!img && !fill) return null;
+      // Drawn exactly as an adjustment layer over a pixel layer is: a small design of the two, rasterised.
+      const mm = { width: width / sx, height: height / sy };
+      const frame = { x: 0, y: 0, ...mm, rotation: 0, visible: true };
+      const below: LabelElement[] = img ? [{ ...frame, id: "graph-in", type: "raster", name: "", src: await encodePng(img, job), pxWidth: width, pxHeight: height }] : [];
+      const stage: LabelDesign = {
+        id: "graph-adjustment",
+        name: "",
+        ...mm,
+        unit: "mm",
+        background: "transparent",
+        border: { style: "none", width: 0, color: "#000000", radius: 0 },
+        fonts: design.fonts,
+        elements: [...below, { ...frame, id: "graph-adjust", type: "adjustment", name: "", adjustment }],
+      };
+      return (await rasterizeDesign(stage, { width, height, number: 1 })) ?? img;
+    },
+    combine: (req) => runJob("combine", req, job),
+  };
+};
+
+
+/** The smart object as its graph draws it: a PNG data URL, or null where it can't be drawn. */
+const renderGraph = async (el: SmartObjectElement, graph: NodeGraph, design: LabelDesign, number: number, depth: number): Promise<string | null> => {
+  const out = graph.nodes.find((n) => n.kind === "output");
+  if (!out) return null;
+  return withActivity(tr("smartRender.filterGraph"), el.name, async ({ signal }) => {
+    const env = graphEnv(el, design, number, { signal, depth });
+    const px = await evaluateNode(graph, out.id, env, nodeKeys(graph, env, settingsKey), signal);
+    return encodePng(px ?? transparent(env.width, env.height), { priority: "background", signal });
+  });
+};
+
+/**
+ * Every node's picture at preview size, for the graph editor: `onNode` hears
+ * each as it is ready (null: an empty picture), in the order they are drawn.
+ */
+export const previewGraph = async (
+  el: SmartObjectElement,
+  graph: NodeGraph,
+  design: LabelDesign,
+  number: number,
+  maxPx: number,
+  onNode: (id: string, px: Pixels | null) => void,
+  signal?: AbortSignal
+): Promise<void> => {
+  const env = graphEnv({ ...el, graph }, design, number, { maxPx, priority: "interactive", signal });
+  const keys = nodeKeys(graph, env, settingsKey);
+  for (const id of topoOrder(graph)) {
+    if (signal?.aborted) return;
+    try {
+      onNode(id, await evaluateNode(graph, id, env, keys, signal));
+    } catch (error) {
+      if (isCancelled(error) || signal?.aborted) return;
+      onNode(id, null);
+    }
+  }
+};
+
+/** The picture wired into a node's main input, at preview size: what a filter's dialog shows it working on. */
+export const graphInputPixels = async (
+  el: SmartObjectElement,
+  graph: NodeGraph,
+  nodeId: string,
+  design: LabelDesign,
+  number: number,
+  maxPx: number
+): Promise<{ px: Pixels; pxScale: number; pad: number } | null> => {
+  const node = graph.nodes.find((n) => n.id === nodeId);
+  const port = node ? MAIN_PORT[node.kind] : null;
+  const from = port ? inputOf(graph, nodeId, port) : null;
+  if (!from) return null;
+  const env = graphEnv({ ...el, graph }, design, number, { maxPx, priority: "interactive" });
+  const px = await evaluateNode(graph, from, env, nodeKeys(graph, env, settingsKey));
+  return px ? { px, pxScale: env.pxScale, pad: env.pad } : null;
 };
 
 /* -------------------------------------------------------------------------
@@ -259,6 +558,7 @@ export const renderSmartObject = (el: SmartObjectElement, design: LabelDesign, n
   const running = inflight.get(key);
   if (running) return running;
   const job = (async (): Promise<string | null> => {
+    if (el.graph) return renderGraph(el, el.graph, design, number, depth);
     const { pxScale } = renderSize(el);
     const px = await smartContentPixels(el, design, number, depth);
     if (!px) return null;

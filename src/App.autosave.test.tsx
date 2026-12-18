@@ -93,7 +93,7 @@ describe("autosave", () => {
   });
 
   it("writes nothing when it is turned off, and says so", async () => {
-    localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ autosave: { enabled: false } }));
+    localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ mode: "all", autosave: { enabled: false } }));
     const disk = new MemoryDisk();
     start(disk);
     await waitFor(() => expect(statusBar()).toHaveTextContent("Autosave off"));
@@ -235,7 +235,7 @@ describe("recovery at start-up", () => {
   });
 
   it("does not load it when recovery is off, but says it is there and can go back to it", async () => {
-    localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ autosave: { recover: false } }));
+    localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ mode: "all", autosave: { recover: false } }));
     seedLocal(project(2), 100);
     const disk = await diskWith(project(42, "Honey"), 200);
     start(disk);

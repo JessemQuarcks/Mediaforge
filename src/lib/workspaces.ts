@@ -23,6 +23,8 @@ import {
   normalizeLayout,
   resolveGroups,
 } from "./workspace";
+import type { EditMode, ModeLayout } from "./modes";
+import { MODE_WORKSPACE } from "./modes";
 import { tr } from "../i18n";
 
 export interface WorkspacePreset {
@@ -94,6 +96,28 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
     get name() { return tr("workspaces.essentials"); },
     get description() { return tr("workspaces.everyEverydayPanelLayersOnThe"); },
     layout: () => layoutOf(defaultWorkspace()),
+  },
+  {
+    id: "vectorLayout",
+    get name() { return tr("workspaces.vectorLayout"); },
+    get description() { return tr("workspaces.vectorLayoutDescription"); },
+    layout: () =>
+      fromSpec({
+        left: [["layers", "paths"]],
+        right: ["properties", ["character", "fonts"], "print"],
+        icons: { right: ["navigator", "history", "spelling"] },
+      }),
+  },
+  {
+    id: "painting",
+    get name() { return tr("workspaces.painting"); },
+    get description() { return tr("workspaces.paintingDescription"); },
+    layout: () =>
+      fromSpec({
+        right: [["navigator", "info"], "properties", ["layers", "channels", "history"]],
+        icons: { right: ["brush", "ai", "actions"] },
+        dockWidth: { right: 304 },
+      }),
   },
   {
     id: "retouching",
@@ -258,6 +282,20 @@ export const resetToWorkspace = (prefs: WorkspacePrefs): WorkspacePrefs =>
 export const workspaceModified = (prefs: WorkspacePrefs): boolean => {
   const saved = workspaceLayout(prefs, prefs.activeWorkspace);
   return !!saved && !sameLayout(layoutOf(prefs), saved);
+};
+
+/**
+ * Arrange the editor for another mode: the panels as the mode last left
+ * them — or, the first time, as its workspace lays them out — and the mode's
+ * tools and menus. Where the panels are now is kept for the mode being left.
+ */
+export const switchMode = (prefs: WorkspacePrefs, mode: EditMode): WorkspacePrefs => {
+  if (mode === prefs.mode) return prefs;
+  const kept: Partial<Record<EditMode, ModeLayout>> = { ...prefs.modeLayouts, [prefs.mode]: { layout: layoutOf(prefs), workspace: prefs.activeWorkspace } };
+  const back = kept[mode];
+  const workspace = back ? back.workspace : MODE_WORKSPACE[mode];
+  const layout = back?.layout ?? workspaceLayout(prefs, workspace) ?? layoutOf(defaultWorkspace());
+  return { ...applyLayout(prefs, layout), activeWorkspace: workspaceLayout(prefs, workspace) ? workspace : DEFAULT_WORKSPACE_ID, mode, modeLayouts: kept };
 };
 
 /** The workspace commands, for the menu bar's switcher and Window ▸ Workspace. */

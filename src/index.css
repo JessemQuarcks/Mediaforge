@@ -243,11 +243,13 @@ input[type="number"] {
 }
 
 /* ---------- Canvas ---------- */
-.canvas-viewport {
+.canvas-viewport,
+.compare-backdrop {
   background: var(--canvas-bg);
 }
 /* A shade of the user's own replaces --canvas-bg at runtime; a checkerboard is drawn here. */
-:root[data-canvas="checker"] .canvas-viewport {
+:root[data-canvas="checker"] .canvas-viewport,
+:root[data-canvas="checker"] .compare-backdrop {
   background-color: #d9dce1;
   background-image: linear-gradient(45deg, #c4c8cf 25%, transparent 25%),
     linear-gradient(-45deg, #c4c8cf 25%, transparent 25%),

@@ -117,7 +117,7 @@ describe("the theme", () => {
 
   it("brings the corners and canvas backdrop over from where they used to be kept", async () => {
     localStorage.setItem(THEME_KEY, JSON.stringify({ mode: "light", accent: "violet" }));
-    localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ corners: "round", canvasBackdrop: "checker" }));
+    localStorage.setItem(WORKSPACE_KEY, JSON.stringify({ mode: "all", corners: "round", canvasBackdrop: "checker" }));
     render(<App />);
     expect(root().dataset).toMatchObject({ theme: "light", canvas: "checker" });
     expect(cssVar("--radius")).toBe("12px");

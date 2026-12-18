@@ -70,7 +70,12 @@ const openHistory = async () => {
   await userEvent.click(screen.getByRole("button", { name: "Expand History panel" }));
   return screen.getByRole("list", { name: "History" });
 };
-const steps = (list: HTMLElement) => within(list).getAllByRole("button").map((b) => b.textContent);
+/** The rows of the list: one button a step (each also has a compare button beside it, which is not a step). */
+const stepRows = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("button")
+    .filter((b) => !b.getAttribute("aria-label")?.startsWith("Compare with"));
+const steps = (list: HTMLElement) => stepRows(list).map((b) => b.textContent);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -96,7 +101,7 @@ describe("history", () => {
     expect(within(list).getByRole("button", { name: "Open" })).toHaveAttribute("aria-current", "step");
 
     // The undone steps stay listed until a new edit; clicking the last redoes both.
-    const rows = within(list).getAllByRole("button");
+    const rows = stepRows(list);
     await userEvent.click(rows[2]);
     await waitFor(() => expect(savedElement("Title")?.x).toBeCloseTo(50));
   }, 20_000);

@@ -126,7 +126,7 @@ describe("Label rendering", () => {
 });
 
 describe("Fill and adjustment layers in the editor", () => {
-  it("adds an adjustment layer from the Layer menu and edits it", async () => {
+  it("adds an adjustment layer from the Layer menu and sets it in the window that opens", async () => {
     seed([box("Box A", 0)]);
     render(<App />);
     await userEvent.click(screen.getByRole("menuitem", { name: "Layer" }));
@@ -134,13 +134,53 @@ describe("Fill and adjustment layers in the editor", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Hue/Saturation…" }));
 
     await waitFor(() => expect(savedEls().map((e) => e.name)).toEqual(["Box A", "Hue/Saturation"]));
-    // Properties opens on the adjustment's own settings.
-    expect(screen.getByRole("tab", { name: "Adjust", selected: true })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Hue"), { target: { value: "45" } });
+    // Its settings come up at once, beside the canvas; the canvas shows each change as it is made.
+    const dialog = await screen.findByRole("dialog", { name: "Hue/Saturation" });
+    fireEvent.change(within(dialog).getByLabelText("Hue"), { target: { value: "45" } });
     await waitFor(() => {
       const el = savedEls()[1] as AdjustmentElement;
       expect(el.adjustment).toMatchObject({ kind: "hueSaturation", hue: 45 });
     });
+    await userEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    expect(screen.queryByRole("dialog", { name: "Hue/Saturation" })).toBeNull();
+    expect((savedEls()[1] as AdjustmentElement).adjustment).toMatchObject({ hue: 45 });
+    // Properties is left on the adjustment's settings, for changing it later.
+    expect(screen.getByRole("tab", { name: "Adjust", selected: true })).toBeTruthy();
+  });
+
+  it("asks for a solid colour's colour straight away, and Cancel takes the layer away again", async () => {
+    seed([box("Box A", 0)]);
+    render(<App />);
+    await userEvent.click(screen.getByRole("button", { name: "New fill or adjustment layer" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Solid Color…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Solid Color" });
+    expect(within(dialog).getAllByLabelText(/Colour/).length).toBeGreaterThan(0);
+    await waitFor(() => expect(savedEls()).toHaveLength(2));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(savedEls().map((e) => e.name)).toEqual(["Box A"]));
+    expect(screen.queryByRole("dialog", { name: "Solid Color" })).toBeNull();
+  });
+
+  it("Esc cancels the new layer's window too", async () => {
+    seed([box("Box A", 0)]);
+    render(<App />);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Layer" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New adjustment layer" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Levels…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Levels" });
+    await waitFor(() => expect(savedEls()).toHaveLength(2));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(savedEls().map((e) => e.name)).toEqual(["Box A"]));
+  });
+
+  it("adds an adjustment with nothing to set without a window", async () => {
+    seed([box("Box A", 0)]);
+    render(<App />);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Layer" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New adjustment layer" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Invert…" }));
+    await waitFor(() => expect(savedEls().map((e) => e.name)).toEqual(["Box A", "Invert"]));
+    expect(screen.queryByRole("dialog", { name: "Invert" })).toBeNull();
   });
 
   it("adds a fill layer from the Layers panel button", async () => {

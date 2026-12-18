@@ -276,12 +276,88 @@ const cubicsToPoints = (cubics: Cubic[], closed: boolean): PathPoint[] => {
   return points;
 };
 
+interface Line {
+  a: Pt;
+  b: Pt;
+}
+
+const offLine = (p: Pt, { a, b }: Line) => Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / Math.max(dist(a, b), 1e-12);
+
+/**
+ * The straight line a run from corner to corner lies along, if it lies along
+ * one: no point of it further than `slack` away. The line is the best fit
+ * through the run's middle part — its two ends, `zone` long each, are where
+ * a corner has been blunted, and may stand a little off it.
+ */
+const lineOf = (run: Pt[], slack: number, zone: number): Line | null => {
+  const n = run.length;
+  const at: number[] = [0];
+  for (let i = 1; i < n; i += 1) at.push(at[i - 1] + dist(run[i - 1], run[i]));
+  const length = at[n - 1];
+  if (length < 1e-9) return null;
+  const z = Math.min(zone, length * 0.25);
+  const atEnd = (i: number) => at[i] < z || at[i] > length - z;
+  // What the line is laid through: the middle; failing that, everything but the two corners; failing that, everything.
+  // — so long as that spans most of the run: two points close together say little about which way it goes.
+  const spans = (points: Pt[]) => points.length >= 2 && dist(points[0], points[points.length - 1]) >= dist(run[0], run[n - 1]) / 2;
+  let core = run.filter((_, i) => i > 0 && i < n - 1 && !atEnd(i));
+  if (!spans(core)) core = run.slice(1, -1);
+  if (!spans(core)) core = run;
+  let cx = 0;
+  let cy = 0;
+  for (const p of core) {
+    cx += p.x / core.length;
+    cy += p.y / core.length;
+  }
+  let sxx = 0;
+  let syy = 0;
+  let sxy = 0;
+  for (const p of core) {
+    sxx += (p.x - cx) ** 2;
+    syy += (p.y - cy) ** 2;
+    sxy += (p.x - cx) * (p.y - cy);
+  }
+  if (sxx + syy < 1e-9) return null;
+  const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const line = { a: pt(cx, cy), b: pt(cx + Math.cos(angle) * length, cy + Math.sin(angle) * length) };
+  // The ends may be off it, but not by much: a run that turns away at its end is not a straight side.
+  const lee = slack * 2 + 1;
+  for (let i = 0; i < n; i += 1) if (offLine(run[i], line) > (atEnd(i) ? lee : slack)) return null;
+  return line;
+};
+
+/** Where two lines cross; null when they meet at too shallow an angle (under about 17°) for the crossing to be trusted. */
+const intersection = (p: Line, q: Line): Pt | null => {
+  const d1 = sub(p.b, p.a);
+  const d2 = sub(q.b, q.a);
+  const cross = d1.x * d2.y - d1.y * d2.x;
+  if (Math.abs(cross) < 0.3 * Math.hypot(d1.x, d1.y) * Math.hypot(d2.x, d2.y)) return null;
+  const t = ((q.a.x - p.a.x) * d2.y - (q.a.y - p.a.y) * d2.x) / cross;
+  return pt(p.a.x + d1.x * t, p.a.y + d1.y * t);
+};
+
+/** The point `span` along a run from its start (`step` 1) or back from its end (-1), or its far end if it is shorter. */
+const pointAlong = (run: Pt[], span: number, step: 1 | -1): Pt => {
+  let i = step === 1 ? 0 : run.length - 1;
+  let gone = 0;
+  while (i + step >= 0 && i + step < run.length) {
+    const d = dist(run[i], run[i + step]);
+    if (gone + d >= span && d > 0) {
+      const t = (span - gone) / d;
+      return pt(run[i].x + (run[i + step].x - run[i].x) * t, run[i].y + (run[i + step].y - run[i].y) * t);
+    }
+    gone += d;
+    i += step;
+  }
+  return run[i];
+};
+
 /**
  * Fit smooth curves through a polyline. `error` is the largest distance the
  * curve may stray from the input; turns sharper than `cornerAngle` degrees
  * stay corners.
  */
-export const fitCurve = (input: Pt[], error: number, { closed = false, cornerAngle = 70, cornerSpan = 0 } = {}): PathPoint[] => {
+export const fitCurve = (input: Pt[], error: number, { closed = false, cornerAngle = 70, cornerSpan = 0, tangentSpan = 0, lineSlack = 0 } = {}): PathPoint[] => {
   let pts = dedupe(input, error * 0.05);
   if (closed && pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < error) pts = pts.slice(0, -1);
   if (pts.length === 0) return [];
@@ -304,11 +380,45 @@ export const fitCurve = (input: Pt[], error: number, { closed = false, cornerAng
 
   const cubics: Cubic[] = [];
   const smoothClosed = closed && cornerIndices(pts.slice(0, -1), cornerAngle, true, cornerSpan).length === 0;
+  const runs: Pt[][] = [];
   for (let k = 0; k + 1 < corners.length; k += 1) {
     const run = pts.slice(corners[k], corners[k + 1] + 1);
-    if (run.length < 2) continue;
-    let tanL = norm(sub(run[1], run[0]));
-    let tanR = norm(sub(run[run.length - 2], run[run.length - 1]));
+    if (run.length >= 2) runs.push(run);
+  }
+  // Straight sides (see `lineSlack`): which runs are lines, and where two lines meet, their corner exactly.
+  const lines = runs.map((run) => (lineSlack > 0 && !smoothClosed ? lineOf(run, lineSlack, Math.max(cornerSpan, error * 2)) : null));
+  const starts = runs.map((run) => run[0]);
+  const ends = runs.map((run) => run[run.length - 1]);
+  for (let k = 0; k < runs.length; k += 1) {
+    const next = k + 1 < runs.length ? k + 1 : closed && runs.length > 1 ? 0 : -1;
+    const a = lines[k];
+    const b = next >= 0 ? lines[next] : null;
+    if (!a || !b) continue;
+    // The corner a pixel edge shows is blunted; where the two sides would meet is the corner that was drawn.
+    // Only ever a short way off: a corner is blunted by a pixel or two, and two sides that meet at a
+    // shallow angle cross somewhere that says little about where it was.
+    const x = intersection(a, b);
+    if (x && dist(x, ends[k]) <= Math.max(2, error * 2)) {
+      ends[k] = x;
+      starts[next] = x;
+    }
+  }
+  runs.forEach((points, k) => {
+    if (lines[k]) {
+      cubics.push([starts[k], starts[k], ends[k], ends[k]]);
+      return;
+    }
+    const run = [starts[k], ...points.slice(1, -1), ends[k]];
+    // Which way a run sets off: towards its next point — or, for points with noise in them (a traced
+    // pixel edge), towards where it is `tangentSpan` further on, which the noise hardly moves.
+    // On a short run that is no further than a third of the way along: any more and it has turned by then.
+    let reach = 0;
+    if (tangentSpan > 0) {
+      for (let i = 1; i < run.length; i += 1) reach += dist(run[i - 1], run[i]);
+      reach = Math.min(tangentSpan, reach / 3);
+    }
+    let tanL = norm(sub(reach > 0 ? pointAlong(run, reach, 1) : run[1], run[0]));
+    let tanR = norm(sub(reach > 0 ? pointAlong(run, reach, -1) : run[run.length - 2], run[run.length - 1]));
     if (smoothClosed && run.length > 2) {
       // A smooth loop: the tangent at the seam follows both neighbours.
       const n = pts.length - 1;
@@ -317,7 +427,7 @@ export const fitCurve = (input: Pt[], error: number, { closed = false, cornerAng
       tanR = scale(seam, -1);
     }
     fitRun(run, tanL, tanR, error, cubics);
-  }
+  });
   return cubicsToPoints(cubics, closed);
 };
 

@@ -6,6 +6,8 @@ import { CUSTOM_SHAPE_KINDS, DEFAULT_CUSTOM_SHAPE, SHAPE_ICONS, SHAPE_TOOLS, sha
 import { Icon } from "./icons";
 import { ariaShortcuts, toolActionId, toolShortcut, useKeymap } from "../lib/shortcuts";
 import type { IconName } from "./icons";
+import type { EditMode } from "../lib/modes";
+import { MODE_LABELS, MODE_TOOLBAR, VECTOR_FAMILIES, homeMode, toolInMode } from "../lib/modes";
 import { tr } from "../i18n";
 
 const TOOL_ICONS: Record<ToolId, IconName> = {
@@ -49,22 +51,6 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
   "direct-select": "directSelect",
 };
 
-/**
- * Groups separated by a rule: navigate, select, place, the vector section,
- * paint, edit. A tool family (marquees, lassos, selection tools) takes one
- * slot, showing whichever of its tools was used last.
- */
-const GROUPS: (ToolId[] | "vector")[] = [
-  ["move", "hand", "zoom"],
-  ["marquee-rect", "lasso", "object-select"],
-  ["text", "number", "barcode"],
-  "vector",
-  ["brush", "eraser", "clone-stamp", "spot-heal", "dodge", "gradient"],
-  ["crop", "measure"],
-];
-
-/** The family slots that sit in the vector section, after the shape tools. */
-const VECTOR_FAMILIES: ToolId[] = ["pen", "path-select"];
 
 /** The corner triangle that marks a tool with more behind it. */
 const More = () => (
@@ -92,13 +78,24 @@ const Toolbar = ({
   customShape,
   familyTools,
   colors,
+  quickMask,
   onSelect,
   onShapeTool,
   onContextMenu,
   side = "left",
   onStripMenu,
+  mode = "all",
+  onMode,
 }: {
   tool: ToolId;
+  /**
+   * The mode the editor is arranged for: the strip shows its tools, in its
+   * groups (see lib/modes). A tool of another mode in use shows at the foot
+   * of the strip, borrowed, with the way to its own mode.
+   */
+  mode?: EditMode;
+  /** Switch to another mode (the borrowed tool's own). */
+  onMode?: (mode: EditMode) => void;
   /** The tool each family slot currently shows, by family id. */
   familyTools: Record<string, ToolId>;
   /** The shape the Shape tool draws; which shape button is pressed follows it. */
@@ -115,6 +112,8 @@ const Toolbar = ({
     onSwap: () => void;
     onReset: () => void;
   };
+  /** Quick Mask mode: whether the design is in it, and the way in and out. */
+  quickMask?: { on: boolean; onToggle: () => void };
   onSelect: (tool: ToolId) => void;
   /** Pick a shape tool, or — with a shape kind — the Custom shape slot's shape. */
   onShapeTool?: (pick: ShapeToolId | { custom: ShapeKind }) => void;
@@ -130,6 +129,8 @@ const Toolbar = ({
   // The custom slot shows the shape in use when it is one of its own, else the last one it drew.
   const custom: ShapeKind = CUSTOM_SHAPE_KINDS.includes(shapeKind) ? shapeKind : customShape ?? DEFAULT_CUSTOM_SHAPE;
   const customActive = tool === "shape" && drawing === null;
+  /** The tool in use is not one of this mode's: it gets a slot of its own while it is. */
+  const borrowed = !toolInMode(tool, mode);
 
   const pressed = (active: boolean) =>
     active ? "bg-[var(--accent)] text-[var(--accent-text)]" : "text-[var(--text-dim)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]";
@@ -235,12 +236,30 @@ const Toolbar = ({
       side === "left" ? "border-r" : "border-l"
     }`}
   >
-    {GROUPS.map((group, i) => (
+    {MODE_TOOLBAR[mode].map((group, i) => (
       <div key={i} className="flex shrink-0 flex-col items-center gap-0.5">
         {i > 0 && <span aria-hidden="true" className="my-1 h-px w-6 bg-[var(--border)]" />}
         {group === "vector" ? vector : group.map((slot) => slotButton(slot))}
       </div>
     ))}
+    {borrowed && (
+      // A tool of another mode, picked by its key (or by a command that needed it): it shows here while it is in use.
+      <div role="group" aria-label={tr("toolbar.borrowedTool")} className="flex shrink-0 flex-col items-center gap-0.5">
+        <span aria-hidden="true" className="my-1 h-px w-6 bg-[var(--border)]" />
+        {slotButton(tool)}
+        {onMode && (
+          <button
+            type="button"
+            data-tip={tr("toolbar.switchToModeForItsTools", { mode: MODE_LABELS[homeMode(tool)] })}
+            aria-label={tr("toolbar.switchToModeForItsTools", { mode: MODE_LABELS[homeMode(tool)] })}
+            onClick={() => onMode(homeMode(tool))}
+            className="tip tip-end rounded-[4px] px-1 text-[8px] font-semibold uppercase leading-tight tracking-[0.04em] text-[var(--accent)] hover:bg-[var(--surface-3)]"
+          >
+            {MODE_LABELS[homeMode(tool)]}
+          </button>
+        )}
+      </div>
+    )}
 
     {/* Foreground / background colours, as in Photoshop: X swaps, D resets. */}
     <div className="mt-auto flex shrink-0 flex-col items-center gap-1 pb-1 pt-3">
@@ -294,6 +313,27 @@ const Toolbar = ({
           ◩
         </button>
       </div>
+      {quickMask && (
+        // As in Photoshop, under the colours: the selection as a mask to paint.
+        <button
+          type="button"
+          data-help="action:select.quickMask"
+          aria-keyshortcuts={ariaShortcuts("select.quickMask", keymap)}
+          aria-label={tr("toolbar.quickMaskMode")}
+          aria-pressed={quickMask.on}
+          title={tr("toolbar.quickMaskMode")}
+          onClick={quickMask.onToggle}
+          className={`mt-1 flex h-6 w-8 items-center justify-center rounded-[5px] border ${
+            quickMask.on
+              ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+              : "border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-3)]"
+          }`}
+        >
+          <span aria-hidden="true" className="h-3 w-4 rounded-[2px] border border-[var(--text-dim)]" style={{ background: quickMask.on ? "rgba(255,0,0,0.55)" : "transparent" }}>
+            <span className="mx-auto mt-[2px] block h-1.5 w-1.5 rounded-full border border-dashed border-[var(--text-dim)]" />
+          </span>
+        </button>
+      )}
     </div>
   </nav>
   );

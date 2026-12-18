@@ -42,6 +42,7 @@ import {
   opaqueBounds,
   paperOf,
   pxPerMmAt,
+  exportTitle,
   selectionKind,
   selectionRectPx,
   sheetLabels,
@@ -517,7 +518,8 @@ export const runExport = async (
   }
   check(signal);
 
-  const names = exportNames(job.design.name, settings, images.length, size.pieces?.map((p) => p.label));
+  const title = exportTitle(job);
+  const names = exportNames(title.name, settings, images.length, size.pieces?.map((p) => p.label), title.own);
   let blob: Blob;
   if (settings.format === "pdf") {
     const parts = pdfParts(

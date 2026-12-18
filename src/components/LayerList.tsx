@@ -4,6 +4,7 @@ import { filterLabel, settingsSummary } from "../lib/filters";
 import type { DropPosition, DropTarget, PanelRow } from "../lib/layers";
 import { isEffectivelyVisible, panelRows, resolveDrop, rowRange } from "../lib/layers";
 import type { LayersPanelPrefs } from "../lib/workspace";
+import type { DragOutApi } from "../lib/export/dragOut";
 import { DEFAULT_LAYERS_PANEL, THUMB_PX } from "../lib/workspace";
 import { colorTagHex } from "../lib/layerPanel";
 import LayerThumb from "./LayerThumb";
@@ -75,8 +76,11 @@ export interface LayerListProps {
   onRename: (id: string, name: string) => void;
   onMove: (ids: string[], targetId: string, position: DropPosition) => void;
   onContextMenu: (event: React.MouseEvent, id: string) => void;
+  /** Dragging rows out of the window exports their layers as a file (see lib/export/dragOut). */
+  dragOut?: DragOutApi;
   onGroup: () => void;
-  onNewPixelLayer: () => void;
+  /** Unset: the panel offers no new pixel layer (a mode that doesn't paint). */
+  onNewPixelLayer?: () => void;
   /** Open the "new fill or adjustment layer" menu at the button. */
   onNewAdjustment?: (event: React.MouseEvent) => void;
   onDelete: () => void;
@@ -106,6 +110,8 @@ export interface LayerListProps {
   onSmartFilterContextMenu?: (event: React.MouseEvent, elementId: string, filterId: string | null) => void;
   /** Drag a smart filter to a new place in the stack (index from the bottom). */
   onSmartFilterMove?: (elementId: string, filterId: string, toIndex: number) => void;
+  /** Open a smart object's filter graph. */
+  onOpenGraph?: (elementId: string) => void;
   /** Click the filter mask: Shift disables it, Ctrl/⌘ loads it as a selection. */
   onFilterMaskClick?: (elementId: string, event: React.MouseEvent) => void;
   /** Linked layers: how many layers share each link id, so linked rows can say so. */
@@ -247,6 +253,7 @@ const LayerList = ({
   onRename,
   onMove,
   onContextMenu,
+  dragOut,
   onGroup,
   onNewPixelLayer,
   onNewAdjustment,
@@ -267,6 +274,7 @@ const LayerList = ({
   onSmartFilterBlending,
   onSmartFilterContextMenu,
   onSmartFilterMove,
+  onOpenGraph,
   onFilterMaskClick,
   linkSizes,
   onStepLinked,
@@ -397,6 +405,8 @@ const LayerList = ({
           draggable: renaming !== id,
           onPointerDownCapture: (e: React.PointerEvent) => {
             noDrag.current = !!(e.target as HTMLElement).closest("input, select");
+            // A press on a row may become a drag out of the window: have its file ready by then.
+            if (e.button === 0 && !noDrag.current) dragOut?.prepare(selectedIds.includes(id) ? selectedIds : [id]);
           },
           onDragStart: (e: React.DragEvent) => {
             // A drag that began on an eye paints visibility, and one in a field selects text; neither moves the row.
@@ -410,6 +420,8 @@ const LayerList = ({
             setDraggedIds(dragging.current);
             e.dataTransfer.effectAllowed = "move";
             e.dataTransfer.setData("application/x-label-layers", dragging.current.join(","));
+            // Dropped outside the window — on the desktop, in a folder — the same drag is the layer as a file.
+            dragOut?.start(e, dragging.current);
           },
           onDragOver: (e: React.DragEvent) => {
             if (!dragging.current) return;
@@ -433,7 +445,10 @@ const LayerList = ({
             endDrag();
             if (ids && target) onMove(ids, target.targetId, target.position);
           },
-          onDragEnd: endDrag,
+          onDragEnd: (e: React.DragEvent) => {
+            endDrag();
+            dragOut?.end(e);
+          },
         };
 
   /** The space under the last row: drops go to the very bottom of the stack. */
@@ -657,10 +672,48 @@ const LayerList = ({
   /** The "Smart Filters" row and its filters, top (last applied) first, as Photoshop lists them. */
   const renderSmartFilters = (el: SmartObjectElement, depth: number) => {
     const filters = el.filters ?? [];
-    if (!filters.length || foldedEffects.includes(el.id)) return null;
+    if ((!filters.length && !el.graph) || foldedEffects.includes(el.id)) return null;
     const allOn = el.filtersEnabled !== false;
     const mask = el.filterMask;
     const btn = "flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-faint)] hover:text-[var(--text)]";
+    if (el.graph) {
+      // The layer's filtering is a graph: one row that opens it, in place of a row per filter.
+      const count = el.graph.nodes.length;
+      return (
+        <ul aria-label={tr("layerList.smartFiltersOnName", { name: el.name })} className="flex flex-col gap-px pb-1">
+          <li>
+            <div
+              className="flex items-center gap-1 rounded-[5px] pr-1 text-[var(--text-dim)] hover:bg-[var(--surface-3)]"
+              style={{ paddingLeft: EYE_W + depth * INDENT + 4 }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                onSmartFilterContextMenu?.(e, el.id, null);
+              }}
+            >
+              <button
+                type="button"
+                aria-label={allOn ? tr("layerList.turnOffAllSmartFiltersOn", { name: el.name }) : tr("layerList.turnOnSmartFiltersName", { name: el.name })}
+                aria-pressed={allOn}
+                title={allOn ? tr("layerList.hideAllSmartFilters") : tr("layerList.showSmartFilters")}
+                onClick={() => onSmartFilterToggle?.(el.id, null)}
+                className={btn}
+              >
+                <Icon name={allOn ? "eye" : "eyeOff"} size={12} />
+              </button>
+              <button
+                type="button"
+                title={tr("layerList.openTheFilterGraph")}
+                aria-label={tr("layerList.filterGraphOfName", { name: el.name })}
+                onClick={() => onOpenGraph?.(el.id)}
+                className={`flex flex-1 items-center gap-1.5 py-1 text-left text-[11px] italic ${allOn ? "" : "opacity-50"}`}
+              >
+                <Icon name="filter" size={11} /> {tr("layerList.filterGraphCountNodes", { count })}
+              </button>
+            </div>
+          </li>
+        </ul>
+      );
+    }
     return (
       <ul aria-label={tr("layerList.smartFiltersOnName", { name: el.name })} className="flex flex-col gap-px pb-1">
         <li>
@@ -704,6 +757,11 @@ const LayerList = ({
             <span className={`flex flex-1 items-center gap-1.5 py-1 text-[11px] italic ${allOn ? "" : "opacity-50"}`}>
               <Icon name="filter" size={11} /> {tr("layerList.smartFilters")}
             </span>
+            {onOpenGraph && (
+              <button type="button" aria-label={tr("layerList.filterGraphOfName", { name: el.name })} title={tr("layerList.openTheFilterGraph")} onClick={() => onOpenGraph(el.id)} className={btn}>
+                <Icon name="link" size={12} />
+              </button>
+            )}
           </div>
         </li>
         {[...filters].reverse().map((f) => {
@@ -918,7 +976,7 @@ const LayerList = ({
               const el = byId.get(row.id);
               if (!el) return null;
               const shown = isEffectivelyVisible(el, groups);
-              const fx = effectsOf(el) ?? (el.type === "smart" ? el.filters ?? [] : null);
+              const fx = effectsOf(el) ?? (el.type === "smart" ? (el.graph ? [el.graph] : el.filters ?? []) : null);
               const folded = foldedEffects.includes(el.id);
               const styles = enabledStyles(el.layerStyle);
               const blendMode = el.layerStyle?.blendMode ?? "normal";
@@ -1152,7 +1210,7 @@ const LayerList = ({
             <Icon name="adjust" size={13} />
           </button>
         )}
-        <IconTip end label={tr("layerList.newPixelLayer")} helpId="control:newPixelLayer" icon="newLayer" onClick={onNewPixelLayer} />
+        {onNewPixelLayer && <IconTip end label={tr("layerList.newPixelLayer")} helpId="control:newPixelLayer" icon="newLayer" onClick={onNewPixelLayer} />}
         <IconTip end label={tr("layerList.deleteSelectedLayers")} helpId="action:edit.delete" helpTitle={tr("layerList.deleteSelectedLayers")} icon="trash" onClick={onDelete} disabled={selectedIds.length === 0} danger />
       </div>
 

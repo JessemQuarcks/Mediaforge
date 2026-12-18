@@ -21,6 +21,8 @@ export interface HistoryPanelProps {
   canUndo: boolean;
   canRedo: boolean;
   onJump: (id: number) => void;
+  /** Compare the label as it is now with the label as this step left it. */
+  onCompare?: (id: number) => void;
   onUndo: () => void;
   onRedo: () => void;
   onClear: () => void;
@@ -41,7 +43,7 @@ const FooterButton = ({ label, icon, onClick, disabled }: { label: string; icon:
 
 const time = (at: number) => formatTime(at, { seconds: true });
 
-const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, onJump, onUndo, onRedo, onClear }: HistoryPanelProps) => {
+const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, onJump, onCompare, onUndo, onRedo, onClear }: HistoryPanelProps) => {
   const listRef = useRef<HTMLOListElement>(null);
 
   // Keep the state on screen in view as steps are added, undone and redone.
@@ -76,13 +78,13 @@ const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, 
           const elsewhere = item.designId && item.designId !== activeId ? designNames[item.designId] : undefined;
           const label = item.label;
           return (
-            <li key={item.id}>
+            <li key={item.id} className="group flex items-center gap-px">
               <button
                 type="button"
                 aria-current={isCurrent ? "step" : undefined}
                 title={tr("historyPanel.labelInElsewhereAtUndoneClick", { label, elsewhere: elsewhere ? elsewhere : "", elsewhere2: !!(elsewhere), at: time(item.at), isUndone })}
                 onClick={() => !isCurrent && onJump(item.id)}
-                className={`flex w-full cursor-default items-center gap-2 rounded-[5px] px-1.5 py-1 text-left text-[11.5px] ${
+                className={`flex min-w-0 flex-1 cursor-default items-center gap-2 rounded-[5px] px-1.5 py-1 text-left text-[11.5px] ${
                   isCurrent
                     ? "bg-[var(--accent-soft)] text-[var(--text)]"
                     : isUndone
@@ -96,6 +98,17 @@ const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, 
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {elsewhere && <span className="max-w-[40%] shrink-0 truncate text-[10px] text-[var(--text-faint)]">{elsewhere}</span>}
               </button>
+              {onCompare && !isCurrent && !elsewhere && (
+                <button
+                  type="button"
+                  aria-label={tr("historyPanel.compareWithLabel", { label })}
+                  title={tr("historyPanel.compareTheLabelNowWithThis")}
+                  onClick={() => onCompare(item.id)}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-faint)] opacity-0 hover:bg-[var(--surface-3)] hover:text-[var(--text)] focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <span aria-hidden="true" className="text-[12px] leading-none">◫</span>
+                </button>
+              )}
             </li>
           );
         })}

@@ -6,6 +6,7 @@
  * Kept out of App so App only wires it up; everything that changes the
  * design goes through useDesigns, so it is all undoable.
  */
+import { appendBeforeOutput } from "./lib/graph/model";
 import type { ActionCommand } from "./lib/actions/model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -112,6 +113,8 @@ export interface SmartFiltersDeps {
   setColorMode?: (mode: ColorMode) => void;
   /** Run an edit that is a recordable command (see lib/actions). Optional: without it, nothing is recorded. */
   asCommand?: <T>(cmd: ActionCommand, fn: () => T) => T;
+  /** Open a smart object's filter graph. */
+  openGraph?: (id: string) => void;
 }
 
 interface FilterSession {
@@ -124,6 +127,11 @@ interface FilterSession {
   preview: boolean;
   /** Blur Gallery: the blur picked from the menu, active first. */
   tool?: BlurGalleryTool;
+  /**
+   * Editing a filter node of the layer's filter graph: the dialog works on
+   * the picture wired into the node, and its settings go back to the graph.
+   */
+  node?: { input: () => Promise<{ px: Pixels; pxScale: number } | null>; done: (settings: FilterSettings) => void };
 }
 
 /** The Blur Gallery's and Camera Raw's picture: the whole layer, shrunk to at most this — sharp on a large screen, quick to blur. */
@@ -233,12 +241,15 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     const target = filterTarget(el);
     if (target === "smart" && isSmartObject(el)) {
       // Filtering with a selection: the filter shows only there (a filter mask from it).
-      const mask = !el.filterMask ? filterMaskFromSelection(el, selection) : null;
+      const mask = !el.filterMask && !el.graph ? filterMaskFromSelection(el, selection) : null;
       rec({ type: "filter", settings: s }, () => designs.updateElement(
         el.id,
         (cur) =>
           isSmartObject(cur)
-            ? { filters: [...(cur.filters ?? []), newSmartFilter(s)], ...(mask && !cur.filterMask ? { filterMask: mask } : {}) }
+            ? cur.graph
+              ? // The layer's filtering is a graph: the filter goes on at the end of it, just before the output.
+                { graph: appendBeforeOutput(cur.graph, { id: newSmartFilter(s).id, kind: "filter", x: 0, y: 0, settings: s, blendMode: "normal", opacity: 100 }) }
+              : { filters: [...(cur.filters ?? []), newSmartFilter(s)], ...(mask && !cur.filterMask ? { filterMask: mask } : {}) }
             : null,
         `smart-filter-add:${Date.now()}`,
         filterLabel(s)
@@ -440,6 +451,11 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     if (!cur) return;
     const el = elementById(cur.id);
     if (!el) return;
+    if (cur.node) {
+      remember(s);
+      cur.node.done(s);
+      return;
+    }
     lastLayer.current.set(s.kind, cur.id);
     // A warp committed with nothing moved changes nothing: no smart filter, no undo step.
     if (cur.mode === "add" && ((isPuppetWarp(s) && !puppetActive(s)) || (isPerspectiveWarp(s) && !perspectiveActive(s)))) {
@@ -471,7 +487,12 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     void (async () => {
       let px: Pixels | null = null;
       let pxScale = 1;
-      if (isSmartObject(el)) {
+      if (session.node) {
+        // A node of the filter graph: what is wired into it, already drawn.
+        const input = await session.node.input();
+        px = input?.px ?? null;
+        pxScale = input?.pxScale ?? 1;
+      } else if (isSmartObject(el)) {
         px = await smartContentPixels(el, design, number);
         pxScale = renderSize(el).pxScale;
       } else if (el.type === "raster" && el.src) px = await decodePixels(el.src, el.pxWidth, el.pxHeight);
@@ -529,7 +550,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
 
   /** Smart filters beneath the one being edited (or all, when adding): the preview square applies them first. */
   const below = useMemo(() => {
-    if (!session) return undefined;
+    if (!session || session.node) return undefined;
     const el = smartById(session.id);
     if (!el) return undefined;
     const filters = el.filtersEnabled === false ? [] : el.filters ?? [];
@@ -597,7 +618,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   /** The design as the canvas shows it while a dialog previews. */
   const applyPreview = (d: LabelDesign): LabelDesign => {
     // The Blur Gallery covers the canvas: no need to re-render the layer under it on every drag.
-    const sessionPreview = !!session?.preview && !isWorkspace(session.draft);
+    // A graph node previews in its dialog (and in the graph editor's own pictures), not on the canvas.
+    const sessionPreview = !!session?.preview && !isWorkspace(session.draft) && !session.node;
     if (!sessionPreview && !blending?.preview) return d;
     return {
       ...d,
@@ -645,7 +667,30 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   const removeFilter = (id: string, filterId: string) =>
     updateFilters(id, (filters) => withFilters(filters.filter((f) => f.id !== filterId)), "smart-filter-delete");
 
-  const clearFilters = (id: string) => updateFilters(id, () => withFilters([]), "smart-filter-clear");
+  const clearFilters = (id: string) => updateFilters(id, () => ({ ...withFilters([]), graph: undefined }), "smart-filter-clear");
+
+  /* ---------- the filter graph ---------- */
+
+  /**
+   * Open a filter's own dialog (or workspace) for a node of a layer's filter
+   * graph. `input` fetches the picture wired into the node; `done` hears the
+   * settings on OK. Nothing happens on Cancel.
+   */
+  const editNodeFilter = (
+    id: string,
+    nodeId: string,
+    settings: FilterSettings,
+    input: () => Promise<{ px: Pixels; pxScale: number } | null>,
+    done: (settings: FilterSettings) => void
+  ) => {
+    if (!smartById(id)) return;
+    if (!filterDef(settings.kind).hasDialog) {
+      notify("info", tr("useSmartFilters.settingsHasNoToEdit", { settings: filterLabel(settings) }));
+      return;
+    }
+    if (settings.kind === "filterGallery" && !galleryReady()) return;
+    setSession({ id, target: "smart", mode: "edit", filterId: nodeId, draft: settings, preview: true, node: { input, done } });
+  };
 
   const reorderFilter = (id: string, filterId: string, to: number) =>
     updateFilters(id, (filters) => ({ filters: moveFilter(filters, filterId, to) }), "smart-filter-move");
@@ -709,6 +754,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           deleteMask: () => setFilterMask(id, undefined, "filter-mask-delete"),
           invertMask: () => void invertFilterMask(id),
           clear: () => clearFilters(id),
+          ...(deps.openGraph ? { graph: () => deps.openGraph?.(id) } : {}),
         },
         { enabled: f?.enabled, allEnabled: el.filtersEnabled !== false, hasMask: !!el.filterMask, maskEnabled: !!el.filterMask?.enabled }
       ),
@@ -845,6 +891,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
         onEditFilter: (fid) => editFilter(selectedSmart.id, fid),
         onToggleFilter: (fid) => toggleFilter(selectedSmart.id, fid),
         onRemoveFilter: (fid) => removeFilter(selectedSmart.id, fid),
+        ...(deps.openGraph ? { onOpenGraph: () => deps.openGraph?.(selectedSmart.id) } : {}),
       }
     : undefined;
 
@@ -1099,6 +1146,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     smartPanel,
     dialogs,
     dialogOpen: !!session || !!blending || !!prompt,
+    editNodeFilter,
     busy,
     /** Playing an action: a recorded filter, applied with no dialog. */
     applyRecorded,

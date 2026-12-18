@@ -209,6 +209,12 @@ export interface AlphaChannel {
   src: string;
   pxWidth: number;
   pxHeight: number;
+  /**
+   * The Quick Mask: the selection, taken into a channel to be painted, until
+   * the mode is left and it becomes the selection again. A design has at
+   * most one, and is in Quick Mask mode for as long as it has it.
+   */
+  quick?: true;
 }
 
 /** What an animation frame remembers of one layer. */
@@ -217,6 +223,50 @@ export interface FrameLayer {
   x: number;
   y: number;
   visible: boolean;
+}
+
+/* ---------------------------------------------------------------------------
+ * Motion: a design animated over time (Motion mode)
+ * ------------------------------------------------------------------------ */
+
+/** What of a layer can change over time. */
+export type MotionProp = "position" | "size" | "rotation" | "opacity";
+
+/** How a value travels from one keyframe to the next. "hold" stays put until the next one. */
+export type MotionEase = "linear" | "easeIn" | "easeOut" | "easeInOut" | "hold";
+
+export interface MotionKeyframe {
+  id: string;
+  /** When, ms from the start. */
+  t: number;
+  /** position: [x, y] mm · size: [width, height] mm · rotation: [degrees] · opacity: [percent]. */
+  v: number[];
+  /** The way to the next keyframe. Unset: linear. */
+  ease?: MotionEase;
+}
+
+/** One layer's part in the motion. */
+export interface MotionTrack {
+  /** The layer shows from here… (ms; unset: the start) */
+  in?: number;
+  /** …up to here (ms; unset: the end). */
+  out?: number;
+  /** Keyframes of each animated property, in time order. A property with none is not animated: the layer's own value holds. */
+  props?: Partial<Record<MotionProp, MotionKeyframe[]>>;
+}
+
+/**
+ * A design's motion: how long it runs, how many frames a second, and each
+ * layer's clip and keyframes (by layer id). The layers themselves hold the
+ * values of everything that is not animated.
+ */
+export interface DesignMotion {
+  /** ms */
+  duration: number;
+  fps: number;
+  /** Play round and round in the preview (and in an exported GIF). Unset: on. */
+  loop?: boolean;
+  tracks: Record<string, MotionTrack>;
 }
 
 /**
@@ -2355,6 +2405,74 @@ export interface SmartFilter {
   opacity: number;
 }
 
+/* ---------------------------------------------------------------------------
+ * The filter graph of a smart object
+ * ------------------------------------------------------------------------ */
+
+/** Common to every node: where it sits in the editor, and whether it is switched on. */
+interface GraphNodeBase {
+  id: string;
+  /** Position in the graph editor, px. Never affects the picture. */
+  x: number;
+  y: number;
+  /** False: the node is bypassed — its main input passes straight through. Unset means on. */
+  enabled?: boolean;
+  /** The user's own name for it. Unset: named after what it does. */
+  name?: string;
+}
+
+/**
+ * A node of a filter graph. Inputs (nothing wired in): the smart object's
+ * contents, another layer of the design, a mask. Processing: a filter, an
+ * adjustment, two pictures blended, two pictures mixed through a mask. And
+ * the output, which is what the layer shows.
+ */
+export type GraphNode =
+  | (GraphNodeBase & { kind: "source" })
+  | (GraphNodeBase & {
+      kind: "layer";
+      /** The layer of the design this node brings in. */
+      layerId: string;
+      /** Where it lies on the label, seen through this layer's box — or stretched to fill the box. */
+      fit: "place" | "stretch";
+    })
+  | (GraphNodeBase & {
+      kind: "mask";
+      /** This layer's filter mask or layer mask, a saved selection (alpha channel), or a selection kept in the node. */
+      from: "filterMask" | "layerMask" | "channel" | "own";
+      /** `from: "channel"`: the alpha channel's id. */
+      channelId?: string;
+      /** `from: "own"`: the picture, laid over the whole label like an alpha channel. */
+      own?: { src: string; pxWidth: number; pxHeight: number };
+      invert?: boolean;
+    })
+  | (GraphNodeBase & { kind: "filter"; settings: FilterSettings; blendMode: BlendMode; /** 0–100 % */ opacity: number })
+  | (GraphNodeBase & { kind: "adjustment"; adjustment: Adjustment })
+  | (GraphNodeBase & { kind: "blend"; blendMode: BlendMode; /** 0–100 % */ opacity: number })
+  | (GraphNodeBase & { kind: "mix"; invert?: boolean })
+  | (GraphNodeBase & { kind: "output" });
+
+export type GraphNodeKind = GraphNode["kind"];
+
+/** An input of a node: "in" (filter, adjustment, output), "base" / "top" (blend), "a" / "b" / "mask" (mix). */
+export type GraphPort = "in" | "base" | "top" | "a" | "b" | "mask";
+
+/** The output of `from` feeding input `port` of `to`. An input takes one wire; an output feeds any number. */
+export interface GraphWire {
+  from: string;
+  to: string;
+  port: GraphPort;
+}
+
+/**
+ * A smart object's filtering as a graph instead of a list: branches, blends
+ * and masks between any of its steps. Acyclic, with exactly one output.
+ */
+export interface NodeGraph {
+  nodes: GraphNode[];
+  wires: GraphWire[];
+}
+
 /**
  * What a smart object holds: the original layers, untouched, laid out on
  * their own canvas of `width` × `height` mm. Lives on the design and is
@@ -2385,6 +2503,12 @@ export interface SmartObjectElement extends ElementBase {
   filtersEnabled?: boolean;
   /** Where the smart filters show (white) or not (black), over the layer box. */
   filterMask?: LayerMask;
+  /**
+   * The filter graph, once the filtering is more than a list. It then stands
+   * in for `filters` (which is left empty); `filtersEnabled` and
+   * `filterMask` (through a mask node) still apply.
+   */
+  graph?: NodeGraph;
 }
 
 /**
@@ -2541,6 +2665,8 @@ export interface LabelDesign {
   channels?: AlphaChannel[];
   /** The Timeline panel's frame animation. Optional: unset means none. */
   animation?: FrameAnimation;
+  /** Motion mode's timeline: clips and keyframes. Optional: unset means the design does not move. */
+  motion?: DesignMotion;
   /** The Slice tool's slices: pieces exported as pictures of their own. Optional: unset means none. */
   slices?: Slice[];
   /** Spell check for this design (Spelling panel). Optional: unset means checked, in the default language. */

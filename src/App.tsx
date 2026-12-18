@@ -7,6 +7,18 @@ import Canvas from "./components/Canvas";
 import type { ChannelOverlay, CreatableType, CropSession, PaintCommit, PaintTarget } from "./components/Canvas";
 import AiPanel from "./components/AiPanel";
 import TaskBar from "./components/TaskBar";
+import ModeSwitcher from "./components/ModeSwitcher";
+import MotionWorkspace from "./components/motion/MotionWorkspace";
+import MotionExportDialog from "./components/motion/MotionExportDialog";
+import { projectMedia } from "./lib/motion/media";
+import type { MediaItem } from "./lib/motion/media";
+import { useMotion } from "./lib/motion/useMotion";
+import type { EditMode } from "./lib/modes";
+import { DEFAULT_MODE, forMode, motionShortcut, toolInMode } from "./lib/modes";
+import CompareBar from "./components/CompareBar";
+import type { CanvasCompare } from "./components/CompareOverlay";
+import { useCompare } from "./lib/compare/useCompare";
+import { compareOptions, sourceLabel } from "./lib/compare/options";
 import { DescribeDialog, ExpandDialog, ModifyDialog, SelectAndMaskPanel } from "./components/AiDialogs";
 import { ColorRangePanel } from "./components/ColorRangePanel";
 import type { RefineOutput } from "./components/AiDialogs";
@@ -24,6 +36,7 @@ import type { ContextMenuState } from "./components/Menu";
 import ShortcutsDialog from "./components/ShortcutsDialog";
 import HelpIndexDialog from "./components/HelpIndexDialog";
 import GradientWindow from "./components/GradientWindow";
+import NewAdjustmentDialog from "./components/NewAdjustmentDialog";
 import type { GradientBinding } from "./components/GradientWindow";
 import { gradientFillLayer, useGradientTool } from "./lib/gradient/useGradientTool";
 import HelpTooltips from "./components/HelpTooltips";
@@ -33,7 +46,7 @@ import { buildHelpIndex } from "./lib/help/helpIndex";
 import type { TourStep, TourStepId } from "./lib/help/tour";
 import { tourSteps } from "./lib/help/tour";
 import { ManageWorkspacesDialog, SaveWorkspaceDialog, WorkspaceSwitcher } from "./components/WorkspaceDialogs";
-import { useSavedWorkspaces } from "./lib/workspaces";
+import { switchMode, useSavedWorkspaces } from "./lib/workspaces";
 import { DistractionFreeExit } from "./components/DistractionFree";
 import { Icon } from "./components/icons";
 import FontManager from "./components/FontManager";
@@ -57,7 +70,7 @@ import { findMissingFonts, fontSignature } from "./lib/fontAvailability";
 import { FONT_OPTIONS } from "./lib/fonts";
 import type { ToolId } from "./lib/tools";
 import { familyOf, isSelectionTool, nextInFamily, TOOL_FAMILIES, TOOLS, toolById } from "./lib/tools";
-import { actionsFor, eventToBinding, getKeymap, useKeymap } from "./lib/shortcuts";
+import { actionsFor, eventToBinding, getKeymap, shortcutLabel, useKeymap } from "./lib/shortcuts";
 import { useAi } from "./lib/ai/useAi";
 import { cameraRawAi } from "./lib/cameraRawAi";
 import { liquifyFaceFinder } from "./lib/liquifyAi";
@@ -69,7 +82,7 @@ import type { ColorPrefs } from "./lib/color/prefs";
 import { useColorManagement } from "./lib/color/useColorManagement";
 import ProofSetupDialog from "./components/ProofSetupDialog";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, ExportDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, ExportDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -130,6 +143,12 @@ import { annotationsOf, clearAnnotations, hasAnnotation, hasAnnotations, removeA
 import { annotationMenuItems, sliceMenuItems } from "./lib/menus";
 import { clampToLabel, cleanSliceName, divideSlices, slicesFromGuides, slicesOf, withSlices } from "./lib/slices";
 import type { ExportSource } from "./lib/export/plan";
+import { layerExportTarget, useDragOut } from "./lib/export/dragOut";
+import { filterTarget } from "./lib/filterOps";
+import { applyTrace, canTrace, traceSource } from "./lib/trace/apply";
+import type { ApplyOptions } from "./lib/trace/apply";
+import type { TraceLayer } from "./lib/trace/trace";
+import type { Pixels } from "./lib/filters/noise";
 import { isAnnotationTool } from "./lib/tools";
 import { countsOf, useBatchRun } from "./lib/batch/store";
 import { adjustmentDef, createAdjustment, isAdjustmentLayer } from "./lib/adjustments";
@@ -137,7 +156,7 @@ import type { Histogram } from "./lib/histogram";
 import { computeHistogram, equalizeLut } from "./lib/histogram";
 import { composeRgba } from "./lib/selection/compose";
 import BrushPanel from "./components/BrushPanel";
-import type { AdjustmentKind, EffectKind, LayerEffect, RasterElement } from "./types";
+import type { AdjustmentElement, AdjustmentKind, EffectKind, LayerEffect, RasterElement } from "./types";
 import { createEffect, duplicateEffect, presetEffects, supportsEffects } from "./lib/effects";
 import { expandSelection, itemBounds, membersOf, topLevelItems } from "./lib/layers";
 import type { ShapeToolId } from "./lib/shapes";
@@ -229,7 +248,7 @@ import { MakeSelectionDialog, MakeWorkPathDialog, PathNameDialog, StrokePathDial
 import type { StrokePathOptions } from "./components/PathDialogs";
 import { featherSelection } from "./lib/selection/morph";
 import type { SelectionMode } from "./lib/selection/mask";
-import { boundsToMm, selectionBounds } from "./lib/selection/mask";
+import { boundsToMm, selectionBounds, withData } from "./lib/selection/mask";
 import { isPathTool, isToningTool, TONING_TOOLS } from "./lib/tools";
 import type { Rgba } from "./lib/selection/wand";
 
@@ -260,6 +279,9 @@ const isTypingTarget = (target: EventTarget | null) => {
   const el = target as HTMLElement | null;
   return !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 };
+
+/** Adjustments with nothing to set: adding one is all there is to it, so no settings window opens. */
+const NO_SETTINGS: ReadonlySet<AdjustmentKind> = new Set(["invert", "desaturate", "equalize"]);
 
 function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's own (browser storage, or files on desktop). */ autosaveDisk?: AutosaveDisk | null } = {}) {
   // The language on screen: when it changes, the editor is drawn again, and everything under it with it.
@@ -342,10 +364,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   );
 
   const theme = useTheme();
-  const { prefs: ws, update: updateWs, patchPanel, revealPanel, togglePanel, movePanel, dropPanel, dropGroup, resetWorkspace } =
+  const { prefs: ws, update: updateWs, patchPanel, revealPanel, togglePanel, movePanel, dropPanel, dropGroup, resetWorkspace, modeless } =
     useWorkspace();
   /** Window ▸ Workspace: the presets and saved panel arrangements. */
   const workspaces = useSavedWorkspaces(ws, updateWs);
+  /** The mode the editor is arranged for: its tools, menus and panels (see lib/modes). */
+  const mode = ws.mode;
+  // A workspace from before modes (or none at all): into the first mode, laid out for it. The panels
+  // as they were are kept for All tools, which brings them back.
+  useEffect(() => {
+    if (modeless) updateWs((p) => switchMode(p, DEFAULT_MODE));
+    // Once, as the editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Colour management: the print condition proofed against, and whether a colour prints under it.
   const setColorPrefs = useCallback((patch: Partial<ColorPrefs>) => updateWs((p) => ({ color: { ...p.color, ...patch } })), [updateWs]);
   const color = useColorManagement(ws.color, setColorPrefs);
@@ -410,7 +441,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | { kind: "makeSelection"; target: PathTarget }
     | { kind: "fillPath"; target: PathTarget }
     | { kind: "fill"; contents?: FillContents }
+    | { kind: "filterGraph"; id: string }
+    | { kind: "imageTrace"; id: string }
     | "definePattern"
+    | "motionExport"
     | { kind: "strokePath"; target: PathTarget }
     | "makeWorkPath"
     | { kind: "pathName"; id: string; title: string; initial: string }
@@ -429,6 +463,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    * to when it closes.
    */
   const [gradientWindow, setGradientWindow] = useState<{ fresh: string | null; tool: ToolId | null } | null>(null);
+  /** The fill or adjustment layer just made whose settings window is open (Cancel takes the layer away again). */
+  const [adjustmentDialog, setAdjustmentDialog] = useState<string | null>(null);
   /** The tool each family slot (marquees, lassos, selection tools) shows. */
   const [familyTools, setFamilyTools] = useState<Record<string, ToolId>>(() =>
     Object.fromEntries(TOOL_FAMILIES.map((f) => [f.id, f.tools[0]]))
@@ -520,6 +556,25 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   });
   /* ---------- timeline: the frames of a frame animation, and playing them on the canvas ---------- */
   const animation = useAnimation({ design: activeDesign, updateDesign });
+  /* ---------- Motion mode: the keyframe timeline, its playhead and its commands ---------- */
+  const motion = useMotion({ design: activeDesign, updateDesign });
+  const motionMode = mode === "motion";
+  const motionClock = motion.clock;
+  // Leaving the mode stops the preview.
+  useEffect(() => {
+    if (!motionMode) motionClock.pause();
+  }, [motionMode, motionClock]);
+  /** The pictures the project uses, for Motion's project area. */
+  const motionMedia = useMemo(() => (motionMode ? projectMedia(state.designs) : []), [motionMode, state.designs]);
+  /** Put a picture already in the project on the composition, as a new layer in the middle of it. */
+  const addMotionMedia = (item: MediaItem) => {
+    const from = state.designs.flatMap((d) => d.elements).find((e) => (e.type === "image" || e.type === "raster") && e.src === item.src);
+    if (!from || (from.type !== "image" && from.type !== "raster")) return;
+    const k = Math.min(1, (activeDesign.width * 0.8) / Math.max(from.width, 1e-6), (activeDesign.height * 0.8) / Math.max(from.height, 1e-6));
+    const box = { width: from.width * k, height: from.height * k, x: (activeDesign.width - from.width * k) / 2, y: (activeDesign.height - from.height * k) / 2, rotation: 0, visible: true };
+    const own = from.type === "image" ? { src: from.src, fit: from.fit, ...(from.crop ? { crop: from.crop } : {}) } : { src: from.src, pxWidth: from.pxWidth, pxHeight: from.pxHeight };
+    if (!addElement(from.type, { name: from.name, ...own, ...box } as Partial<LabelElement>)) notify("error", tr("app.thisDesignHasReachedItsLayer"));
+  };
 
   /* ---------- spell check: the words of the type layers ---------- */
   /** Select a layer the walk through the misspelled words has moved to, and scroll its words into view. */
@@ -611,6 +666,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const scratch = useScratch(scratchStore, ws.scratch, ai.status === "online", ws.ai.endpoint);
   useEffect(() => scratchStore.onError((message) => notify("error", message)), [scratchStore, notify]);
 
+  /* ---------- compare: the label as it was beside (or instead of) the label as it is ---------- */
+  const compare = useCompare({ design: activeDesign, designs: state.designs, selectedIds, layerState, history: designs.history, designAt: designs.designAt });
+  /** Open another project: what "as opened" means starts over with it. */
+  const { forgetOriginals } = compare;
+  const loadDesigns = designs.loadProject;
+  const loadProject = useCallback<typeof loadDesigns>(
+    (...args) => {
+      forgetOriginals();
+      return loadDesigns(...args);
+    },
+    [forgetOriginals, loadDesigns]
+  );
+
   // Autosave and recovery: the project, written by itself to browser storage (or to files, on desktop).
   const [disk] = useState(() => (autosaveDisk !== undefined ? autosaveDisk : defaultAutosaveDisk()));
   const autosave = useAutosave({
@@ -619,7 +687,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     state,
     selections: designs.selections,
     revision: designs.revision,
-    loadProject: designs.loadProject,
+    loadProject,
     isUntouched: designs.isUntouched,
     notify,
   });
@@ -712,7 +780,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const observer = new ResizeObserver(recompute);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [fitWidth, fitHeight, view]);
+    // Motion mode mounts the work area somewhere else, so it is a new node to watch.
+  }, [fitWidth, fitHeight, view, motionMode]);
 
   /** The label point under the cursor, kept there across a zoom change. */
   const zoomAnchor = useRef<{ mmX: number; mmY: number; clientX: number; clientY: number } | null>(null);
@@ -869,6 +938,16 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** The Paths panel opens the first time a path tool is picked in a session. */
   const pathsPanelShown = useRef(false);
+  /**
+   * Arrange the editor for a mode: its panels as it left them, its tools and
+   * its menus. A tool the mode doesn't have gives way to the Move tool.
+   */
+  const changeMode = (next: EditMode) => {
+    if (next === mode) return;
+    if (!toolInMode(tool, next)) setTool("move");
+    updateWs((p) => switchMode(p, next));
+  };
+
   const setTool = (next: ToolId) => {
     if (isPathTool(next) && !pathsPanelShown.current) {
       pathsPanelShown.current = true;
@@ -1349,7 +1428,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       );
       if (!proceed) return;
       await autosave.checkpoint(tr("app.beforeOpeningName", { name: file.name }));
-      designs.loadProject({ state: project.state, selections: project.selections }, { label: tr("app.openProject"), history: "step" });
+      loadProject({ state: project.state, selections: project.selections }, { label: tr("app.openProject"), history: "step" });
       notify(
         "info",
         project.intact
@@ -1466,6 +1545,29 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         color: { condition: color.condition, settings: color.settings },
       },
     });
+
+  /** The export of these layers and groups on their own, as the editor stands; null when they cover no layer. */
+  const layerExportJob = (ids: string[]): ExportJob | null => {
+    const target = layerExportTarget(ids, layerState);
+    return target
+      ? {
+          design: activeDesign,
+          number: state.print.startNumber,
+          print: state.print,
+          selection: null,
+          ...target,
+          color: { condition: color.condition, settings: color.settings },
+        }
+      : null;
+  };
+  /** Quick export…: the Export dialog, for the selected layer or group alone. */
+  const quickExport = () => {
+    const job = layerExportJob(selectedIds);
+    if (!job) return notify("info", tr("app.selectALayerOrGroupTo"));
+    setDialog({ kind: "export", job });
+  };
+  /** Dragging a layer out of the window exports it, as the file type chosen in the settings. */
+  const dragOut = useDragOut({ job: layerExportJob, format: ws.dragExportFormat, notify });
 
   /* ---------- timeline ---------- */
 
@@ -1675,7 +1777,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     return rgba ? computeHistogram(rgba.data) : null;
   };
 
-  /** A fill or adjustment layer above the selection, opened for editing. */
+  /** A fill or adjustment layer above the selection, opened for setting. */
   const newAdjustmentLayer = async (adjustmentKind: AdjustmentKind) => {
     const def = adjustmentDef(adjustmentKind);
     let adjustment = createAdjustment(adjustmentKind);
@@ -1698,7 +1800,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       setTool("gradient");
       return;
     }
-    openProperties("adjustment", "adjustment");
+    if (NO_SETTINGS.has(adjustmentKind)) {
+      // Nothing to set: the layer does its work as it is.
+      openProperties("adjustment", "adjustment");
+      return;
+    }
+    // Setting it is what comes next: its settings open beside the canvas, which shows each change.
+    setCategory("adjustment", "adjustment");
+    setAdjustmentDialog(id);
   };
 
   const brush = ws.toolDefaults.brush;
@@ -1825,6 +1934,64 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     commit(src);
   };
 
+  /* ---------- Quick Mask ---------- */
+
+  /**
+   * Quick Mask mode: the selection is taken into a temporary channel and
+   * shown as a red film over the label, to be painted — white adds to it,
+   * black takes away — and becomes the selection again when the mode is
+   * left. The design is in the mode for as long as it holds that channel,
+   * so undo and redo walk in and out of it like any other step.
+   */
+  const quickMask = channels.quick;
+  const quickTint = ws.toolDefaults.select.quickMaskTint;
+  const enterQuickMask = () => {
+    if (quickMask || sel.refine || sel.colorRange) return;
+    const label = tr("app.enterQuickMask");
+    batch(label, () => {
+      const id = channels.enterQuick(label);
+      // The marching ants go: the film is the selection now.
+      if (id && sel.hasSelection) sel.setSelection(null, label);
+    });
+  };
+  const leaveQuickMask = async () => {
+    const q = quickMask;
+    if (!q) return;
+    const data = await channels.read({ kind: "alpha", id: q.id });
+    if (!data) return notify("error", tr("app.couldntReadTheQuickMaskIn"));
+    const label = tr("app.leaveQuickMask");
+    batch(label, () => {
+      channels.remove(q.id, label);
+      sel.setSelection(withData(sel.size, data), label);
+    });
+  };
+  const toggleQuickMask = () => (quickMask ? void leaveQuickMask() : enterQuickMask());
+  const invertQuickMask = async () => {
+    if (quickMask && !(await channels.invertAlpha(quickMask.id, tr("app.invertQuickMask")))) notify("error", tr("app.couldntReadTheQuickMaskIn"));
+  };
+  /** The tool and colours in use before the mode took the brush and black and white: put back when it ends. */
+  const beforeQuickMask = useRef<{ tool: ToolId | null; color: string; secondaryColor: string } | null>(null);
+  const quickMaskKey = quickMask ? `${activeDesign.id}:${quickMask.id}` : null;
+  useEffect(() => {
+    if (quickMask) {
+      // The label in colour under the film, and the brush on the mask.
+      channels.pickQuick(quickMask.id);
+      const paints = PAINT_TOOLS.includes(tool);
+      if (!beforeQuickMask.current) beforeQuickMask.current = { tool: paints ? null : tool, color: brush.color, secondaryColor: brush.secondaryColor };
+      // White adds to the selection, black takes away; X swaps them.
+      setBrush({ color: "#ffffff", secondaryColor: "#000000" });
+      if (!paints) setTool("brush");
+      return;
+    }
+    const before = beforeQuickMask.current;
+    if (!before) return;
+    beforeQuickMask.current = null;
+    setBrush({ color: before.color, secondaryColor: before.secondaryColor });
+    if (before.tool) setTool(before.tool);
+    // Entering and leaving are the events; what the tool and colours are meanwhile is the user's business.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickMaskKey]);
+
   /* ---------- Image Size and Canvas Size ---------- */
 
   /** The design on screen, as it is now: what a long-running resize checks it is still working on. */
@@ -1837,6 +2004,54 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (crop) commitCrop();
     setContextMenu(null);
     setDialog(which);
+  };
+
+  /* ---------- Image Trace ---------- */
+
+  /** The pixels of the layer the Image Trace dialog is open on: undefined while they are read, null if they can't be. */
+  const [traceSrc, setTraceSrc] = useState<{ id: string; px: Pixels | null } | null>(null);
+  /** Image ▸ Image Trace…: the selected picture, pixel layer or smart object as vector shapes. */
+  const openImageTrace = () => {
+    const el = selectedCount === 1 ? selected : null;
+    if (!canTrace(el)) return notify("info", tr("app.selectAPictureOrPixelLayer"));
+    if (transform) commitTransform();
+    if (crop) commitCrop();
+    setContextMenu(null);
+    setTraceSrc(null);
+    setDialog({ kind: "imageTrace", id: el.id });
+    void traceSource(activeDesign, el, state.print.startNumber).then(
+      (px) => setTraceSrc({ id: el.id, px }),
+      () => setTraceSrc({ id: el.id, px: null })
+    );
+  };
+  /** OK in the dialog: the trace goes on the label as shape layers or paths, in one undo step. */
+  const applyImageTrace = (id: string, layers: TraceLayer[], options: ApplyOptions) => {
+    // The same ids both times: once to see whether it can be done, once on the design as it is when it is done.
+    const ids = Array.from({ length: layers.length + 1 }, () => newId());
+    const run = (d: LabelDesign) => {
+      let i = 0;
+      return applyTrace(d, id, layers, options, () => ids[i++] ?? newId());
+    };
+    const result = run(activeDesign);
+    if (!result.ok) return notify("error", result.reason);
+    updateDesign(
+      (d) => {
+        const r = run(d);
+        return r.ok ? r.design : d;
+      },
+      `image-trace:${Date.now()}`,
+      tr("app.imageTrace")
+    );
+    setDialog(null);
+    if (options.output === "paths") {
+      revealPanel("paths");
+      paths.setActive({ kind: "design", id: result.pathIds[0] });
+      notify("info", tr("app.tracedIntoCountPath", { count: result.layers }));
+    } else {
+      setMaskTarget(null);
+      setSelection(result.select);
+      notify("info", tr("app.tracedIntoCountShapeLayer", { count: result.layers, kept: options.keepOriginal }));
+    }
   };
 
   /** Apply Image Size: one undo step, the selection following the label. */
@@ -1930,6 +2145,21 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         set: ({ gradient, style, reverse }) =>
           setToolDefaults("gradient", { ...(gradient ? { gradient } : {}), ...(style ? { style } : {}), ...(reverse !== undefined ? { reverse } : {}) }),
       };
+  /** The layer the new-adjustment window is setting, while it still exists in this document. */
+  const adjustmentDialogLayer = adjustmentDialog
+    ? activeDesign.elements.find((e): e is AdjustmentElement => e.id === adjustmentDialog && e.type === "adjustment") ?? null
+    : null;
+  // The layer went away (undone, deleted, another document shown): its window goes with it.
+  useEffect(() => {
+    if (adjustmentDialog && !adjustmentDialogLayer) setAdjustmentDialog(null);
+  }, [adjustmentDialog, adjustmentDialogLayer]);
+  /** Close the new-adjustment window. `keep` false takes away the layer it was opened for. */
+  const closeAdjustmentDialog = (keep: boolean) => {
+    const id = adjustmentDialog;
+    setAdjustmentDialog(null);
+    if (!keep && id && adjustmentDialogLayer) deleteElement(id);
+  };
+
   /** The fill layer the Gradient window was opened for is still the one it shows. */
   const gradientFresh = !!gradientWindow?.fresh && gradientLayer?.id === gradientWindow.fresh;
   /** Close the Gradient window. `keep` false takes away the fill layer it was opened to make. */
@@ -2249,8 +2479,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   /** The alpha channels switched on: seen without the colour channels the first is a grey picture; the rest are red films. */
   const channelOverlays = useMemo<ChannelOverlay[]>(() => {
     const shown = channels.alpha.filter((c) => channels.view.alphaShown.includes(c.id));
-    return shown.map((c, i) => ({ id: c.id, src: c.src, mode: channels.view.shown.length === 0 && i === 0 ? "gray" : "overlay" }));
-  }, [channels.alpha, channels.view]);
+    return shown.map((c, i) => ({
+      id: c.id,
+      src: c.src,
+      // A Quick Mask's film lies over what it selects, or what it leaves out: the user's choice.
+      mode: channels.view.shown.length === 0 && i === 0 ? "gray" : c.quick && quickTint === "selected" ? "selected" : "overlay",
+    }));
+  }, [channels.alpha, channels.view, quickTint]);
 
   /** The Paths context menu: on the canvas with a path tool, or on a row of the Paths panel. */
   const pathMenuItems = (target: PathTarget | null = paths.active?.target ?? null): MenuEntry[] => {
@@ -2554,8 +2789,70 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** Real documents — not smart object contents open in a tab. */
   const documents = state.designs.filter((d) => !isContentsDesign(d));
+  /** What the compare view can compare against, and what the choice made is called: worked out only while it is on. */
+  const compareInput = useMemo(
+    () =>
+      compare.state.on
+        ? {
+            design: activeDesign,
+            others: state.designs.filter((d) => !isContentsDesign(d) && d.id !== activeDesign.id).map((d) => ({ id: d.id, name: d.name })),
+            selected: expandSelection(selectedIds, layerState),
+            pins: compare.pins,
+            history: designs.history,
+          }
+        : null,
+    [compare.state.on, compare.pins, activeDesign, state.designs, selectedIds, layerState, designs.history]
+  );
+  // Words, so not kept from one render to the next: they follow a change of language at once.
+  const compareGroups = compareInput ? compareOptions(compareInput) : [];
+  const canvasCompare: CanvasCompare | null = compareInput
+    ? {
+        before: compare.before,
+        view: compare.state.view,
+        split: compare.state.split,
+        orientation: compare.state.orientation,
+        swapped: compare.state.swapped,
+        sourceLabel: sourceLabel(compare.state.source, compareInput),
+        onSplit: compare.setSplit,
+        onView: compare.setView,
+      }
+    : null;
+
+  /**
+   * Filter ▸ Filter graph…: the node editor for a smart object's filtering.
+   * A layer that isn't a smart object is made one first, as for any smart filter.
+   */
+  const [graphPending, setGraphPending] = useState(false);
+  const openFilterGraph = (id?: string) => {
+    const el = id ? activeDesign.elements.find((e) => e.id === id) ?? null : selectedCount === 1 ? selected : null;
+    if (!el || filterTarget(el) === "none") return notify("info", el ? tr("app.nameHasNothingToFilter", { name: el.name }) : tr("app.selectOneLayerToOpenIts"));
+    setContextMenu(null);
+    if (el.type === "smart") {
+      if (transform) commitTransform();
+      if (crop) commitCrop();
+      return setDialog({ kind: "filterGraph", id: el.id });
+    }
+    if (convertSelectionToSmartObject([el.id])) {
+      notify("info", tr("app.nameIsNowASmartObject", { name: el.name }));
+      setGraphPending(true);
+    }
+  };
+  // Converted for its graph: open it once the smart object is there (and selected).
+  useEffect(() => {
+    if (!graphPending) return;
+    setGraphPending(false);
+    if (selectedCount === 1 && selected?.type === "smart") setDialog({ kind: "filterGraph", id: selected.id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graphPending]);
+  const graphLayer = typeof dialog === "object" && dialog?.kind === "filterGraph" ? activeDesign.elements.find((e) => e.id === dialog.id) : undefined;
+  const graphOpen = typeof dialog === "object" && dialog?.kind === "filterGraph";
+  // Its layer went away (undone, deleted, another document shown): the editor goes with it.
+  useEffect(() => {
+    if (graphOpen && graphLayer?.type !== "smart") setDialog(null);
+  }, [graphOpen, graphLayer]);
 
   const smart = useSmartFilters({
+    openGraph: openFilterGraph,
     design: activeDesign,
     selected,
     selectedCount,
@@ -3045,6 +3342,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const cmd: MenuCommands = {
     ...smart.commands,
+    filterGraph: () => openFilterGraph(),
     setColorMode,
     home: goHome,
     newProject: () => setNewProject({}),
@@ -3079,6 +3377,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     batch: () => setDialog("batch"),
     dataMerge: () => setDialog("dataMerge"),
     exportImage: () => openExport(),
+    quickExport,
     exportGif: openGifExport,
     saveProject,
     openProject: () => projectRef.current?.click(),
@@ -3100,6 +3399,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     },
     revealAll: () => void cropTool.revealAll(),
     imageSize: () => openSizeDialog("imageSize"),
+    imageTrace: openImageTrace,
     canvasSize: () => openSizeDialog("canvasSize"),
     clearCrop: () => patchSelectedImage((el) => clearCrop(el)),
     effects: () => effectTarget && openEffects(effectTarget.id),
@@ -3153,6 +3453,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     toggleAnnotations,
     toggleSlices,
     toggleProof,
+    toggleCompare: compare.toggle,
+    flipCompare: compare.flip,
+    compareWithoutSelected: () => compare.open({ kind: "withoutSelected" }),
     toggleGamutWarning,
     proofSetup: () => setDialog("proofSetup"),
     exportSlices,
@@ -3207,11 +3510,26 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     memory: openMemory,
     clearHistory: purgeHistory,
     setTool,
+    setMode: (next: EditMode) => changeMode(next),
+    motion: (command) => {
+      const ids = expandSelection(selectedIds, layerState);
+      if (command === "toggle") motion.toggle();
+      else if (command === "start") (motion.pause(), motion.seek(0));
+      else if (command === "end") (motion.pause(), motion.seek(motion.motion.duration));
+      else if (command === "back") motion.step(-1);
+      else if (command === "forward") motion.step(1);
+      else if (command === "loop") motion.setLoop(!motion.loop);
+      else if (command === "trimIn") motion.trim(ids, "in");
+      else if (command === "trimOut") motion.trim(ids, "out");
+      else setDialog("motionExport");
+    },
 
     selectAllPixels: sel.selectAll,
     deselectPixels: sel.deselect,
     reselect: sel.reselect,
-    inverse: sel.invert,
+    // In Quick Mask mode the mask is the selection: Inverse turns it over.
+    inverse: quickMask ? () => void invertQuickMask() : sel.invert,
+    toggleQuickMask,
     selectSubject: () => sel.selectSubject("new"),
     selectBackground: () => sel.selectSubject("new", true),
     selectSky: () => sel.selectByText(SKY_PROMPT, "new"),
@@ -3271,6 +3589,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   };
 
   const menuCtx: MenuContext = {
+    mode,
+    motion: { playing: motion.playing, loop: motion.loop },
     learningAids: helpPrefs.aids,
     batchRunning: batchRun?.status === "running",
     selectedIds,
@@ -3298,6 +3618,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     tool,
     cmd,
     hasPixelSelection: sel.hasSelection,
+    quickMask: !!quickMask,
+    compareOn: compare.state.on,
     canReselect: sel.canReselect,
     aiCan: ai.can,
     maskTarget: maskLayer?.id ?? null,
@@ -3336,7 +3658,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   } | null>(null);
   useEffect(() => {
     if (!pendingMenu) return;
-    const actions =
+    const allActions =
       pendingMenu.target === "transform"
         ? buildTransformMenu(menuCtx)
         : pendingMenu.target === "layer"
@@ -3344,6 +3666,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           : pendingMenu.target === "mask"
             ? buildMaskMenu(menuCtx)
             : buildCanvasMenu(menuCtx);
+    const actions = forMode(allActions, mode);
     const picker = layerPickerItems(
       (pendingMenu.hits ?? [])
         .map((id) => activeDesign.elements.find((e) => e.id === id))
@@ -3464,6 +3787,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** Run a keyboard action. False when it doesn't apply right now, so the next action on the same keys can. */
   const runShortcut = (id: string): boolean => {
+    // Motion mode keeps to its own keys: nothing of pixels, paths or the other modes' tools.
+    if (motionMode && !motionShortcut(id)) return false;
     const bracket = (dir: 1 | -1, hardness: boolean): boolean => {
       if (tool === "quick-select" || tool === "remove") {
         if (hardness) return false;
@@ -3577,7 +3902,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       case "select.reselect":
         return run(sel.reselect);
       case "select.inverse":
-        return run(sel.invert);
+        return run(cmd.inverse);
+      case "select.quickMask":
+        return run(toggleQuickMask);
       case "select.refine":
         return run(() => void sel.openRefine());
       case "select.colorRange":
@@ -3630,6 +3957,16 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(() => togglePanel("info"));
       case "view.proofColors":
         return run(cmd.toggleProof);
+      case "mode.motion":
+      case "mode.pixel":
+      case "mode.vector":
+      case "mode.retouch":
+      case "mode.all":
+        return run(() => cmd.setMode(id.slice(5) as EditMode));
+      case "view.compare":
+        return run(cmd.toggleCompare);
+      case "view.compareFlip":
+        return run(cmd.flipCompare);
       case "view.gamutWarning":
         return run(cmd.toggleGamutWarning);
       case "file.printAnnotations":
@@ -3798,7 +4135,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const dataElsewhere = state.print.data && !runData ? state.designs.find((d) => d.id === state.print.data?.designId) : undefined;
 
   /** What the tool in hand does, for the status bar and the Info panel. */
-  const hint = transform
+  const hint = motionMode
+    ? tr("app.motionHint")
+    : transform
     ? transform.contentAware
       ? tr("contentAwareScale.hint")
       : transform.mode === "warp"
@@ -3810,6 +4149,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     ? tr("app.straightenDragALineAlongSomething")
     : cropTool.canvas && cropTool.changed
     ? tr("app.cropDragTheHandlesOrInside", { deletePixels: ws.toolDefaults.crop.deletePixels })
+    : compare.state.on && compare.before && compare.state.view !== "after"
+      ? compare.state.view === "before"
+        ? tr("app.compareShowingTheLabelAsItWas", { flip: shortcutLabel("view.compareFlip", keymap) ?? "" })
+        : tr("app.compareDragTheDivider", { flip: shortcutLabel("view.compareFlip", keymap) ?? "", toggle: shortcutLabel("view.compare", keymap) ?? "" })
+    : quickMask && channels.targetAlpha?.id === quickMask.id
+      ? tr("app.quickMaskPaintWhiteToAdd", { shortcut: shortcutLabel("select.quickMask", keymap) ?? "" })
     : channels.targetAlpha && PAINT_TOOLS.includes(effectiveTool)
       ? tr("app.paintingOnTheNameChannelWhite", { name: channels.targetAlpha.name })
     : heldChannels && PAINT_TOOLS.includes(effectiveTool) && !maskLayer
@@ -3885,13 +4230,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   : patchElement(eid, { name })
               }
               onMove={moveLayers}
+              dragOut={dragOut}
               onContextMenu={(e, eid) => {
                 e.preventDefault();
                 if (!selectedIds.includes(eid)) setSelection([eid]);
                 setPendingMenu({ x: e.clientX, y: e.clientY, target: "layer" });
               }}
               onGroup={groupSelected}
-              onNewPixelLayer={() => void newPixelLayer()}
+              // A pixel layer is for painting: Vector leaves the button out (Layer ▸ New layer still has it in All tools).
+              onNewPixelLayer={toolInMode("brush", mode) ? () => void newPixelLayer() : undefined}
               onNewAdjustment={(e) => openContextMenu(e, fillOrAdjustmentItems(cmd), tr("common.newFillOrAdjustmentLayer"))}
               onDelete={deleteSelection}
               onEffectToggle={toggleEffect}
@@ -3913,6 +4260,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onAddMask={addMaskQuick}
               onBlendingOptions={() => openLayerStyle()}
               {...smart.layerListProps}
+              onOpenGraph={openFilterGraph}
               onEffectContextMenu={(e, eid, fxId) => {
                 const el = activeDesign.elements.find((x) => x.id === eid);
                 const fx = el && supportsEffects(el) ? el.effects?.find((f) => f.id === fxId) : undefined;
@@ -4184,6 +4532,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               canUndo={canUndo}
               canRedo={canRedo}
               onJump={jumpToStep}
+              onCompare={(id) => compare.open({ kind: "history", id })}
               onUndo={cmd.undo}
               onRedo={cmd.redo}
               onClear={() => {
@@ -4404,8 +4753,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 onSwap: () => setBrush({ color: brush.secondaryColor, secondaryColor: brush.color }),
                 onReset: () => setBrush({ color: "#000000", secondaryColor: "#ffffff" }),
               }}
+              // Quick Mask is selection work: offered where the selection tools are (and while it is on, anywhere).
+              quickMask={quickMask || toolInMode("marquee-rect", mode) ? { on: !!quickMask, onToggle: toggleQuickMask } : undefined}
               onSelect={setTool}
               side={ws.toolbarSide}
+              mode={mode}
+              onMode={changeMode}
               onStripMenu={(e) => openContextMenu(e, toolbarStripMenu(menuCtx), tr("common.tools"))}
               onContextMenu={(e, t) =>
                 openContextMenu(
@@ -4427,6 +4780,213 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               }
             />
   ) : null;
+
+  /** The canvas and what floats over it: the editor's middle, and Motion mode's preview. */
+  const canvasArea = (
+            <div data-tour="canvas" className="relative min-h-0 flex-1">
+              <Canvas
+                // Motion mode shows the design as it is at the playhead.
+                design={motionMode ? motion.pose(gradientTool.applyPreview(smart.applyPreview(canvasDesign))) : gradientTool.applyPreview(smart.applyPreview(canvasDesign))}
+                playback={motionMode && motion.live ? { clock: motion.clock, design: activeDesign, onPress: motion.pause } : null}
+                gradient={{ line: gradientTool.line, onDrag: gradientTool.onDrag, onCancel: gradientTool.onCancel }}
+                previewNumber={state.print.startNumber}
+                highlightId={
+                  (findOpen && findMark?.designId === activeDesign.id ? findMark.elementId : null) ??
+                  (linkMark?.designId === activeDesign.id ? linkMark.elementId : null)
+                }
+                selectedIds={selectedIds}
+                scale={scale}
+                showGrid={showGrid}
+                snap={snap}
+                fontsReady={fontsReady}
+                tool={effectiveTool}
+                viewportRef={viewportRef}
+                crop={crop}
+                onCropChange={(next) => crop && setCrop({ ...crop, crop: next })}
+                onSelect={selectElement}
+                onSetSelection={setSelection}
+                // …and what is moved there goes to the keyframe at the playhead, where the property is animated.
+                onPatch={motionMode ? motion.patchLayers : patchElements}
+                onCreate={(type, rect, at) => createLayer(type, rect, at)}
+                makeDraft={makeDraft}
+                drawLine={ws.toolDefaults.shape.kind === "line"}
+                onEditElement={editElement}
+                onStartCrop={startCrop}
+                onZoomStep={(direction, x, y) => stepZoom(zoomOutMode ? (-direction as 1 | -1) : direction, x, y)}
+                onZoomBy={zoomBy}
+                onContextMenu={(e, id, hits) => {
+                  // On an underlined word: what to do about its spelling.
+                  const misspelt = spellingIssueAt(e.clientX, e.clientY);
+                  if (misspelt) return void spellingMenu(e, misspelt);
+                  setPendingMenu({ x: e.clientX, y: e.clientY, target: id ? "layer" : "canvas", hits });
+                }}
+                onDropFiles={(files, at, targetId) => void placeFiles(files, at, targetId)}
+                dragOut={dragOut}
+                compare={canvasCompare}
+                moveOptions={moveTool}
+                transform={transform}
+                onTransformChange={changeTransform}
+                onTransformMenu={(e) => setPendingMenu({ x: e.clientX, y: e.clientY, target: "transform" })}
+                brush={paintBrush}
+                onBeginPaint={beginPaint}
+                onCommitPaint={commitPaint}
+                canvasCrop={cropTool.canvas}
+                viewFilter={viewFilterCss(channels.view.shown)}
+                channelOverlays={channelOverlays}
+                proof={colorManaged ? { table: color.table, proof: ws.color.proof, gamut: ws.color.gamutWarning, warning: ws.color.warningColor } : null}
+                selection={{
+                  outline: sel.outline,
+                  grid: { width: sel.size.width, height: sel.size.height },
+                  busy: !!sel.busy,
+                  refine: sel.refine
+                    ? { selection: sel.refine.preview, view: sel.refine.view, opacity: sel.refine.opacity }
+                    : sel.colorRange
+                      ? { selection: sel.colorRange.preview, view: sel.colorRange.view, opacity: sel.colorRange.opacity }
+                      : null,
+                }}
+                selectOptions={{
+                  mode: ws.toolDefaults.select.mode,
+                  size: ws.toolDefaults.select.size,
+                  removeSize: ws.toolDefaults.select.removeSize,
+                }}
+                onSelectionGesture={(g) => void sel.handleGesture(g)}
+                onRemoveStroke={(points, diameterMm) => void gen.remove({ points, diameterMm })}
+                onBucket={(at) => void fills.bucket(at)}
+                retouch={{
+                  clone: ws.toolDefaults.clone,
+                  heal: ws.toolDefaults.heal,
+                  toning: ws.toolDefaults.toning,
+                  clip: (target) => (sel.hasSelection && sel.selection ? selectionCoverage(target, sel.selection) : null),
+                  notify,
+                }}
+                paths={canvasPaths}
+                guides={{
+                  prefs: ws.guides,
+                  preview: guidePreview,
+                  onChange: setGuides,
+                  onShow: () => setGuidePrefs({ showGuides: true }),
+                  onEdit: (id) => setDialog({ kind: "newGuide", editId: id }),
+                  onGuideMenu: (e, id) => openContextMenu(e, guideMenuItems(menuCtx, id), tr("app.guide")),
+                  onRulerMenu: (e) => openContextMenu(e, rulerMenuItems(menuCtx), tr("common.rulers")),
+                }}
+                colorRange={sel.colorRange ? { eyedropper: sel.colorRange.eyedropper, onSample: sel.sampleColorRange } : null}
+                slices={{
+                  data: designSlices,
+                  show: ws.slices.show,
+                  selected: sliceSelected,
+                  onSelect: setSlicePick,
+                  onChange: setSlices,
+                  onMenu: (e, id) => openContextMenu(e, sliceMenuItems(menuCtx, id), tr("app.slice")),
+                }}
+                annotations={{
+                  data: annotations,
+                  show: ws.annotations.show,
+                  selected: annotationSelected,
+                  onSelect: setAnnotationPick,
+                  onChange: setAnnotations,
+                  onMenu: (e, ref) => openContextMenu(e, annotationMenuItems(menuCtx, ref), tr("app.annotation")),
+                }}
+              />
+              {/* What is rendering in the background, over a corner of the canvas — never over a panel. */}
+              <ActivityIndicator />
+              {sel.refine && (
+                <SelectAndMaskPanel
+                  session={sel.refine}
+                  canMatte={ai.can("matte")}
+                  busy={!!sel.busy || !!ai.job}
+                  hasLayer={selectedCount === 1 && !!selected}
+                  onChange={sel.patchRefine}
+                  onRefineHair={() => void sel.refineHair()}
+                  onCancel={() => sel.closeRefine(false)}
+                  onApply={(output) => void finishRefine(output)}
+                />
+              )}
+              {sel.colorRange && (
+                <ColorRangePanel
+                  session={sel.colorRange}
+                  labelMm={{ width: activeDesign.width, height: activeDesign.height }}
+                  sampleAll={ws.toolDefaults.select.sampleAll || !(selectedCount === 1 && (selected?.type === "image" || selected?.type === "raster"))}
+                  onChange={sel.patchColorRange}
+                  onSample={sel.sampleColorRange}
+                  onRemoveSample={sel.removeColorSample}
+                  onCancel={() => sel.closeColorRange(false)}
+                  onOk={() => sel.closeColorRange(true)}
+                />
+              )}
+              {designs.recording && recordTarget.current && (
+                <div
+                  role="status"
+                  aria-label={tr("app.recordingAnAction")}
+                  className="pointer-events-auto absolute left-3 top-3 z-30 flex items-center gap-1.5 rounded-[10px] border border-[var(--danger)] bg-[var(--surface)] py-1 pl-2.5 pr-1 shadow-2xl"
+                >
+                  <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-[var(--danger)]" />
+                  <span className="text-[11px] font-medium text-[var(--text)]">
+                    {tr("app.recordingNameCountStepSteps", { name: recordTarget.current.name, count: liveSteps.length })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => stopRecording(true)}
+                    className="inline-flex h-6 items-center gap-1 rounded-[6px] bg-[var(--accent)] px-2 text-[11px] font-medium text-[var(--accent-text)] hover:brightness-110"
+                  >
+                    <Icon name="stop" size={9} /> {tr("app.stop")}
+                  </button>
+                </div>
+              )}
+              {selectedCount === 1 && selected && isLinked(selected) && !transform && !crop && (() => {
+                const family = linkFamily(state.designs, selected.linkId);
+                const at = family.findIndex((m) => m.designId === activeDesign.id && m.elementId === selected.id);
+                return (
+                  <LinkedLayerBar
+                    index={Math.max(at, 0)}
+                    total={family.length}
+                    designName={activeDesign.name}
+                    sync={linkPrefs.sync}
+                    geometry={linkPrefs.geometry}
+                    onStep={stepLinkedLayer}
+                    onSync={(sync) => setLinkPrefs({ sync })}
+                    onGeometry={(geometry) => setLinkPrefs({ geometry })}
+                    onUnlink={unlinkSelected}
+                  />
+                );
+              })()}
+              {compare.state.on && (
+                <CompareBar compare={compare} groups={compareGroups} shortcuts={{ flip: shortcutLabel("view.compareFlip", keymap), toggle: shortcutLabel("view.compare", keymap) }} />
+              )}
+              {!sel.refine && !sel.colorRange && !motionMode && (
+                <TaskBar
+                  ai={ai}
+                  hasSelection={sel.hasSelection}
+                  busy={sel.busy ?? fills.busy}
+                  selected={selectedCount === 1 ? selected : null}
+                  onFillDialog={() => openFill()}
+                  onContentAwareFill={() => openFill("content-aware")}
+                  onFill={(prompt) => void gen.fill(prompt, "fill")}
+                  onRemove={() => void gen.remove()}
+                  onRefine={() => void sel.openRefine()}
+                  onInvert={sel.invert}
+                  onMask={() => void addMask("reveal-selection")}
+                  onDeselect={sel.deselect}
+                  onQuickMask={enterQuickMask}
+                  quickMask={
+                    quickMask
+                      ? {
+                          tint: quickTint,
+                          onTint: (quickMaskTint) => setToolDefaults("select", { quickMaskTint }),
+                          onInvert: () => void invertQuickMask(),
+                          onDone: () => void leaveQuickMask(),
+                          shortcut: shortcutLabel("select.quickMask", keymap),
+                        }
+                      : undefined
+                  }
+                  onSelectSubject={() => sel.selectSubject("new")}
+                  onRemoveBackground={() => selectedPixelLayer && void gen.removeBackground(selectedPixelLayer)}
+                  onImageTrace={mode === "vector" || mode === "pixel" ? openImageTrace : undefined}
+                  onSimilar={() => selectedPixelLayer && void gen.similar(selectedPixelLayer)}
+                  onExpand={() => selected?.type === "image" && setDialog({ kind: "expand", id: selected.id })}
+                />
+              )}
+            </div>
+  );
 
   return (
     <GamutContext.Provider value={colorManaged ? color.check : null}>
@@ -4517,6 +5077,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             <Icon name="home" />
           </button>
           <MenuBar menus={buildMenuBar(menuCtx)} />
+          <ModeSwitcher mode={mode} onMode={changeMode} />
 
           <div className="ml-auto flex items-center gap-1">
             <button
@@ -4562,7 +5123,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         </header>
         )}
 
-        {ws.showOptionsBar && !bare && (
+        {ws.showOptionsBar && !bare && !motionMode && (
           <OptionsBar
             overflow={ws.optionsBarOverflow}
             onBarMenu={(e) => openContextMenu(e, optionsBarMenu(menuCtx), tr("app.toolOptionsBar"))}
@@ -4714,6 +5275,31 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         )}
 
         <div className="flex min-h-0 flex-1">
+          {motionMode && !bare ? (
+            <MotionWorkspace
+              design={activeDesign}
+              shown={motion.pose(activeDesign)}
+              api={motion}
+              selectedIds={selectedIds}
+              onSelect={(id, additive) => selectElement(id, additive ? "toggle" : "replace")}
+              preview={canvasArea}
+              layers={panelBody("layers").content}
+              compositions={documents}
+              media={motionMedia}
+              onOpenComposition={selectDesign}
+              onNewComposition={(e) => openContextMenu(e, newDesignItems(menuCtx), tr("app.newComposition"))}
+              onImport={cmd.placeEmbedded}
+              onAddMedia={addMotionMedia}
+              onAddLayer={(type) => cmd.addLayer(type)}
+              tool={tool}
+              onTool={setTool}
+              onFit={() => setZoom(0)}
+              onExport={() => cmd.motion("export")}
+              onMenu={openContextMenu}
+              keysLive={!dialog && !newProject && !homeSettings && !smart.dialogOpen && !playing}
+            />
+          ) : (
+            <>
           {ws.toolbarSide === "left" && toolbar}
           {panelLayout.left}
 
@@ -4728,194 +5314,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 newMenu={newDesignItems(menuCtx)}
               />
             )}
-            <div data-tour="canvas" className="relative min-h-0 flex-1">
-              <Canvas
-                design={gradientTool.applyPreview(smart.applyPreview(canvasDesign))}
-                gradient={{ line: gradientTool.line, onDrag: gradientTool.onDrag, onCancel: gradientTool.onCancel }}
-                previewNumber={state.print.startNumber}
-                highlightId={
-                  (findOpen && findMark?.designId === activeDesign.id ? findMark.elementId : null) ??
-                  (linkMark?.designId === activeDesign.id ? linkMark.elementId : null)
-                }
-                selectedIds={selectedIds}
-                scale={scale}
-                showGrid={showGrid}
-                snap={snap}
-                fontsReady={fontsReady}
-                tool={effectiveTool}
-                viewportRef={viewportRef}
-                crop={crop}
-                onCropChange={(next) => crop && setCrop({ ...crop, crop: next })}
-                onSelect={selectElement}
-                onSetSelection={setSelection}
-                onPatch={patchElements}
-                onCreate={(type, rect, at) => createLayer(type, rect, at)}
-                makeDraft={makeDraft}
-                drawLine={ws.toolDefaults.shape.kind === "line"}
-                onEditElement={editElement}
-                onStartCrop={startCrop}
-                onZoomStep={(direction, x, y) => stepZoom(zoomOutMode ? (-direction as 1 | -1) : direction, x, y)}
-                onZoomBy={zoomBy}
-                onContextMenu={(e, id, hits) => {
-                  // On an underlined word: what to do about its spelling.
-                  const misspelt = spellingIssueAt(e.clientX, e.clientY);
-                  if (misspelt) return void spellingMenu(e, misspelt);
-                  setPendingMenu({ x: e.clientX, y: e.clientY, target: id ? "layer" : "canvas", hits });
-                }}
-                onDropFiles={(files, at, targetId) => void placeFiles(files, at, targetId)}
-                moveOptions={moveTool}
-                transform={transform}
-                onTransformChange={changeTransform}
-                onTransformMenu={(e) => setPendingMenu({ x: e.clientX, y: e.clientY, target: "transform" })}
-                brush={paintBrush}
-                onBeginPaint={beginPaint}
-                onCommitPaint={commitPaint}
-                canvasCrop={cropTool.canvas}
-                viewFilter={viewFilterCss(channels.view.shown)}
-                channelOverlays={channelOverlays}
-                proof={colorManaged ? { table: color.table, proof: ws.color.proof, gamut: ws.color.gamutWarning, warning: ws.color.warningColor } : null}
-                selection={{
-                  outline: sel.outline,
-                  grid: { width: sel.size.width, height: sel.size.height },
-                  busy: !!sel.busy,
-                  refine: sel.refine
-                    ? { selection: sel.refine.preview, view: sel.refine.view, opacity: sel.refine.opacity }
-                    : sel.colorRange
-                      ? { selection: sel.colorRange.preview, view: sel.colorRange.view, opacity: sel.colorRange.opacity }
-                      : null,
-                }}
-                selectOptions={{
-                  mode: ws.toolDefaults.select.mode,
-                  size: ws.toolDefaults.select.size,
-                  removeSize: ws.toolDefaults.select.removeSize,
-                }}
-                onSelectionGesture={(g) => void sel.handleGesture(g)}
-                onRemoveStroke={(points, diameterMm) => void gen.remove({ points, diameterMm })}
-                onBucket={(at) => void fills.bucket(at)}
-                retouch={{
-                  clone: ws.toolDefaults.clone,
-                  heal: ws.toolDefaults.heal,
-                  toning: ws.toolDefaults.toning,
-                  clip: (target) => (sel.hasSelection && sel.selection ? selectionCoverage(target, sel.selection) : null),
-                  notify,
-                }}
-                paths={canvasPaths}
-                guides={{
-                  prefs: ws.guides,
-                  preview: guidePreview,
-                  onChange: setGuides,
-                  onShow: () => setGuidePrefs({ showGuides: true }),
-                  onEdit: (id) => setDialog({ kind: "newGuide", editId: id }),
-                  onGuideMenu: (e, id) => openContextMenu(e, guideMenuItems(menuCtx, id), tr("app.guide")),
-                  onRulerMenu: (e) => openContextMenu(e, rulerMenuItems(menuCtx), tr("common.rulers")),
-                }}
-                colorRange={sel.colorRange ? { eyedropper: sel.colorRange.eyedropper, onSample: sel.sampleColorRange } : null}
-                slices={{
-                  data: designSlices,
-                  show: ws.slices.show,
-                  selected: sliceSelected,
-                  onSelect: setSlicePick,
-                  onChange: setSlices,
-                  onMenu: (e, id) => openContextMenu(e, sliceMenuItems(menuCtx, id), tr("app.slice")),
-                }}
-                annotations={{
-                  data: annotations,
-                  show: ws.annotations.show,
-                  selected: annotationSelected,
-                  onSelect: setAnnotationPick,
-                  onChange: setAnnotations,
-                  onMenu: (e, ref) => openContextMenu(e, annotationMenuItems(menuCtx, ref), tr("app.annotation")),
-                }}
-              />
-              {/* What is rendering in the background, over a corner of the canvas — never over a panel. */}
-              <ActivityIndicator />
-              {sel.refine && (
-                <SelectAndMaskPanel
-                  session={sel.refine}
-                  canMatte={ai.can("matte")}
-                  busy={!!sel.busy || !!ai.job}
-                  hasLayer={selectedCount === 1 && !!selected}
-                  onChange={sel.patchRefine}
-                  onRefineHair={() => void sel.refineHair()}
-                  onCancel={() => sel.closeRefine(false)}
-                  onApply={(output) => void finishRefine(output)}
-                />
-              )}
-              {sel.colorRange && (
-                <ColorRangePanel
-                  session={sel.colorRange}
-                  labelMm={{ width: activeDesign.width, height: activeDesign.height }}
-                  sampleAll={ws.toolDefaults.select.sampleAll || !(selectedCount === 1 && (selected?.type === "image" || selected?.type === "raster"))}
-                  onChange={sel.patchColorRange}
-                  onSample={sel.sampleColorRange}
-                  onRemoveSample={sel.removeColorSample}
-                  onCancel={() => sel.closeColorRange(false)}
-                  onOk={() => sel.closeColorRange(true)}
-                />
-              )}
-              {designs.recording && recordTarget.current && (
-                <div
-                  role="status"
-                  aria-label={tr("app.recordingAnAction")}
-                  className="pointer-events-auto absolute left-3 top-3 z-30 flex items-center gap-1.5 rounded-[10px] border border-[var(--danger)] bg-[var(--surface)] py-1 pl-2.5 pr-1 shadow-2xl"
-                >
-                  <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-[var(--danger)]" />
-                  <span className="text-[11px] font-medium text-[var(--text)]">
-                    {tr("app.recordingNameCountStepSteps", { name: recordTarget.current.name, count: liveSteps.length })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => stopRecording(true)}
-                    className="inline-flex h-6 items-center gap-1 rounded-[6px] bg-[var(--accent)] px-2 text-[11px] font-medium text-[var(--accent-text)] hover:brightness-110"
-                  >
-                    <Icon name="stop" size={9} /> {tr("app.stop")}
-                  </button>
-                </div>
-              )}
-              {selectedCount === 1 && selected && isLinked(selected) && !transform && !crop && (() => {
-                const family = linkFamily(state.designs, selected.linkId);
-                const at = family.findIndex((m) => m.designId === activeDesign.id && m.elementId === selected.id);
-                return (
-                  <LinkedLayerBar
-                    index={Math.max(at, 0)}
-                    total={family.length}
-                    designName={activeDesign.name}
-                    sync={linkPrefs.sync}
-                    geometry={linkPrefs.geometry}
-                    onStep={stepLinkedLayer}
-                    onSync={(sync) => setLinkPrefs({ sync })}
-                    onGeometry={(geometry) => setLinkPrefs({ geometry })}
-                    onUnlink={unlinkSelected}
-                  />
-                );
-              })()}
-              {!sel.refine && !sel.colorRange && (
-                <TaskBar
-                  ai={ai}
-                  hasSelection={sel.hasSelection}
-                  busy={sel.busy ?? fills.busy}
-                  selected={selectedCount === 1 ? selected : null}
-                  onFillDialog={() => openFill()}
-                  onContentAwareFill={() => openFill("content-aware")}
-                  onFill={(prompt) => void gen.fill(prompt, "fill")}
-                  onRemove={() => void gen.remove()}
-                  onRefine={() => void sel.openRefine()}
-                  onInvert={sel.invert}
-                  onMask={() => void addMask("reveal-selection")}
-                  onDeselect={sel.deselect}
-                  onSelectSubject={() => sel.selectSubject("new")}
-                  onRemoveBackground={() => selectedPixelLayer && void gen.removeBackground(selectedPixelLayer)}
-                  onSimilar={() => selectedPixelLayer && void gen.similar(selectedPixelLayer)}
-                  onExpand={() => selected?.type === "image" && setDialog({ kind: "expand", id: selected.id })}
-                />
-              )}
-            </div>
+            {canvasArea}
           </main>
 
           {panelLayout.right}
           {ws.toolbarSide === "right" && toolbar}
+            </>
+          )}
         </div>
-        {panelLayout.floating}
+        {!(motionMode && !bare) && panelLayout.floating}
 
         {ws.showStatusBar && !bare && (
           <StatusBar
@@ -5015,7 +5422,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
         {dialog === "help" && (
           <HelpIndexDialog
-            entries={buildHelpIndex({ menus: buildMenuBar(menuCtx), keymap, setTool })}
+            entries={buildHelpIndex({ menus: buildMenuBar({ ...menuCtx, mode: "all" }), keymap, setTool })}
             onClose={() => setDialog(null)}
             onShow={(id) => startTour(id)}
             onTour={() => startTour()}
@@ -5030,6 +5437,17 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               startTour();
             }}
             onDismiss={() => setTourInvite(false)}
+          />
+        )}
+        {adjustmentDialogLayer && view === "editor" && (
+          <NewAdjustmentDialog
+            key={adjustmentDialogLayer.id}
+            layer={adjustmentDialogLayer}
+            onChange={(adjustment) => patchElement(adjustmentDialogLayer.id, { adjustment } as Partial<LabelElement>)}
+            onClipChange={(clip) => patchElement(adjustmentDialogLayer.id, { clip: clip || undefined } as Partial<LabelElement>)}
+            onSampleBelow={() => sampleBelow(adjustmentDialogLayer.id)}
+            onOk={() => closeAdjustmentDialog(true)}
+            onCancel={() => closeAdjustmentDialog(false)}
           />
         )}
         {gradientWindow && view === "editor" && (
@@ -5225,6 +5643,38 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             onClose={() => setDialog(null)}
           />
         )}
+        {typeof dialog === "object" &&
+          dialog?.kind === "imageTrace" &&
+          (() => {
+            const el = activeDesign.elements.find((e) => e.id === dialog.id);
+            if (!el) return null;
+            return (
+              <ImageTraceDialog
+                key={el.id}
+                name={el.name}
+                source={traceSrc?.id === el.id ? traceSrc.px : undefined}
+                onApply={(layers, options) => applyImageTrace(el.id, layers, options)}
+                onClose={() => setDialog(null)}
+              />
+            );
+          })()}
+        {graphOpen && graphLayer?.type === "smart" && (
+          <FilterGraphEditor
+            key={graphLayer.id}
+            element={graphLayer}
+            design={activeDesign}
+            number={state.print.startNumber}
+            selection={sel.hasSelection ? sel.selection : null}
+            hidden={smart.dialogOpen}
+            onChange={(patch, key, label) => updateElement(graphLayer.id, () => patch as Partial<LabelElement>, key, label)}
+            onEditFilter={(nodeId, settings, input, done) => smart.editNodeFilter(graphLayer.id, nodeId, settings, input, done)}
+            onUndo={undo}
+            onRedo={redo}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {typeof dialog === "object" && dialog?.kind === "fill" && (
           <FillDialog
             initial={dialog.contents ? { ...fillSettings, contents: dialog.contents } : fillSettings}
@@ -5243,6 +5693,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             onClose={() => setDialog(null)}
           />
         )}
+        {dialog === "motionExport" && <MotionExportDialog design={activeDesign} number={state.print.startNumber} onClose={() => setDialog(null)} notify={notify} />}
         {dialog === "definePattern" && (
           <DefinePatternDialog
             hasSelection={sel.hasSelection}

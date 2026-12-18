@@ -16,6 +16,11 @@ import {
   toggleEye,
   viewFilterId,
   viewMatrix,
+  quickMaskOf,
+  selectQuickMask,
+  filmFilterId,
+  SELECTED_FILTER_ID,
+  OVERLAY_FILTER_ID,
 } from "./channels";
 
 const img = (...pixels: [number, number, number, number][]): Rgba => ({
@@ -161,5 +166,34 @@ describe("alpha channels on a design", () => {
     expect(out[1].id).not.toBe("a");
     expect(out[1].name).toBe("Alpha");
     expect(normalizeChannels(undefined)).toEqual([]);
+  });
+
+  it("keeps a design's Quick Mask, and only one", () => {
+    const out = normalizeChannels([
+      { id: "a", name: "Sky", src: PNG, pxWidth: 10, pxHeight: 5 },
+      { id: "q", name: "Quick Mask", src: PNG, pxWidth: 10, pxHeight: 5, quick: true },
+      { id: "r", name: "Quick Mask", src: PNG, pxWidth: 10, pxHeight: 5, quick: true },
+      { id: "s", name: "Odd", src: PNG, pxWidth: 10, pxHeight: 5, quick: "yes" },
+    ]);
+    expect(out.map((c) => !!c.quick)).toEqual([false, true, false, false]);
+    expect(quickMaskOf(out)?.id).toBe("q");
+    expect(quickMaskOf(out.slice(0, 1))).toBeNull();
+  });
+});
+
+describe("Quick Mask", () => {
+  it("shows the label in colour under the mask, and sends edits to the mask", () => {
+    const v = selectQuickMask("q");
+    expect(v).toEqual({ shown: ["r", "g", "b"], alphaShown: ["q"], target: { kind: "alpha", id: "q" } });
+    // Edits reach every colour channel of nothing: they go to the mask.
+    expect(colorRestriction(v)).toBeNull();
+    // Leaving the mode removes the channel: the view is the ordinary one again.
+    expect(pruneView(v, [])).toEqual(DEFAULT_CHANNEL_VIEW);
+  });
+
+  it("draws its film over the selected areas, or the masked ones", () => {
+    expect(filmFilterId("selected")).toBe(SELECTED_FILTER_ID);
+    expect(filmFilterId("overlay")).toBe(OVERLAY_FILTER_ID);
+    expect(filmFilterId("gray")).toBeNull();
   });
 });

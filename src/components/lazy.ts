@@ -19,6 +19,8 @@ export const MemoryDialog = lazyComponent(() => import("./MemoryDialog").then((m
 export const ModelManagerDialog = lazyComponent(() => import("./ModelManagerDialog").then((m) => m.default));
 export const NewProjectDialog = lazyComponent(() => import("./NewProjectDialog").then((m) => m.default));
 export const HomeSettingsDialog = lazyComponent(() => import("./HomeSettingsDialog").then((m) => m.default));
+export const FilterGraphEditor = lazyComponent(() => import("./FilterGraphEditor").then((m) => m.default));
+export const ImageTraceDialog = lazyComponent(() => import("./ImageTraceDialog").then((m) => m.default));
 export const AdjustmentEditor = lazyComponent(() => import("./AdjustmentEditor").then((m) => m.default));
 export const DataMergeDialog = lazyComponent(() => import("./DataMergeDialog").then((m) => m.default));
 export const ImageSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.ImageSizeDialog));

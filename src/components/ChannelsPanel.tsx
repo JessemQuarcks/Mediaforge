@@ -8,7 +8,7 @@
 import { memo, useEffect, useState } from "react";
 import type { AlphaChannel, LabelDesign } from "../types";
 import type { ChannelView, ColorChannel, EyeKey } from "../lib/channels/channels";
-import { COLOR_CHANNELS, COLOR_CHANNEL_NAMES, OVERLAY_FILTER_ID, VIEW_FILTER_SETS, viewFilterCss, viewFilterId, viewMatrix } from "../lib/channels/channels";
+import { COLOR_CHANNELS, COLOR_CHANNEL_NAMES, OVERLAY_FILTER_ID, SELECTED_FILTER_ID, VIEW_FILTER_SETS, viewFilterCss, viewFilterId, viewMatrix } from "../lib/channels/channels";
 import type { ChannelSource } from "../lib/channels/useChannels";
 import type { SelectionMode } from "../lib/selection/mask";
 import { modeFromModifiers } from "../lib/selection/mask";
@@ -34,6 +34,10 @@ export const ChannelFilters = () => (
       {/* Kept to the picture's own box: a filter's default region reaches past it, and the film would too. */}
       <filter id={OVERLAY_FILTER_ID} x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB">
         <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 0  0 0 0 0 0  -0.5 0 0 0 0.5" />
+      </filter>
+      {/* The other way round: the film over its light (selected) parts. */}
+      <filter id={SELECTED_FILTER_ID} x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB">
+        <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 0  0 0 0 0 0  0.5 0 0 0 0" />
       </filter>
     </defs>
   </svg>

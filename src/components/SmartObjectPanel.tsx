@@ -26,6 +26,8 @@ export interface SmartPanelActions {
   onEditFilter: (filterId: string) => void;
   onToggleFilter: (filterId: string | null) => void;
   onRemoveFilter: (filterId: string) => void;
+  /** Open the layer's filter graph. */
+  onOpenGraph?: () => void;
 }
 
 const fmt = (mm: number, unit: LabelDesign["unit"]) => (unit === "cm" ? `${fixed((mm / 10), 2)} cm` : `${fixed(mm, 1)} mm`);
@@ -101,7 +103,13 @@ const SmartObjectPanel = ({ design, element, actions }: { design: LabelDesign; e
             </button>
           )}
         </div>
-        {filters.length === 0 ? (
+        {element.graph ? (
+          // The filtering is a graph: one way in, in place of the list.
+          <div className="flex flex-col gap-1.5">
+            <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">{tr("smartObjectPanel.thisLayersFilteringIsAGraph", { count: element.graph.nodes.length })}</p>
+            {actions.onOpenGraph && <Button onClick={actions.onOpenGraph}>{tr("smartObjectPanel.openFilterGraph")}</Button>}
+          </div>
+        ) : filters.length === 0 ? (
           <p className="text-[10.5px] leading-relaxed text-[var(--text-faint)]">
             {tr("smartObjectPanel.noneYetFiltersAddedToA")}
           </p>

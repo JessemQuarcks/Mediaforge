@@ -70,6 +70,9 @@ beforeEach(() => {
   // The app opens on its Home screen. Editor tests start in the editor, as a
   // user who switched Home off at start-up would; Home's own tests turn it on.
   localStorage.setItem("label-number-generator:home:v1", JSON.stringify({ showOnStartup: false }));
+  // And they describe the editor with every tool and menu entry to hand: in All tools mode. The modes
+  // themselves (lib/modes) start a fresh workspace in Vector, and have their own tests.
+  localStorage.setItem("label-number-generator:workspace:v1", JSON.stringify({ mode: "all" }));
   vi.stubGlobal(
     "fetch",
     vi.fn(() => Promise.reject(new TypeError("No network in tests")))

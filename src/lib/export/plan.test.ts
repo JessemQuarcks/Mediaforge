@@ -98,6 +98,12 @@ describe("selectionKind", () => {
     // A selection with nothing in it is no selection.
     expect(selectionKind(job({ layerIds: ["a"], selection: boxSelection(0, 0, 0, 0) }))).toBe("layers");
   });
+
+  it("is the layers of a quick export, whatever pixels are selected", () => {
+    const only = { name: "Logo", kind: "layer" as const };
+    expect(selectionKind(job({ layerIds: ["a"], selection: boxSelection(0, 0, 2, 2), only }))).toBe("layers");
+    expect(selectionKind(job({ layerIds: [], only }))).toBeNull();
+  });
 });
 
 describe("selection pixels", () => {
@@ -217,6 +223,9 @@ describe("file size", () => {
 describe("file names", () => {
   it("names one file after the design and what was exported", () => {
     expect(exportNames("Jar: 250 g", { format: "png", source: "composite" }, 1)).toEqual({ file: "Jar 250 g.png", pages: [] });
+    // A quick export is called after its layer, with nothing added.
+    expect(exportNames("Brand logo", { format: "jpeg", source: "selection" }, 1, undefined, true)).toEqual({ file: "Brand logo.jpg", pages: [] });
+    expect(exportNames("Jar", { format: "jpeg", source: "selection" }, 1)).toEqual({ file: "Jar-selection.jpg", pages: [] });
     expect(exportNames("Jar", { format: "jpeg", source: "selection" }, 1).file).toBe("Jar-selection.jpg");
     expect(exportNames("///", { format: "webp", source: "composite" }, 1).file).toBe("label.webp");
   });

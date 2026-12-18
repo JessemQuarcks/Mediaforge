@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import ExportDialog, { EXPORT_SETTINGS_KEY } from "./ExportDialog";
+import ExportDialog from "./ExportDialog";
+import { EXPORT_SETTINGS_KEY } from "../lib/export/plan";
 import { DEFAULT_TYPOGRAPHY, NO_BORDER } from "../lib/defaults";
 import type { ExportJob, ExportSettings } from "../lib/export/plan";
 import { estimateExport, runExport, saveBlob } from "../lib/export/render";
@@ -210,5 +211,28 @@ describe("the export dialog", () => {
     expect(screen.getByRole("radio", { name: "Flattened composite" })).toBeChecked();
     expect(screen.getByLabelText("Format")).toHaveValue("jpeg");
     expect(screen.getByLabelText(/^Resolution/)).toHaveValue(150);
+  });
+
+  it("opened for one layer, exports just that layer under its own name", async () => {
+    // File ▸ Export was last used on the print sheet: a quick export neither follows that nor changes it.
+    localStorage.setItem(EXPORT_SETTINGS_KEY, JSON.stringify({ format: "png", source: "sheet", dpi: 300, quality: 90, transparent: true, paperId: "a4" }));
+    run.mockResolvedValue({ blob: new Blob(["x"]), filename: "Product.jpg", pages: 1 });
+    const { onClose } = open({ layerIds: ["t1"], only: { name: "Product", kind: "layer" } });
+    expect(screen.getByRole("dialog", { name: "Quick export" })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "What to export" })).toBeNull();
+    expect(screen.getByTestId("export-only")).toHaveTextContent("Product");
+    expect(screen.getByTestId("export-only")).toHaveTextContent("This layer on its own");
+    expect(screen.getByTestId("export-file")).toHaveTextContent("Product.png");
+
+    await userEvent.selectOptions(screen.getByLabelText("Format"), "jpeg");
+    expect(screen.getByTestId("export-file")).toHaveTextContent("Product.jpg");
+    await screen.findByText("≈ 90.0 KB");
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(run.mock.calls[0][0]).toMatchObject({ layerIds: ["t1"], only: { name: "Product" } });
+    expect(run.mock.calls[0][1]).toMatchObject({ source: "selection", format: "jpeg" });
+    expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), "Product.jpg");
+    // The format is remembered; what File ▸ Export exports is left as it was.
+    expect(JSON.parse(localStorage.getItem(EXPORT_SETTINGS_KEY) ?? "{}")).toMatchObject({ format: "jpeg", source: "sheet" });
   });
 });

@@ -493,4 +493,15 @@ describe("brush", () => {
     expect(await screen.findByText(/Select a pixel layer to erase from/)).toBeInTheDocument();
     expect(savedDesign()?.elements.some((e) => e.type === "raster") ?? false).toBe(false);
   });
+
+  it("opens the Export dialog for just that layer from Quick export… in its row menu", async () => {
+    seed();
+    render(<App />);
+    fireEvent.contextMenu(rowBox("Box A"));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Quick export…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Quick export" });
+    expect(within(dialog).getByTestId("export-only")).toHaveTextContent("Box A");
+    expect(within(dialog).getByTestId("export-file")).toHaveTextContent("Box A.png");
+    expect(within(dialog).queryByRole("radio", { name: "Flattened composite" })).toBeNull();
+  });
 });

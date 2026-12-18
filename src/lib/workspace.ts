@@ -1,3 +1,5 @@
+import type { EditMode, ModeLayout } from "./modes";
+import { EDIT_MODES } from "./modes";
 import type { FillSettings } from "./fill/settings";
 import type { CropToolSettings } from "./crop/canvasCrop";
 import { DEFAULT_CROP_SETTINGS, normalizeCropSettings } from "./crop/canvasCrop";
@@ -203,6 +205,8 @@ export interface SelectToolDefaults {
   contiguous: boolean;
   /** Analyse every visible layer rather than just the selected one. */
   sampleAll: boolean;
+  /** Quick Mask: what its red film lies over — the selected areas, or the masked (unselected) ones as in Photoshop. */
+  quickMaskTint: "selected" | "masked";
   /** Quick selection brush diameter, mm. */
   size: number;
   /** Quick selection sends its strokes to the AI segmenter when available. */
@@ -310,6 +314,8 @@ export interface WorkspacePrefs {
    * they are back, as they were.
    */
   autoCompact: boolean;
+  /** The file type a layer dragged out of the editor (onto the desktop, into a folder) is exported as. */
+  dragExportFormat: "png" | "jpeg" | "webp" | "pdf";
   /**
    * Distraction-free: the menu bar, tool strip, options bar, tabs, status bar
    * and every panel tucked away, so only the canvas shows. It hides; it never
@@ -342,6 +348,10 @@ export interface WorkspacePrefs {
   workspaces: SavedWorkspace[];
   /** The workspace last picked or saved: a preset's id or a saved one's. */
   activeWorkspace: string;
+  /** The mode the editor is arranged for (see lib/modes). */
+  mode: EditMode;
+  /** Where each of the other modes left its panels, and the workspace it was in: put back when it is chosen again. */
+  modeLayouts: Partial<Record<EditMode, ModeLayout>>;
 }
 
 /**
@@ -399,6 +409,7 @@ export const DEFAULT_TOOL_DEFAULTS: ToolDefaults = {
     tolerance: 32,
     contiguous: true,
     sampleAll: true,
+    quickMaskTint: "selected",
     size: 4,
     aiAssist: true,
     removeSize: 4,
@@ -494,6 +505,7 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
   toolbarSide: "left",
   optionsBarOverflow: "wrap",
   autoCompact: true,
+  dragExportFormat: "png",
   focusMode: false,
   openDesignIds: [],
   propertiesTab: {},
@@ -510,6 +522,9 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
   contentAwareScale: { ...DEFAULT_CONTENT_AWARE_SCALE },
   workspaces: [],
   activeWorkspace: DEFAULT_WORKSPACE_ID,
+  // Before a mode is chosen the editor is arranged as it always was, for everything; see `modeless`.
+  mode: "all",
+  modeLayouts: {},
 });
 
 function structuredCloneSafe<T>(value: T): T {
@@ -682,6 +697,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
     infoPanel: normalizeInfoPanel(value.infoPanel),
     optionsBarOverflow: asEnum(value.optionsBarOverflow, ["wrap", "scroll"] as const, base.optionsBarOverflow),
     autoCompact: asBoolean(value.autoCompact, base.autoCompact),
+    dragExportFormat: asEnum(value.dragExportFormat, ["png", "jpeg", "webp", "pdf"] as const, base.dragExportFormat),
     focusMode: false,
     openDesignIds: Array.isArray(value.openDesignIds)
       ? value.openDesignIds.filter((id): id is string => typeof id === "string").slice(0, 100)
@@ -737,7 +753,21 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
     contentAwareScale: normalizeContentAwareScale(value.contentAwareScale),
     workspaces: normalizeSavedWorkspaces(value.workspaces, layoutOf(base)),
     activeWorkspace: typeof value.activeWorkspace === "string" && /^(user:)?[\w-]{1,40}$/.test(value.activeWorkspace) ? value.activeWorkspace : DEFAULT_WORKSPACE_ID,
+    mode: asEnum(value.mode, EDIT_MODES, "all"),
+    modeLayouts: normalizeModeLayouts(value.modeLayouts, layoutOf(base)),
   };
+};
+
+const normalizeModeLayouts = (value: unknown, base: PanelLayout): Partial<Record<EditMode, ModeLayout>> => {
+  if (!isRecord(value)) return {};
+  const out: Partial<Record<EditMode, ModeLayout>> = {};
+  for (const mode of EDIT_MODES) {
+    const m = value[mode];
+    if (!isRecord(m)) continue;
+    const workspace = typeof m.workspace === "string" && /^(user:)?[\w-]{1,40}$/.test(m.workspace) ? m.workspace : DEFAULT_WORKSPACE_ID;
+    out[mode] = { layout: normalizeLayout(m.layout, base), workspace };
+  }
+  return out;
 };
 
 const paths = (value: unknown): string[] =>
@@ -799,6 +829,7 @@ export const normalizeSelect = (value: unknown): SelectToolDefaults => {
     tolerance: Math.round(num("tolerance", 0, 255)),
     contiguous: asBoolean(value.contiguous, d.contiguous),
     sampleAll: asBoolean(value.sampleAll, d.sampleAll),
+    quickMaskTint: asEnum(value.quickMaskTint, ["selected", "masked"] as const, d.quickMaskTint),
     size: num("size", 0.2, 100),
     aiAssist: asBoolean(value.aiAssist, d.aiAssist),
     removeSize: num("removeSize", 0.2, 100),
@@ -1270,17 +1301,24 @@ export const clampFloat = (f: FloatRect, viewport: { width: number; height: numb
   };
 };
 
-const loadWorkspace = (): WorkspacePrefs => {
+/**
+ * The stored prefs, and whether they predate modes (or there are none):
+ * then the editor is arranged for everything, and is moved into its first
+ * mode once it is up (see App), the arrangement it had kept for All tools.
+ */
+const loadWorkspace = (): { prefs: WorkspacePrefs; modeless: boolean } => {
   try {
     const raw = localStorage.getItem(WORKSPACE_KEY);
-    return normalizeWorkspace(raw ? JSON.parse(raw) : null);
+    const value: unknown = raw ? JSON.parse(raw) : null;
+    return { prefs: normalizeWorkspace(value), modeless: !isRecord(value) || !EDIT_MODES.includes(value.mode as EditMode) };
   } catch {
-    return defaultWorkspace();
+    return { prefs: defaultWorkspace(), modeless: true };
   }
 };
 
 export const useWorkspace = () => {
-  const [prefs, setPrefs] = useState<WorkspacePrefs>(loadWorkspace);
+  const [loaded] = useState(loadWorkspace);
+  const [prefs, setPrefs] = useState<WorkspacePrefs>(loaded.prefs);
 
   useEffect(() => {
     try {
@@ -1356,6 +1394,8 @@ export const useWorkspace = () => {
         infoPanel: p.infoPanel,
         // Saved workspaces are the user's own work too.
         workspaces: p.workspaces,
+        // Resetting the layout resets this mode's arrangement; which mode it is stays.
+        mode: p.mode,
       })),
     []
   );
@@ -1364,5 +1404,5 @@ export const useWorkspace = () => {
   const dropGroup = useCallback((id: PanelId, drop: PanelDrop) => setPrefs((p) => placeGroup(p, id, drop)), []);
   const patchPanelGroup = useCallback((id: PanelId, patch: Partial<PanelPrefs>) => setPrefs((p) => patchGroup(p, id, patch)), []);
 
-  return { prefs, update, patchPanel, patchGroup: patchPanelGroup, revealPanel, togglePanel, movePanel, dropPanel, dropGroup, resetWorkspace };
+  return { prefs, update, patchPanel, patchGroup: patchPanelGroup, revealPanel, togglePanel, movePanel, dropPanel, dropGroup, resetWorkspace, modeless: loaded.modeless };
 };

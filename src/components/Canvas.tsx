@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DragOutApi } from "../lib/export/dragOut";
 import type { ImageCrop, ImageElement, LabelDesign, LabelElement, RasterElement } from "../types";
 import Label from "./Label";
 import { PX_PER_MM, round } from "../lib/units";
@@ -24,8 +25,13 @@ import type { BrushSettings } from "../lib/brush";
 import { BrushStroke } from "../lib/brush";
 import { decodeRaster, designResolution, pxPerMm, rasterHit } from "../lib/raster";
 import { effectsToCss } from "../lib/effects";
-import { OVERLAY_FILTER_ID } from "../lib/channels/channels";
+import type { ChannelFilm } from "../lib/channels/channels";
+import { filmFilterId } from "../lib/channels/channels";
 import ProofOverlay from "./ProofOverlay";
+import { CompareBefore, CompareDivider } from "./CompareOverlay";
+import MotionPlayback from "./motion/MotionPlayback";
+import type { CanvasPlayback } from "./motion/MotionPlayback";
+import type { CanvasCompare } from "./CompareOverlay";
 import type { CanvasProof } from "./ProofOverlay";
 import type { CanvasCrop, CropSnap } from "./CropTool";
 import { useCanvasCrop } from "./CropTool";
@@ -41,7 +47,7 @@ import { track } from "../lib/track";
 import type { MoveToolPrefs } from "../lib/workspace";
 import type { TransformSession } from "../lib/freeTransform";
 import { containsPoint, frameTransformCss, hasDistort, hasWarp, outlineOf } from "../lib/transform";
-import { layersAt } from "../lib/hitTest";
+import { layerHit, layersAt } from "../lib/hitTest";
 import TransformOverlay, { ROTATE_CURSOR } from "./TransformOverlay";
 import { insideFrame, rotatesOutside, startBodyGesture } from "../lib/transformGestures";
 import type { Guide } from "../types";
@@ -100,11 +106,11 @@ export type PaintTarget =
 /** What a commit hands back: nothing, or — when the pixels are still being worked out — the PNG finally written. */
 export type PaintCommit = void | Promise<string>;
 
-/** An alpha channel shown over the label: as a grey picture, or as a red film over what it leaves unselected. */
+/** An alpha channel shown over the label: as a grey picture, or as a red film over what it leaves unselected — or, for a Quick Mask set that way, over what it selects. */
 export interface ChannelOverlay {
   id: string;
   src: string;
-  mode: "gray" | "overlay";
+  mode: ChannelFilm;
 }
 
 export interface CanvasSelection {
@@ -163,6 +169,8 @@ interface CanvasProps {
    */
   onContextMenu: (event: React.MouseEvent, id: string | null, hits?: string[]) => void;
   onDropFiles: (files: File[], at: { x: number; y: number }, targetId: string | null) => void;
+  /** Move tool, Alt held: a layer drags out of the window as a file (see lib/export/dragOut). */
+  dragOut?: DragOutApi;
   /** Move tool options: auto-select (and of what), and whether to show transform controls. */
   moveOptions: MoveToolPrefs;
   /** The Free Transform session, if one is running. `design` is already its preview. */
@@ -181,6 +189,10 @@ interface CanvasProps {
   channelOverlays?: ChannelOverlay[];
   /** View ▸ Proof Colors / Gamut Warning: the label shown as it prints. Unset: working colours. */
   proof?: CanvasProof | null;
+  /** View ▸ Compare: the label as it was, over (part of) the label as it is. */
+  compare?: CanvasCompare | null;
+  /** Motion mode, while it plays or the playhead is dragged: the motion is shown over the label, and the label's handles wait. */
+  playback?: CanvasPlayback | null;
   /** The Crop tool cropping the canvas (not an image layer). Unset: it isn't. */
   canvasCrop?: CanvasCrop | null;
   selection: CanvasSelection;
@@ -222,6 +234,14 @@ export interface PaintSession {
   mask: boolean;
   /** Painting on an alpha channel that shows as a grey picture: the stroke shows as it is. */
   plain?: boolean;
+  /**
+   * Painting on an alpha channel that shows as a red film (a Quick Mask):
+   * the channel's id and its film. The live canvas is drawn as that film,
+   * in place of the channel's own picture, so the film follows the brush.
+   */
+  film?: { channel: string; mode: ChannelFilm };
+  /** The live canvas has its first picture: until then the committed one stays up. */
+  drawn?: boolean;
 }
 
 /** hx/hy: which edges a handle moves. -1 = left/top, 1 = right/bottom, 0 = neither. */
@@ -345,6 +365,7 @@ const Canvas = ({
   onZoomBy,
   onContextMenu,
   onDropFiles,
+  dragOut,
   moveOptions,
   transform,
   onTransformChange,
@@ -355,6 +376,8 @@ const Canvas = ({
   viewFilter,
   channelOverlays,
   proof,
+  compare,
+  playback,
   canvasCrop,
   selection,
   selectOptions,
@@ -396,6 +419,8 @@ const Canvas = ({
   const [paint, setPaint] = useState<PaintSession | null>(null);
   const paintCanvasRef = useRef<HTMLCanvasElement>(null);
   const plainChannelRef = useRef<string | null>(null);
+  const channelOverlaysRef = useRef(channelOverlays);
+  channelOverlaysRef.current = channelOverlays;
   // The proof on show is of the design as it stands: the live label under it is hidden.
   const [proofCurrent, setProofCurrent] = useState(false);
   const brushCursorRef = useRef<HTMLDivElement>(null);
@@ -417,6 +442,36 @@ const Canvas = ({
   const [smartGuides, setSmartGuides] = useState<SmartHints | null>(null);
   /** Whether the pointer is over the Free Transform frame (for the cursor). */
   const [frameHover, setFrameHover] = useState<"inside" | "outside" | null>(null);
+  /**
+   * Alt held with the Move tool: layers can be dragged out of the window, to
+   * be exported where they are dropped. The selected layers' file is started
+   * as Alt goes down, so it is ready by the time the drag begins.
+   */
+  const [altHeld, setAltHeld] = useState(false);
+  const canDragOut = !!dragOut && tool === "move" && !transform && !colorRange;
+  const dragOutLive = useRef({ dragOut, selectedIds });
+  dragOutLive.current = { dragOut, selectedIds };
+  useEffect(() => {
+    if (!canDragOut) return;
+    const onKey = (e: KeyboardEvent) => {
+      setAltHeld(e.altKey);
+      const { dragOut: api, selectedIds: ids } = dragOutLive.current;
+      if (e.type === "keydown" && e.key === "Alt" && !e.repeat && ids.length) api?.prepare(ids);
+    };
+    const off = () => setAltHeld(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", off);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("blur", off);
+      setAltHeld(false);
+    };
+  }, [canDragOut]);
+  /** The layers an Alt-drag begun on `element` carries: the selection when it covers it, otherwise the layer (or its group). */
+  const dragOutIds = (element: LabelElement) => (expandedIds.includes(element.id) ? selectedIds : [pickTarget(element.id)]);
+
   /** Shift (add) or Alt (subtract) held while Color Range is open: the eyedropper cursor shows it. */
   const [rangeKey, setRangeKey] = useState<Eyedropper | null>(null);
   const rangeOpen = !!colorRange;
@@ -904,14 +959,28 @@ const Canvas = ({
     stroke.addPoint(first);
     let latestPoint = first;
 
-    setPaint({ id: el.id, rect, pxWidth: pxW, pxHeight: pxH, mask: isMask, plain: isMask && !!target.channel && plainChannelRef.current === target.channel });
+    const paintedChannel = isMask ? target.channel : undefined;
+    const shownAs = paintedChannel ? channelOverlaysRef.current?.find((o) => o.id === paintedChannel)?.mode : undefined;
+    setPaint({
+      id: el.id,
+      rect,
+      pxWidth: pxW,
+      pxHeight: pxH,
+      mask: isMask,
+      plain: isMask && !!target.channel && plainChannelRef.current === target.channel,
+      ...(paintedChannel && shownAs && shownAs !== "gray" ? { film: { channel: paintedChannel, mode: shownAs } } : {}),
+    });
     const base = src ? (await decodeRaster(src))?.image ?? null : null;
 
     let frame = 0;
     const draw = () => {
       frame = 0;
       const canvas = paintCanvasRef.current;
-      if (canvas && stroke.dirty) stroke.render(canvas, base);
+      if (canvas && stroke.dirty) {
+        stroke.render(canvas, base);
+        // A film takes over from the channel's own picture once it has something to show.
+        setPaint((p) => (p?.film && !p.drawn ? { ...p, drawn: true } : p));
+      }
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(draw);
@@ -1366,6 +1435,27 @@ const Canvas = ({
 
   const handleElementPointerDown = (event: React.PointerEvent, element: LabelElement) => {
     if (event.button !== 0 || tool === "hand" || tool === "zoom" || PIXEL_TOOLS.includes(tool) || colorRange) return; // let the viewport handle it
+    if (canDragOut && event.altKey) {
+      // Alt-drag takes the layer out of the window as a file: the browser's own drag, not a move.
+      event.stopPropagation();
+      const ids = dragOutIds(element);
+      if (!expandedIds.includes(element.id)) onSelect(ids[0], "replace");
+      dragOut?.prepare(ids);
+      return;
+    }
+    if (tool === "move" && element.type === "shape" && element.shape === "path") {
+      // Inside a vector shape's box but not on the shape: the press belongs to whatever shows there beneath it
+      // (the layers of a traced logo lie box over box) — or, with nothing there, to the empty canvas.
+      const p = pointToMm(event.clientX, event.clientY);
+      if (!layerHit(element, p)) {
+        const index = design.elements.findIndex((e) => e.id === element.id);
+        const under = layersAt(design, p).find((e) => design.elements.indexOf(e) < index);
+        if (!under) return;
+        event.stopPropagation();
+        pressMove(event, under);
+        return;
+      }
+    }
     // Paint on a pixel layer above this one wins the click.
     if (tool === "move") {
       const index = design.elements.findIndex((e) => e.id === element.id);
@@ -1551,6 +1641,22 @@ const Canvas = ({
     <div
       ref={viewportRef}
       className="canvas-viewport h-full w-full overflow-auto"
+      onPointerDownCapture={(e) => {
+        // The motion is playing: a press on it stops it there, and does nothing else.
+        if (playback && e.button === 0) {
+          e.stopPropagation();
+          e.preventDefault();
+          playback.onPress();
+          return;
+        }
+        // Showing the label as it was: a press on it brings back the label as it is rather than
+        // editing what can't be seen. Panning and zooming carry on, to look round the before.
+        if (!compare?.before || compare.view !== "before" || e.button !== 0 || tool === "hand" || tool === "zoom") return;
+        if ((e.target as HTMLElement).closest("[data-compare-ui]")) return;
+        e.stopPropagation();
+        e.preventDefault();
+        compare.onView("after");
+      }}
       style={{
         cursor: viewportCursor,
         // Rulers take a strip along the top and left.
@@ -1670,18 +1776,30 @@ const Canvas = ({
 
           {/* Alpha channels switched on in the Channels panel: one seen alone is a grey picture,
               one seen with the colour channels a red film over what it leaves unselected. */}
-          {!canvasCrop && channelOverlays?.map((o) => (
-            <img
-              key={o.id}
-              src={o.src}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              data-channel-overlay={o.mode}
-              className="pointer-events-none absolute inset-0 h-full w-full select-none"
-              style={o.mode === "overlay" ? { filter: `url(#${OVERLAY_FILTER_ID})` } : undefined}
-            />
-          ))}
+          {!canvasCrop && channelOverlays?.map((o) => {
+            const filter = filmFilterId(o.mode);
+            // While its film is being painted, the live canvas (below) is the film.
+            const painting = paint?.film?.channel === o.id && paint.drawn;
+            return (
+              <img
+                key={o.id}
+                src={o.src}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                data-channel-overlay={o.mode}
+                className="pointer-events-none absolute inset-0 h-full w-full select-none"
+                style={{ ...(filter ? { filter: `url(#${filter})` } : {}), ...(painting ? { visibility: "hidden" as const } : {}) }}
+              />
+            );
+          })}
+
+          {/* The compare view's "before": over the label and what is drawn on it, under the handles and guides. */}
+          {compare?.before && compare.view !== "after" && !canvasCrop && fontsReady && (
+            <CompareBefore before={compare.before} label={design} number={previewNumber} scale={scale} compare={compare} filter={viewFilter} proof={proofing ? proof : null} />
+          )}
+
+          {playback && !canvasCrop && fontsReady && <MotionPlayback clock={playback.clock} design={playback.design} number={previewNumber} scale={scale} filter={viewFilter} />}
 
           {/* Grid overlay, drawn above the label but below the hit-boxes. */}
           {showGrid && (
@@ -1698,7 +1816,7 @@ const Canvas = ({
           )}
 
           {/* Interaction layer, in screen pixels so handles stay a usable size. */}
-          <div className="absolute inset-0">
+          <div className="absolute inset-0" style={playback ? { visibility: "hidden" } : undefined}>
             {design.elements.map((element) => {
               // A layer that is switched off (or sits in a hidden group) has no
               // presence on the canvas: nothing to click, hover or drag.
@@ -1751,6 +1869,14 @@ const Canvas = ({
                     aria-label={tr("canvas.selectName", { name: element.name })}
                     aria-pressed={isSelected}
                     onPointerDown={(e) => handleElementPointerDown(e, element)}
+                    draggable={canDragOut && altHeld}
+                    onDragStart={(e) => {
+                      if (!canDragOut || !e.altKey) return e.preventDefault();
+                      e.dataTransfer.effectAllowed = "copy";
+                      e.dataTransfer.setData("text/plain", element.name);
+                      dragOut?.start(e, dragOutIds(element), { image: true });
+                    }}
+                    onDragEnd={(e) => dragOut?.end(e)}
                     onDoubleClick={() => tool === "move" && onEditElement(element.id)}
                     onContextMenu={(e) => handleElementContextMenu(e, element, isSelected)}
                     onKeyDown={(e) => {
@@ -1767,7 +1893,9 @@ const Canvas = ({
                       pointerEvents: passThrough ? "none" : "auto",
                       // The Move tool keeps the ordinary arrow, over a layer or not.
                       cursor:
-                        tool === "move"
+                        canDragOut && altHeld
+                          ? "grab"
+                          : tool === "move"
                           ? "default"
                           : tool === "crop"
                             ? element.type === "image"
@@ -1901,6 +2029,8 @@ const Canvas = ({
                   // A mask being painted previews as a darkening of what it hides.
                   ...(paint.plain
                     ? {}
+                    : paint.film
+                    ? { filter: `url(#${filmFilterId(paint.film.mode)})`, visibility: paint.drawn ? ("visible" as const) : ("hidden" as const) }
                     : paint.mask
                     ? { mixBlendMode: "multiply" as const, opacity: 0.6 }
                     : {
@@ -1990,6 +2120,7 @@ const Canvas = ({
               </div>
             )}
           </div>
+          {compare?.before && !canvasCrop && <CompareDivider compare={compare} />}
         </div>
         </div>
       </div>

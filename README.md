@@ -205,6 +205,30 @@ Each file is written under a temporary name and renamed into place.
 Pixel layers and filtered smart objects are stored at 300 DPI, so they gain no detail
 above that; text, shapes and borders stay sharp at any resolution.
 
+
+### Quick export and dragging a layer out
+
+**Quick export…** in a layer's or group's right-click menu (Layers panel or canvas; also
+**File ▸ Quick export layer…**) opens the same Export dialog for that layer or group
+alone: on its own, without the label behind it, trimmed to what it draws, and named after
+it (`Brand logo.png`). Format, resolution, quality, transparency and the colour profile
+are all there, with the preview and the size. With several layers selected they are
+exported together as one picture.
+
+**Dragging a layer out of the window** exports it where it is dropped — the desktop, a
+folder in the file explorer. Drag its row from the Layers panel, or hold **Alt** and drag
+it on the canvas with the Move tool (the pointer turns to a hand; a plain drag still
+moves the layer). A group, or several selected layers, come out as one file. The file
+type is chosen in **Appearance ▸ Workspace ▸ Dragging layers out** (PNG to begin with;
+JPEG, WebP or PDF); resolution, quality and the colour profile are those last used in
+the Export dialog.
+
+- Placing the file where it is dropped is something Chrome, Edge and other Chromium
+  browsers do. In Firefox and Safari a drag that ends outside the window saves the file
+  as an ordinary download instead.
+- The file is made as the drag begins (on the press, or as Alt goes down). A heavy layer
+  dragged away before it is ready is saved as a download too, with a note saying so.
+
 ## Colour management
 
 A screen makes colour with light and a press with ink, and a good many screen colours —
@@ -509,6 +533,14 @@ panel still edits the same layer.
 
 A gradient laid into pixels is pixels; a gradient fill layer stays vectors and prints at
 full sharpness.
+
+Every other fill and adjustment layer (**Layer ▸ New fill layer** / **New adjustment
+layer**, or the Layers panel's half-circle button) opens its settings straight away, in a
+small window beside the canvas: the colour of a Solid Color, the curve of Curves, the
+sliders of Hue/Saturation, and so on. The canvas stays visible and shows each change as
+it is made; drag the window's title bar to move it aside. **OK** (or Enter) keeps the
+layer, **Cancel** (or Esc) removes it. Invert, Desaturate and Equalize have nothing to
+set, so they are simply added. Afterwards the Properties panel edits the layer.
 
 ## Animation (Timeline panel)
 
@@ -1087,6 +1119,29 @@ fine-detail (hair) mode — a guided filter that runs in the browser — smooth,
 feather, contrast and shift edge. **Refine hair** uses the server's matting model
 (BiRefNet-matting) when installed. Output goes to a selection, a layer mask or a
 new masked layer.
+
+**Quick Mask** (**Shift+Q**, the button under the colour swatches, *Quick Mask* in the
+task bar, or **Select ▸ Edit in Quick Mask mode**) is for touching up a rough selection
+by hand. The selection turns into a translucent red film over the label and the Brush is
+picked, with white and black as its colours: paint **white to add** to the selection and
+**black to take away** (**X** swaps them; a grey, or a soft brush, selects partly). The
+Eraser, Gradient and Paint Bucket work on it too, and with nothing selected you start
+from an empty mask. Press Shift+Q again, or **Done**, and the film is the selection once
+more, with the tool and colours you had before. In the task bar, **Red: selection /
+masked** chooses whether the film lies over what is selected or — as in Photoshop — over
+what is not, and **Invert** turns the mask over. Every stroke is an undo step, and so are
+entering and leaving. The mask is a temporary channel called *Quick Mask* in the Channels
+panel; a design saved in the mode reopens in it. (Photoshop's key, **Q**, is the Barcode
+tool here; either can be changed under Appearance ▸ Workspace ▸ Keyboard shortcuts.)
+
+**Select Subject** and **Remove Background** always work. With the AI server running
+they use its segmentation model (BiRefNet). Without it they use a built-in finder that
+runs in the browser: it takes the colours along the picture's edge as background and
+selects what differs from them, so it suits a subject on a fairly plain backdrop, not a
+busy scene. With a picture layer selected it looks at that picture alone. Select Subject
+gives an ordinary selection — add to it or cut from it with any selection tool, or open
+Select and Mask. Remove Background hides the rest with a layer mask rather than erasing
+it, so painting on the mask brings pixels back or hides more.
 
 ### Select ▸ Color Range…
 
@@ -1786,12 +1841,200 @@ after a reload *Generate more* rebuilds the request from the layers underneath.
 | Text to image (fills the selection, if any) | AI panel | `generate` (LCM Dreamshaper, SDXL, FLUX.1 schnell…) |
 | Generate similar (variations) | Image menu, task bar | `variations` |
 | Edit with instructions | AI panel | `edit` (Qwen-Image-Edit, InstructPix2Pix) |
-| Remove background (as a mask) | Image menu, task bar | `subject` (BiRefNet) |
+| Remove background (as a mask) | Image menu, task bar | `subject` (BiRefNet); built-in finder without the server |
 
 Each capability's model can be chosen in AI panel ▸ Models (★ marks the one recommended
 for this computer) or in **Edit ▸ AI models…**, which also downloads and deletes models.
 The server lists every configured model, rates how well it suits the hardware, and greys
 out the ones whose packages are not installed.
+
+## Modes: Pixel, Vector, Retouch, Motion
+
+The switcher in the menu bar arranges the whole editor for one kind of work at a time, so
+the tools, menus and panels of the others stay out of the way.
+
+| Mode | For | Tool strip | Menus | Panels (first time) |
+|---|---|---|---|---|
+| **Pixel** (Alt+1) | Painting and compositing | Marquee, lasso and selection tools; Brush, Eraser, Gradient / Paint Bucket; Crop | Select and Filter; Fill, Define Pattern, Content-Aware Fill, adjustment layers, pixel layers | Navigator / Info, Properties, Layers with Channels and History; Brush settings as an icon |
+| **Vector** (Alt+2) | Laying out a label | Type, serial number, barcode; the shape tools, Pen and path selection tools; Crop, Measure / Count / Note | Find and Replace, Check Spelling, new type / number / barcode / shape layers, Combine Shapes, annotations and slices — no Select or Filter menu | Layers and Paths on the left; Properties, Character / Fonts and Print run on the right |
+| **Retouch** (Alt+3) | Correcting photographs | Selection tools; Spot Healing / Remove, Clone Stamp, Dodge / Burn / Sponge; Brush, Eraser; Crop | Select and Filter; fills, warps, Content-Aware Scale, adjustment layers | The Retouching workspace |
+| **Motion** (Alt+4) | Animating a label over time | None: Move, Hand and Zoom sit under the preview | File, Edit, Layer, View, Window and a Motion menu — no Select or Filter, no transforms | A workspace of its own: see [Motion](#motion) |
+| **All tools** (Alt+0) | Work that crosses modes | Everything | Everything | As the editor was before modes |
+
+- **Each mode remembers its own panels.** Rearrange them, switch away and back, and they
+  are where you left them; Window ▸ Workspace switches the current mode's arrangement.
+- **Nothing is out of reach.** A tool of another mode can still be picked by its key (or by
+  a command that needs it): it appears at the foot of the tool strip, borrowed, with a
+  button to switch to its own mode. Every panel is in the Window menu, every tool in
+  Help, and Window ▸ Mode switches too.
+- Switching to a mode that lacks the tool in use picks the Move tool. In Vector the Layers
+  panel makes no pixel layers and the Quick Mask button is gone; with a picture selected,
+  the task bar offers Image Trace (in Pixel too).
+- A workspace saved before modes existed opens in Vector, laid out for it; the arrangement
+  it had is kept for All tools.
+
+## Motion
+
+Motion mode (Alt+4, or the switcher) replaces the editor with a workspace for animating a
+design over time. Each design is a **composition** with a duration, a frame rate and a
+track per layer; a design that was never animated is simply a still.
+
+| Area | What it holds |
+|---|---|
+| **Project** (left) | The compositions (every open design, with its length; **+** makes a new one), buttons to add a picture, text or a shape, and the pictures in use — click one to add it again. |
+| **Preview** (middle) | The canvas at the playhead, editable as ever: select, move, resize, rotate. Under it: Move / Hand / Zoom, Fit, the transport (start, frame back, play, frame forward, end), the timecode, loop and **Export…**. |
+| **Layers & arrangement** (right) | The Layers panel — order, groups, visibility, blending — and under it the inspector: the composition's settings with nothing selected, a layer's Position, Size, Rotation and Opacity and its in and out points with one selected. |
+| **Timeline** (bottom) | A row per layer with its clip; a row per animated property with its keyframes; the ruler and playhead; zoom and Fit. |
+
+- **Animating.** ⏱ beside a property starts animating it with a keyframe at the playhead.
+  From then on, changing that property anywhere else in time — dragging the layer in the
+  preview, typing a value — sets a keyframe there. ◆ adds or removes a keyframe at the
+  playhead without changing anything. ⏱ again stops: the keyframes go and the layer keeps
+  what it shows. Properties that are not animated change for the whole motion.
+- **Keyframes.** Click one to go to it, drag it to move it in time, right-click for its
+  easing to the next one (linear, ease in, ease out, ease in and out, hold), Delete to
+  remove it. ◀ ▶ on a layer's row jump between its keyframes.
+- **Clips.** Drag a clip to slide it (keyframes and all), its ends to trim when the layer
+  appears and disappears; Motion ▸ Trim in / out point to playhead does the same for the
+  selected layers.
+- **Keys.** Space plays and pauses, Home / End go to the ends, `,` and `.` step a frame
+  (with Shift, ten). Undo, save, zoom, layer order, grouping and delete work as elsewhere;
+  the keys of painting, selections and paths wait for their own modes.
+- **Export** (File ▸ Export video or GIF…) writes a WebM video at the composition's frame
+  rate — recorded as it is drawn, so it takes as long as the motion runs, and browsers
+  write it without a length in its header (players work the length out as they play) — or
+  an animated GIF at 10–50 fps, at 10–400 % scale.
+- The other modes, print and the still exports show the layers' own values, without the
+  motion: it is only applied in Motion mode and in its export.
+- Not included: video or audio files as footage. A composition animates the layers a
+  label can hold — type, shapes, pictures, pixel layers, groups.
+
+`src/lib/motion/` holds it: `motion.ts` (keyframes, easing, posing a design at a time and
+editing — pure), `clock.ts` (the playhead, outside React so playback redraws only the
+preview), `useMotion.ts`, `export.ts`; `src/components/motion/` the workspace and its areas.
+
+## Compare (before / after)
+
+**View ▸ Compare before / after** (**Y**) lays the label as it *was* over the label as it
+*is*, for when a grade or a retouch has gone on long enough to lose track of the
+original. A bar along the top of the canvas has the controls; nothing about comparing
+is an edit — it makes no undo step and is not saved.
+
+- **Split** — a divider across the label, before on one side and after on the other.
+  Drag it (or use the arrow keys; double-click centres it). The bar turns it to divide
+  top and bottom instead, and swaps the sides.
+- **Before / After** — the whole label one way or the other. **\\** flips between them,
+  from anywhere: one press to see the original, one to come back. While the before
+  shows, a click on the canvas also brings the after back rather than editing what
+  can't be seen (panning and zooming carry on).
+- The canvas stays live in Split view: sliders, brushes and handles work as ever, the
+  after side follows every change, and the before stays put.
+
+**Compare with** chooses what "before" is:
+
+| Compare with | The before is |
+|---|---|
+| **As opened** | The document as it was when first opened in this session. Kept apart from the undo history, so it is still there after a hundred brush strokes have pushed the original out of it. |
+| **Pinned at …** | The label as it was when **Pin current** was pressed: a reference of your own choosing ("after the colour was right, before the retouch"). Up to eight per document, for the session. |
+| **Without the selected layers** | The label with those layers off: what a retouch layer or an adjustment layer adds. Also in a layer's right-click menu. |
+| **Selected layers without filters, effects and styles** | The same layers plain — smart filters, filter graph, effects and layer styles off; pixels, masks, opacity and blend mode kept. |
+| **Whole label without adjustments, filters and effects** | Everything ungraded: adjustment layers off and every layer plain. |
+| **A step of the history** | The label as any undo step left it, newest first. Each step in the History panel also has a compare button (◫). |
+| **Another layer, in place of the selected ones** | A layer of your choosing — typically a hidden original — shown instead of the selection. |
+| **Another open document** | Another design, scaled to fit when its size differs. |
+
+The before is drawn by the same code as the canvas, so it is exactly what was on screen —
+through Proof Colors and the Channels panel's view too. A step that has since left the
+history is said to be gone rather than silently replaced.
+
+## Image Trace
+
+**Image ▸ Image Trace…** (also in the right-click menu of a picture, a pixel layer or a
+smart object) turns pixels into vector shapes — an imported logo or a scan of artwork
+into layers that scale to any size, recolour and reshape. The dialog's preview *is* the
+trace, redone as the settings change, so what **Trace** puts on the label is exactly
+what is shown.
+
+| Setting | What it does |
+|---|---|
+| **Preset** | Starting points: Black and white logo, Line art / sketch, Silhouette, 3 / 6 / 16 colours, Shades of grey. |
+| **Mode** | **Threshold** — black and white: everything darker than the *Threshold* (1–255) is the shape; *Invert* traces the light areas instead. **Greys** — posterize to 2–16 evenly spaced greys. **Colour** — posterize to 2–16 colours picked from the picture itself. Each grey or colour is a layer. |
+| **Detail** | How closely the paths follow the picture. Low gives few, tidy anchor points (a circle is two); high follows it to within half a pixel. |
+| **Smoothing** | Evens out rough pixel edges before outlining — scans, JPEG fringes, ragged edges. |
+| **Corners** | How readily a turn becomes a corner point rather than a curve. |
+| **Ignore specks under** | Leaves out areas smaller than so many square pixels: dust and noise. |
+| **Ignore white** | Leaves the paper out, so only the artwork becomes shapes and the label shows through around it. |
+| **Stack colours** | Each colour also lies under the colours above it, so no hairline gap can show between them; the paper under a logo is one plain shape. Off cuts the colours to fit side by side. |
+
+- **Preview**: *Result*, *Outlines* (the paths over the faded original) or *Original*; Fit,
+  2× and 4×. Under it are the colours of the result: click a swatch to **recolour** it,
+  untick one to **leave it out**. The line below counts colours, paths and anchor points —
+  the number to watch when trading fidelity for tidy paths.
+- **Output — Shape layers**: one real vector shape layer per colour, named after its
+  colour, in a group when there are several, just above the original — which is hidden
+  (*Keep the original*) or replaced. Each is an ordinary shape layer: change its fill
+  and stroke in Properties, reshape it with the Direct Selection tool (A), add styles,
+  combine it with other shapes. On the canvas a click picks the layer whose colour is
+  under the pointer, not merely the box on top.
+- **Output — Paths**: one path per colour in the Paths panel, to fill, stroke, load as a
+  selection or use as a vector mask. The picture itself stays as it is.
+- Straight sides come out as straight sides and corners as corner points — a blunted
+  (anti-aliased) corner is put back where its two sides meet — and the in-between
+  colours of anti-aliased edges are not outlined as shapes of their own.
+- The whole trace is one undo step. A layer that is rotated, flipped, cropped or masked
+  is traced as it shows, and the shapes land exactly on it. Settings are remembered.
+
+Pictures are traced at their own resolution, up to 1400 px on the longer side (small ones
+are enlarged to 400 px first). A colour holds at most 500 shapes — the dialog says when
+the smallest were left out — and a design 200 layers. A photograph at 16 colours and
+full detail can run to many thousands of anchor points, which the dialog warns about:
+the label gets slower to draw and to save.
+
+## Filter graph
+
+**Filter ▸ Filter graph…** (also in a smart object's right-click menu and on its *Smart
+Filters* row in the Layers panel) opens a smart
+object's filtering as a graph of nodes instead of a list. A layer that isn't a smart
+object yet is converted first, so nothing in it is ever changed. Pictures flow left to
+right, and every node shows its own picture, so what each step does is seen where it
+happens.
+
+| Node | What it is |
+|---|---|
+| **Contents** | The layer's own contents, untouched. |
+| **Layer** | Another layer of the design — where it lies on the label, or stretched to fill this one. Drawn even when hidden, so a texture or a mask can be kept out of sight. |
+| **Mask source** | This layer's filter mask or layer mask, a saved selection (alpha channel), or the current selection kept in the node. A grey picture: it can go through filters (blur to feather, Levels to tighten) like any other. |
+| **Filter** | Any filter of the Filter menu, with its own dialog (double-click), blend mode and opacity. |
+| **Adjustment** | Any adjustment — Curves, Hue/Saturation, Black & White… — or a fill (Solid Color, Gradient, Pattern), set in the panel on the right. |
+| **Blend** | *Top* laid over *Base* with a blend mode and opacity, like a layer over the layers beneath. |
+| **Mask mix** | One picture where a mask is white, another where it is black. Any picture can be the mask (its brightness is used); leave *Where black* empty to cut out. |
+| **Output** | What the layer shows. |
+
+- **Wire** by dragging from the dot on a node's right edge to an input (or the other way).
+  An input takes one wire; an output feeds as many as you like — that is a **branch**.
+  Drop a wire on empty space to add a node already wired. Loops are refused.
+- **Add** with *Add node* or **A**: a searchable list. With a wire selected the node goes
+  on that wire (double-click a wire does the same); with a node selected it branches off it.
+- **Reorder** by dragging a node onto another wire: it leaves where it was (the chain
+  closes up behind it) and joins there.
+- **Disable** with the eye on a node, or **B**: a bypassed node passes its main input
+  straight through. **Delete** closes the chain behind the node; **Ctrl+D** duplicates.
+- The panel on the right shows the selected node larger, its settings, and each of its
+  inputs as a list to pick from — the whole graph can be wired from the keyboard.
+- *Tidy up* lines the nodes up in columns; the wheel pans, Ctrl+wheel zooms, **F** fits.
+- Every change is an undo step (Ctrl+Z works in the editor) and shows on the label at
+  once. Only what a change is upstream of is drawn again, and a branch used twice is
+  drawn once.
+
+A layer with a graph shows one **Filter graph** row in the Layers panel in place of a row
+per smart filter; its eye still switches all the filtering off. Filters added from the
+Filter menu go on at the end of the graph. A graph that is a plain chain can be turned
+back into a list of smart filters (*Back to a filter list*). Graphs are saved with the
+design; one holds up to 48 nodes.
+
+- Adjustment nodes are drawn the way adjustment layers are, by the browser. Equalize is
+  not offered: it is worked out from the layers beneath an adjustment layer.
+- A layer input ignores this layer's rotation: it is taken through the unrotated box.
 
 ## Memory & scratch disks
 

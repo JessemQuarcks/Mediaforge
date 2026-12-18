@@ -186,6 +186,10 @@ export interface AdjustmentEditorProps {
   onClipChange: (clip: boolean) => void;
   /** The histogram of the visible layers beneath, for Auto and Equalize. */
   onSampleBelow?: () => Promise<Histogram | null>;
+  /** Show the adjustment's name above its settings (off where a window title already says it). */
+  heading?: boolean;
+  /** Offer "Clip to layer below" (off where there is no layer below: a node of a filter graph). */
+  clipToggle?: boolean;
 }
 
 const HDR_PRESETS: { label: string; value: Partial<Extract<Adjustment, { kind: "hdrToning" }>> }[] = [
@@ -197,7 +201,7 @@ const HDR_PRESETS: { label: string; value: Partial<Extract<Adjustment, { kind: "
 ];
 
 /** The Properties panel for a fill or adjustment layer. */
-const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampleBelow }: AdjustmentEditorProps) => {
+const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampleBelow, heading = true, clipToggle = true }: AdjustmentEditorProps) => {
   const [hueRange, setHueRange] = useState<"master" | HueRange>("master");
   const [autoMethod, setAutoMethod] = useState<AutoMethod>("tone");
   const [status, setStatus] = useState<string | null>(null);
@@ -636,7 +640,7 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
 
   return (
     <div className="flex flex-col gap-3">
-      <h4 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{def.label}</h4>
+      {heading && <h4 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{def.label}</h4>}
       {body()}
       {status && (
         <p role="status" className="text-[11px] leading-snug text-[var(--text-dim)]">
@@ -644,7 +648,7 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         </p>
       )}
       <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-3">
-        {!def.fill && (
+        {!def.fill && clipToggle && (
           <Toggle label={tr("adjustmentEditor.clipToLayerBelowAffectOnly")} checked={clip} onChange={onClipChange} />
         )}
         <Button onClick={() => onChange(createAdjustment(a.kind))}>{tr("adjustmentEditor.resetToDefaults")}</Button>

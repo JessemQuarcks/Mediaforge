@@ -1,3 +1,4 @@
+import type { EditMode } from "../lib/modes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
@@ -14,14 +15,18 @@ export type MenuEntry =
       checked?: boolean;
       danger?: boolean;
       icon?: ReactNode;
+      /** The modes that offer it (see lib/modes); unset, every mode does. */
+      modes?: EditMode[];
     }
-  | { kind: "submenu"; label: string; items: MenuEntry[]; disabled?: boolean; icon?: ReactNode }
+  | { kind: "submenu"; label: string; items: MenuEntry[]; disabled?: boolean; icon?: ReactNode; modes?: EditMode[] }
   | { kind: "separator" }
   | { kind: "heading"; label: string };
 
 export interface MenuDef {
   label: string;
   items: MenuEntry[];
+  /** The modes that offer the whole menu (see lib/modes); unset, every mode does. */
+  modes?: EditMode[];
   /** A stable name for the menu, as `data-menu` (the tour and the help index find it by it). */
   id?: string;
 }

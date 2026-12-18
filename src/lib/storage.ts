@@ -1,3 +1,6 @@
+import { normalizeMotion } from "./motion/motion";
+import { repairGraph } from "./graph/model";
+import type { GraphNode, GraphPort, NodeGraph } from "../types";
 import { normalizeAdjustment, normalizeGlobalLight, normalizeLayerStyle } from "./styleStorage";
 import type {
   AppState,
@@ -636,6 +639,73 @@ const normalizeSmartFilter = (value: unknown): SmartFilter | null => {
   };
 };
 
+const GRAPH_PORTS: GraphPort[] = ["in", "base", "top", "a", "b", "mask"];
+
+/** A node of a filter graph, or null when it is not one this editor can draw. */
+const normalizeGraphNode = (value: unknown): GraphNode | null => {
+  if (!isRecord(value)) return null;
+  const id = asString(value.id, "", 100);
+  if (!id) return null;
+  const name = asString(value.name, "", 120);
+  const base = {
+    id,
+    x: Math.round(within(value.x, 0, -100000, 100000)),
+    y: Math.round(within(value.y, 0, -100000, 100000)),
+    ...(value.enabled === false ? { enabled: false } : {}),
+    ...(name ? { name } : {}),
+  };
+  const blend = { blendMode: asEnum(value.blendMode, BLEND_MODES, "normal"), opacity: Math.round(within(value.opacity, 100, 0, 100)) };
+  switch (value.kind) {
+    case "source":
+    case "output":
+      return { ...base, kind: value.kind };
+    case "layer": {
+      const layerId = asString(value.layerId, "", 100);
+      return layerId ? { ...base, kind: "layer", layerId, fit: value.fit === "stretch" ? "stretch" : "place" } : null;
+    }
+    case "mask": {
+      const from = asEnum(value.from, ["filterMask", "layerMask", "channel", "own"] as const, "filterMask");
+      const own = from === "own" ? normalizeMask(value.own) : undefined;
+      const channelId = asString(value.channelId, "", 100);
+      if (from === "own" && !own) return null;
+      return {
+        ...base,
+        kind: "mask",
+        from,
+        ...(from === "channel" && channelId ? { channelId } : {}),
+        ...(own ? { own: { src: own.src, pxWidth: own.pxWidth, pxHeight: own.pxHeight } } : {}),
+        ...(value.invert === true ? { invert: true } : {}),
+      };
+    }
+    case "filter": {
+      const settings = normalizeFilterSettings(value.settings);
+      return settings ? { ...base, kind: "filter", settings, ...blend } : null;
+    }
+    case "adjustment": {
+      const adjustment = normalizeAdjustment(value.adjustment);
+      return adjustment ? { ...base, kind: "adjustment", adjustment } : null;
+    }
+    case "blend":
+      return { ...base, kind: "blend", ...blend };
+    case "mix":
+      return { ...base, kind: "mix", ...(value.invert === true ? { invert: true } : {}) };
+    default:
+      return null;
+  }
+};
+
+/** A filter graph read from a file: its nodes checked one by one, its wiring made sound. */
+const normalizeGraph = (value: unknown): NodeGraph | undefined => {
+  if (!isRecord(value) || !Array.isArray(value.nodes)) return undefined;
+  const nodes = value.nodes.slice(0, 200).map(normalizeGraphNode).filter((n): n is GraphNode => n !== null);
+  const wires = (Array.isArray(value.wires) ? value.wires : [])
+    .slice(0, 1000)
+    .filter(isRecord)
+    .map((w) => ({ from: asString(w.from, "", 100), to: asString(w.to, "", 100), port: asEnum(w.port, GRAPH_PORTS, "in") }))
+    .filter((w) => w.from && w.to);
+  return nodes.length ? repairGraph({ nodes, wires }) : undefined;
+};
+
 const normalizeSource = (value: unknown, depth: number): SmartObjectSource | null => {
   if (!isRecord(value)) return null;
   const id = asString(value.id, "", 100);
@@ -802,13 +872,17 @@ export const normalizeElement = (value: unknown, depth = 0): LabelElement | null
             .filter((f): f is SmartFilter => f !== null)
         : [];
       const filterMask = normalizeMask(value.filterMask);
+      // A filter graph stands in for the list: a file with both keeps the graph.
+      const graph = normalizeGraph(value.graph);
+      const filtered = filters.length > 0 || !!graph;
       return {
         ...base,
         type: "smart",
         sourceId,
-        ...(filters.length ? { filters } : {}),
-        ...(filters.length && value.filtersEnabled === false ? { filtersEnabled: false } : {}),
-        ...(filters.length && filterMask ? { filterMask } : {}),
+        ...(filters.length && !graph ? { filters } : {}),
+        ...(filtered && value.filtersEnabled === false ? { filtersEnabled: false } : {}),
+        ...(filtered && filterMask ? { filterMask } : {}),
+        ...(graph ? { graph } : {}),
       };
     }
   }
@@ -894,6 +968,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(normalizeDesignPaths(value.paths).length ? { paths: normalizeDesignPaths(value.paths) } : {}),
     ...(normalizeChannels(value.channels).length ? { channels: normalizeChannels(value.channels) } : {}),
     ...(normalizeAnimation(value.animation) ? { animation: normalizeAnimation(value.animation)! } : {}),
+    ...(normalizeMotion(value.motion) ? { motion: normalizeMotion(value.motion)! } : {}),
     ...slicesField(value.slices, value.width, value.height),
     ...(normalizeSpelling(value.spelling) ? { spelling: normalizeSpelling(value.spelling)! } : {}),
     ...(typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) && value.updatedAt > 0

@@ -6,6 +6,7 @@ import type { DockSide, OptionsBarOverflow, PanelId, WorkspacePrefs } from "../l
 import { PANEL_TITLES } from "../lib/workspace";
 import type { LocaleChoice } from "../i18n";
 import { formatCount, formatDate, formatTime, numberText } from "../i18n/format";
+import { FORMATS } from "../lib/export/plan";
 import { Modal, ShortcutsSection } from "./Dialogs";
 import { Button, SegmentedControl, Select, Slider, TextInput, Toggle } from "./controls";
 import { LOCALES, autoLocale, getFormatLocale, setLocale, tr, useLocale, useLocaleChoice } from "../i18n";
@@ -510,6 +511,18 @@ const WorkspaceTab = ({
         <Toggle label={tr("appearanceDialog.statusBar")} checked={workspace.showStatusBar} onChange={(showStatusBar) => onWorkspace({ showStatusBar })} />
       </div>
       <Note>{tr("appearanceDialog.panelsCanAlsoBeClosedFrom")}</Note>
+    </Row>
+
+    <Row label={tr("appearanceDialog.draggingLayersOut")}>
+      <div className="grid grid-cols-2 gap-x-4">
+        <Select
+          label={tr("appearanceDialog.fileTypeOfADraggedOutLayer")}
+          value={workspace.dragExportFormat}
+          options={FORMATS.map((f) => ({ label: f.label, value: f.value }))}
+          onChange={(dragExportFormat) => onWorkspace({ dragExportFormat })}
+        />
+      </div>
+      <Note>{tr("appearanceDialog.dragALayerOutOfThe")}</Note>
     </Row>
 
     <ShortcutsSection onOpen={onShortcuts} />

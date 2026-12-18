@@ -1,3 +1,6 @@
+import type { EditMode } from "./modes";
+import { COMPOSING, EDIT_MODES, LAYOUT, MODE_LABELS, MOTION_ONLY, PAINTING, PIXEL_ONLY, STILL, TRACING, forMode, inMode } from "./modes";
+import { canTrace } from "./trace/apply";
 import type { FillContents } from "./fill/settings";
 import type { ImageFit, LabelDesign, LabelElement, LayerColorTag } from "../types";
 import { COLOR_TAGS } from "./layerPanel";
@@ -60,7 +63,11 @@ export interface MenuCommands {
   exportAll: () => void;
   exportActive: () => void;
   /** File ▸ Export image or PDF… */
+  /** Enter Quick Mask mode, or leave it with the mask as the selection. */
+  toggleQuickMask: () => void;
   exportImage: () => void;
+  /** Export the selected layer or group on its own, through the Export dialog. */
+  quickExport: () => void;
   /** File ▸ Export animated GIF…: the Timeline panel's frames. */
   exportGif: () => void;
   /** File ▸ Save project…: everything open, as one project file. */
@@ -80,6 +87,12 @@ export interface MenuCommands {
   toggleSlices: () => void;
   /** View ▸ Proof Colors: the canvas shows the design as it prints. */
   toggleProof: () => void;
+  /** View ▸ Compare: the before/after view on or off. */
+  toggleCompare: () => void;
+  /** Flip between the whole label before and the whole label after. */
+  flipCompare: () => void;
+  /** Compare the label with and without the selected layers. */
+  compareWithoutSelected: () => void;
   /** View ▸ Gamut Warning: what won't print is marked. */
   toggleGamutWarning: () => void;
   /** View ▸ Proof Setup…: the print condition, and the design's colours that won't print. */
@@ -112,6 +125,8 @@ export interface MenuCommands {
   revealAll: () => void;
   /** Image ▸ Image Size…: pixel dimensions, print size and resolution. */
   imageSize: () => void;
+  /** Image Trace: the selected picture as vector shapes. */
+  imageTrace: () => void;
   /** Image ▸ Canvas Size…: the working area, the artwork left at its size. */
   canvasSize: () => void;
   /** Open the Effects category for the selected layer. */
@@ -226,6 +241,10 @@ export interface MenuCommands {
   /** Forget every undo/redo step, freeing the memory and scratch space they hold. */
   clearHistory: () => void;
   setTool: (tool: ToolId) => void;
+  /** Arrange the editor for a mode (see lib/modes). */
+  setMode: (mode: EditMode) => void;
+  /** Motion mode's transport and clip commands. */
+  motion: (command: MotionCommand) => void;
 
   // Pixel selection (Select menu).
   selectAllPixels: () => void;
@@ -301,6 +320,8 @@ export interface MenuCommands {
   // Filters (Filter menu).
   /** Run a filter on the selected layer: a smart filter on a smart object, on the pixels otherwise. */
   filter: (kind: FilterKind) => void;
+  /** Open the selected layer's filter graph (converting it to a smart object first, if it isn't one). */
+  filterGraph: () => void;
   /** Filter ▸ Blur Gallery ▸ …: open the gallery with a pin of that blur. */
   blurGallery: (tool: BlurGalleryTool) => void;
   /** Filter ▸ Filter Gallery… — or, from Filter ▸ Artistic ▸ … and the like, the gallery open on that filter. */
@@ -337,7 +358,13 @@ export interface MenuCommands {
   rasterizeVectorMask: () => void;
 }
 
+export type MotionCommand = "toggle" | "start" | "end" | "back" | "forward" | "loop" | "trimIn" | "trimOut" | "export";
+
 export interface MenuContext {
+  /** Motion mode: whether the preview is playing, and whether it loops. */
+  motion?: { playing: boolean; loop: boolean };
+  /** The mode the editor is arranged for: the menus offer its entries (see lib/modes). Unset, all of them. */
+  mode?: EditMode;
   /** Help ▸ Explain controls in tooltips is on. */
   learningAids?: boolean;
   /** The selected group, if the primary selection is a group. */
@@ -369,6 +396,10 @@ export interface MenuContext {
   cmd: MenuCommands;
   /** A pixel selection exists. */
   hasPixelSelection: boolean;
+  /** The design is in Quick Mask mode: the selection is being painted as a mask. */
+  quickMask?: boolean;
+  /** View ▸ Compare is on. */
+  compareOn?: boolean;
   /** A batch (File ▸ Batch process…) is running in the background. */
   batchRunning?: boolean;
   /** The running Free Transform, if any. */
@@ -665,7 +696,7 @@ export const vectorMaskItems = (ctx: MenuContext): MenuEntry[] => {
 const generativeLayerItems = (ctx: MenuContext): MenuEntry[] => {
   const layer = ctx.selectedCount === 1 && ctx.selected && (ctx.selected.type === "image" || ctx.selected.type === "raster") ? ctx.selected : null;
   return [
-    { label: tr("common.removeBackground"), onSelect: ctx.cmd.removeBackground, disabled: !layer || !ctx.aiCan("subject") },
+    { label: tr("common.removeBackground"), onSelect: ctx.cmd.removeBackground, disabled: !layer },
     { label: tr("common.generateSimilar"), onSelect: ctx.cmd.generateSimilar, disabled: !layer || !ctx.aiCan("variations") },
     {
       label: tr("menus.generativeExpand"),
@@ -860,6 +891,7 @@ export const filterItems = (ctx: MenuContext): MenuEntry[] => {
       onSelect: cmd.convertForSmartFilters,
       disabled: !el || target === "smart" || none,
     },
+    { label: tr("menus.filterGraph"), onSelect: cmd.filterGraph, disabled: !el || none },
     sep,
     {
       label: tr("menus.cameraRawFilter"),
@@ -963,9 +995,12 @@ export const buildSmartFilterMenu = (
     deleteMask: () => void;
     invertMask: () => void;
     clear: () => void;
+    /** Open the layer's filter graph. */
+    graph?: () => void;
   },
   state: { enabled?: boolean; allEnabled: boolean; hasMask: boolean; maskEnabled: boolean }
 ): MenuEntry[] => [
+  ...(actions.graph ? [{ label: tr("menus.filterGraph"), onSelect: actions.graph }, sep] : []),
   ...(actions.edit
     ? [
         { label: tr("menus.editSmartFilterBlendingOptions"), onSelect: actions.blending ?? (() => {}) },
@@ -999,12 +1034,14 @@ const selectItems = (ctx: MenuContext): MenuEntry[] => {
     { label: tr("menus.colorRange"), shortcut: sc("select.colorRange"), onSelect: cmd.colorRange },
     sep,
     { kind: "heading", label: "AI" },
-    { label: tr("menus.subject"), onSelect: cmd.selectSubject, disabled: !ctx.aiCan("subject") },
-    { label: tr("common.background"), onSelect: cmd.selectBackground, disabled: !ctx.aiCan("subject") },
+    // These two fall back to the built-in subject finder when the AI server is not running.
+    { label: tr("menus.subject"), onSelect: cmd.selectSubject },
+    { label: tr("common.background"), onSelect: cmd.selectBackground },
     { label: tr("menus.sky"), onSelect: cmd.selectSky, disabled: !ctx.aiCan("segment_text") },
     { label: tr("menus.objectsByDescription"), onSelect: cmd.selectByDescription, disabled: !ctx.aiCan("segment_text") },
     sep,
     { label: tr("common.selectAndMask"), shortcut: sc("select.refine"), onSelect: cmd.selectAndMask, disabled: !hasPixelSelection },
+    { label: tr("menus.editInQuickMaskMode"), shortcut: sc("select.quickMask"), checked: !!ctx.quickMask, onSelect: cmd.toggleQuickMask },
     {
       kind: "submenu",
       label: tr("menus.modify"),
@@ -1110,6 +1147,16 @@ export const optionsBarMenu = (ctx: MenuContext): MenuEntry[] => [
 ];
 
 export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
+  const mode = ctx.mode ?? "all";
+  // Each menu as the mode offers it: other modes' entries out, and menus left with nothing out altogether.
+  return allMenus(ctx)
+    .filter((m) => inMode(m.modes, mode))
+    .map((m) => ({ ...m, items: forMode(m.items, mode) }))
+    .filter((m) => m.items.length > 0);
+};
+
+/** Every menu with every entry, each tagged with the modes that offer it. */
+const allMenus = (ctx: MenuContext): MenuDef[] => {
   const { cmd, selected, selectedCount, workspace: ws } = ctx;
   const nothing = selectedCount === 0;
   return [
@@ -1141,8 +1188,10 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         { label: tr("menus.placeEmbedded"), onSelect: cmd.placeEmbedded },
         { label: tr("common.import2"), shortcut: sc("file.import"), onSelect: cmd.importFile },
         { label: tr("menus.exportImageOrPdf"), shortcut: sc("file.export"), onSelect: cmd.exportImage },
-        { label: tr("menus.exportSlices"), onSelect: cmd.exportSlices, disabled: !ctx.activeDesign.slices?.length },
-        { label: tr("menus.exportAnimatedGif"), onSelect: cmd.exportGif },
+        { label: tr("menus.quickExportLayer"), onSelect: cmd.quickExport, disabled: ctx.selectedCount === 0 },
+        { label: tr("menus.exportSlices"), onSelect: cmd.exportSlices, disabled: !ctx.activeDesign.slices?.length, modes: LAYOUT },
+        { label: tr("menus.exportAnimatedGif"), onSelect: cmd.exportGif, modes: STILL },
+        { label: tr("menus.exportMotion"), onSelect: () => cmd.motion("export"), modes: MOTION_ONLY },
         { label: tr("menus.exportThisDesign"), onSelect: cmd.exportActive },
         { label: tr("menus.exportAllDesigns"), onSelect: cmd.exportAll },
         sep,
@@ -1173,8 +1222,8 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         { label: tr("common.selectAllLayers"), shortcut: sc("edit.selectAllLayers"), onSelect: cmd.selectAll },
         { label: tr("common.deselect"), shortcut: "Esc", onSelect: cmd.deselect, disabled: nothing },
         sep,
-        { label: tr("menus.findAndReplace"), shortcut: sc("edit.findReplace"), onSelect: cmd.findReplace },
-        { label: tr("menus.checkSpelling"), shortcut: sc("edit.spelling"), onSelect: cmd.checkSpelling },
+        { label: tr("menus.findAndReplace"), shortcut: sc("edit.findReplace"), onSelect: cmd.findReplace, modes: LAYOUT },
+        { label: tr("menus.checkSpelling"), shortcut: sc("edit.spelling"), onSelect: cmd.checkSpelling, modes: LAYOUT },
         sep,
         {
           label: tr("common.freeTransform"),
@@ -1182,11 +1231,13 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
           onSelect: () => cmd.transform("free"),
           disabled: (nothing && !ctx.transform) || !!ctx.transform?.contentAware,
           checked: ctx.transform && !ctx.transform.contentAware ? ctx.transform.mode === "free" : undefined,
+          // In Motion a layer's place and size belong to the timeline: it is moved and sized in the preview, keyframe by keyframe.
+          modes: STILL,
         },
-        { kind: "submenu", label: tr("common.transform"), items: transformItems(ctx), disabled: (nothing && !ctx.transform) || !!ctx.transform?.contentAware },
+        { kind: "submenu", label: tr("common.transform"), items: transformItems(ctx), disabled: (nothing && !ctx.transform) || !!ctx.transform?.contentAware, modes: STILL },
         // As in Photoshop, the two mesh warps sit with the transforms. On a smart object each is a smart filter.
-        { label: tr("common.puppetWarp"), onSelect: () => cmd.filter("puppetWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected },
-        { label: tr("common.perspectiveWarp"), onSelect: () => cmd.filter("perspectiveWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected },
+        { label: tr("common.puppetWarp"), onSelect: () => cmd.filter("puppetWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected, modes: PAINTING },
+        { label: tr("common.perspectiveWarp"), onSelect: () => cmd.filter("perspectiveWarp"), disabled: ctx.selectedCount !== 1 || ctx.groupSelected, modes: PAINTING },
         // Content-Aware Scale sits with the transforms too, after the warps.
         {
           label: tr("contentAwareScale.menuLabel"),
@@ -1194,24 +1245,27 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
           onSelect: cmd.contentAwareScale,
           disabled: ctx.transform ? !ctx.transform.contentAware : ctx.selectedCount !== 1 || ctx.groupSelected,
           checked: ctx.transform?.contentAware ? true : undefined,
+          modes: PAINTING,
         },
         sep,
-        { label: tr("common.fill2"), shortcut: sc("edit.fill"), onSelect: () => cmd.fill() },
-        { label: tr("menus.fillWithForegroundColour"), shortcut: sc("edit.fillForeground"), onSelect: () => cmd.quickFill("foreground") },
-        { label: tr("menus.fillWithBackgroundColour"), shortcut: sc("edit.fillBackground"), onSelect: () => cmd.quickFill("background") },
-        { label: tr("menus.contentAwareFill"), onSelect: () => cmd.fill("content-aware"), disabled: !ctx.hasPixelSelection },
-        { label: tr("menus.definePattern"), onSelect: cmd.definePattern },
+        { label: tr("common.fill2"), shortcut: sc("edit.fill"), onSelect: () => cmd.fill(), modes: PAINTING },
+        { label: tr("menus.fillWithForegroundColour"), shortcut: sc("edit.fillForeground"), onSelect: () => cmd.quickFill("foreground"), modes: PAINTING },
+        { label: tr("menus.fillWithBackgroundColour"), shortcut: sc("edit.fillBackground"), onSelect: () => cmd.quickFill("background"), modes: PAINTING },
+        { label: tr("menus.contentAwareFill"), onSelect: () => cmd.fill("content-aware"), disabled: !ctx.hasPixelSelection, modes: PAINTING },
+        { label: tr("menus.definePattern"), onSelect: cmd.definePattern, modes: PIXEL_ONLY },
         sep,
         { kind: "heading", label: tr("menus.generativeAi") },
         {
           label: tr("menus.generativeFill"),
           onSelect: cmd.generativeFill,
           disabled: !ctx.hasPixelSelection || (!ctx.aiCan("inpaint") && !ctx.aiCan("remove")),
+          modes: PAINTING,
         },
         {
           label: tr("menus.removeSelectedNoPrompt"),
           onSelect: cmd.generativeRemove,
           disabled: !ctx.hasPixelSelection || (!ctx.aiCan("remove") && !ctx.aiCan("inpaint")),
+          modes: PAINTING,
         },
         { label: tr("menus.generateImage"), onSelect: cmd.generateImage },
         { label: tr("menus.aiModels"), onSelect: cmd.aiModels },
@@ -1229,6 +1283,7 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         sep,
         { label: tr("imageSize.imageSizeMenu"), shortcut: sc("image.imageSize"), onSelect: ctx.cmd.imageSize },
         { label: tr("imageSize.canvasSizeMenu"), shortcut: sc("image.canvasSize"), onSelect: ctx.cmd.canvasSize },
+        { label: tr("menus.imageTrace"), onSelect: ctx.cmd.imageTrace, disabled: ctx.selectedCount !== 1 || !canTrace(ctx.selected), modes: TRACING },
         sep,
         { label: tr("menus.cropCanvas"), shortcut: toolShortcut("crop"), onSelect: ctx.cmd.cropCanvas },
         { label: tr("menus.revealAll"), onSelect: ctx.cmd.revealAll, disabled: !ctx.hasHiddenContent },
@@ -1243,22 +1298,22 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
           kind: "submenu",
           label: tr("menus.newLayer"),
           items: [
-            { label: tr("common.text"), shortcut: toolShortcut("text"), onSelect: () => cmd.addLayer("text") },
-            { label: tr("common.serialNumber"), shortcut: toolShortcut("number"), onSelect: () => cmd.addLayer("number") },
-            { label: tr("menus.barcodeOrQrCode"), shortcut: toolShortcut("barcode"), onSelect: () => cmd.addLayer("barcode") },
-            { label: tr("common.shape"), shortcut: toolShortcut("shape"), onSelect: () => cmd.addLayer("shape") },
-            { label: tr("menus.pixelLayer"), onSelect: cmd.newPixelLayer },
+            { label: tr("common.text"), shortcut: toolShortcut("text"), onSelect: () => cmd.addLayer("text"), modes: COMPOSING },
+            { label: tr("common.serialNumber"), shortcut: toolShortcut("number"), onSelect: () => cmd.addLayer("number"), modes: COMPOSING },
+            { label: tr("menus.barcodeOrQrCode"), shortcut: toolShortcut("barcode"), onSelect: () => cmd.addLayer("barcode"), modes: COMPOSING },
+            { label: tr("common.shape"), shortcut: toolShortcut("shape"), onSelect: () => cmd.addLayer("shape"), modes: COMPOSING },
+            { label: tr("menus.pixelLayer"), onSelect: cmd.newPixelLayer, modes: PAINTING },
             { label: tr("menus.imagePlaceEmbedded"), onSelect: cmd.placeEmbedded },
             sep,
-            { label: tr("common.layerViaCopy"), shortcut: sc("layer.viaCopy"), onSelect: cmd.layerViaCopy, disabled: !ctx.hasPixelSelection },
-            { label: tr("menus.selectionAsShape"), onSelect: cmd.shapeFromSelection, disabled: !ctx.hasPixelSelection },
+            { label: tr("common.layerViaCopy"), shortcut: sc("layer.viaCopy"), onSelect: cmd.layerViaCopy, disabled: !ctx.hasPixelSelection, modes: PAINTING },
+            { label: tr("menus.selectionAsShape"), onSelect: cmd.shapeFromSelection, disabled: !ctx.hasPixelSelection, modes: PIXEL_ONLY },
           ],
         },
         { kind: "submenu", label: tr("menus.newFillLayer"), items: fillLayerItems(cmd) },
-        { kind: "submenu", label: tr("menus.newAdjustmentLayer"), items: adjustmentLayerItems(cmd) },
+        { kind: "submenu", label: tr("menus.newAdjustmentLayer"), items: adjustmentLayerItems(cmd), modes: PAINTING },
         { kind: "submenu", label: tr("menus.layerMask"), items: maskItems(ctx), disabled: selectedCount !== 1 },
         { kind: "submenu", label: tr("menus.vectorMask"), items: vectorMaskItems(ctx), disabled: selectedCount !== 1 },
-        { kind: "submenu", label: tr("common.combineShapes"), items: combineShapeItems(ctx), disabled: (ctx.shapeOps?.combinable ?? 0) < 2 && !ctx.shapeOps?.mergeable },
+        { kind: "submenu", label: tr("common.combineShapes"), items: combineShapeItems(ctx), disabled: (ctx.shapeOps?.combinable ?? 0) < 2 && !ctx.shapeOps?.mergeable, modes: LAYOUT },
         { label: tr("menus.groupLayers"), shortcut: sc("layer.group"), onSelect: cmd.group, disabled: nothing },
         { label: tr("common.ungroup"), shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup, disabled: !ctx.groupSelected },
         sep,
@@ -1284,8 +1339,25 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         },
       ],
     },
-    { label: tr("common.select"), items: selectItems(ctx) },
-    { label: tr("common.filter"), items: filterItems(ctx) },
+    {
+      label: tr("menus.motion"),
+      modes: MOTION_ONLY,
+      items: [
+        { label: ctx.motion?.playing ? tr("menus.motionPause") : tr("menus.motionPlay"), shortcut: tr("menus.keySpace"), onSelect: () => cmd.motion("toggle") },
+        { label: tr("menus.motionGoToStart"), shortcut: "Home", onSelect: () => cmd.motion("start") },
+        { label: tr("menus.motionGoToEnd"), shortcut: "End", onSelect: () => cmd.motion("end") },
+        { label: tr("menus.motionPreviousFrame"), shortcut: ",", onSelect: () => cmd.motion("back") },
+        { label: tr("menus.motionNextFrame"), shortcut: ".", onSelect: () => cmd.motion("forward") },
+        { label: tr("menus.motionLoop"), checked: !!ctx.motion?.loop, onSelect: () => cmd.motion("loop") },
+        sep,
+        { label: tr("menus.motionTrimIn"), onSelect: () => cmd.motion("trimIn"), disabled: nothing },
+        { label: tr("menus.motionTrimOut"), onSelect: () => cmd.motion("trimOut"), disabled: nothing },
+        sep,
+        { label: tr("menus.exportMotion"), onSelect: () => cmd.motion("export") },
+      ],
+    },
+    { label: tr("common.select"), items: selectItems(ctx), modes: PAINTING },
+    { label: tr("common.filter"), items: filterItems(ctx), modes: PAINTING },
     {
       label: tr("common.view"),
       items: [
@@ -1308,6 +1380,9 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
           onSelect: () => cmd.togglePanel("navigator"),
         },
         sep,
+        { label: tr("menus.compareBeforeAfter"), shortcut: sc("view.compare"), checked: !!ctx.compareOn, onSelect: cmd.toggleCompare },
+        { label: tr("menus.showBeforeAfter"), shortcut: sc("view.compareFlip"), onSelect: cmd.flipCompare },
+        sep,
         { label: tr("menus.proofSetup"), onSelect: cmd.proofSetup },
         { label: tr("menus.proofColors"), shortcut: sc("view.proofColors"), checked: ws.color.proof, onSelect: cmd.toggleProof },
         { label: tr("menus.gamutWarning"), shortcut: sc("view.gamutWarning"), checked: ws.color.gamutWarning, onSelect: cmd.toggleGamutWarning },
@@ -1317,9 +1392,9 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
         sep,
         ...guideToggleItems(ctx),
         { kind: "submenu", label: tr("common.guides"), items: guideItems(ctx) },
-        { label: tr("menus.annotations"), shortcut: sc("view.annotations"), checked: ctx.workspace.annotations.show, onSelect: cmd.toggleAnnotations },
-        { label: tr("common.slices"), checked: ctx.workspace.slices.show, onSelect: cmd.toggleSlices },
-        { kind: "submenu", label: tr("menus.clearAnnotations"), items: annotationItems(ctx) },
+        { label: tr("menus.annotations"), shortcut: sc("view.annotations"), checked: ctx.workspace.annotations.show, onSelect: cmd.toggleAnnotations, modes: LAYOUT },
+        { label: tr("common.slices"), checked: ctx.workspace.slices.show, onSelect: cmd.toggleSlices, modes: LAYOUT },
+        { kind: "submenu", label: tr("menus.clearAnnotations"), items: annotationItems(ctx), modes: LAYOUT },
         {
           kind: "submenu",
           label: tr("menus.rulerUnits"),
@@ -1335,6 +1410,9 @@ export const buildMenuBar = (ctx: MenuContext): MenuDef[] => {
     {
       label: tr("menus.window"),
       items: [
+        { kind: "heading", label: tr("menus.mode") },
+        ...EDIT_MODES.map((m) => ({ label: MODE_LABELS[m], shortcut: sc(`mode.${m}`), checked: ctx.mode === m, onSelect: () => cmd.setMode(m) })),
+        sep,
         { kind: "submenu", label: tr("common.workspace"), items: workspaceItems(ctx) },
         sep,
         { kind: "heading", label: tr("menus.panels") },
@@ -1440,15 +1518,17 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
         sep
       );
     } else if (selected.type === "image") {
-      typeItems.push({ kind: "submenu", label: tr("common.image"), items: imageItems(ctx) }, sep);
+      typeItems.push({ kind: "submenu", label: tr("common.image"), items: imageItems(ctx) }, { label: tr("menus.imageTrace"), onSelect: cmd.imageTrace, disabled: !selected.src }, sep);
     } else if (selected.type === "raster") {
-      typeItems.push(...effectItems(ctx), sep, ...generativeLayerItems(ctx), sep);
+      typeItems.push(...effectItems(ctx), sep, ...generativeLayerItems(ctx), { label: tr("menus.imageTrace"), onSelect: cmd.imageTrace, disabled: !selected.src }, sep);
     } else if (selected.type === "smart") {
       typeItems.push(
         { label: tr("menus.editContents"), onSelect: cmd.editContents },
         { label: tr("menus.newSmartObjectViaCopy"), onSelect: cmd.smartObjectViaCopy },
         { label: tr("menus.replaceContents"), onSelect: cmd.replaceContents },
         { label: tr("menus.exportContents"), onSelect: cmd.exportContents },
+        { label: tr("menus.filterGraph"), onSelect: cmd.filterGraph },
+        { label: tr("menus.imageTrace"), onSelect: cmd.imageTrace },
         {
           label: tr("common.resetTransform"),
           onSelect: cmd.resetSmartTransform,
@@ -1456,7 +1536,7 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
         },
         { label: tr("common.convertToLayers"), onSelect: cmd.convertToLayers },
         { label: tr("menus.rasterizeLayer"), onSelect: cmd.rasterize },
-        { kind: "submenu", label: tr("common.filter"), items: filterItems(ctx) },
+        { kind: "submenu", label: tr("common.filter"), items: filterItems(ctx), modes: PAINTING },
         sep
       );
     } else if (selected.type === "adjustment") {
@@ -1477,7 +1557,7 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
       });
     }
     if (selected.type === "image" || selected.type === "raster") {
-      typeItems.push({ kind: "submenu", label: tr("common.filter"), items: filterItems(ctx) });
+      typeItems.push({ kind: "submenu", label: tr("common.filter"), items: filterItems(ctx), modes: PAINTING });
     }
     typeItems.push(
       { label: tr("menus.blendingOptions"), onSelect: () => cmd.blendingOptions() },
@@ -1499,23 +1579,25 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
         ]
       : []),
     { label: tr("common.duplicate"), shortcut: sc("edit.duplicate"), onSelect: cmd.duplicate },
+    { label: tr("menus.quickExport"), onSelect: cmd.quickExport },
+    { label: tr("menus.compareWithoutThis", { count: multi ? 2 : 1 }), onSelect: cmd.compareWithoutSelected },
     { label: tr("common.delete"), shortcut: sc("edit.delete"), onSelect: cmd.deleteSelection, danger: true },
     ...(!multi ? [{ label: visibleLabel, onSelect: cmd.toggleVisible }] : []),
     { kind: "submenu", label: tr("common.colour"), items: colorTagItems(ctx) },
     sep,
-    { label: tr("common.freeTransform"), shortcut: sc("edit.transform"), onSelect: () => cmd.transform("free") },
-    { kind: "submenu", label: tr("common.transform"), items: transformItems(ctx) },
+    { label: tr("common.freeTransform"), shortcut: sc("edit.transform"), onSelect: () => cmd.transform("free"), modes: STILL },
+    { kind: "submenu", label: tr("common.transform"), items: transformItems(ctx), modes: STILL },
     ...(!multi && !groupSelected
       ? [
-          { label: tr("common.puppetWarp"), onSelect: () => cmd.filter("puppetWarp") },
-          { label: tr("common.perspectiveWarp"), onSelect: () => cmd.filter("perspectiveWarp") },
+          { label: tr("common.puppetWarp"), onSelect: () => cmd.filter("puppetWarp"), modes: PAINTING },
+          { label: tr("common.perspectiveWarp"), onSelect: () => cmd.filter("perspectiveWarp"), modes: PAINTING },
         ]
       : []),
     ...(!multi && !groupSelected && (selected?.type === "raster" || selected?.type === "image")
-      ? [{ label: tr("contentAwareScale.menuLabel"), shortcut: sc("edit.contentAwareScale"), onSelect: cmd.contentAwareScale }]
+      ? [{ label: tr("contentAwareScale.menuLabel"), shortcut: sc("edit.contentAwareScale"), onSelect: cmd.contentAwareScale, modes: PAINTING }]
       : []),
     sep,
-    ...((ctx.shapeOps?.combinable ?? 0) >= 2 || ctx.shapeOps?.mergeable ? [{ kind: "submenu" as const, label: tr("common.combineShapes"), items: combineShapeItems(ctx) }] : []),
+    ...((ctx.shapeOps?.combinable ?? 0) >= 2 || ctx.shapeOps?.mergeable ? [{ kind: "submenu" as const, label: tr("common.combineShapes"), items: combineShapeItems(ctx), modes: LAYOUT }] : []),
     ...(ctx.shapeOps?.shapes ? [{ label: tr("menus.loadAsSelection"), onSelect: cmd.selectionFromShapes }] : []),
     { label: tr("menus.groupLayers"), shortcut: sc("layer.group"), onSelect: cmd.group },
     ...(groupSelected ? [{ label: tr("common.ungroup"), shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup }] : []),

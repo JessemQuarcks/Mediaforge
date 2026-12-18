@@ -323,10 +323,10 @@ python -m label_ai`}
         {pixelLayer ? (
           <>
             <div className="flex flex-wrap gap-1.5">
-              <Button disabled={!online || busy || !ai.can("subject")} onClick={() => void gen.removeBackground(pixelLayer)}>
+              <Button disabled={busy} onClick={() => void gen.removeBackground(pixelLayer)}>
                 <Icon name="subject" size={12} /> {tr("common.removeBackground")}
               </Button>
-              <Button disabled={!online || busy || !ai.can("subject")} onClick={onSelectSubject}>
+              <Button disabled={busy} onClick={onSelectSubject}>
                 {tr("common.selectSubject")}
               </Button>
               <Button disabled={!online || busy || !ai.can("variations")} onClick={() => void gen.similar(pixelLayer)}>

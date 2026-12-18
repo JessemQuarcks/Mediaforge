@@ -8,6 +8,7 @@ import { WORKING_SPACE_NAME } from "../lib/color/srgbProfile";
 import type { ExportJob, ExportSettings, ExportSource } from "../lib/export/plan";
 import {
   DPI_PRESETS,
+  EXPORT_SETTINGS_KEY,
   FORMATS,
   MAX_DPI,
   MIN_DPI,
@@ -15,6 +16,7 @@ import {
   dpiToScale,
   exportNames,
   exportSize,
+  exportTitle,
   exportsCmyk,
   formatBytes,
   hasAlpha,
@@ -32,7 +34,6 @@ import type { Estimate, ExportProgress } from "../lib/export/render";
 import { ExportError, clearSamples, estimateExport, isAbort, runExport, saveBlob, supportsWebp } from "../lib/export/render";
 import { tr, trRich } from "../i18n";
 
-export const EXPORT_SETTINGS_KEY = "label-number-generator:export:v1";
 
 const loadSettings = (): ExportSettings => {
   try {
@@ -112,7 +113,8 @@ const ExportDialog = ({
   const [settings, setSettings] = useState<ExportSettings>(() => {
     const stored = loadSettings();
     const format = stored.format === "webp" && !supportsWebp() ? "png" : stored.format;
-    const wanted = initialSource ?? stored.source;
+    // A quick export is of its layer, whatever was exported last.
+    const wanted = job.only ? "selection" : initialSource ?? stored.source;
     // What isn't there to export (no selection, no slices) falls back to the whole label.
     const source = (wanted === "selection" && !selected) || (wanted === "slices" && !hasSlices(job.design)) ? "composite" : wanted;
     // A design given a resolution (Image Size) exports at it to begin with: its pixel dimensions are what the dialog said.
@@ -122,11 +124,13 @@ const ExportDialog = ({
   const patch = (next: Partial<ExportSettings>) => setSettings((prev) => ({ ...prev, ...next }));
   useEffect(() => {
     try {
-      localStorage.setItem(EXPORT_SETTINGS_KEY, JSON.stringify(settings));
+      // A quick export leaves "what to export" as File ▸ Export last had it; the rest is remembered as usual.
+      const kept = job.only ? { ...settings, source: loadSettings().source } : settings;
+      localStorage.setItem(EXPORT_SETTINGS_KEY, JSON.stringify(kept));
     } catch {
       // Remembering the settings is a convenience only.
     }
-  }, [settings]);
+  }, [settings, job.only]);
 
   const { format, source, dpi, quality, transparent } = settings;
   // The CMYK print condition a PDF can be converted to, if Proof Setup has one chosen; and whether this export is.
@@ -138,7 +142,8 @@ const ExportDialog = ({
   // Nothing selected any more (the dialog was opened on "Selection"): the size is simply unknown.
   const size = useMemo(() => exportSize(job, settings), [job, settings]);
   const problem = size ? sizeProblem(job, settings, size) : null;
-  const names = exportNames(job.design.name, settings, size?.pages ?? 1, size?.pieces?.map((p) => p.label));
+  const title = exportTitle(job);
+  const names = exportNames(title.name, settings, size?.pages ?? 1, size?.pieces?.map((p) => p.label), title.own);
 
   /* ---------- the estimate ---------- */
 
@@ -269,43 +274,57 @@ const ExportDialog = ({
         : `${estimate.estimate.measured ? "≈" : "roughly"} ${formatBytes(estimate.estimate.bytes)}`;
 
   return (
-    <Modal title={tr("common.export")} onClose={cancel} width="52rem">
+    <Modal title={job.only ? tr("exportDialog.quickExport") : tr("common.export")} onClose={cancel} width="52rem">
       <div className="flex gap-5">
         {/* ---------- Settings ---------- */}
         <fieldset disabled={!!exporting} className="flex w-[21rem] shrink-0 flex-col gap-4 border-0 p-0">
-          <div role="radiogroup" aria-label={tr("exportDialog.whatToExport")} className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("exportDialog.whatToExport")}</span>
-            <SourceOption
-              title={tr("exportDialog.flattenedComposite")}
-              detail={tr("exportDialog.theWholeLabelAsItLooks")}
-              checked={source === "composite"}
-              onSelect={() => patch({ source: "composite" })}
-            />
-            <SourceOption
-              title={tr("common.selection")}
-              detail={selectionDetail}
-              checked={source === "selection"}
-              disabled={!selected}
-              onSelect={() => patch({ source: "selection" })}
-            />
-            <SourceOption
-              title={tr("common.slices")}
-              detail={
-                sliceCount
-                  ? tr("exportDialog.theSlicecountSliceEachAPicture", { sliceCount })
-                  : tr("exportDialog.cutTheLabelIntoPiecesWith")
-              }
-              checked={source === "slices"}
-              disabled={!sliceCount}
-              onSelect={() => patch({ source: "slices" })}
-            />
-            <SourceOption
-              title={tr("exportDialog.printSheet")}
-              detail={tr("exportDialog.theRunOfCountLabelLaid", { count: run.length })}
-              checked={source === "sheet"}
-              onSelect={() => patch({ source: "sheet" })}
-            />
-          </div>
+          {job.only ? (
+            // A quick export: one layer or group, on its own. There is nothing else to choose between.
+            <div className="flex flex-col gap-0.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5" data-testid="export-only">
+              <span className="truncate text-[11px] font-semibold text-[var(--text)]">{job.only.name}</span>
+              <span className="text-[11px] leading-snug text-[var(--text-dim)]">
+                {job.only.kind === "layer"
+                  ? tr("exportDialog.thisLayerOnItsOwn")
+                  : job.only.kind === "group"
+                    ? tr("exportDialog.thisGroupOnItsOwn", { count: job.layerIds.length })
+                    : tr("exportDialog.theseLayersOnTheirOwn")}
+              </span>
+            </div>
+          ) : (
+            <div role="radiogroup" aria-label={tr("exportDialog.whatToExport")} className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("exportDialog.whatToExport")}</span>
+              <SourceOption
+                title={tr("exportDialog.flattenedComposite")}
+                detail={tr("exportDialog.theWholeLabelAsItLooks")}
+                checked={source === "composite"}
+                onSelect={() => patch({ source: "composite" })}
+              />
+              <SourceOption
+                title={tr("common.selection")}
+                detail={selectionDetail}
+                checked={source === "selection"}
+                disabled={!selected}
+                onSelect={() => patch({ source: "selection" })}
+              />
+              <SourceOption
+                title={tr("common.slices")}
+                detail={
+                  sliceCount
+                    ? tr("exportDialog.theSlicecountSliceEachAPicture", { sliceCount })
+                    : tr("exportDialog.cutTheLabelIntoPiecesWith")
+                }
+                checked={source === "slices"}
+                disabled={!sliceCount}
+                onSelect={() => patch({ source: "slices" })}
+              />
+              <SourceOption
+                title={tr("exportDialog.printSheet")}
+                detail={tr("exportDialog.theRunOfCountLabelLaid", { count: run.length })}
+                checked={source === "sheet"}
+                onSelect={() => patch({ source: "sheet" })}
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <Select

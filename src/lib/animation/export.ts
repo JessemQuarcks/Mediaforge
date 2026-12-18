@@ -108,25 +108,29 @@ const draw = async (design: LabelDesign, opts: { width: number; height: number; 
   return rasterizeDesign(design, opts);
 };
 
+/** One picture of a GIF: a design as it is to be drawn, and how long it shows (ms). */
+export interface GifShot {
+  design: LabelDesign;
+  delay: number;
+}
+
 /**
- * Export `design`'s animation. `number` is the serial number the labels
- * show. Rejects with an AbortError when `signal` aborts, and with a
- * `GifExportError` for what the user can do something about.
+ * Draw and encode pictures as one animated GIF: each rasterised here, then
+ * quantised and compressed on the job pool, a few at a time. Rejects with an
+ * AbortError when `signal` aborts.
  */
-export const exportGif = async (design: LabelDesign, number: number, settings: GifSettings, options: GifExportOptions = {}): Promise<GifResult> => {
+export const encodeGifShots = async (
+  shots: GifShot[],
+  { width, height, number, transparent, loop }: { width: number; height: number; number: number; transparent: boolean; loop: number },
+  options: GifExportOptions = {}
+): Promise<Blob> => {
   const { signal, onProgress, rasterize = draw, inFlight = 3 } = options;
-  const problem = gifProblem(design, settings);
-  if (problem) throw new GifExportError(problem);
   const check = () => {
     if (signal?.aborted) throw new JobCancelled(tr("animation.export.exportCancelled"));
   };
 
-  const anim = framesOf(design);
-  const shots = gifShots(design);
-  const { width, height } = gifSize(design, settings.scale);
-
   // As for printing: text drawn before its font loads wraps differently.
-  await waitForDesignFonts(design);
+  if (shots.length) await waitForDesignFonts(shots[0].design);
   check();
 
   // Stopping, or one frame failing, stops the frames still being encoded.
@@ -145,7 +149,7 @@ export const exportGif = async (design: LabelDesign, number: number, settings: G
     report();
     for (let i = 0; i < shots.length && !failure; i += 1) {
       check();
-      const img = await rasterize(applyFrame(design, shots[i].frame), { width, height, number });
+      const img = await rasterize(shots[i].design, { width, height, number });
       check();
       if (failure) break;
       if (!img) throw new GifExportError(tr("animation.export.thisBrowserCouldNotDrawThe"));
@@ -153,7 +157,7 @@ export const exportGif = async (design: LabelDesign, number: number, settings: G
       report();
       const job: Promise<void> = runJob(
         "gifFrame",
-        { img, delay: shots[i].delay, transparent: settings.transparent },
+        { img, delay: shots[i].delay, transparent: transparent },
         {
           signal: stop.signal,
           transfer: [img.data.buffer as ArrayBuffer],
@@ -190,7 +194,24 @@ export const exportGif = async (design: LabelDesign, number: number, settings: G
     signal?.removeEventListener("abort", onAbort);
   }
 
-  const loop = design.animation?.loop ?? 0;
-  const blob = new Blob([gifHeader(width, height, loop), ...blocks, GIF_TRAILER] as BlobPart[], { type: "image/gif" });
+  return new Blob([gifHeader(width, height, loop), ...blocks, GIF_TRAILER] as BlobPart[], { type: "image/gif" });
+};
+
+/**
+ * Export `design`'s animation. `number` is the serial number the labels
+ * show. Rejects with an AbortError when `signal` aborts, and with a
+ * `GifExportError` for what the user can do something about.
+ */
+export const exportGif = async (design: LabelDesign, number: number, settings: GifSettings, options: GifExportOptions = {}): Promise<GifResult> => {
+  const problem = gifProblem(design, settings);
+  if (problem) throw new GifExportError(problem);
+  const anim = framesOf(design);
+  const shots = gifShots(design);
+  const { width, height } = gifSize(design, settings.scale);
+  const blob = await encodeGifShots(
+    shots.map((s) => ({ design: applyFrame(design, s.frame), delay: s.delay })),
+    { width, height, number, transparent: settings.transparent, loop: design.animation?.loop ?? 0 },
+    options
+  );
   return { blob, filename: gifName(design.name), width, height, frames: anim.length, pictures: shots.length };
 };

@@ -365,8 +365,8 @@ const OptionsBar = ({
       <BarDivider />
       <Button
         onClick={select.onSelectSubject}
-        disabled={!select.canSubject || !!select.busy}
-        title={select.canSubject ? tr("optionsBar.aiSelectTheMainSubjectSelect") : tr("optionsBar.needsTheLocalAiServerSee")}
+        disabled={!!select.busy}
+        title={select.canSubject ? tr("optionsBar.aiSelectTheMainSubjectSelect") : tr("optionsBar.selectTheMainSubjectBuiltIn")}
       >
         <Icon name="subject" size={12} /> {tr("common.selectSubject")}
       </Button>

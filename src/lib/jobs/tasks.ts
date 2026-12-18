@@ -23,6 +23,10 @@ import { resample } from "../imageSize/resample";
 import type { ResampleMethod } from "../imageSize/resample";
 import type { Planes } from "../contentAwareScale/carve";
 import { ContentAwareScaler } from "../contentAwareScale/carve";
+import { combine } from "../graph/combine";
+import type { CombineRequest } from "../graph/combine";
+import { traceImage } from "../trace/trace";
+import type { TraceResult, TraceSettings } from "../trace/trace";
 import { tr } from "../../i18n";
 
 /** What a running job is given. */
@@ -267,9 +271,28 @@ const contentAwareScale = async (req: ContentAwareScaleRequest, ctx: TaskContext
   });
 };
 
+/** A filter graph's blend and mask nodes: two pictures made one. */
+const combineTask = async (req: CombineRequest, ctx: TaskContext): Promise<Pixels> => {
+  await ctx.checkpoint();
+  return combine(req);
+};
+
+/** Image Trace: a picture's pixels as vector shapes (see lib/trace). */
+export interface TraceRequest {
+  img: Pixels;
+  settings: TraceSettings;
+}
+
+const traceTask = async (req: TraceRequest, ctx: TaskContext): Promise<TraceResult> => {
+  await ctx.checkpoint();
+  return traceImage(req.img, req.settings);
+};
+
 /** Every kind of job, with what goes in and what comes out. */
 export interface Jobs {
   render: { in: RenderRequest; out: RenderResult };
+  combine: { in: CombineRequest; out: Pixels };
+  trace: { in: TraceRequest; out: TraceResult };
   contentAware: { in: ContentAwareInput; out: Pixels };
   decode: { in: { src: string; width?: number; height?: number }; out: Pixels | null };
   encode: { in: Pixels; out: string | null };
@@ -290,6 +313,8 @@ export const tasks: { [K in JobKind]: (payload: Jobs[K]["in"], ctx: TaskContext)
   gifFrame,
   resample: resampleTask,
   contentAwareScale,
+  combine: combineTask,
+  trace: traceTask,
 };
 
 /** The buffers in a job's answer, to hand over rather than copy. */

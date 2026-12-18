@@ -243,13 +243,15 @@ describe("layer masks", () => {
 });
 
 describe("generative AI panel", () => {
-  it("explains how to start the local server when it is not running, and disables AI commands", async () => {
+  it("explains how to start the local server when it is not running, and disables the commands that need it", async () => {
     await setup();
     await userEvent.click(screen.getByRole("button", { name: /Expand Generative AI panel/ }));
     expect(await screen.findByText("Not running")).toBeInTheDocument();
     expect(screen.getByText(/python -m label_ai/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("menuitem", { name: "Select" }));
-    expect(screen.getByRole("menuitem", { name: "Subject" })).toHaveAttribute("aria-disabled", "true");
+    // Subject and Background fall back to the built-in finder; the rest need a model.
+    expect(screen.getByRole("menuitem", { name: "Subject" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Background" })).not.toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("menuitem", { name: "Sky" })).toHaveAttribute("aria-disabled", "true");
   });
 

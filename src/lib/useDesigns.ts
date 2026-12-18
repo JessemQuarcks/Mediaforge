@@ -1,3 +1,4 @@
+import { remapTracks } from "./motion/motion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AppState,
@@ -410,6 +411,23 @@ export const useDesigns = (scratch?: ScratchStore) => {
   const redo = useCallback(() => restoreTo(timeline.cursor + 1), [restoreTo, timeline]);
   /** History panel: go to the state after entry `id`. */
   const jumpTo = useCallback((id: number) => restoreTo(timeline.indexOf(id)), [restoreTo, timeline]);
+  /**
+   * A design as history entry `id` left it, without going there: what the
+   * compare view shows as "before". Null when the step is gone from the
+   * history, or the design did not exist yet. Images the step keeps on a
+   * scratch disk are read back first.
+   */
+  const designAt = useCallback(
+    async (id: number, designId: string): Promise<LabelDesign | null> => {
+      const entry = timeline.entries[timeline.indexOf(id)];
+      const design = entry?.state.designs.find((d) => d.id === designId);
+      if (!design) return null;
+      const store = scratchRef.current;
+      if (!store || !hasTokens(design)) return design;
+      return pageIn(design, store);
+    },
+    [timeline]
+  );
   const canUndo = historyTick >= 0 && timeline.canUndo;
   const canRedo = historyTick >= 0 && timeline.canRedo;
   /** The History panel's list, and which entry is showing. Changes identity with the history. */
@@ -1287,6 +1305,8 @@ export const useDesigns = (scratch?: ScratchStore) => {
       elements: d.elements.map((e) => ({ ...e, id: ids.get(e.id) as string })),
       // The frames of an animation name layers by id: they follow.
       ...(d.animation ? { animation: remapFrameLayers(d.animation, ids) } : {}),
+      // And so do the clips and keyframes of its motion.
+      ...(d.motion ? { motion: remapTracks(d.motion, ids) } : {}),
     };
     addDesign(copy);
   }, [liveActive, addDesign]);
@@ -1450,6 +1470,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
     history,
     /** Show the state after history entry `id` (History panel click). */
     jumpTo,
+    designAt,
     /** Run `fn` as one undo step called `label`. */
     batch,
     mark,

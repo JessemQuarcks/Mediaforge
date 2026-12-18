@@ -15,6 +15,7 @@ import { strokeMask } from "../selection/shapes";
 import { composeRgba } from "../selection/compose";
 import { decodeToGray, encodeGrayPng, encodeRgbaPng } from "../selection/pixels";
 import type { Rgba } from "../selection/wand";
+import { findSubject } from "../selection/subject";
 import { maskFrame, maskFromPixels, maskPixelSize, selectionToMaskPixels } from "../masks";
 import { compactImage, remapMask, renderBareLayer } from "../layerOps";
 import { tr } from "../../i18n";
@@ -392,9 +393,17 @@ export const useGenerative = ({
       try {
         const rgba = await renderBareLayer(d, flat, frame, region.pxPerMm, n);
         if (!rgba) throw new Error(tr("ai.useGenerative.thisBrowserCantReadTheLayers"));
-        const out = await ai.run("subject", { image: encodeRgbaPng(flatten(rgba)) }, tr("common.removeBackground"));
-        const gray = await decodeToGray(out.mask, region.width, region.height);
-        if (!gray) throw new Error(tr("ai.useGenerative.theAiServerReturnedAMask"));
+        // The AI server's model when there is one; otherwise the built-in finder.
+        const server = ai.can("subject");
+        let gray: Uint8ClampedArray | null;
+        if (server) {
+          const out = await ai.run("subject", { image: encodeRgbaPng(flatten(rgba)) }, tr("common.removeBackground"));
+          gray = await decodeToGray(out.mask, region.width, region.height);
+          if (!gray) throw new Error(tr("ai.useGenerative.theAiServerReturnedAMask"));
+        } else {
+          gray = findSubject(rgba);
+          if (!gray) return notify("info", tr("ai.useGenerative.noSubjectStandsOutInName", { name: el.name }));
+        }
         const { pxWidth, pxHeight } = maskPixelSize(frame);
         let data = resizeGray(gray, region.width, region.height, pxWidth, pxHeight);
         // The render shows a flipped picture flipped; its mask is stored unflipped.
@@ -403,7 +412,12 @@ export const useGenerative = ({
         const old = el.mask ? await decodeToGray(el.mask.src, pxWidth, pxHeight) : null;
         if (old) data = Uint8ClampedArray.from(data, (v, i) => Math.min(v, old[i]));
         patchElement(el.id, { mask: maskFromPixels(data, pxWidth, pxHeight) }, tr("ai.useGenerative.removeBackground"));
-        notify("info", tr("ai.useGenerative.removedTheBackgroundOfNameWith", { name: el.name }));
+        notify(
+          "info",
+          server
+            ? tr("ai.useGenerative.removedTheBackgroundOfNameWith", { name: el.name })
+            : tr("ai.useGenerative.removedTheBackgroundOfNameBuiltIn", { name: el.name })
+        );
       } catch (e) {
         fail(e, tr("common.removeBackground"));
       }

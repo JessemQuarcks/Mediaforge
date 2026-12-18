@@ -67,6 +67,12 @@ export const selectColor = (view: ChannelView, channel: ColorChannel, extend = f
   return { shown: channels, alphaShown: [], target: { kind: "color", channels } };
 };
 
+/** The Quick Mask channel of a design, while it is in Quick Mask mode. */
+export const quickMaskOf = (alpha: AlphaChannel[]): AlphaChannel | null => alpha.find((c) => c.quick) ?? null;
+
+/** Quick Mask mode: the label in full colour with the mask as a film over it, and edits on the mask. */
+export const selectQuickMask = (id: string): ChannelView => ({ shown: COLOR_CHANNELS, alphaShown: [id], target: { kind: "alpha", id } });
+
 /** Click an alpha channel's row: it alone is shown (as a grey picture) and edited. */
 export const selectAlpha = (id: string): ChannelView => ({ shown: [], alphaShown: [id], target: { kind: "alpha", id } });
 
@@ -153,6 +159,15 @@ export const VIEW_FILTER_SETS: ColorChannel[][] = [[], ["r"], ["g"], ["b"], ["r"
 
 /** The filter that turns a grey alpha-channel picture into a red overlay over what it leaves unselected. */
 export const OVERLAY_FILTER_ID = "channel-view-overlay";
+/** The same film the other way round: red over what the channel selects (Quick Mask, colour on selected areas). */
+export const SELECTED_FILTER_ID = "channel-view-overlay-selected";
+
+/** How an alpha channel shows on the canvas: a grey picture, or a red film over its unselected ("overlay") or selected parts. */
+export type ChannelFilm = "gray" | "overlay" | "selected";
+
+/** The filter that draws a channel as this film; null for the plain grey picture. */
+export const filmFilterId = (film: ChannelFilm): string | null =>
+  film === "overlay" ? OVERLAY_FILTER_ID : film === "selected" ? SELECTED_FILTER_ID : null;
 
 /* -------------------------------------------------------------------------
  * Pixels
@@ -241,6 +256,7 @@ export const normalizeChannels = (v: unknown): AlphaChannel[] => {
   if (!Array.isArray(v)) return [];
   const seen = new Set<string>();
   const out: AlphaChannel[] = [];
+  let quick = false;
   for (const item of v) {
     if (out.length >= MAX_ALPHA_CHANNELS) break;
     if (!isRecord(item) || !isMaskSrc(item.src)) continue;
@@ -250,7 +266,16 @@ export const normalizeChannels = (v: unknown): AlphaChannel[] => {
     let id = asString(item.id, "", 100) || newId();
     if (seen.has(id)) id = newId();
     seen.add(id);
-    out.push({ id, name: asString(item.name, tr("channels.channels.alpha"), 120) || tr("channels.channels.alpha"), src: item.src, pxWidth: w, pxHeight: h });
+    out.push({
+      id,
+      name: asString(item.name, tr("channels.channels.alpha"), 120) || tr("channels.channels.alpha"),
+      src: item.src,
+      pxWidth: w,
+      pxHeight: h,
+      // One Quick Mask at most: a second would be a mode within a mode.
+      ...(item.quick === true && !quick ? { quick: true as const } : {}),
+    });
+    if (item.quick === true) quick = true;
   }
   return out;
 };

@@ -69,7 +69,17 @@ export interface ExportJob {
   layerIds: string[];
   /** The print condition and rendering View ▸ Proof Setup has chosen: what a CMYK PDF is separated for. */
   color?: { condition: PrintCondition; settings: ProofSettings };
+  /**
+   * Quick export: `layerIds` are the whole job — one layer, or a group's
+   * members — exported on their own, whatever else is selected. The file is
+   * named after `name` (the layer or group; for several layers, how many).
+   */
+  only?: { name: string; kind: "layer" | "group" | "layers" };
 }
+
+/** What the export's files are named after: the layer or group of a quick export, otherwise the design. */
+export const exportTitle = (job: Pick<ExportJob, "design" | "only">): { name: string; own: boolean } =>
+  job.only ? { name: job.only.name, own: true } : { name: job.design.name, own: false };
 
 /** Whether this export is converted to process colour: a PDF, asked for in CMYK, with a CMYK print condition to convert to. */
 export const exportsCmyk = (job: Pick<ExportJob, "color">, settings: Pick<ExportSettings, "format" | "color">): boolean =>
@@ -101,6 +111,9 @@ export const DPI_PRESETS = [96, 150, 300, 600];
 export const scaleToDpi = (percent: number) => (percent / 100) * SCREEN_DPI;
 export const dpiToScale = (dpi: number) => (dpi / SCREEN_DPI) * 100;
 export const pxPerMmAt = (dpi: number) => dpi / 25.4;
+
+/** Where the Export dialog's settings are kept. A dragged-out layer uses the same resolution, quality and profile. */
+export const EXPORT_SETTINGS_KEY = "label-number-generator:export:v1";
 
 export const DEFAULT_EXPORT: ExportSettings = {
   format: "png",
@@ -151,8 +164,8 @@ export const drawsAnnotations = (job: Pick<ExportJob, "design">, settings: Pick<
  * The pixel selection wins when there is one — it is the more specific thing
  * to have made. Otherwise the selected layers, on their own.
  */
-export const selectionKind = (job: Pick<ExportJob, "selection" | "layerIds">): "pixels" | "layers" | null =>
-  job.selection && selectionBounds(job.selection) ? "pixels" : job.layerIds.length > 0 ? "layers" : null;
+export const selectionKind = (job: Pick<ExportJob, "selection" | "layerIds" | "only">): "pixels" | "layers" | null =>
+  job.only ? (job.layerIds.length > 0 ? "layers" : null) : job.selection && selectionBounds(job.selection) ? "pixels" : job.layerIds.length > 0 ? "layers" : null;
 
 export interface PxRect {
   x: number;
@@ -473,7 +486,9 @@ export const exportNames = (
   settings: Pick<ExportSettings, "format" | "source">,
   pages: number,
   /** Slices: what each one is called ("01", or its own name), in order. */
-  pieceLabels?: string[]
+  pieceLabels?: string[],
+  /** `designName` is the exported layer's own name (a quick export): the file is simply called that. */
+  own = false
 ): ExportNames => {
   const ext = formatInfo(settings.format).extension;
   if (settings.source === "slices" && pieceLabels?.length) {
@@ -490,7 +505,7 @@ export const exportNames = (
     });
     return files.length === 1 ? { file: files[0], pages: [] } : { file: `${base}-slices-${ext}.zip`, pages: files };
   }
-  const suffix = settings.source === "selection" ? "-selection" : settings.source === "sheet" ? "-sheet" : "";
+  const suffix = own ? "" : settings.source === "selection" ? "-selection" : settings.source === "sheet" ? "-sheet" : "";
   const base = `${safeName(designName)}${suffix}`;
   if (pages <= 1 || settings.format === "pdf") return { file: `${base}.${ext}`, pages: [] };
   const digits = Math.max(2, String(pages).length);

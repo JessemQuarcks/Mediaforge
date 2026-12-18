@@ -22,9 +22,11 @@ import {
   copyChannelName,
   nextChannelName,
   pruneView,
+  quickMaskOf,
   selectAlpha,
   selectColor,
   selectComposite,
+  selectQuickMask,
   toggleEye,
 } from "./channels";
 import { tr } from "../../i18n";
@@ -111,7 +113,7 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
   /* ---------- alpha channels ---------- */
 
   const add = useCallback(
-    (name: string | undefined, data: Uint8ClampedArray, width: number, height: number, label: string): string | null => {
+    (name: string | undefined, data: Uint8ClampedArray, width: number, height: number, label: string, quick = false): string | null => {
       if (latest.current.alpha.length >= MAX_ALPHA_CHANNELS) {
         notify("error", tr("channels.useChannels.aDesignCanHoldMaxalphachannelsAlpha", { maxAlphaChannels: MAX_ALPHA_CHANNELS }));
         return null;
@@ -123,7 +125,12 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
         (d) => {
           const now = d.channels ?? [];
           if (now.length >= MAX_ALPHA_CHANNELS) return d;
-          return withChannels(d, [...now, { id, name: name?.trim() || nextChannelName(now), src, pxWidth: width, pxHeight: height }]);
+          // Never two Quick Masks.
+          if (quick && now.some((c) => c.quick)) return d;
+          return withChannels(d, [
+            ...now,
+            { id, name: name?.trim() || nextChannelName(now), src, pxWidth: width, pxHeight: height, ...(quick ? { quick: true as const } : {}) },
+          ]);
         },
         `channel:add:${id}`,
         label
@@ -218,12 +225,51 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
   );
 
   const remove = useCallback(
-    (id: string) =>
+    (id: string, label = tr("channels.useChannels.deleteChannel")) =>
       updateDesign(
         (d) => (d.channels?.some((c) => c.id === id) ? withChannels(d, d.channels.filter((c) => c.id !== id)) : d),
         `channel:remove:${id}:${Date.now()}`,
-        tr("channels.useChannels.deleteChannel")
+        label
       ),
+    [updateDesign]
+  );
+
+  /* ---------- Quick Mask ---------- */
+
+  /**
+   * Enter Quick Mask mode: the selection (or, with none, nothing) becomes a
+   * channel to paint on. Returns its id; null when the design is already in
+   * the mode or can hold no more channels.
+   */
+  const enterQuick = useCallback(
+    (label: string): string | null => {
+      const { selection: s, size: sz, alpha: list } = latest.current;
+      if (list.some((c) => c.quick)) return null;
+      const data = s && s.width === sz.width && s.height === sz.height ? s.data : new Uint8ClampedArray(sz.width * sz.height);
+      return add(tr("channels.useChannels.quickMask"), data, sz.width, sz.height, label, true);
+    },
+    [add]
+  );
+
+  /** Show the label with the Quick Mask as a film over it, and send edits to the mask. */
+  const pickQuick = useCallback((id: string) => setView(selectQuickMask(id)), [setView]);
+
+  /** Swap what the Quick Mask selects and what it leaves out, as an undo step called `label`. */
+  const invertAlpha = useCallback(
+    async (id: string, label: string): Promise<boolean> => {
+      const ch = latest.current.alpha.find((c) => c.id === id);
+      const data = ch ? await alphaPixels(ch) : null;
+      if (!ch || !data) return false;
+      const inverted = Uint8ClampedArray.from(data, (v) => 255 - v);
+      const src = encodeGrayPng(inverted, ch.pxWidth, ch.pxHeight);
+      remember(src, inverted);
+      updateDesign(
+        (d) => withChannels(d, (d.channels ?? []).map((c) => (c.id === id ? { ...c, src } : c))),
+        `channel:invert:${id}:${Date.now()}`,
+        label
+      );
+      return true;
+    },
     [updateDesign]
   );
 
@@ -245,6 +291,13 @@ export const useChannels = ({ design, size, selection, applySelection, updateDes
   return {
     /** The alpha channels, in panel order. */
     alpha,
+    /** The Quick Mask channel: the design is in Quick Mask mode while it has one. */
+    quick: quickMaskOf(alpha),
+    enterQuick,
+    pickQuick,
+    invertAlpha,
+    /** A channel's pixels over the selection grid; null where this browser can't read them. */
+    read,
     /** A grey document: one colour channel, "Gray". */
     gray,
     view,

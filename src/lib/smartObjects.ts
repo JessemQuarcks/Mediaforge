@@ -15,6 +15,7 @@
  *
  * Pure data in, data out; no React.
  */
+import { isIdentity } from "./graph/model";
 import type {
   LabelDesign,
   LabelElement,
@@ -54,9 +55,9 @@ export const instanceCount = (design: Pick<LabelDesign, "elements" | "smartObjec
   return n;
 };
 
-/** Smart filters are drawn: some are on, and the "Smart Filters" eye is open. */
+/** Smart filters are drawn: some are on (or a filter graph changes the picture), and the "Smart Filters" eye is open. */
 export const hasActiveFilters = (el: SmartObjectElement): boolean =>
-  el.filtersEnabled !== false && (el.filters ?? []).some((f) => f.enabled);
+  el.filtersEnabled !== false && (el.graph ? !isIdentity(el.graph) : (el.filters ?? []).some((f) => f.enabled));
 
 /* -------------------------------------------------------------------------
  * The contents as a design of their own

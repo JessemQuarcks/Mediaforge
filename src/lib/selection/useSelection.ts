@@ -29,6 +29,7 @@ import {
   smoothSelection,
 } from "./morph";
 import { magicWand, quickSelect } from "./wand";
+import { findSubject } from "./subject";
 import type { Rgba } from "./wand";
 import { outlinePath } from "./contour";
 import { composeRgba } from "./compose";
@@ -306,19 +307,54 @@ export const useSelection = ({ design, layer, prefs, ai, previewNumber, notify, 
     [apply, notify, regionPng]
   );
 
+  /** Select Subject without the AI server: the built-in finder, on the label at selection resolution. */
+  const builtInSubject = useCallback(
+    async (label: string, mode: SelectionMode, background: boolean) => {
+      setBusy(label);
+      try {
+        const { design: d, layer: l, size: sz, previewNumber: n } = latest.current;
+        // With a picture selected, look for the subject of that picture alone:
+        // on the whole label, the picture itself is what stands out.
+        const picture = l && (l.type === "image" || l.type === "raster") ? l : null;
+        const rgba = picture
+          ? await composeRgba(d, { pxPerMm: sz.pxPerMm, include: (el) => el.id === picture.id, background: false, number: n })
+          : await fullRgba();
+        if (!rgba || rgba.width !== sz.width || rgba.height !== sz.height) {
+          throw new Error(tr("selection.useSelection.thisBrowserCantReadTheLabels"));
+        }
+        const gray = findSubject(rgba);
+        if (!gray) {
+          notify("info", tr("selection.useSelection.noSubjectStandsOut"));
+          return;
+        }
+        const shape = withData(sz, gray);
+        apply(background ? invertSelection(shape) : shape, mode, label);
+        notify("info", tr("selection.useSelection.selectedWithTheBuiltInFinder"));
+      } catch (e) {
+        notify("error", e instanceof Error ? e.message : tr("selection.useSelection.labelFailed", { label }));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [apply, fullRgba, notify]
+  );
+
   const selectSubject = useCallback(
     (mode: SelectionMode = "new", background = false) => {
+      const label = background ? tr("selection.useSelection.selectBackground") : tr("common.selectSubject");
+      // The AI server's model when there is one; otherwise the built-in finder.
+      if (!ai.can("subject")) return void builtInSubject(label, mode, background);
       const region = labelRegion();
       if (!region) return;
       void aiMask(
-        background ? tr("selection.useSelection.selectBackground") : tr("common.selectSubject"),
+        label,
         region,
         (image) => ai.run("subject", { image }, tr("common.selectSubject")),
         mode,
         background ? invertSelection : undefined
       );
     },
-    [ai, aiMask, labelRegion]
+    [ai, aiMask, builtInSubject, labelRegion]
   );
 
   const selectByText = useCallback(
