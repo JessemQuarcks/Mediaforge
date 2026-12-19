@@ -54,7 +54,7 @@ import FontWarnings from "./components/FontWarnings";
 import { useDesigns } from "./lib/useDesigns";
 import { createElement, createImageOverlayPreset, DEFAULT_TYPOGRAPHY, PRESETS } from "./lib/defaults";
 import type { Preset } from "./lib/defaults";
-import { MAX_COUNT, MAX_DESIGNS } from "./lib/storage";
+import { MAX_COUNT, MAX_DESIGNS, MAX_ELEMENTS } from "./lib/storage";
 import { MAX_ARTBOARDS } from "./lib/artboards";
 import { activeData, runLength } from "./lib/printData";
 import type { NewArtboard } from "./lib/artboards";
@@ -88,8 +88,13 @@ import { AccountDialog, CollabHeader, CollabPanel, ProjectsDialog, ShareDialog }
 import type { CommentDraft } from "./components/CollabCanvas";
 import { CommentLayer, RemoteLayer } from "./components/CollabCanvas";
 import { anchorAt } from "./lib/collab/present";
-import type { OfferedTool } from "./lib/extensions/manager";
-import { initExtensions, offeredFilters, offeredTools, onExtensionNotice } from "./lib/extensions/manager";
+import type { OfferedCommand, OfferedTool } from "./lib/extensions/manager";
+import { hasOptions as commandHasOptions, initExtensions, offeredCommands, offeredFilters, offeredTools, onExtensionNotice } from "./lib/extensions/manager";
+import type { ScriptHost } from "./lib/scripting/engine";
+import { runCommand as runApiCommand, runScript } from "./lib/scripting/engine";
+import { startRun, stopRun, useRuns } from "./lib/scripting/runs";
+import { useScripts } from "./lib/scripting/store";
+import { allActions, getActions } from "./lib/actions/store";
 import { useExtensions } from "./lib/extensions/useExtensions";
 import { ExtensionOptions } from "./components/ExtensionOptions";
 import type { PhotoSource } from "./lib/panorama/sources";
@@ -122,7 +127,7 @@ import type { ColorPrefs } from "./lib/color/prefs";
 import { useColorManagement } from "./lib/color/useColorManagement";
 import ProofSetupDialog from "./components/ProofSetupDialog";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, ExtensionsDialog, ExportDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, ExtensionsDialog, ExportDialog, SeparationsDialog, ScriptConsole, CommandDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -222,7 +227,7 @@ import type { MoveToolPrefs } from "./lib/workspace";
 import HomeScreen from "./components/HomeScreen";
 import { useSmartFilters } from "./useSmartFilters";
 import { exportState } from "./lib/storage";
-import { isContentsDesign } from "./lib/smartObjects";
+import { isContentsDesign, sourceOfElement } from "./lib/smartObjects";
 import { ensureSmartRenders } from "./lib/smartRender";
 import type { MemoryTab } from "./lib/memory";
 import { editorBytes, formatBytes } from "./lib/memory";
@@ -255,6 +260,13 @@ import PathsPanel from "./components/PathsPanel";
 import ChannelsPanel, { ChannelFilters } from "./components/ChannelsPanel";
 import TimelinePanel from "./components/TimelinePanel";
 import SpellingPanel from "./components/SpellingPanel";
+import SpotInksPanel from "./components/SpotInksPanel";
+import AssetsPanel from "./components/AssetsPanel";
+import type { AssetLinkInfo } from "./components/SmartObjectPanel";
+import { LibraryFullError, addAsset, updateAssetContent, useAssetLibrary } from "./lib/assets/library";
+import type { Asset, Placement } from "./lib/assets/model";
+import { contentFromLayers, contentOfSource, isPlainInstance, linkStatus, placeAsset, relinkSource, syncDesign, unlinkSource, withColor } from "./lib/assets/model";
+import { designFrom, importSummary, isSvgFile, layersFrom, readSvgFile } from "./lib/vector/svgFiles";
 import { canUnderline, useSpellingHighlights } from "./components/spellingHighlights";
 import { useSpelling } from "./lib/spelling/useSpelling";
 import type { SpellIssue } from "./lib/spelling/text";
@@ -477,6 +489,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | "canvasSize"
     | "dataMerge"
     | "extensions"
+    | { kind: "extensionCommand"; command: OfferedCommand }
     | { kind: "account"; mode: AccountMode }
     | "sharedProjects"
     | "share"
@@ -484,6 +497,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | { kind: "panorama"; initial: PhotoSource[] }
     | "autosave"
     | "proofSetup"
+    | "separations"
     | { kind: "export"; job: ExportJob; source?: ExportSource }
     | { kind: "makeSelection"; target: PathTarget }
     | { kind: "fillPath"; target: PathTarget }
@@ -1465,6 +1479,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const placeFiles = async (files: File[], at?: { x: number; y: number }, targetId?: string | null) => {
     let placed = 0;
     let last = "";
+    /** Layers brought in from SVG files so far, and the ones from the last file. */
+    let svgLayers = 0;
+    let svgIds: string[] = [];
     for (const file of files) {
       try {
         if (isJsonFile(file)) {
@@ -1476,11 +1493,29 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           notify("error", unsupportedImage());
           continue;
         }
+        const target = targetId ? activeDesign.elements.find((e) => e.id === targetId) : undefined;
+        const slot = placed === 0 && target?.type === "image" && !target.src;
+        // An SVG comes in as layers to edit — shapes, paths and type — not as a picture of them. (Dropped on an
+        // empty image slot it fills the slot, and one with nothing editable in it is placed as the picture it is.)
+        if (isSvgFile(file) && !slot) {
+          const imported = await readSvgFile(file, MAX_ELEMENTS - activeDesign.elements.length - svgLayers);
+          if (imported) {
+            const layers = layersFrom(imported, imageNameOf(file), activeDesign, at);
+            updateDesign(
+              (d) => ({ ...d, elements: [...d.elements, ...layers.elements], ...(layers.groups.length ? { groups: [...(d.groups ?? []), ...layers.groups] } : {}) }),
+              `import-svg:${Date.now()}`,
+              tr("app.importSvg")
+            );
+            svgLayers += layers.elements.length;
+            svgIds = layers.elements.map((e) => e.id);
+            notify("info", importSummary(file.name, imported.report));
+            continue;
+          }
+        }
         const src = await readImageFile(file);
         const name = imageNameOf(file);
-        const target = targetId ? activeDesign.elements.find((e) => e.id === targetId) : undefined;
         // Dropping onto an empty image slot fills it rather than stacking.
-        if (placed === 0 && target?.type === "image" && !target.src) {
+        if (slot && target) {
           patchElement(target.id, { src } as Partial<LabelElement>);
           setSelectedId(target.id);
         } else {
@@ -1495,6 +1530,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       } catch (error) {
         notify("error", error instanceof Error ? error.message : tr("app.couldNotPlaceThatFile"));
       }
+    }
+    if (svgIds.length > 0 && placed === 0) {
+      setToolState("move");
+      setSelection(svgIds);
     }
     if (placed > 0) {
       setToolState("move");
@@ -1560,6 +1599,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         notify("info", tr("app.importedAddedDesignDesigns", { added }));
         return;
       }
+      if (isSvgFile(file)) {
+        // An SVG opens as a design of its own size, its drawing as layers.
+        const imported = await readSvgFile(file);
+        if (imported) {
+          addDesign(designFrom(imported, imageNameOf(file) || tr("app.importedImage")));
+          notify("info", importSummary(file.name, imported.report));
+          return;
+        }
+      }
       const src = await readImageFile(file);
       const imageName = imageNameOf(file) || tr("app.importedImage");
       addDesign(createImageOverlayPreset(src, tr("app.imagenameNumber", { imageName }), "contain"));
@@ -1569,8 +1617,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     }
   };
 
-  const download = (json: string, filename: string) => {
-    const blob = new Blob([json], { type: "application/json" });
+  const download = (json: string, filename: string) => saveTextFile(json, filename, "application/json");
+  const saveTextFile = (text: string, filename: string, type: string) => {
+    const blob = new Blob([text], { type });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -1578,6 +1627,154 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     anchor.click();
     URL.revokeObjectURL(url);
   };
+
+  /* ---------------------------------------------------------------------
+   * The asset library: kept across projects, placed linked, kept up to date
+   * ------------------------------------------------------------------ */
+
+  const library = useAssetLibrary();
+  const assetsById = useMemo(() => new Map(library.assets.map((a) => [a.id, a])), [library.assets]);
+
+  /** Put an asset on the open design: at `at` (mm), or in the middle. */
+  const placeLibraryAsset = (asset: Asset, opts: { at?: { x: number; y: number }; linked?: boolean } = {}) => {
+    if (!asset.content) return;
+    // The same ids however often the change is worked out.
+    const ids: string[] = [];
+    let next = 0;
+    const makeId = () => (ids[next] ??= newId(), ids[next++]);
+    let placed: Placement | null = null;
+    updateDesign(
+      (d) => {
+        next = 0;
+        placed = placeAsset(d, asset, makeId, opts);
+        return placed?.design ?? d;
+      },
+      `asset-place:${Date.now()}`,
+      tr("app.placeAsset")
+    );
+    const done = placed as Placement | null;
+    if (!done) return notify("error", tr("app.thisDesignHasNoRoomFor", { name: asset.name }));
+    setToolState("move");
+    setSelection(done.ids);
+  };
+
+  /** Colour layers with a swatch. */
+  const applySwatch = (asset: Asset, ids: readonly string[]) => {
+    const color = asset.color;
+    if (!color) return;
+    const targets = new Set(ids);
+    let coloured = 0;
+    updateDesign(
+      (d) => {
+        coloured = 0;
+        const elements = d.elements.map((e) => {
+          if (!targets.has(e.id)) return e;
+          const painted = withColor(e, color);
+          if (painted !== e) coloured += 1;
+          return painted;
+        });
+        return coloured ? { ...d, elements } : d;
+      },
+      `asset-swatch:${Date.now()}`,
+      tr("app.applySwatch")
+    );
+    if (!coloured) notify("info", tr("app.aSwatchColoursShapesTypeAnd"));
+  };
+
+  /** Something that adds to the library; a full library is said, not thrown. */
+  const intoLibrary = <T,>(fn: () => T): T | null => {
+    try {
+      return fn();
+    } catch (error) {
+      if (!(error instanceof LibraryFullError)) throw error;
+      notify("error", error.message);
+      return null;
+    }
+  };
+
+  /** The selected layers, added to the library as one asset. */
+  const addSelectionToLibrary = (collectionId: string | null) => {
+    const content = contentFromLayers(activeDesign, selectedIds);
+    if (!content) return notify("info", tr("app.selectTheLayersToAddTo"));
+    const asset = intoLibrary(() => addAsset({ content, ...(collectionId ? { collectionId } : {}) }));
+    if (!asset) return;
+    // A smart object added to the library is from then on a placement of that asset.
+    const only = selectedIds.length === 1 ? activeDesign.elements.find((e) => e.id === selectedIds[0]) : null;
+    if (isPlainInstance(only)) updateDesign((d) => relinkSource(d, only.sourceId, { id: asset.id, revision: asset.revision }), `asset-link:${Date.now()}`, tr("app.linkToLibraryAsset"));
+    notify("info", tr("app.addedNameToTheLibrary", { name: asset.name }));
+  };
+
+  /** What an asset holds, replaced by the selected layers: every placement of it follows (see the effect below). */
+  const updateAssetFromSelection = (asset: Asset) => {
+    const content = contentFromLayers(activeDesign, selectedIds);
+    if (!content) return notify("info", tr("app.selectTheLayersToAddTo"));
+    const updated = updateAssetContent(asset.id, content);
+    if (!updated) return;
+    // A placement of this very asset that was pushed is the new revision already.
+    const only = selectedIds.length === 1 ? activeDesign.elements.find((e) => e.id === selectedIds[0]) : null;
+    if (isPlainInstance(only) && sourceOfElement(activeDesign, only)?.asset?.id === asset.id) {
+      updateDesign((d) => relinkSource(d, only.sourceId, { id: asset.id, revision: updated.revision }), `asset-link:${Date.now()}`, tr("app.linkToLibraryAsset"));
+    }
+    notify("info", tr("app.updatedNameInTheLibrary", { name: asset.name }));
+  };
+
+  /** The selected smart object's tie to the library, for Properties ▸ Smart Object. */
+  const assetLink = ((): AssetLinkInfo | undefined => {
+    const source = selected ? sourceOfElement(activeDesign, selected) : null;
+    const link = source?.asset;
+    if (!source || !link || !library.ready) return undefined;
+    const asset = assetsById.get(link.id);
+    return {
+      name: asset?.name ?? null,
+      status: linkStatus(link, asset),
+      onUpdate: () => updateDesign((d) => syncDesign(d, assetsById, newId, { force: true, sourceId: source.id }).design, `asset-update:${Date.now()}`, tr("app.updateFromLibrary")),
+      onPush: () => {
+        const content = contentOfSource(activeDesign, source.id);
+        if (!content) return;
+        const pushed = asset ? updateAssetContent(asset.id, content) : intoLibrary(() => addAsset({ name: source.name, content }));
+        if (!pushed) return;
+        updateDesign((d) => relinkSource(d, source.id, { id: pushed.id, revision: pushed.revision }), `asset-link:${Date.now()}`, tr("app.linkToLibraryAsset"));
+        notify("info", asset ? tr("app.updatedNameInTheLibrary", { name: pushed.name }) : tr("app.addedNameToTheLibrary", { name: pushed.name }));
+      },
+      onUnlink: () => updateDesign((d) => unlinkSource(d, source.id), `asset-unlink:${Date.now()}`, tr("app.unlinkFromLibrary")),
+    };
+  })();
+
+  /**
+   * Whenever the library's contents change (it has loaded, an asset was
+   * updated here or in another window, a collection was imported) or designs
+   * arrive (a project is opened, designs are imported), every design is
+   * brought up to the library: placed assets take their newer revision, as
+   * one undo step. Contents edited in a design, and ones open in a tab, are
+   * left alone. Undoing the step leaves that design as it was until the
+   * asset changes again or is updated by hand.
+   */
+  const designIds = state.designs.map((d) => d.id).join("|");
+  useEffect(() => {
+    if (!library.ready || assetsById.size === 0) return;
+    const open = new Set(state.designs.flatMap((d) => (d.smartContentOf ? [d.smartContentOf.sourceId] : [])));
+    const updated = new Set<string>();
+    let touched = 0;
+    const changed = editDesigns(
+      (d) => {
+        if (d.smartContentOf) return d;
+        const result = syncDesign(d, assetsById, newId, { skip: open });
+        if (result.design !== d) touched += 1;
+        for (const id of result.updated) updated.add(id);
+        return result.design;
+      },
+      `asset-sync:${Date.now()}`,
+      tr("app.updateLibraryAssets"),
+      { sync: false }
+    );
+    if (changed) {
+      const names = [...updated].map((id) => assetsById.get(id)?.name ?? "").filter(Boolean);
+      const listed = names.length > 3 ? tr("app.namesAndMoreMore", { names: names.slice(0, 3).join(", "), more: names.length - 3 }) : names.join(", ");
+      notify("info", tr("app.libraryUpdatedNamesInCountDesigns", { names: listed, count: touched }));
+    }
+    // Only when the library's contents or the set of designs change: never in answer to an edit (or an undo).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [library.ready, library.contentStamp, designIds]);
 
   /* ---------------------------------------------------------------------
    * Print
@@ -2131,6 +2328,76 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const extensionStates = useExtensions();
   const extensionFilters = useMemo(() => offeredFilters(extensionStates), [extensionStates]);
   const extensionTools = useMemo(() => offeredTools(extensionStates), [extensionStates]);
+
+  /* ---------- Scripts: the console, saved scripts, and extensions' commands — one API (see lib/scripting) ---------- */
+
+  const extensionCommands = useMemo(() => offeredCommands(extensionStates), [extensionStates]);
+  const savedScripts = useScripts().scripts;
+  const scriptRunning = useRuns().running;
+  /** The script console is a window of its own: it stays up while the editor is used. */
+  const [scriptConsole, setScriptConsole] = useState(false);
+  const liveSelection = useRef<string[]>(selectedIds);
+  liveSelection.current = selectedIds;
+  const liveOpen = useRef<string[]>(openIds);
+  liveOpen.current = openIds;
+
+  /**
+   * What a script runs against: the documents as they stand, and the one way
+   * its outcome reaches them — every document it made, changed or closed, as
+   * a single undo step.
+   */
+  const { liveApp, reshapeDesigns: reshape, setPrint: printRun, setSelection: select } = designs;
+  const scriptHost = useMemo<ScriptHost>(
+    () => ({
+      read: () => {
+        const app = liveApp();
+        // The tabs a script sees are documents': a smart object's open contents are not one.
+        const open = liveOpen.current.filter((id) => app.designs.some((d) => d.id === id && !d.smartContentOf));
+        return { designs: app.designs, activeId: app.activeId, print: app.print, selection: liveSelection.current, open };
+      },
+      actions: () => allActions(getActions()),
+      apply: (outcome, label) => {
+        const before = liveApp();
+        // The contents of smart objects open in tabs were never the script's: each stays, after its document.
+        const next = outcome.designs.flatMap((d) => [d, ...before.designs.filter((c) => c.smartContentOf?.designId === d.id)]);
+        const moved = next.length !== before.designs.length || next.some((d, i) => d !== before.designs[i]) || outcome.activeId !== before.activeId;
+        if (moved) {
+          reshape(() => ({ designs: next, activeId: outcome.activeId }), `script:${Date.now()}`, label);
+          // Refused (a shared project open to view only): nothing of the outcome is applied.
+          const after = liveApp();
+          if (after.designs === before.designs && after.activeId === before.activeId) return false;
+        }
+        // Its tabs: the documents it made have one; the contents tabs that were open stay open.
+        const tabs = [...outcome.open, ...liveOpen.current.filter((id) => next.some((d) => d.id === id && d.smartContentOf))];
+        if (tabs.join() !== liveOpen.current.join()) updateWs({ openDesignIds: tabs });
+        const { startNumber, count, gap } = outcome.print;
+        if (startNumber !== before.print.startNumber || count !== before.print.count || gap !== before.print.gap) printRun({ startNumber, count, gap });
+        select(outcome.selection);
+        return true;
+      },
+    }),
+    [liveApp, reshape, printRun, select, updateWs]
+  );
+
+  /** Run a script. What it prints and how it ends go to the console; with the console shut, how it ended is a notice. */
+  const runScriptText = async (source: string, name: string) => {
+    const result = await startRun(name, (options) => runScript(source, scriptHost, { ...options, name }));
+    if (result.ok) {
+      if (!scriptConsole) notify("info", tr("app.scriptNameRan", { name }));
+    } else if (!scriptConsole && !result.stopped) notify("error", tr("app.scriptNameMessage", { name, message: result.message }));
+  };
+  const runSavedScript = (id: string) => {
+    const script = savedScripts.find((s) => s.id === id);
+    if (script) void runScriptText(script.source, script.name);
+  };
+  /** An extension's command: through the same API, in the extension's own sandbox. */
+  const runExtensionCommand = async (command: OfferedCommand, values: OptionValues = {}) => {
+    const result = await startRun(command.name, (options) => runApiCommand(command, values, scriptHost, options));
+    if (result.ok) {
+      if (!scriptConsole) notify("info", tr("app.scriptNameRan", { name: command.name }));
+    } else if (!scriptConsole && !result.stopped) notify("error", result.message);
+  };
+  const startExtensionCommand = (command: OfferedCommand) => (commandHasOptions(command) ? setDialog({ kind: "extensionCommand", command }) : void runExtensionCommand(command));
   /** The extension tool the Extension tool slot holds, and each tool's option values as they were last set. */
   const [extensionPick, setExtensionPick] = useState<{ extension: string; tool: string } | null>(null);
   const [extensionValues, setExtensionValues] = useState<Record<string, OptionValues>>({});
@@ -3744,6 +4011,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     dataMerge: () => setDialog("dataMerge"),
     panorama: openPanorama,
     extensions: () => setDialog("extensions"),
+    scriptConsole: () => setScriptConsole(true),
+    runSavedScript,
+    extensionCommand: startExtensionCommand,
+    stopScript: stopRun,
     collab: runCollab,
     exportImage: () => openExport(),
     quickExport,
@@ -3827,6 +4098,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     compareWithoutSelected: () => compare.open({ kind: "withoutSelected" }),
     toggleGamutWarning,
     proofSetup: () => setDialog("proofSetup"),
+    separationsPreview: () => setDialog("separations"),
     exportSlices,
     clearSlices,
     removeSlice,
@@ -4001,6 +4273,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     },
     photoLayers: photoLayers.length,
     extensionFilters,
+    extensionCommands,
+    scripts: savedScripts,
+    scriptRunning,
     collab: { signedIn: !!collab.account.user, live: collab.live },
     alphaChannels: channels.alpha,
     hasHiddenContent: cropTool.hidden,
@@ -4228,6 +4503,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(() => void handlePrint());
       case "file.batch":
         return run(cmd.batch);
+      case "file.scripts":
+        return run(cmd.scriptConsole);
       // While transforming, undo and redo leave the transform instead.
       case "edit.undo":
         return run(transform ? cancelTransform : undo);
@@ -4665,7 +4942,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           content: (
             <Properties
               previewNumber={state.print.startNumber}
-              smart={smart.smartPanel}
+              smart={assetLink && smart.smartPanel ? { ...smart.smartPanel, asset: assetLink } : smart.smartPanel}
               onSampleBelow={sampleBelow}
               onBlendingOptions={openLayerStyle}
               design={activeDesign}
@@ -4675,6 +4952,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onCategoryChange={(c) => setCategory(c)}
               onDesignChange={patchDesign}
               onElementChange={patchElement}
+              onSpotUpdate={updateDesign}
+              onShowSpotInks={() => revealPanel("spots")}
               onDeleteElement={deleteElement}
               onDuplicateElement={duplicateElement}
               onReorderElement={reorderElement}
@@ -4882,6 +5161,43 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onOpenThread={showThread}
               onProjects={() => runCollab("projects")}
               onSignIn={() => runCollab("account")}
+            />
+          ),
+        };
+      case "assets":
+        return {
+          id,
+          collapsed: p.collapsed,
+          subtitle: library.assets.length ? String(library.assets.length) : undefined,
+          content: (
+            <AssetsPanel
+              library={library}
+              design={activeDesign}
+              designs={state.designs}
+              selectedIds={selectedIds}
+              onPlace={(asset, linked) => placeLibraryAsset(asset, linked === undefined ? {} : { linked })}
+              onApplySwatch={(asset) => applySwatch(asset, expandSelection(selectedIds, layerState))}
+              onAddSelection={addSelectionToLibrary}
+              onUpdateFromSelection={updateAssetFromSelection}
+              onSelectLayers={setSelection}
+              onContextMenu={openContextMenu}
+              onSaveFile={download}
+              notify={notify}
+            />
+          ),
+        };
+      case "spots":
+        return {
+          id,
+          collapsed: p.collapsed,
+          subtitle: activeDesign.spotInks?.length ? String(activeDesign.spotInks.length) : undefined,
+          content: (
+            <SpotInksPanel
+              design={activeDesign}
+              selectedIds={expandSelection(selectedIds, layerState)}
+              onUpdate={updateDesign}
+              onSelectLayers={setSelection}
+              onPreview={() => setDialog("separations")}
             />
           ),
         };
@@ -5232,6 +5548,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   setPendingMenu({ x: e.clientX, y: e.clientY, target: id ? "layer" : "canvas", hits });
                 }}
                 onDropFiles={(files, at, targetId) => void placeFiles(files, at, targetId)}
+                onDropAsset={(assetId, at, targetId) => {
+                  const asset = assetsById.get(assetId);
+                  if (!asset) return;
+                  // A swatch colours the layer it lands on; anything else is placed where it is dropped.
+                  if (asset.kind === "swatch") applySwatch(asset, targetId ? [targetId] : []);
+                  else placeLibraryAsset(asset, { at });
+                }}
                 dragOut={dragOut}
                 compare={canvasCompare}
                 moveOptions={moveTool}
@@ -6013,6 +6336,18 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               />
             );
           })()}
+        {dialog === "separations" && (
+          <SeparationsDialog
+            design={activeDesign}
+            number={state.print.startNumber}
+            color={color}
+            onSelectLayers={(ids) => {
+              setSelection(ids);
+              setDialog(null);
+            }}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {dialog === "proofSetup" && (
           <ProofSetupDialog
             prefs={ws.color}
@@ -6044,6 +6379,27 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           />
         )}
         {dialog === "extensions" && <ExtensionsDialog notify={notify} onClose={() => setDialog(null)} />}
+        {typeof dialog === "object" && dialog?.kind === "extensionCommand" && (
+          <CommandDialog
+            command={dialog.command}
+            onClose={() => setDialog(null)}
+            onRun={(values) => {
+              const { command } = dialog;
+              setDialog(null);
+              void runExtensionCommand(command, values);
+            }}
+          />
+        )}
+        {scriptConsole && (
+          <ScriptConsole
+            onRun={(source, name) => void runScriptText(source, name)}
+            onStop={stopRun}
+            onClose={() => setScriptConsole(false)}
+            commands={extensionCommands}
+            onCommand={startExtensionCommand}
+            onDownload={(source, filename) => saveTextFile(source, filename, "text/javascript")}
+          />
+        )}
         {typeof dialog === "object" && dialog?.kind === "account" && <AccountDialog mode={dialog.mode} notify={notify} onClose={() => setDialog(null)} />}
         {dialog === "sharedProjects" && <ProjectsDialog collab={collab} currentName={activeDesign.name} notify={notify} onClose={() => setDialog(null)} />}
         {dialog === "share" && collab.live && <ShareDialog collab={collab} notify={notify} onClose={() => setDialog(null)} />}

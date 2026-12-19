@@ -518,7 +518,7 @@ const WorkspaceTab = ({
         <Select
           label={tr("appearanceDialog.fileTypeOfADraggedOutLayer")}
           value={workspace.dragExportFormat}
-          options={FORMATS.map((f) => ({ label: f.label, value: f.value }))}
+          options={FORMATS.filter((f) => f.value !== "svg").map((f) => ({ label: f.label, value: f.value as WorkspacePrefs["dragExportFormat"] }))}
           onChange={(dragExportFormat) => onWorkspace({ dragExportFormat })}
         />
       </div>

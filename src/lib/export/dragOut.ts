@@ -22,7 +22,8 @@ import { DEFAULT_EXPORT, EXPORT_SETTINGS_KEY, FORMATS, formatBytes, formatInfo, 
 import { ExportError, isAbort, runExport, saveBlob, supportsWebp } from "./render";
 import { tr } from "../../i18n";
 
-export const DRAG_OUT_FORMATS: ExportFormat[] = FORMATS.map((f) => f.value);
+/** A dragged-out layer is a picture file (SVG is File ▸ Export's). */
+export const DRAG_OUT_FORMATS: ExportFormat[] = FORMATS.map((f) => f.value).filter((f) => f !== "svg");
 export const DEFAULT_DRAG_OUT_FORMAT: ExportFormat = "png";
 
 /**

@@ -27,6 +27,9 @@ export const PanoramaDialog = lazyComponent(() => import("./PanoramaDialog").the
 export const ExtensionsDialog = lazyComponent(() => import("./ExtensionsDialog").then((m) => m.default));
 export const ImageSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.ImageSizeDialog));
 export const CanvasSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.CanvasSizeDialog));
+export const SeparationsDialog = lazyComponent(() => import("./SeparationsDialog").then((m) => m.default));
+export const ScriptConsole = lazyComponent(() => import("./ScriptConsole").then((m) => m.default));
+export const CommandDialog = lazyComponent(() => import("./CommandDialog").then((m) => m.default));
 export const ExportDialog = lazyComponent(() => import("./ExportDialog").then((m) => m.default));
 export const PresetLibraryDialog = lazyComponent(() => import("./PresetLibraryDialog").then((m) => m.default));
 export const FindReplaceDialog = lazyComponent(() => import("./FindReplaceDialog").then((m) => m.default));

@@ -34,10 +34,15 @@ import {
   sheetLabels,
   sheetPlan,
   sizeProblem,
+  exportsVector,
+  vectorProblem,
+  vectorSource,
 } from "../lib/export/plan";
+import type { RasterReason } from "../lib/vector/scene";
 import type { Estimate, ExportProgress } from "../lib/export/render";
 import { ExportError, clearSamples, estimateExport, isAbort, runArtboardExport, runExport, saveBlob, supportsWebp } from "../lib/export/render";
 import { tr, trRich } from "../i18n";
+import { usedInksOf } from "../lib/spots/inks";
 
 
 const loadSettings = (): ExportSettings => {
@@ -93,6 +98,38 @@ type EstimateState =
   | { status: "done"; estimate: Estimate }
   | { status: "failed"; message: string };
 
+/** Why a layer of a vector export is a picture, in a few words. */
+const reasonText = (reason: RasterReason, pdf: boolean): string => {
+  switch (reason) {
+    case "warp":
+      return tr("exportDialog.reasonWarp");
+    case "distort":
+      return tr("exportDialog.reasonDistort");
+    case "style":
+      return tr("exportDialog.reasonStyle");
+    case "effects":
+      return tr("exportDialog.reasonEffects");
+    case "filters":
+      return tr("exportDialog.reasonFilters");
+    case "gradient":
+      return pdf ? tr("exportDialog.reasonGradientPdf") : tr("exportDialog.reasonGradient");
+    case "pattern":
+      return tr("exportDialog.reasonPattern");
+    case "mask":
+      return tr("exportDialog.reasonMask");
+    case "font":
+      return tr("exportDialog.reasonFont");
+    case "textOnPath":
+      return tr("exportDialog.reasonTextOnPath");
+    case "color":
+      return tr("exportDialog.reasonColor");
+    case "adjustment":
+      return tr("exportDialog.reasonAdjustment");
+    case "blending":
+      return tr("exportDialog.reasonBlending");
+  }
+};
+
 /**
  * File ▸ Export image or PDF… — the flattened label, the selection or the
  * whole print sheet, as PNG, JPEG, WebP or PDF, at a resolution given as DPI
@@ -144,6 +181,10 @@ const ExportDialog = ({
   // The CMYK print condition a PDF can be converted to, if Proof Setup has one chosen; and whether this export is.
   const press = job.color?.condition.space === "cmyk" ? job.color : null;
   const process = exportsCmyk(job, settings);
+  /** Separated into plates: a page or a picture for each. An SVG is never plates. */
+  const separated = !!press && settings.separations && format !== "svg";
+  /** Written as vectors: shapes, paths and type as what they are. */
+  const vector = exportsVector(job, settings);
   const paper = paperOf(settings);
 
   /* ---------- several artboards ---------- */
@@ -169,10 +210,15 @@ const ExportDialog = ({
   const partSizes = useMemo(() => parts.map((p) => exportSize(p.job, settings)), [parts, settings]);
   // Any artboard too large to draw stops the export, not only the one on show.
   const problem =
+    vectorProblem(job, settings) ??
     parts.reduce<string | null>((found, p, i) => found ?? (partSizes[i] ? sizeProblem(p.job, settings, partSizes[i]!) : null), null) ??
     (size && shown ? sizeProblem(shown, settings, size) : null);
   const title = exportTitle(job);
-  const images = multi ? partSizes.reduce((sum, s) => sum + (s?.pages ?? 1), 0) : (size?.pages ?? 1);
+  // The spot inks the export carries: those its designs' layers print in, one per name.
+  const spotInks = useMemo(() => usedInksOf(multi ? parts.map((p) => p.artboard) : [job.design]), [multi, parts, job.design]);
+  // i18n-ignore: the plates' own names, as the files and the PDF call them.
+  const plateNames = ["Cyan", "Magenta", "Yellow", "Black", ...spotInks.map((ink) => ink.name.trim())];
+  const images = (multi ? partSizes.reduce((sum, s) => sum + (s?.pages ?? 1), 0) : (size?.pages ?? 1)) * (separated ? plateNames.length : 1);
   const names = multi
     ? artboardExportNames(job.design.name, parts, partSizes.map((s) => s?.pages ?? 1), format)
     : exportNames(title.name, settings, size?.pages ?? 1, size?.pieces?.map((p) => p.label), title.own);
@@ -473,8 +519,8 @@ const ExportDialog = ({
               ))}
             </div>
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
-              {tr("exportDialog.resolutionAndScaleAreTheSame")}
-              {sheet && dpi < 150 && (
+              {vector ? tr("exportDialog.vectorsAreSharpAtAnySize") : tr("exportDialog.resolutionAndScaleAreTheSame")}
+              {sheet && !vector && dpi < 150 && (
                 <strong className="font-medium text-[var(--danger)]"> {tr("exportDialog.under150DpiAPrintedSheet")}</strong>
               )}
             </p>
@@ -496,9 +542,38 @@ const ExportDialog = ({
                   ? tr("exportDialog.convertedToProcessInksForThis", { intentLabels: INTENT_LABELS[press.settings.intent].toLowerCase(), blackPoint: press.settings.blackPoint })
                   : tr("exportDialog.cmykConvertsThePagesToProcess")}
               </p>
+              {spotInks.length > 0 && (
+                <p className={`text-[11px] leading-snug ${process ? "text-[var(--text-faint)]" : "text-[var(--danger)]"}`}>
+                  {process || separated
+                    ? tr("exportDialog.spotInksGoInAsPlates", { spotInks: spotInks.map((i) => i.name).join(", ") })
+                    : tr("exportDialog.spotInksNeedCmykInRgb", { spotInks: spotInks.map((i) => i.name).join(", ") })}
+                </p>
+              )}
             </div>
           )}
-          {isLossy(format) && !process && (
+          {format === "pdf" && !process && !separated && vectorSource(job, settings) && (
+            <div className="flex flex-col gap-1">
+              <Toggle label={tr("exportDialog.vectors")} checked={settings.vector} onChange={(next) => patch({ vector: next })} />
+              <p className="text-[11px] leading-snug text-[var(--text-faint)]">
+                {settings.vector
+                  ? tr("exportDialog.shapesPathsAndTypeAreDrawn")
+                  : tr("exportDialog.eachPageIsOnePictureOf")}
+              </p>
+            </div>
+          )}
+          {press && format !== "svg" && (
+            <div className="flex flex-col gap-1">
+              <Toggle label={tr("exportDialog.separations")} checked={settings.separations} onChange={(next) => patch({ separations: next })} />
+              <p className="text-[11px] leading-snug text-[var(--text-faint)]">
+                {settings.separations
+                  ? format === "pdf"
+                    ? tr("exportDialog.aPageForEachPlateIn", { plateNames: plateNames.join(", ") })
+                    : tr("exportDialog.aGreyPictureForEachPlate", { plateNames: plateNames.join(", ") })
+                  : tr("exportDialog.onePageOrPicturePerPlate")}
+              </p>
+            </div>
+          )}
+          {isLossy(format) && !process && !vector && !(separated && format === "pdf") && (
             <div className="flex flex-col gap-1">
               <Slider label={tr("common.quality")} value={quality} min={1} max={100} step={1} resetTo={90} onChange={(next) => patch({ quality: next })} />
               {format === "pdf" && (
@@ -520,7 +595,7 @@ const ExportDialog = ({
               </p>
             </div>
           )}
-          <div className="flex flex-col gap-1">
+          {format !== "svg" && <div className="flex flex-col gap-1">
             <Toggle label={tr("exportDialog.embedColourProfile")} checked={settings.profile} onChange={(next) => patch({ profile: next })} />
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
               {!settings.profile
@@ -531,8 +606,8 @@ const ExportDialog = ({
                     : tr("exportDialog.theFileNamesConditionAsThePrinting", { condition: press?.condition.registered ?? tr("exportDialog.thePrintCondition") })
                   : tr("exportDialog.theFileCarriesWorkingspacenameTheEditors", { workingSpaceName: WORKING_SPACE_NAME })}
             </p>
-          </div>
-          {hasAlpha(format) ? (
+          </div>}
+          {format === "svg" ? null : hasAlpha(format) ? (
             <Toggle label={tr("exportDialog.keepTransparency")} checked={transparent} onChange={(next) => patch({ transparent: next })} />
           ) : (
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
@@ -604,6 +679,27 @@ const ExportDialog = ({
             </dd>
           </dl>
 
+          {vector && done?.vector && (
+            <div className="text-[11px] leading-snug text-[var(--text-dim)]" data-testid="export-vector-report">
+              <p>
+                {done.vector.raster.length === 0 && done.vector.dropped.length === 0
+                  ? tr("exportDialog.allVectorLayersAreWrittenAs", { vector: done.vector.vector })
+                  : tr("exportDialog.vectorLayersAreWrittenAsVectors", { vector: done.vector.vector, count: done.vector.raster.length })}
+              </p>
+              {done.vector.raster.length > 0 && (
+                <ul className="mt-0.5 max-h-24 overflow-auto">
+                  {[...new Map(done.vector.raster.map((r) => [`${r.name}|${r.reason}`, r])).values()].map((r) => (
+                    <li key={`${r.name}|${r.reason}`}>
+                      <span className="text-[var(--text)]">{r.name}</span> <span className="text-[var(--text-faint)]">— {reasonText(r.reason, format === "pdf")}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {done.vector.dropped.length > 0 && (
+                <p className="text-[var(--danger)]">{tr("exportDialog.thisBrowserCouldNotDrawThese", { value: [...new Set(done.vector.dropped)].join(", ") })}</p>
+              )}
+            </div>
+          )}
           {(problem || error || (!blocked && estimate.status === "failed")) && (
             <p role="alert" className="text-[11px] font-medium leading-snug text-[var(--danger)]">
               {problem ?? error ?? (estimate.status === "failed" ? estimate.message : "")}

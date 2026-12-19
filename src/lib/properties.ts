@@ -27,7 +27,8 @@ export type CategoryId =
   | "group"
   | "adjustment"
   | "smart"
-  | "blending";
+  | "blending"
+  | "spot";
 
 export interface Category {
   id: CategoryId;
@@ -51,6 +52,7 @@ const CATEGORIES: Record<PropertiesKind, Category[]> = {
     { id: "character", get label() { return tr("common.character"); }, icon: "text" },
     { id: "paragraph", get label() { return tr("common.paragraph"); }, icon: "alignLeft" },
     { id: "layer", get label() { return tr("common.layer"); }, icon: "layers" },
+    { id: "spot", get label() { return tr("properties.spotInk"); }, icon: "drop" },
     { id: "blending", get label() { return tr("common.blending"); }, icon: "fx" },
     { id: "arrange", get label() { return tr("common.arrange"); }, icon: "alignHCenter" },
   ],
@@ -59,12 +61,14 @@ const CATEGORIES: Record<PropertiesKind, Category[]> = {
     { id: "character", get label() { return tr("common.character"); }, icon: "text" },
     { id: "paragraph", get label() { return tr("common.paragraph"); }, icon: "alignLeft" },
     { id: "layer", get label() { return tr("common.layer"); }, icon: "layers" },
+    { id: "spot", get label() { return tr("properties.spotInk"); }, icon: "drop" },
     { id: "blending", get label() { return tr("common.blending"); }, icon: "fx" },
     { id: "arrange", get label() { return tr("common.arrange"); }, icon: "alignHCenter" },
   ],
   barcode: [
     { id: "barcode", get label() { return tr("properties.code"); }, icon: "barcode" },
     { id: "layer", get label() { return tr("common.layer"); }, icon: "layers" },
+    { id: "spot", get label() { return tr("properties.spotInk"); }, icon: "drop" },
     { id: "blending", get label() { return tr("common.blending"); }, icon: "fx" },
     { id: "arrange", get label() { return tr("common.arrange"); }, icon: "alignHCenter" },
   ],
@@ -72,6 +76,7 @@ const CATEGORIES: Record<PropertiesKind, Category[]> = {
     { id: "image", get label() { return tr("common.image"); }, icon: "image" },
     { id: "effects", get label() { return tr("common.effects"); }, icon: "fx" },
     { id: "layer", get label() { return tr("common.layer"); }, icon: "layers" },
+    { id: "spot", get label() { return tr("properties.spotInk"); }, icon: "drop" },
     { id: "blending", get label() { return tr("common.blending"); }, icon: "fx" },
     { id: "arrange", get label() { return tr("common.arrange"); }, icon: "alignHCenter" },
   ],
@@ -80,17 +85,20 @@ const CATEGORIES: Record<PropertiesKind, Category[]> = {
     { id: "fill", get label() { return tr("common.fill"); }, icon: "shape" },
     { id: "border", get label() { return tr("common.stroke"); }, icon: "shape" },
     { id: "layer", get label() { return tr("common.layer"); }, icon: "layers" },
+    { id: "spot", get label() { return tr("properties.spotInk"); }, icon: "drop" },
     { id: "blending", get label() { return tr("common.blending"); }, icon: "fx" },
     { id: "arrange", get label() { return tr("common.arrange"); }, icon: "alignHCenter" },
   ],
   adjustment: [
     { id: "adjustment", get label() { return tr("properties.adjust"); }, icon: "adjust" },
     { id: "layer", get label() { return tr("common.layer"); }, icon: "layers" },
+    { id: "spot", get label() { return tr("properties.spotInk"); }, icon: "drop" },
     { id: "blending", get label() { return tr("common.blending"); }, icon: "fx" },
     { id: "arrange", get label() { return tr("common.arrange"); }, icon: "alignHCenter" },
   ],
   raster: [
     { id: "layer", get label() { return tr("common.layer"); }, icon: "layers" },
+    { id: "spot", get label() { return tr("properties.spotInk"); }, icon: "drop" },
     { id: "blending", get label() { return tr("common.blending"); }, icon: "fx" },
     { id: "effects", get label() { return tr("common.effects"); }, icon: "fx" },
     { id: "arrange", get label() { return tr("common.arrange"); }, icon: "alignHCenter" },
@@ -98,6 +106,7 @@ const CATEGORIES: Record<PropertiesKind, Category[]> = {
   smart: [
     { id: "smart", get label() { return tr("common.smartObject"); }, icon: "smart" },
     { id: "layer", get label() { return tr("common.layer"); }, icon: "layers" },
+    { id: "spot", get label() { return tr("properties.spotInk"); }, icon: "drop" },
     { id: "blending", get label() { return tr("common.blending"); }, icon: "fx" },
     { id: "arrange", get label() { return tr("common.arrange"); }, icon: "alignHCenter" },
   ],

@@ -1129,7 +1129,8 @@ export const useDesigns = (scratch?: ScratchStore) => {
       updateActive((d) => {
         const old = (d.smartObjects ?? []).find((s) => s.id === sourceId);
         if (!old) return d;
-        const next = { ...old, ...patch };
+        // Replaced contents are no longer the library asset's they were placed from.
+        const next = { ...old, ...patch, ...(old.asset ? { asset: { ...old.asset, edited: true } } : {}) };
         const kx = next.width / old.width;
         const ky = next.height / old.height;
         const resize = (els: LabelElement[]) =>

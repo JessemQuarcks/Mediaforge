@@ -21,6 +21,8 @@ export interface BatchRequest {
   settings: BatchSettings;
   /** The action `settings.actionId` names, already looked up; null for none. */
   action: ActionDef | null;
+  /** The script `settings.scriptId` names, already looked up; run on every picture after the action. */
+  script?: { name: string; source: string } | null;
   destination: Destination;
   /** What turns one file into another. */
   process: Processor;
@@ -109,6 +111,9 @@ export const startBatch = async (req: BatchRequest): Promise<BatchRun> => {
         quality: settings.quality,
         resize: settings.resize,
         action,
+        script: req.script ?? null,
+        index,
+        total: files.length,
         signal: own.signal,
         onStage: (stage) => updateBatchItem(id, index, { stage }),
       });

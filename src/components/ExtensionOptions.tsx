@@ -25,7 +25,7 @@ export const ExtensionOptions = ({
   onChange,
   layout = "stack",
 }: {
-  kind: "filter" | "tool";
+  kind: "filter" | "tool" | "command";
   extension: string;
   id: string;
   values: OptionValues;
@@ -35,7 +35,7 @@ export const ExtensionOptions = ({
 }) => {
   const states = useExtensions();
   const state = states.find((s) => s.id === extension);
-  const info = (kind === "filter" ? state?.manifest.filters : state?.manifest.tools)?.find((p) => p.id === id);
+  const info = (kind === "filter" ? state?.manifest.filters : kind === "tool" ? state?.manifest.tools : state?.manifest.commands)?.find((p) => p.id === id);
   const ready = state?.status === "ready" && !!info;
   const [asked, setAsked] = useState<{ key: string; controls: Control[] } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

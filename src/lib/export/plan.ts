@@ -24,7 +24,7 @@ import type { ProofSettings } from "../color/proof";
 import { tr } from "../../i18n";
 import { fixed } from "../../i18n/format";
 
-export type ExportFormat = "png" | "jpeg" | "webp" | "pdf";
+export type ExportFormat = "png" | "jpeg" | "webp" | "pdf" | "svg";
 export type ExportSource = "composite" | "selection" | "sheet" | "slices";
 
 export interface ExportSettings {
@@ -54,6 +54,19 @@ export interface ExportSettings {
    * process inks (see `exportsCmyk`). Other formats are always RGB.
    */
   color: ExportColor;
+  /**
+   * Separations: a page (or file) per plate — cyan, magenta, yellow, black
+   * and each spot ink — instead of one in full colour. Needs a CMYK print
+   * condition (see `exportsSeparations`). Asked for each time, like the
+   * annotations: an ordinary export never comes out in plates by accident.
+   */
+  separations: boolean;
+  /**
+   * A PDF drawn as vectors — shapes, paths and type written as what they
+   * are, pictures only where a layer can be nothing else — rather than a
+   * picture of each page (see `exportsVector`). SVG is always vectors.
+   */
+  vector: boolean;
 }
 
 export type ExportColor = "rgb" | "cmyk";
@@ -92,17 +105,47 @@ export const exportTitle = (job: Pick<ExportJob, "design" | "only">): { name: st
 export const exportsCmyk = (job: Pick<ExportJob, "color">, settings: Pick<ExportSettings, "format" | "color">): boolean =>
   settings.format === "pdf" && settings.color === "cmyk" && job.color?.condition.space === "cmyk";
 
+/** Whether this export is separated into plates: asked for, with a CMYK print condition to separate for. Any format: a PDF of plates, or a picture of each. */
+export const exportsSeparations = (job: Pick<ExportJob, "color">, settings: Pick<ExportSettings, "separations">): boolean =>
+  settings.separations && job.color?.condition.space === "cmyk";
+
+/** Whether the pictures are separated for the press at all: converted to process (and spot) inks, whole or in plates. */
+export const exportsInks = (job: Pick<ExportJob, "color">, settings: Pick<ExportSettings, "format" | "color" | "separations">): boolean =>
+  exportsCmyk(job, settings) || exportsSeparations(job, settings);
+
+/**
+ * What a vector export can take: the whole label, the selected layers, or
+ * the print sheet. Slices and a pixel selection are cuts out of a picture.
+ */
+export const vectorSource = (job: Pick<ExportJob, "selection" | "layerIds" | "only">, settings: Pick<ExportSettings, "source">): boolean =>
+  settings.source === "composite" || settings.source === "sheet" || (settings.source === "selection" && selectionKind(job) === "layers");
+
+/**
+ * Whether this export is written as vectors: an SVG always; a PDF when asked
+ * for and it is neither converted to inks (those are separated pixel by
+ * pixel) nor a cut out of a picture.
+ */
+export const exportsVector = (
+  job: Pick<ExportJob, "color" | "selection" | "layerIds" | "only">,
+  settings: Pick<ExportSettings, "format" | "color" | "separations" | "vector" | "source">
+): boolean => settings.format === "svg" || (settings.format === "pdf" && settings.vector && !exportsInks(job, settings) && vectorSource(job, settings));
+
+/** Why an SVG can't be made of this, or null when it can. */
+export const vectorProblem = (job: Pick<ExportJob, "selection" | "layerIds" | "only">, settings: Pick<ExportSettings, "format" | "source">): string | null =>
+  settings.format === "svg" && !vectorSource(job, settings) ? tr("export.plan.svgTakesTheWholeLabel") : null;
+
 export const FORMATS: { value: ExportFormat; label: string; extension: string; mime: string }[] = [
   { value: "png", label: "PNG", extension: "png", mime: "image/png" },
   { value: "jpeg", label: "JPEG", extension: "jpg", mime: "image/jpeg" },
   { value: "webp", get label() { return tr("export.plan.webp"); }, extension: "webp", mime: "image/webp" },
   { value: "pdf", label: "PDF", extension: "pdf", mime: "application/pdf" },
+  { value: "svg", label: "SVG", extension: "svg", mime: "image/svg+xml" },
 ];
 
 export const formatInfo = (format: ExportFormat) => FORMATS.find((f) => f.value === format) ?? FORMATS[0];
 
 /** Formats with a quality setting. A PDF's pages are stored as JPEG. */
-export const isLossy = (format: ExportFormat) => format !== "png";
+export const isLossy = (format: ExportFormat) => format !== "png" && format !== "svg";
 /** Formats that can hold transparency. */
 export const hasAlpha = (format: ExportFormat) => format === "png" || format === "webp";
 /** Whether this export is drawn on white rather than left transparent. */
@@ -132,6 +175,8 @@ export const DEFAULT_EXPORT: ExportSettings = {
   annotations: false,
   profile: true,
   color: "rgb",
+  separations: false,
+  vector: true,
 };
 
 /** Settings read back from storage: anything unusable falls back to the default. */
@@ -150,6 +195,9 @@ export const sanitizeSettings = (raw: unknown): ExportSettings => {
     annotations: false,
     profile: typeof r.profile === "boolean" ? r.profile : DEFAULT_EXPORT.profile,
     color: r.color === "cmyk" ? "cmyk" : "rgb",
+    // Deliberately not read back, as the annotations.
+    separations: false,
+    vector: typeof r.vector === "boolean" ? r.vector : DEFAULT_EXPORT.vector,
   };
 };
 
@@ -609,4 +657,21 @@ export const artboardExportNames = (documentName: string, parts: readonly Pick<A
     return Array.from({ length: n }, (_, k) => `${part.stem}-${String(k + 1).padStart(digits, "0")}.${ext}`);
   });
   return files.length === 1 ? { file: files[0], pages: [] } : { file: `${base}-artboards-${ext}.zip`, pages: files };
+};
+
+/**
+ * The files of a separated export: each picture once per plate, its plate's
+ * name added to its own ("Jar-Cyan.png", "Jar-02-PANTONE 186 C.png"), in a
+ * zip. A PDF stays one file, its pages the plates, named so it isn't taken for the full-colour one.
+ */
+export const separatedNames = (names: ExportNames, plates: readonly string[], format: ExportFormat): ExportNames => {
+  if (format === "pdf") return { file: names.file.replace(/\.pdf$/, "-separations.pdf"), pages: [] };
+  const files = names.pages.length ? names.pages : [names.file];
+  const plain = (plate: string) => plate.replace(/[\\/:*?"<>|]+/g, " ").trim() || "plate";
+  const pages = files.flatMap((file) => {
+    const dot = file.lastIndexOf(".");
+    return plates.map((plate) => `${file.slice(0, dot)}-${plain(plate)}${file.slice(dot)}`);
+  });
+  const stem = (names.pages.length ? names.file : files[0]).replace(/\.[^.]+$/, "");
+  return { file: `${stem}-separations.zip`, pages };
 };

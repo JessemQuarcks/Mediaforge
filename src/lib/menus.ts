@@ -33,7 +33,7 @@ import { WARP_STYLES } from "./transform";
 import type { MemoryTab } from "./memory";
 import type { BlurGalleryTool, FilterKind, SmartObjectSource } from "../types";
 import { FILTER_DEFS, FILTER_GROUPS, filterLabel } from "./filters";
-import type { OfferedFilter } from "./extensions/manager";
+import type { OfferedCommand, OfferedFilter } from "./extensions/manager";
 import { hasOptions } from "./extensions/manager";
 import { BLUR_GALLERY_TOOLS } from "./filters/blurGallery";
 import { filterTarget } from "./filterOps";
@@ -99,6 +99,8 @@ export interface MenuCommands {
   toggleGamutWarning: () => void;
   /** View ▸ Proof Setup…: the print condition, and the design's colours that won't print. */
   proofSetup: () => void;
+  /** View ▸ Separations preview…: the label plate by plate, process and spot inks. */
+  separationsPreview: () => void;
   /** File ▸ Export slices…: the Export dialog, on the slices. */
   exportSlices: () => void;
   clearSlices: () => void;
@@ -330,6 +332,14 @@ export interface MenuCommands {
   extensionFilter: (filter: OfferedFilter) => void;
   /** Edit ▸ Extensions…: add, switch on and off, remove. */
   extensions: () => void;
+  /** File ▸ Scripts ▸ Script console… */
+  scriptConsole: () => void;
+  /** File ▸ Scripts ▸ a saved script: run it. */
+  runSavedScript: (id: string) => void;
+  /** File ▸ Scripts ▸ an extension's command: run it (after its options, if it has any). */
+  extensionCommand: (command: OfferedCommand) => void;
+  /** End the script that is running. */
+  stopScript: () => void;
   /** File ▸ Shared projects…, Share…, Leave shared project, and the account. */
   collab: (action: "projects" | "share" | "leave" | "account") => void;
   /** Open the selected layer's filter graph (converting it to a smart object first, if it isn't one). */
@@ -431,6 +441,11 @@ export interface MenuContext {
   shapeOps?: { combinable: number; mergeable: boolean; shapes: number };
   /** The filters of the extensions that are running (see lib/extensions). */
   extensionFilters?: OfferedFilter[];
+  /** The commands of the extensions that are running, and the user's saved scripts (see lib/scripting): File ▸ Scripts. */
+  extensionCommands?: OfferedCommand[];
+  scripts?: { id: string; name: string }[];
+  /** What is running in the script sandbox right now, if anything. */
+  scriptRunning?: string | null;
   /** Collaboration: whether someone is signed in, and whether a shared project is open. */
   collab?: { signedIn: boolean; live: boolean };
   /** How many artboards the document on screen has (0 for smart object contents, which have none). */
@@ -1010,6 +1025,29 @@ export const filterItems = (ctx: MenuContext): MenuEntry[] => {
   ];
 };
 
+/** The most saved scripts File ▸ Scripts lists: the rest are in the console. */
+const MENU_SCRIPTS = 20;
+
+/** File ▸ Scripts: the console, the saved scripts to run again, and what extensions add through the same API. */
+const scriptItems = (ctx: MenuContext): MenuEntry[] => {
+  const scripts = ctx.scripts ?? [];
+  const commands = ctx.extensionCommands ?? [];
+  const busy = !!ctx.scriptRunning;
+  const names = [...new Set(commands.map((c) => c.extensionName))];
+  return [
+    { label: tr("menus.scriptConsole"), shortcut: sc("file.scripts"), onSelect: ctx.cmd.scriptConsole },
+    ...(busy ? [{ label: tr("menus.stopName", { name: ctx.scriptRunning ?? "" }), onSelect: ctx.cmd.stopScript, danger: true }] : []),
+    ...(scripts.length ? [{ kind: "separator" as const }, { kind: "heading" as const, label: tr("menus.savedScripts") }] : []),
+    ...scripts.slice(0, MENU_SCRIPTS).map((s) => ({ label: s.name, onSelect: () => ctx.cmd.runSavedScript(s.id), disabled: busy })),
+    ...(scripts.length > MENU_SCRIPTS ? [{ label: tr("menus.moreInTheConsole", { count: scripts.length - MENU_SCRIPTS }), onSelect: ctx.cmd.scriptConsole }] : []),
+    ...names.flatMap((name): MenuEntry[] => [
+      { kind: "separator" },
+      { kind: "heading", label: name },
+      ...commands.filter((c) => c.extensionName === name).map((c) => ({ label: hasOptions(c) ? `${c.name}…` : c.name, onSelect: () => ctx.cmd.extensionCommand(c), disabled: busy })),
+    ]),
+  ];
+};
+
 /** Filter ▸ Extensions: every filter the running extensions provide, under its extension's name — and the way to manage them. */
 const extensionFilterItems = (ctx: MenuContext, noLayer: boolean): MenuEntry[] => {
   const filters = ctx.extensionFilters ?? [];
@@ -1259,6 +1297,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("menus.deleteDesign"), onSelect: cmd.deleteDesign, disabled: ctx.designs.length <= 1, danger: true },
         sep,
         { label: ctx.batchRunning ? tr("menus.batchProcessRunning") : tr("menus.batchProcess"), shortcut: sc("file.batch"), onSelect: cmd.batch },
+        { kind: "submenu", label: tr("menus.scripts"), items: scriptItems(ctx) },
         { label: tr("menus.mergeToPanorama"), onSelect: cmd.panorama, modes: STILL },
         sep,
         { label: tr("menus.labelsFromCsv"), onSelect: cmd.dataMerge },
@@ -1450,6 +1489,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("menus.proofSetup"), onSelect: cmd.proofSetup },
         { label: tr("menus.proofColors"), shortcut: sc("view.proofColors"), checked: ws.color.proof, onSelect: cmd.toggleProof },
         { label: tr("menus.gamutWarning"), shortcut: sc("view.gamutWarning"), checked: ws.color.gamutWarning, onSelect: cmd.toggleGamutWarning },
+        { label: tr("menus.separationsPreview"), onSelect: cmd.separationsPreview },
         sep,
         { label: tr("common.grid"), shortcut: sc("view.grid"), checked: ctx.showGrid, onSelect: cmd.toggleGrid },
         { label: tr("menus.snapToGrid"), checked: ctx.snap, onSelect: cmd.toggleSnap },

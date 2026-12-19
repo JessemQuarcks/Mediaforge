@@ -56,7 +56,7 @@ describe("the Extensions dialog", () => {
   it("adds nothing from a file that doesn't load, and says what is wrong with it", async () => {
     open();
     await add(file("broken.js", "labelStudio.register({ api: 9, id: 'x', filters: [{ id: 'f', apply() {} }] })"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("broken.js: It was written for extension API version 9; this version of the editor provides 1.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("broken.js: It was written for extension API version 9; this version of the editor provides 1, 2.");
     expect(screen.queryByRole("list", { name: "Installed extensions" })).not.toBeInTheDocument();
     await add(file("empty.js", "// nothing"));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("empty.js: The file did not register an extension"));

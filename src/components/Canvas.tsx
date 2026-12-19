@@ -7,6 +7,7 @@ import { PX_PER_MM, round } from "../lib/units";
 import { isPathText, isPointText, MM_PER_PT } from "../lib/textLayout";
 import type { ToolId } from "../lib/tools";
 import { lineBox } from "../lib/shapes";
+import { ASSET_DRAG_TYPE } from "../lib/assets/model";
 import type { SelectMode } from "../lib/useDesigns";
 import type { Rect } from "../lib/imageEdit";
 import { cropFromRect, cropRect, fullFrame, imageContentStyle } from "../lib/imageEdit";
@@ -172,6 +173,8 @@ interface CanvasProps {
    */
   onContextMenu: (event: React.MouseEvent, id: string | null, hits?: string[]) => void;
   onDropFiles: (files: File[], at: { x: number; y: number }, targetId: string | null) => void;
+  /** An asset dragged out of the Assets panel was dropped: where (mm), and on which layer if any. */
+  onDropAsset?: (assetId: string, at: { x: number; y: number }, targetId: string | null) => void;
   /** Move tool, Alt held: a layer drags out of the window as a file (see lib/export/dragOut). */
   dragOut?: DragOutApi;
   /** Move tool options: auto-select (and of what), and whether to show transform controls. */
@@ -379,6 +382,7 @@ const Canvas = ({
   onZoomBy,
   onContextMenu,
   onDropFiles,
+  onDropAsset,
   dragOut,
   moveOptions,
   transform,
@@ -1515,7 +1519,11 @@ const Canvas = ({
 
   /* ---------- drag & drop files ---------- */
 
-  const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+  // Files from outside, or an asset out of the Assets panel.
+  const hasFiles = (event: React.DragEvent) => {
+    const types = Array.from(event.dataTransfer?.types ?? []);
+    return types.includes("Files") || (!!onDropAsset && types.includes(ASSET_DRAG_TYPE));
+  };
 
   const dropHandlers = {
     onDragEnter: (event: React.DragEvent) => {
@@ -1535,6 +1543,14 @@ const Canvas = ({
     },
     onDrop: (event: React.DragEvent) => {
       setDropActive(false);
+      // Only a drag that says it carries an asset is asked for one.
+      const assetId = onDropAsset && Array.from(event.dataTransfer?.types ?? []).includes(ASSET_DRAG_TYPE) ? event.dataTransfer.getData(ASSET_DRAG_TYPE) : "";
+      if (assetId && onDropAsset) {
+        event.preventDefault();
+        const over = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-element-id]");
+        onDropAsset(assetId, pointToMm(event.clientX, event.clientY), over?.dataset.elementId ?? null);
+        return;
+      }
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length === 0) return;
       event.preventDefault();

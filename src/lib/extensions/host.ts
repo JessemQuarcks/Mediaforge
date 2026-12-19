@@ -38,6 +38,8 @@ export const LIMITS = {
   filterMost: 180_000,
   /** Describing options, and each step of a tool's stroke. */
   step: 5_000,
+  /** A script, or an extension's command, on the documents. */
+  script: 30_000,
 };
 /** More messages than this in a second is a flood. */
 const FLOOD = 3000;
@@ -48,9 +50,14 @@ export interface CallOptions {
   transfer?: Transferable[];
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
+  /** Hears what the guest prints during the call (a script's `console.log`). */
+  onLog?: (level: LogLevel, text: string) => void;
   /** Answers the guest's own requests during the call (a stroke reading and writing pixels). Throws to refuse one. */
   onRequest?: (stroke: unknown, op: string, args: Record<string, unknown>) => unknown;
 }
+
+export type LogLevel = "log" | "info" | "warn" | "error";
+const LOG_LEVELS: readonly LogLevel[] = ["log", "info", "warn", "error"];
 
 interface Pending extends CallOptions {
   id: number;
@@ -59,6 +66,8 @@ interface Pending extends CallOptions {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   timer?: ReturnType<typeof setTimeout>;
+  /** When its time is up, ms since 1970: moved on by however long the editor itself spent answering it. */
+  deadline?: number;
   /** Asked for no longer: its answer is not wanted, only its ending. */
   abandoned?: boolean;
   settled?: boolean;
@@ -95,7 +104,7 @@ const guestMessage = (message: string): string => {
 
 export class ExtensionRunner {
   private sandbox: Sandbox | null = null;
-  private starting: Promise<Manifest> | null = null;
+  private starting: Promise<Manifest | null> | null = null;
   private current: Pending | null = null;
   private queue: Pending[] = [];
   private calls = 0;
@@ -104,15 +113,16 @@ export class ExtensionRunner {
   manifest: Manifest | null = null;
   isolation: Isolation | null = null;
 
+  /** `source`: the extension's file — or null for a sandbox with no extension in it, to run scripts in. */
   constructor(
-    private readonly source: string,
+    private readonly source: string | null,
     private readonly hooks: RunnerHooks = {}
   ) {}
 
-  /** Start the sandbox and load the extension, if that isn't done already. Resolves with what it registered. */
-  start(): Promise<Manifest> {
+  /** Start the sandbox and load the extension, if that isn't done already. Resolves with what it registered (null where there is no extension). */
+  start(): Promise<Manifest | null> {
     if (this.stopped) return Promise.reject(new ExtensionError(tr("extensions.host.isSwitchedOff")));
-    if (this.sandbox && this.manifest) return Promise.resolve(this.manifest);
+    if (this.sandbox && (this.manifest || this.source === null)) return Promise.resolve(this.manifest);
     if (this.starting) return this.starting;
     const starting = (async () => {
       const sandbox = await spawnSandbox();
@@ -121,7 +131,8 @@ export class ExtensionRunner {
         throw new ExtensionError(tr("extensions.host.isSwitchedOff"));
       }
       try {
-        const manifest = await new Promise<Manifest>((resolve, reject) => {
+        const source = this.source;
+        const manifest = source === null ? null : await new Promise<Manifest>((resolve, reject) => {
           const timer = setTimeout(() => reject(new ExtensionError(tr("extensions.host.tookTooLongToLoad"))), LIMITS.load);
           sandbox.onCrash((reason) => reject(new ExtensionError(reason || tr("extensions.host.stoppedUnexpectedly"))));
           sandbox.port.onmessage = (event) => {
@@ -138,7 +149,7 @@ export class ExtensionRunner {
               reject(error as Error);
             }
           };
-          sandbox.port.postMessage({ t: "load", source: this.source });
+          sandbox.port.postMessage({ t: "load", source });
         });
         this.sandbox = sandbox;
         this.manifest = manifest;
@@ -194,7 +205,8 @@ export class ExtensionRunner {
       () => {
         if (this.current !== next || next.settled) return;
         if (next.abandoned) return this.finish(next, abortError());
-        next.timer = setTimeout(() => this.fail("timeout", tr("extensions.host.tookTooLong", { seconds: Math.max(1, Math.round(next.timeout / 1000)) })), next.timeout);
+        next.deadline = Date.now() + next.timeout;
+        this.arm(next);
         try {
           this.sandbox?.port.postMessage({ t: "call", id: next.id, method: next.method, args: next.args }, next.transfer);
         } catch (error) {
@@ -204,6 +216,15 @@ export class ExtensionRunner {
       (error: unknown) => {
         if (this.current === next) this.finish(next, error instanceof Error ? error : new ExtensionError(String(error)));
       }
+    );
+  }
+
+  /** Start (or restart) a call's clock: when it reaches its deadline, the sandbox is ended. */
+  private arm(pending: Pending) {
+    if (pending.timer) clearTimeout(pending.timer);
+    pending.timer = setTimeout(
+      () => this.fail("timeout", tr("extensions.host.tookTooLong", { seconds: Math.max(1, Math.round(pending.timeout / 1000)) })),
+      Math.max(0, (pending.deadline ?? 0) - Date.now())
     );
   }
 
@@ -291,7 +312,10 @@ export class ExtensionRunner {
       return;
     }
     if (m.id !== current.id) return;
-    if (m.t === "progress") {
+    if (m.t === "log") {
+      const level = LOG_LEVELS.includes(m.level as LogLevel) ? (m.level as LogLevel) : "log";
+      if (!current.abandoned && typeof m.text === "string") current.onLog?.(level, m.text.slice(0, 4000));
+    } else if (m.t === "progress") {
       if (!current.abandoned && typeof m.value === "number" && Number.isFinite(m.value)) current.onProgress?.(Math.min(1, Math.max(0, m.value)));
     } else if (m.t === "result") {
       this.hooks.onSuccess?.();
@@ -306,13 +330,24 @@ export class ExtensionRunner {
       // The sandbox it was for may be gone by now.
       if (this.current === current && this.sandbox) this.sandbox.port.postMessage({ t: "reply", id: m.id, ...body }, transfer);
     };
+    // What the editor does for the guest is on the editor's time, not the guest's: its clock stops meanwhile.
+    const began = Date.now();
+    const timed = !current.abandoned && current.deadline !== undefined;
+    if (timed && current.timer) clearTimeout(current.timer);
+    const resume = () => {
+      if (!timed || current.settled || this.current !== current || current.abandoned) return;
+      current.deadline = (current.deadline ?? 0) + (Date.now() - began);
+      this.arm(current);
+    };
     try {
       if (!current.onRequest || typeof m.op !== "string") throw new ExtensionError(tr("extensions.host.doesNotProvideThat"));
       const value = await current.onRequest(m.stroke, m.op, isRec(m.args) ? m.args : {});
+      resume();
       // A picture read for the guest was made for it: its memory is handed over, not copied.
       const data = isRec(value) ? value.data : null;
       reply({ value }, data instanceof Uint8ClampedArray ? [data.buffer as ArrayBuffer] : undefined);
     } catch (error) {
+      resume();
       reply({ error: error instanceof Error ? error.message : String(error) });
     }
   }

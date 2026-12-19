@@ -443,6 +443,10 @@ export const applyContentEdit = (parent: LabelDesign, contents: LabelDesign): La
     height: contents.height,
     elements: contents.elements,
     ...(contents.groups?.length ? { groups: contents.groups } : {}),
+    // Contents placed from the asset library, changed here: they stop following the library (see lib/assets).
+    ...(old?.asset
+      ? { asset: old.elements !== contents.elements || old.width !== contents.width || old.height !== contents.height ? { ...old.asset, edited: true } : old.asset }
+      : {}),
   };
   const byId = new Map<string, SmartObjectSource>((parent.smartObjects ?? []).map((s) => [s.id, s]));
   for (const s of contents.smartObjects ?? []) if (s.id !== link.sourceId) byId.set(s.id, s);

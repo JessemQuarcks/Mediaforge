@@ -213,9 +213,10 @@ Each file is written under a temporary name and renamed into place.
   selected, the selected layers on their own, trimmed to what they draw); or the *print
   sheet* (the whole run, numbered or from a CSV, laid out on A4 or US Letter exactly as
   it prints).
-- **Format**: PNG, JPEG, WebP (where the browser can write it) or PDF. JPEG, WebP and PDF
-  have a *Quality* slider; PNG and WebP can *Keep transparency* (rounded corners, a
-  transparent background, the area outside a selection). JPEG and PDF are drawn on white.
+- **Format**: PNG, JPEG, WebP (where the browser can write it), PDF or SVG. JPEG, WebP
+  and a PDF of pictures have a *Quality* slider; PNG and WebP can *Keep transparency*
+  (rounded corners, a transparent background, the area outside a selection). JPEG and PDF
+  are drawn on white. SVG and PDF are written as **vectors** — see below.
 - **Resolution / Scale**: one setting, two ways of typing it. 100 % is the label at
   screen size (96 DPI); 300 DPI is 312.5 %. The design is laid out again at the size asked
   for, not enlarged from the screen, and PNG and JPEG files carry the resolution so they
@@ -236,6 +237,58 @@ Each file is written under a temporary name and renamed into place.
 Pixel layers and filtered smart objects are stored at 300 DPI, so they gain no detail
 above that; text, shapes and borders stay sharp at any resolution.
 
+
+### Vectors: SVG, and PDF that is drawn rather than pictured
+
+**SVG**, and **PDF** with *Vectors* on (it is, unless switched off), are not pictures of
+the label. The whole label, the selected layers or the print sheet is written as what it
+is made of:
+
+- **Shapes** are shapes (`<rect>`, `<ellipse>`, paths), **pen paths** keep their curves
+  and their holes, **strokes and fills** are strokes and fills, **type** is type (each
+  line where the editor laid it out, in its font), **barcodes** are bars, linear and
+  radial **gradient fills** are gradients, placed **pictures** are embedded as they are,
+  and **layer masks** mask the vectors rather than flattening them.
+- Every **layer is a group with its name** and its own **transform** (position,
+  rotation, flip, skew), inside its **layer groups**. Names are written as the group's
+  `id` (Illustrator, Figma, Affinity), as `inkscape:label` (Inkscape's layers) and as
+  `data-name`. One unit is one millimetre, and the file says its physical size.
+- **Only what must be pixels is a picture**, and only that layer: a warp or a
+  perspective distortion, a layer style (shadow, glow, bevel, overlay…), image effects,
+  smart filters, a pattern, an angle / reflected / diamond gradient. It is drawn by the
+  editor at the export's resolution, trimmed, and embedded in the layer's place; the
+  layers around it stay vectors. An adjustment layer (or blending that reads the layers
+  beneath) flattens what lies *under* it into one picture, and nothing above it.
+- The dialog **lists which layers are vectors and which are pictures, and why**, before
+  anything is saved. *Resolution* only concerns those pictures.
+
+A **vector PDF** sets type in the standard fonts every reader has: Arial / Helvetica,
+Times New Roman / Times and Courier New / Courier stay selectable text. Type in any other
+font, justified type, type on a path, gradients and masked layers are embedded as
+pictures there (in an SVG they are vectors). Opacity and blend modes are real PDF
+transparency. Converting to **CMYK** or to **separations** is done pixel by pixel, so
+those PDFs are pictures; so are slices and a cut-out selection.
+
+### Bringing an SVG in as layers
+
+An SVG file **dropped on the label, placed (File ▸ Place Embedded…) or pasted as a file**
+comes in as layers to edit, not as a picture: rectangles and ellipses as shape layers,
+every other outline as a pen-path shape (its anchors there for the path tools, compound
+paths with their holes), `<text>` as type layers, embedded pictures as image layers, a
+gradient on a plain rectangle as a gradient fill layer, and the file's named groups as
+layer groups. It lands at its own physical size (shrunk to fit a smaller label) under one
+group named for the file, as a single undo step. **File ▸ Import…** opens it as a design
+of its own size instead.
+
+Transforms are worked into the layers: something only moved, scaled and turned keeps its
+kind and its rotation; anything skewed becomes a path. Style sheets, classes and
+inherited attributes are followed, as Illustrator, Inkscape, Figma and Affinity write
+them. What layers can't hold is said in the notice rather than guessed: clipping paths,
+masks and filters are left out, a gradient on anything but a plain rectangle becomes the
+colour at its middle, and pictures linked from other files can't be followed. An SVG with
+nothing editable in it is placed as the picture it is; dropped on an empty image slot it
+fills the slot. A label exported as SVG from here comes back with its layers, groups,
+names, paper and border.
 
 ### Quick export and dragging a layer out
 
@@ -259,6 +312,45 @@ the Export dialog.
   as an ordinary download instead.
 - The file is made as the drag begins (on the press, or as Alt goes down). A heavy layer
   dragged away before it is ready is saved as a download too, with a note saying so.
+
+## Assets: a library kept across projects
+
+**Window ▸ Assets** is a library that belongs to the editor, not to a project: logos,
+pictures, shapes, colour swatches and groups of layers, in named **collections**, there
+whichever project is open. It is kept in this browser (IndexedDB, in a database of its
+own, so pictures fit); a second editor window sees changes as they are made.
+
+- **Adding**: select layers or a group and *Add selection* (they become one asset, with
+  whatever they need to draw — the contents of smart objects inside them, uploaded
+  fonts); *Add files…* for pictures (an SVG comes in as its layers, filed as a logo);
+  *Add colour* for a swatch of the selected layer's colour. Assets are filed by what
+  they hold — image, shape, layer group — and can be refiled (a picture that is the
+  logo), renamed, moved between collections, duplicated and deleted.
+- **Browsing**: thumbnails, by collection, filtered by kind and by name. A badge counts
+  how often an asset is placed in the open designs.
+- **Placing**: drag a tile onto the canvas, or double-click it. Images, logos and layer
+  groups go in as a **smart object linked to the asset**; a lone shape goes in as a shape
+  layer to edit. Either can be placed the other way (*Place as layers* / *Place linked*).
+  A swatch dragged onto a shape, type or solid fill layer colours it.
+- **Updating**: change what an asset holds — *Replace with selected layers* in the
+  panel, or edit a placement's contents (*Edit Contents*) and *Update library asset* in
+  Properties ▸ Smart Object — and **every design that placed it follows**: open designs
+  at once, as one undo step ("Update library assets"), others when they are next opened.
+  Each placement keeps its position, rotation and the scale it is shown at.
+- A placement **edited in a design** stops following until it is sent to the library or
+  reverted to it; one whose update was undone says the library has a newer version, with
+  *Update from library*. *Unlink* cuts the tie. A design always holds its own copy of
+  what it placed, so it opens the same where the library is missing — a shared project,
+  another computer — and *Add to my library* adopts the asset there.
+- **Collections as files**: *Manage ▸ Export collection…* writes `Name.assets.json` —
+  a brand, portable. *Import collection…* brings one in. Assets keep their identity in
+  the file, so importing a newer copy of a collection the library already has **updates**
+  it (after saying what would change: new, replaced, unchanged, newer here) and the
+  designs follow; *Import as a copy* puts it beside the original instead.
+
+Swatches are not linked: changing a swatch later does not recolour layers. The library
+itself has no undo — deleting asks first — and lives in this browser only: export
+collections to back them up or move them.
 
 ## Colour management
 
@@ -322,7 +414,8 @@ out, in the background, while the editor stays usable.
    inside it) or drop them on the window. Files that aren't pictures are left out and
    counted. They are worked through in name order, numbers read as numbers.
 2. **What to do.** Pick an **action** from the Actions panel — your own or a built-in one
-   — or *None* to only convert, resize and rename. Each picture starts as one selected
+   — or *None* to only convert, resize and rename. *Then run script* adds a saved script
+   (see Scripts) that post-processes each picture after the action. Each picture starts as one selected
    layer exactly the size of its pixels (one picture pixel is one document pixel, so a
    filter's "2 px" means two of the picture's own), and the action plays on it step by
    step through the same code the editor uses: filters, adjustment layers, layer edits and
@@ -2039,7 +2132,7 @@ tab itself runs out. The start-up guard above is the way back from that.
 ### Writing one
 
 [`examples/extensions/starter.js`](examples/extensions/starter.js) is a commented
-extension with two filters and a tool; [`label-studio-extension.d.ts`](examples/extensions/label-studio-extension.d.ts)
+extension with two filters, a tool and a command; [`label-studio-extension.d.ts`](examples/extensions/label-studio-extension.d.ts)
 has the types. In short:
 
 ```js
@@ -2083,11 +2176,84 @@ labelStudio.register({
   `Worker`, `indexedDB` or `FontFace`.
 - **Versioning**: `api: 1` is a promise kept. A later editor adds new versions beside
   it; an extension asking for a version the editor doesn't have is refused by name.
-  `labelStudio.apiVersions` lists what is provided.
+  `labelStudio.apiVersions` lists what is provided (1 and 2).
+- **Commands (`api: 2`)**: an extension can also declare `commands` — things it does to
+  the *documents* rather than to pixels: `{ id, name, options, run(app, values) }`. They
+  appear under **File ▸ Scripts** and in the script console, and `app` is exactly the
+  object a script is handed (see Scripts, below): one API for both. A command runs only
+  when chosen, on a copy of the documents; what it makes of them is checked and applied
+  as one undo step.
 
-Not in version 1: extension filters in **batch processing** (the file fails with a
-message saying so), tools on masks and channels, and reading layers other than the one
-being filtered or painted.
+Not in the API: extension filters in **batch processing** (the file fails with a
+message saying so), tools on masks and channels, and reading the *pixels* of layers other
+than the one being filtered or painted.
+
+## Scripts: a console and an API over the documents
+
+For what an action can't express — fifty variants made by a rule, layers renamed from a
+pattern, a decision per picture in a batch — there is a script console and a JavaScript
+API over the document model.
+
+**File ▸ Scripts ▸ Script console…** opens a window that floats over the editor without
+blocking it: an editor with line numbers (Tab indents, **Ctrl/⌘+Enter** runs, **Ctrl/⌘+S**
+saves), the output, and a searchable **Reference** of the whole API.
+
+```js
+// One label per flavour, from the open one.
+const base = app.activeDocument;
+for (const [i, flavour] of ["Lime", "Lemon", "Orange"].entries()) {
+  const doc = base.duplicate(`${base.name} – ${flavour}`);
+  doc.layer("Title").text = flavour.toUpperCase();
+  for (const band of doc.find({ type: "shape", name: /^band/i })) band.fill = i % 2 ? "#222222" : "#f4d03f";
+}
+console.log("made", app.documents.length - 1, "labels");
+```
+
+- **A script is the body of an async function** with `app`, `console` and `labelStudio`
+  to hand. Documents, layers and groups are the editor's own model as plain objects:
+  read and set their properties (`name`, `x`, `width`, `text`, `fill`, `typography`, …)
+  directly. On top of that:
+  - `app`: `documents` (the whole project), `openDocuments` (those with a tab),
+    `activeDocument`, `document(name)`, `createDocument()`, `selection`, `print`
+    (`startNumber`, `count`, `gap`), `actions`, `batch`.
+  - a document: `layers`, `layer(name)`, `find(query)`, `add()` / `addText()` /
+    `addShape()` / `addImage()` (made as the editor makes them), `group()`,
+    `duplicate()`, `delete()`, `activate()`, `openTab()` / `closeTab()`, and
+    `await doc.play("Action name")` to play one of the editor's actions on it.
+  - a layer: `set()`, `duplicate()`, `remove()`, `moveTo()`, `bringToFront()`,
+    `sendToBack()`, `moveToGroup()`; a group: `layers`, `ungroup()`, `remove()`.
+  - The console's Reference tab lists every member; the same list, as TypeScript, is
+    [`label-studio-extension.d.ts`](examples/extensions/label-studio-extension.d.ts). A
+    test holds the two, and the API itself, to one set of names.
+- **It works on a copy.** The documents are copied into the sandbox, the script changes
+  the copy — immediately, with nothing to await — and when it ends, what it made is
+  read back field by field through the checks a saved project goes through, and becomes
+  the documents as **one undo step** ("Script: name"). A script that throws (the line is
+  given), is stopped, or runs out of time (30 s) **changes nothing**. If the documents
+  were edited by hand while it ran, its result is refused rather than laid over the edit.
+- **Sandboxed**, in the same sandbox extensions run in: a worker thread of its own inside
+  a frame with no origin — no page, no network, no storage, none of the editor's
+  objects. Pictures, masks and fonts never go in at all: a script sees a short token in
+  their place, and they are back where they were when the documents return. A loop that
+  never ends does not hold the editor up: **Stop** ends the sandbox on the spot. Printing
+  is capped (500 lines a run), and so is what a run may hand back.
+- **Saved scripts**: *Save* keeps a script under a name (in this browser), listed in the
+  console and under **File ▸ Scripts**, where choosing one runs it again without opening
+  the console. *Save as new*, *Delete* (asks first), *Download* / *Open file…* (a `.js`
+  file) are beside it. What is in the editor is kept between visits, saved or not.
+  Three examples come with the editor: variant labels, renaming from a pattern, and a
+  batch caption.
+- **In a batch**: File ▸ Batch process… ▸ *Then run script* runs a saved script on every
+  picture after the action, on that picture's own document. `app.batch` says which
+  picture it is (`index`, `count`, `fileName`). A picture the script fails on is logged
+  with the reason and skipped, like any other failure.
+- **The plugin system uses the same API.** An extension's command (`api: 2`) is handed
+  the same `app`, built by the same code, so the two can't drift apart; `labelStudio.app`
+  is that object too, and `labelStudio.register()` is simply not for scripts.
+
+Not in it: reading or writing pixels from a script (that is a filter's or a tool's job),
+exporting files, and the editor's own windows — a script changes documents, and nothing
+else.
 
 ## Real-time collaboration: accounts, shared projects, live cursors & comments
 
@@ -2401,6 +2567,9 @@ src/lib/barcode/     barcode layers
 src/components/BarcodeFields.tsx   the Properties panel's Code tab
 src/lib/crop/        the Crop tool on the canvas
 src/lib/artboards.ts artboards: the designs of one document — adding, copying at a size, order, output counts (pure)
+src/lib/scripting/   scripts and extension commands: the document API inside the sandbox (guestApi.ts), what goes in
+                     and what is believed of what comes out (session.ts), running one (engine.ts), saved scripts
+                     (store.ts), the console's log (runs.ts), the written reference (reference.ts), examples
 src/lib/extensions/  the extension API: what an extension may declare (api.ts), the sandbox (sandbox.ts, guest.ts),
                      one running extension with its time limits (host.ts), installing and switching (manager.ts),
                      filter stacks run in passes (pipeline.ts), a tool's stroke and its checked surface

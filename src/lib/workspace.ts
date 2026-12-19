@@ -44,7 +44,7 @@ import { tr } from "../i18n";
  */
 export const WORKSPACE_KEY = "label-number-generator:workspace:v1";
 
-export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling" | "info" | "collab";
+export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling" | "info" | "collab" | "spots" | "assets";
 export type DockSide = "left" | "right";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
@@ -64,6 +64,8 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   get spelling() { return tr("workspace.spelling"); },
   get collab() { return tr("workspace.collaboration"); },
   get info() { return tr("workspace.info"); },
+  get spots() { return tr("workspace.spotInks"); },
+  get assets() { return tr("workspace.assets"); },
 };
 
 /**
@@ -441,7 +443,7 @@ export const DEFAULT_AI: AiPrefs = {
   negativePrompt: "",
 };
 
-export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling", "info", "collab"];
+export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling", "info", "collab", "spots", "assets"];
 
 /** Where a panel first floats: each a step down and right of the last, so none hides another. */
 const defaultFloat = (id: PanelId): FloatRect => {
@@ -494,8 +496,12 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
     spelling: docked("spelling", "right", true, true),
     // Window ▸ Collaboration: who is in the shared project, what they did, and the comments. Opens when a shared project does.
     collab: docked("collab", "right", false),
+    // Window ▸ Spot inks: the design's named inks, who uses each, and the separations preview.
+    spots: docked("spots", "right", false),
+    // Window ▸ Assets: the library of logos, pictures, shapes, colours and layer groups kept across projects.
+    assets: docked("assets", "left", false),
   },
-  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "info", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling", "collab"],
+  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "info", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling", "spots", "assets", "collab"],
   activeTabs: {},
   flyout: null,
   layersPanel: { ...DEFAULT_LAYERS_PANEL },

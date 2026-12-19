@@ -39,6 +39,7 @@ import { MAX_SIZE_MM } from "../lib/storage";
 import { linkedSize } from "../lib/geometry";
 import { isCropped } from "../lib/imageEdit";
 import BarcodeFields from "./BarcodeFields";
+import { SpotLayerFields } from "./SpotInksPanel";
 import { supportsEffects } from "../lib/effects";
 import { DEFAULT_INNER_RADIUS, DEFAULT_SIDES, SHAPE_ICONS, SHAPES } from "../lib/shapes";
 import EffectsEditor from "./EffectsEditor";
@@ -158,6 +159,10 @@ export interface PropertiesProps {
   onDuplicateElement: (id: string) => void;
   onReorderElement: (id: string, direction: -1 | 1) => void;
   onArrange: (to: "front" | "back") => void;
+  /** Spot ink ▸ a change to the design's inks or the layer's assignment, as one undo step. Optional: unset hides the category's controls. */
+  onSpotUpdate?: (updater: (design: LabelDesign) => LabelDesign, key: string, label: string) => void;
+  /** Window ▸ Spot inks. */
+  onShowSpotInks?: () => void;
   align: Omit<AlignControlsProps, "layout" | "count">;
   onReplaceImage: (id: string) => void;
   onStartCrop: (id: string) => void;
@@ -252,6 +257,8 @@ const Properties = ({
   onBlendingOptions,
   smart,
   previewNumber = 1,
+  onSpotUpdate,
+  onShowSpotInks,
 }: PropertiesProps) => {
   const unit = design.unit;
   const kind = kindOf(selectedCount, selected, !!selectedGroup);
@@ -413,6 +420,12 @@ const Properties = ({
     }
 
     if (!selected) return null;
+
+    if (category === "spot") {
+      return onSpotUpdate ? (
+        <SpotLayerFields design={design} element={selected} onUpdate={onSpotUpdate} onShowInks={() => onShowSpotInks?.()} />
+      ) : null;
+    }
 
     if (category === "layer") {
       return (

@@ -70,11 +70,16 @@ describe("reading what an extension sends", () => {
       description: "",
       filters: [{ id: "one", name: "One", description: "", dynamic: false, reach: 12.5, options: [{ type: "slider", id: "amount", label: "Amount", min: 0, max: 10, step: 0.1, default: 10 }] }],
       tools: [{ id: "brush", name: "brush", description: "", dynamic: false, options: [], cursor: "crosshair" }],
+      commands: [],
     });
+    // Version 2 adds commands; an extension written for version 1 has none, whatever it lists.
+    const command = { id: "tidy", name: "Tidy", options: [{ type: "toggle", id: "deep" }], run: 1 };
+    expect(readManifest({ api: 2, id: "x", commands: [command] }).commands).toEqual([{ id: "tidy", name: "Tidy", description: "", dynamic: false, options: [{ type: "toggle", id: "deep", label: "deep", default: false }] }]);
+    expect(readManifest({ api: 1, id: "x", filters: [{ id: "f" }], commands: [command] }).commands).toEqual([]);
   });
 
   it("refuses another API version by name, and what isn't an extension at all", () => {
-    expect(() => readManifest({ api: 2, id: "x", filters: [{ id: "f" }] })).toThrow(/written for extension API version 2; this version of the editor provides 1/);
+    expect(() => readManifest({ api: 3, id: "x", filters: [{ id: "f" }] })).toThrow(/written for extension API version 3; this version of the editor provides 1, 2/);
     expect(() => readManifest({ id: "x", filters: [{ id: "f" }] })).toThrow(/API version \?/);
     expect(() => readManifest(null)).toThrow(ExtensionError);
     expect(() => readManifest({ api: 1, id: "Not An Id", filters: [{ id: "f" }] })).toThrow(/id is missing or not valid/);
@@ -149,7 +154,9 @@ describe("the guest", () => {
     const context = vm.createContext({ self: scope });
     expect(() => vm.runInContext(guestSource(), context)).not.toThrow();
     expect(typeof scope.onmessage).toBe("function");
-    expect(Object.keys(scope.labelStudio as object)).toEqual(["apiVersions", "register"]);
+    expect(Object.keys(scope.labelStudio as object)).toEqual(["apiVersions", "app", "register"]);
+    // The documents are only there while a script or a command runs.
+    expect(() => (scope.labelStudio as { app: unknown }).app).toThrow(/only there while/);
   });
 
   it("takes the network, storage and other workers out of the scope before the extension runs", async () => {
@@ -175,7 +182,7 @@ describe("the guest", () => {
 describe("a running extension", () => {
   it("loads, says what it registered, and filters a copy of the picture", async () => {
     const runner = new ExtensionRunner(INVERT);
-    const manifest = await runner.start();
+    const manifest = (await runner.start())!;
     expect(manifest.name).toBe("Invert kit");
     expect(manifest.filters.map((f) => [f.id, f.dynamic, f.reach])).toEqual([
       ["invert", false, 0],

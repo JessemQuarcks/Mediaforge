@@ -54,7 +54,9 @@ export const loadStored = async (): Promise<StoredExtension[]> => {
     try {
       const stored = (await request(db.transaction(STORE, "readonly").objectStore(STORE).getAll())) as unknown[];
       const seen = new Set(all.map((e) => e.id));
-      all = [...all, ...stored.filter(isStored).filter((e) => !seen.has(e.id))];
+      // An extension kept by a build from before commands has none.
+      const kept = stored.filter(isStored).map((e) => (Array.isArray(e.manifest.commands) ? e : { ...e, manifest: { ...e.manifest, commands: [] } }));
+      all = [...all, ...kept.filter((e) => !seen.has(e.id))];
     } catch {
       // Unreadable storage: what this session added is still there.
     } finally {

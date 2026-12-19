@@ -151,6 +151,10 @@ describe("the export dialog", () => {
 
     await userEvent.selectOptions(screen.getByLabelText("Format"), "pdf");
     expect(screen.getByTestId("export-file")).toHaveTextContent("Jar-sheet.pdf · One PDF of 3 pages");
+    // A PDF is drawn as vectors unless told otherwise: no JPEG quality to choose, and no resolution to be soft at.
+    expect(screen.getByRole("switch", { name: "Vectors" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByLabelText("Quality")).toBeNull();
+    await userEvent.click(screen.getByRole("switch", { name: "Vectors" }));
     expect(screen.getByLabelText("Quality")).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText("Paper"), "letter");

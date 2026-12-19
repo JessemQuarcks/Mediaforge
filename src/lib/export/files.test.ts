@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { crc32, encodePngFallback } from "../selection/pixels";
 import { srgbProfile } from "../color/srgbProfile";
-import { pdfParts, withJpegDpi, withJpegProfile, withPngDpi, withPngProfile, withProfile, withWebpProfile, zipParts } from "./files";
+import { devicenTransform, pdfName, pdfParts, withJpegDpi, withJpegProfile, withPngDpi, withPngProfile, withProfile, withWebpProfile, zipParts } from "./files";
 
 const fromDataUrl = (url: string) => Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
 const text = (bytes: Uint8Array) => Array.from(bytes, (b) => String.fromCharCode(b)).join("");
@@ -288,5 +288,119 @@ describe("zipParts", () => {
       at += 46 + nameLength;
     }
     expect(found).toEqual({ "Jar-sheet-01.png": "first page", "Jär-02.png": "second" });
+  });
+});
+
+/** Runs a PostScript calculator function (FunctionType 4) the way a PDF reader does: what it leaves on the stack. */
+const runCalculator = (code: string, inputs: number[]): number[] => {
+  const tokens = code.match(/[{}]|[^\s{}]+/g)!;
+  const parse = (at: number): [unknown[], number] => {
+    const out: unknown[] = [];
+    while (at < tokens.length) {
+      const t = tokens[at++];
+      if (t === "{") {
+        const [inner, next] = parse(at);
+        out.push(inner);
+        at = next;
+      } else if (t === "}") return [out, at];
+      else out.push(t);
+    }
+    return [out, at];
+  };
+  const stack: unknown[] = [...inputs];
+  const run = (proc: unknown[]) => {
+    for (const op of proc) {
+      if (Array.isArray(op)) stack.push(op);
+      else if (/^-?[\d.]+$/.test(op as string)) stack.push(Number(op));
+      else if (op === "index") {
+        const depth = stack.pop() as number;
+        stack.push(stack[stack.length - 1 - depth]);
+      }
+      else if (op === "mul") stack.push((stack.pop() as number) * (stack.pop() as number));
+      else if (op === "add") stack.push((stack.pop() as number) + (stack.pop() as number));
+      else if (op === "dup") stack.push(stack[stack.length - 1]);
+      else if (op === "pop") stack.pop();
+      else if (op === "gt") {
+        const b = stack.pop() as number;
+        stack.push((stack.pop() as number) > b);
+      } else if (op === "if") {
+        const body = stack.pop() as unknown[];
+        if (stack.pop()) run(body);
+      } else if (op === "roll") {
+        const j = stack.pop() as number;
+        const n = stack.pop() as number;
+        const top = stack.splice(stack.length - n, n);
+        const k = ((j % n) + n) % n;
+        stack.push(...top.slice(n - k), ...top.slice(0, n - k));
+      } else throw new Error(`unknown operator ${String(op)}`);
+    }
+  };
+  run(parse(0)[0][0] as unknown[]);
+  return stack as number[];
+};
+
+describe("spot inks in a PDF", () => {
+  const page = { width: 4, height: 2, widthMm: 40, heightMm: 20 };
+  const red = { name: "PANTONE 186 C", alternate: [0, 1, 0.8, 0.05] as [number, number, number, number] };
+  const varnish = { name: "Varnish", alternate: [0.05, 0, 0.2, 0] as [number, number, number, number] };
+
+  it("writes names as PDF names, every odd byte escaped", () => {
+    expect(pdfName("PANTONE 186 C")).toBe("/PANTONE#20186#20C");
+    expect(pdfName("Gold #2 (metallic)")).toBe("/Gold#20#232#20#28metallic#29");
+    expect(pdfName("Weiß")).toBe("/Wei#C3#9F");
+    expect(pdfName("  ")).toBe("/Spot");
+  });
+
+  it("shows the inks through their process stand-ins, capped at full ink", () => {
+    const code = devicenTransform([red, varnish]);
+    // c m y k, red, varnish → C M Y K.
+    expect(runCalculator(code, [0, 0, 0, 0, 0, 0])).toEqual([0, 0, 0, 0]);
+    expect(runCalculator(code, [0.1, 0.2, 0.3, 0.4, 0, 0])).toEqual([0.1, 0.2, 0.3, 0.4]);
+    const half = runCalculator(code, [0.1, 0, 0, 0, 0.5, 1]);
+    expect(half[0]).toBeCloseTo(0.15, 6);
+    expect(half[1]).toBeCloseTo(0.5, 6);
+    expect(half[2]).toBeCloseTo(0.6, 6);
+    expect(half[3]).toBeCloseTo(0.025, 6);
+    expect(runCalculator(code, [0, 0.9, 0, 0, 1, 0])[1]).toBe(1);
+    expect(runCalculator(devicenTransform([]), [0.1, 0.2, 0.3, 0.4])).toEqual([0.1, 0.2, 0.3, 0.4]);
+  });
+
+  it("holds process and spot inks in one DeviceN picture, the inks named", () => {
+    const press = new Uint8Array(64).fill(0x50);
+    const pages = [
+      { ...page, devicen: new Uint8Array(12).fill(0x44), inks: [red, varnish] },
+      { ...page, devicen: new Uint8Array(13).fill(0x45), inks: [red, varnish] },
+    ];
+    const body = text(join(pdfParts(pages, { profile: press, condition: { identifier: "FOGRA39", info: "x", registered: true } }) as Uint8Array[]));
+    expect(body.startsWith("%PDF-1.6\n")).toBe(true);
+    // Pages 3–8, the profile 9, one tint transform for both pages: 10.
+    const xref = Number(/startxref\n(\d+)\n%%EOF/.exec(body)![1]);
+    expect(body.slice(xref).split("\n")[1]).toBe("0 11");
+    const space =
+      "/ColorSpace [/DeviceN [/Cyan /Magenta /Yellow /Black /PANTONE#20186#20C /Varnish] [/ICCBased 9 0 R] 10 0 R " +
+      "<< /Subtype /NChannel /Colorants << /PANTONE#20186#20C [/Separation /PANTONE#20186#20C [/ICCBased 9 0 R] << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.8 0.05] /N 1 >>] " +
+      "/Varnish [/Separation /Varnish [/ICCBased 9 0 R] << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0.05 0 0.2 0] /N 1 >>] >> " +
+      "/Process << /ColorSpace [/ICCBased 9 0 R] /Components [/Cyan /Magenta /Yellow /Black] >> >>]";
+    expect(body.split(space)).toHaveLength(3);
+    expect(body).toContain("/BitsPerComponent 8 /Filter /FlateDecode /Length 12 >>");
+    expect(body).toContain("10 0 obj\n<< /FunctionType 4 /Domain [0 1 0 1 0 1 0 1 0 1 0 1] /Range [0 1 0 1 0 1 0 1] /Length ");
+    expect(body).toContain("9 0 obj\n<< /N 4 /Alternate /DeviceCMYK /Length 64 >>");
+    expect(body).toContain("/DestOutputProfile 9 0 R");
+  });
+
+  it("gives each plate of a separated export a page of its own ink, labelled", () => {
+    const cyan = { name: "Cyan", alternate: [1, 0, 0, 0] as [number, number, number, number] };
+    const body = text(
+      join(
+        pdfParts([
+          { ...page, separation: new Uint8Array(8), plate: cyan, label: "Cyan" },
+          { ...page, separation: new Uint8Array(8), plate: red, label: "PANTONE 186 C" },
+        ]) as Uint8Array[]
+      )
+    );
+    expect(body.startsWith("%PDF-1.4\n")).toBe(true);
+    expect(body).toContain("/ColorSpace [/Separation /Cyan /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [1 0 0 0] /N 1 >>]");
+    expect(body).toContain("/ColorSpace [/Separation /PANTONE#20186#20C /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.8 0.05] /N 1 >>]");
+    expect(body).toContain("/PageLabels << /Nums [0 << /P (Cyan) >> 1 << /P (PANTONE 186 C) >>] >>");
   });
 });

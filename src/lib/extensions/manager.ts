@@ -20,7 +20,7 @@
  */
 import { tr } from "../../i18n";
 import type { FilterSettings } from "../../types";
-import type { Control, FilterInfo, Manifest, OptionValues, Picture, ToolInfo } from "./api";
+import type { CommandInfo, Control, FilterInfo, Manifest, OptionValues, Picture, ToolInfo } from "./api";
 import { ExtensionError, MAX_EXTENSIONS, MAX_PIXELS, MAX_SOURCE_BYTES, fitValues, isValueControl, reachOf, readControls, readPicture } from "./api";
 import { setAvailableFilters } from "./available";
 import type { CallOptions } from "./host";
@@ -159,6 +159,7 @@ const startEntry = async (entry: Entry): Promise<void> => {
   try {
     const manifest = await runner.start();
     if (entry.runner !== runner) return;
+    if (!manifest) throw new ExtensionError(tr("extensions.api.didNotRegister"));
     if (manifest.id !== entry.stored.id) throw new ExtensionError(tr("extensions.manager.changedItsId"));
     entry.stored = { ...entry.stored, manifest };
     entry.status = "ready";
@@ -233,7 +234,9 @@ export const installExtension = async (fileName: string, source: string): Promis
   const trial = new ExtensionRunner(source);
   let manifest: Manifest;
   try {
-    manifest = await trial.start();
+    const registered = await trial.start();
+    if (!registered) throw new ExtensionError(tr("extensions.api.didNotRegister"));
+    manifest = registered;
   } finally {
     trial.stop();
   }
@@ -310,6 +313,15 @@ export const offeredFilters = (states: readonly ExtensionState[] = snapshot): Of
 export const offeredTools = (states: readonly ExtensionState[] = snapshot): OfferedTool[] =>
   states.filter((s) => s.status === "ready").flatMap((s) => s.manifest.tools.map((t) => ({ ...t, extension: s.id, extensionName: s.manifest.name })));
 
+export interface OfferedCommand extends CommandInfo {
+  extension: string;
+  extensionName: string;
+}
+
+/** The commands of every extension that is up: what each does to the document, through the API scripts use. */
+export const offeredCommands = (states: readonly ExtensionState[] = snapshot): OfferedCommand[] =>
+  states.filter((s) => s.status === "ready").flatMap((s) => s.manifest.commands.map((c) => ({ ...c, extension: s.id, extensionName: s.manifest.name })));
+
 /** A filter's settings with these values: fitted to its controls where they are known, and with how far it then reaches. */
 export const withValues = (settings: ExtensionFilterSettings, values: OptionValues): ExtensionFilterSettings => {
   const info = entries.get(settings.extension)?.stored.manifest.filters.find((f) => f.id === settings.filter);
@@ -339,9 +351,9 @@ export const callExtension = async <T = unknown>(extension: string, method: stri
 };
 
 /** A filter's or a tool's controls at these values. For one whose controls never change, no call is made. */
-export const describeOptions = async (kind: "filter" | "tool", extension: string, id: string, values: OptionValues, signal?: AbortSignal): Promise<Control[]> => {
+export const describeOptions = async (kind: "filter" | "tool" | "command", extension: string, id: string, values: OptionValues, signal?: AbortSignal): Promise<Control[]> => {
   const manifest = entries.get(extension)?.stored.manifest;
-  const info = (kind === "filter" ? manifest?.filters : manifest?.tools)?.find((p) => p.id === id);
+  const info = (kind === "filter" ? manifest?.filters : kind === "tool" ? manifest?.tools : manifest?.commands)?.find((p) => p.id === id);
   if (!info) throw new ExtensionError(tr("extensions.manager.isNotAvailable", { name: manifest?.name ?? extension }));
   if (!info.dynamic) return info.options;
   return readControls(await callExtension(extension, "options", { kind, id, values }, { timeout: LIMITS.step, signal }));

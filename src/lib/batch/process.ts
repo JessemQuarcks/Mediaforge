@@ -5,7 +5,10 @@
  * a pool worker and the main thread never touches a pixel. With an action,
  * the picture becomes a one-layer document the size of its pixels, the
  * action plays on it headlessly (see player.ts; its filters run in the pool
- * too), and the result is drawn by the same rasteriser exports use.
+ * too), and the result is drawn by the same rasteriser exports use. A
+ * script, if one was chosen, then runs on that document — in its sandbox,
+ * through the API the script console has (see lib/scripting) — before it is
+ * drawn.
  */
 import type { ImageElement, LabelDesign } from "../../types";
 import type { ActionDef } from "../actions/model";
@@ -36,6 +39,11 @@ export interface ProcessInput {
   resize: ResizeSettings;
   /** The action to play on it, or null to convert and resize only. */
   action: ActionDef | null;
+  /** A script to run on it after the action, or null. */
+  script?: { name: string; source: string } | null;
+  /** Its place in the batch (from 0), and how many pictures there are: a script is told. */
+  index?: number;
+  total?: number;
   signal: AbortSignal;
   /** Says what is happening to the picture now. */
   onStage?: (stage: string) => void;
@@ -167,19 +175,35 @@ const measure = async (file: File): Promise<PxSize> => {
   return opened.size;
 };
 
-/** Play the action on the picture and draw what it made. */
-const withAction = async ({ file, format, quality, resize, action, signal, onStage }: ProcessInput & { action: ActionDef }): Promise<ProcessOutput> => {
+/** Play the action on the picture, run the script on what it made, and draw the result. */
+const withDocument = async ({ file, format, quality, resize, action, script, index, total, signal, onStage }: ProcessInput): Promise<ProcessOutput> => {
   onStage?.(tr("batch.process.opening"));
   const size = await measure(file);
   check(signal);
   // Embedded in the document, as a placed picture is: the rasteriser and the workers both read it from there.
   const src = await readImageFile(file);
   check(signal);
-  const played = await playAction(imageDoc(stemOf(file.name), src, size), action, {
-    signal,
-    onStep: (index, total, label) => onStage?.(tr("batch.process.stepIndexOfTotalLabel", { index: index + 1, total, label })),
-  });
-  check(signal);
+  let played = imageDoc(stemOf(file.name), src, size);
+  if (action) {
+    played = await playAction(played, action, {
+      signal,
+      onStep: (step, steps, label) => onStage?.(tr("batch.process.stepIndexOfTotalLabel", { index: step + 1, total: steps, label })),
+    });
+    check(signal);
+  }
+  if (script) {
+    onStage?.(tr("batch.process.runningName", { name: script.name }));
+    // In a sandbox of its own, on a copy: what comes back is checked like a file before it is drawn.
+    const { runScriptOnDesign } = await import("../scripting/engine");
+    const { allActions, getActions } = await import("../actions/store");
+    const out = await runScriptOnDesign(played.design, played.selectedIds, script.source, {
+      signal,
+      actions: allActions(getActions()),
+      batch: { index: index ?? 0, count: total ?? 1, fileName: file.name },
+    });
+    played = { ...played, design: out.design, selectedIds: out.selection };
+    check(signal);
+  }
 
   onStage?.(tr("batch.process.drawing"));
   const { design } = played;
@@ -214,6 +238,8 @@ const withAction = async ({ file, format, quality, resize, action, signal, onSta
 export const processImage: Processor = async (input) => {
   check(input.signal);
   try {
+    // A script works on a document, so the picture becomes one — action or no action.
+    if (input.script) return await withDocument(input);
     if (!input.action) return await convertOnly(input);
     // Nothing but filters: no document is needed, and a worker does it all.
     const filters = filterOnlyStack(input.action);
@@ -223,7 +249,7 @@ export const processImage: Processor = async (input) => {
       if (done) return done;
       check(input.signal);
     }
-    return await withAction({ ...input, action: input.action });
+    return await withDocument(input);
   } catch (error) {
     if (isAbort(error) || input.signal.aborted) throw new DOMException("Cancelled", "AbortError");
     throw error instanceof Error && error.message ? error : new Error(tr("batch.process.somethingWentWrongWithThisPicture"));

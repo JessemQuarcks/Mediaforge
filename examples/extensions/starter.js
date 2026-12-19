@@ -1,17 +1,17 @@
 /// <reference path="./label-studio-extension.d.ts" />
 /*
- * A starter extension for Label Studio: two filters and a tool.
+ * A starter extension for Label Studio: two filters, a tool and a command.
  *
  * Add it in Edit ▸ Extensions… (Add extension…, or drop this file there).
- * Its filters then appear under Filter ▸ Extensions, and its tool in the
- * Extension slot of the tool strip.
+ * Its filters then appear under Filter ▸ Extensions, its tool in the
+ * Extension slot of the tool strip, and its command under File ▸ Scripts.
  *
  * An extension is one JavaScript file that calls labelStudio.register() once,
  * while it loads. It runs in a sandbox: a worker with no page, no network and
  * no storage. Everything it knows of the editor is what it is handed —
- * pictures and option values — and everything it can do is hand pictures
- * back. Types for all of this are in label-studio-extension.d.ts, beside
- * this file.
+ * pictures and option values for a filter or a tool, a copy of the documents
+ * for a command — and everything it can do is hand them back, to be checked.
+ * Types for all of this are in label-studio-extension.d.ts, beside this file.
  */
 
 /** "#rrggbb" → [r, g, b]. */
@@ -53,13 +53,42 @@ const pixelate = (picture, block) => {
 
 labelStudio.register({
   // The version of the extension API this file was written for. The editor refuses, by name, a version it doesn't provide.
-  api: 1,
+  // (2 is the version with commands; a file with only filters and tools can say 1.)
+  api: 2,
   // Lower-case letters, digits, dots, dashes and underscores. Adding a file with the same id again replaces this one.
   id: "example.starter",
   name: "Starter kit",
   version: "1.0.0",
   author: "Label Studio",
-  description: "Duotone and Pixelate filters, and a brush that pixelates what it is dragged over.",
+  description: "Duotone and Pixelate filters, a brush that pixelates what it is dragged over, and a command that numbers layers.",
+
+  /*
+   * Commands work on the documents rather than on pixels, through `app` — the same object a script in
+   * File ▸ Scripts ▸ Script console… is handed, so anything worked out there can be moved here as it is.
+   * `app` is a copy: what the command makes of it becomes the documents, as one undo step, when run()
+   * returns; if it throws, nothing changes.
+   */
+  commands: [
+    {
+      id: "number-layers",
+      name: "Number layers by kind",
+      description: "Renames the layers of the open document: shape 01, shape 02, text 01…",
+      options: [{ type: "toggle", id: "all", label: "Every open document, not just this one", default: false }],
+      run(app, values) {
+        let renamed = 0;
+        for (const doc of values.all ? app.openDocuments : [app.activeDocument]) {
+          const counts = {};
+          for (const layer of [...doc.layers].reverse()) {
+            counts[layer.type] = (counts[layer.type] ?? 0) + 1;
+            layer.name = `${layer.type} ${String(counts[layer.type]).padStart(2, "0")}`;
+            renamed += 1;
+          }
+        }
+        console.log(`Renamed ${renamed} layers.`); // shown in the script console's output
+        return renamed;
+      },
+    },
+  ],
 
   filters: [
     {

@@ -276,6 +276,15 @@ interface PdfPageSize {
   /** The page it fills, edge to edge. */
   widthMm: number;
   heightMm: number;
+  /** What the page is called in a reader's page list ("Cyan"), for the pages of a separated export. */
+  label?: string;
+}
+
+/** A spot ink as a PDF names it: its separation, and the process colour that stands in for it where it isn't printed. */
+export interface PdfInk {
+  name: string;
+  /** C M Y K, 0–1 each. */
+  alternate: [number, number, number, number];
 }
 
 export type PdfPage = PdfPageSize &
@@ -287,6 +296,20 @@ export type PdfPage = PdfPageSize &
     | {
         /** Process colour: rows of C M Y K bytes (255 is full ink), as a zlib stream. */
         cmyk: Part;
+      }
+    | {
+        /**
+         * Process colour and spot inks: rows of C M Y K and then a byte for
+         * each of `inks` (255 is full ink), as a zlib stream. Written as a
+         * DeviceN image, so a RIP makes a plate of each ink by its name.
+         */
+        devicen: Part;
+        inks: PdfInk[];
+      }
+    | {
+        /** One plate of a separated export: a byte a pixel (255 is full ink), as a zlib stream, in the ink `plate` names. */
+        separation: Part;
+        plate: PdfInk;
       }
   );
 
@@ -304,10 +327,78 @@ const pt = (mm: number) => String(Math.round(((mm * 72) / 25.4) * 1000) / 1000);
 const pdfString = (value: string) => `(${value.replace(/[^\x20-\x7e]/g, "").replace(/[\\()]/g, "\\$&")})`;
 
 /**
+ * A name as a PDF writes it ("/PANTONE#20186#20C"): its UTF-8 bytes, with
+ * anything but plain printable characters — spaces, delimiters, `#` itself
+ * and every byte past ASCII — written as `#` and two hex digits.
+ */
+export const pdfName = (value: string): string => {
+  const bytes = new TextEncoder().encode(value.trim() || "Spot");
+  let out = "/";
+  for (const b of bytes) {
+    const plain = b > 0x20 && b < 0x7f && !"#()<>[]{}/%".includes(String.fromCharCode(b));
+    out += plain ? String.fromCharCode(b) : `#${b.toString(16).padStart(2, "0").toUpperCase()}`;
+  }
+  return out;
+};
+
+/** A number for a PDF: no exponent, no more digits than mean anything. */
+const num = (v: number) => String(Math.round(v * 10000) / 10000);
+
+// i18n-ignore: the process separations' names, as every RIP knows them.
+const PROCESS = ["Cyan", "Magenta", "Yellow", "Black"];
+
+/** The function that gives one ink's alternate: none of it at 0, its process colour at 1. */
+const tintFunction = (ink: PdfInk) => `<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [${ink.alternate.map(num).join(" ")}] /N 1 >>`;
+
+/** A one-ink colour space: a process plate is that ink of the process space, a spot plate is its own name. */
+const separationSpace = (ink: PdfInk, cmyk: string) => {
+  const process = PROCESS.indexOf(ink.name);
+  if (process >= 0) {
+    const c1 = [0, 0, 0, 0];
+    c1[process] = 1;
+    return `[/Separation ${pdfName(ink.name)} ${cmyk} << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [${c1.join(" ")}] /N 1 >>]`;
+  }
+  return `[/Separation ${pdfName(ink.name)} ${cmyk} ${tintFunction(ink)}]`;
+};
+
+/**
+ * The PostScript calculator function (FunctionType 4) a DeviceN space of
+ * C M Y K and spot inks is shown through where the inks aren't printed:
+ * each process ink plus every spot ink's share of it, capped at full.
+ * The stack starts as c m y k s1 … sn; the four results are worked out on
+ * top of it, rolled beneath, and the inputs popped.
+ */
+export const devicenTransform = (inks: readonly PdfInk[]): string => {
+  const n = 4 + inks.length;
+  const ops: string[] = [];
+  for (let j = 0; j < 4; j += 1) {
+    // x_j: j results sit above the inputs, so it is always n - 1 down.
+    // i18n-ignore
+    ops.push(`${n - 1} index`);
+    inks.forEach((ink, i) => {
+      const share = ink.alternate[j];
+      if (!share) return;
+      // The partial sum sits above the j results: one more place down.
+      // i18n-ignore
+      ops.push(`${n - 1 - (4 + i) + j + 1} index ${num(share)} mul add`);
+    });
+    ops.push("dup 1 gt { pop 1 } if");
+  }
+  // i18n-ignore
+  ops.push(`${n + 4} 4 roll`);
+  for (let i = 0; i < n; i += 1) ops.push("pop");
+  return `{ ${ops.join(" ")} }`;
+};
+
+/**
  * A PDF with one page per picture, each page exactly the picture's physical
  * size — so printing at "actual size" puts every label where the sheet says.
  * Returned in pieces (ready for `new Blob(parts)`), so the pictures are never
  * copied.
+ *
+ * Spot inks travel as named colorants: a page with them is a DeviceN image
+ * (PDF 1.6's NChannel, so a reader's output preview lists every plate), a
+ * page of a separated export a Separation image of its one ink.
  */
 export const pdfParts = (pages: PdfPage[], color: PdfColor = {}): Part[] => {
   const parts: Part[] = [];
@@ -329,18 +420,35 @@ export const pdfParts = (pages: PdfPage[], color: PdfColor = {}): Part[] => {
     push("endobj\n");
   };
 
-  push("%PDF-1.4\n");
+  const nchannel = pages.some((page) => "devicen" in page);
+  push(nchannel ? "%PDF-1.6\n" : "%PDF-1.4\n");
   // A comment of high bytes marks the file as binary for anything that sniffs it.
   push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
-  // 1: catalog, 2: page tree, then page / contents / picture for each page, then the colour profile if there is one.
+  // 1: catalog, 2: page tree, then page / contents / picture for each page, then the colour profile if there is one,
+  // then the DeviceN pages' tint transforms.
   const pageId = (i: number) => 3 + i * 3;
   const profileId = color.profile ? 3 + pages.length * 3 : 0;
-  const process = pages.some((page) => "cmyk" in page);
+  const process = pages.some((page) => !("jpeg" in page));
+  let nextId = 3 + pages.length * 3 + (color.profile ? 1 : 0);
+  const cmykSpace = profileId && process ? `[/ICCBased ${profileId} 0 R]` : "/DeviceCMYK";
+
+  // One tint transform for each set of inks the pages use.
+  const transforms = new Map<string, { id: number; inks: PdfInk[] }>();
+  const inkSet = (inks: PdfInk[]) => inks.map((i) => `${i.name}\u0000${i.alternate.join(",")}`).join("\u0001");
+  for (const page of pages) {
+    if (!("devicen" in page) || transforms.has(inkSet(page.inks))) continue;
+    transforms.set(inkSet(page.inks), { id: nextId, inks: page.inks });
+    nextId += 1;
+  }
+
+  const labels = pages.some((page) => page.label)
+    ? ` /PageLabels << /Nums [${pages.map((page, i) => `${i} << /P ${pdfString(page.label ?? String(i + 1))} >>`).join(" ")}] >>`
+    : "";
   const intent = color.condition
     ? ` /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier ${pdfString(color.condition.identifier)} /Info ${pdfString(color.condition.info)}` +
       `${color.condition.registered ? " /RegistryName (http://www.color.org)" : ""}${profileId && process ? ` /DestOutputProfile ${profileId} 0 R` : ""} >>]`
     : "";
-  object(1, `<< /Type /Catalog /Pages 2 0 R${intent} >>`);
+  object(1, `<< /Type /Catalog /Pages 2 0 R${intent}${labels} >>`);
   object(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageId(i)} 0 R`).join(" ")}] /Count ${pages.length} >>`);
   pages.forEach((page, i) => {
     const id = pageId(i);
@@ -352,16 +460,37 @@ export const pdfParts = (pages: PdfPage[], color: PdfColor = {}): Part[] => {
     );
     const draw = ascii(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`);
     object(id + 1, `<< /Length ${draw.length} >>`, draw);
-    const data = "cmyk" in page ? page.cmyk : page.jpeg;
-    const space = profileId ? `[/ICCBased ${profileId} 0 R]` : "cmyk" in page ? "/DeviceCMYK" : "/DeviceRGB";
+    let data: Part;
+    let space: string;
+    if ("devicen" in page) {
+      data = page.devicen;
+      const names = [...PROCESS.map(pdfName), ...page.inks.map((ink) => pdfName(ink.name))].join(" ");
+      const colorants = page.inks.map((ink) => `${pdfName(ink.name)} ${separationSpace(ink, cmykSpace)}`).join(" ");
+      const attributes = `<< /Subtype /NChannel /Colorants << ${colorants} >> /Process << /ColorSpace ${cmykSpace} /Components [${PROCESS.map(pdfName).join(" ")}] >> >>`;
+      space = `[/DeviceN [${names}] ${cmykSpace} ${transforms.get(inkSet(page.inks))!.id} 0 R ${attributes}]`;
+    } else if ("separation" in page) {
+      data = page.separation;
+      space = separationSpace(page.plate, cmykSpace);
+    } else if ("cmyk" in page) {
+      data = page.cmyk;
+      space = profileId ? `[/ICCBased ${profileId} 0 R]` : "/DeviceCMYK";
+    } else {
+      data = page.jpeg;
+      space = profileId ? `[/ICCBased ${profileId} 0 R]` : "/DeviceRGB";
+    }
     object(
       id + 2,
-      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace ${space} /BitsPerComponent 8 /Filter ${"cmyk" in page ? "/FlateDecode" : "/DCTDecode"} /Length ${sizeOf(data)} >>`,
+      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace ${space} /BitsPerComponent 8 /Filter ${"jpeg" in page ? "/DCTDecode" : "/FlateDecode"} /Length ${sizeOf(data)} >>`,
       data
     );
   });
   if (color.profile) object(profileId, `<< /N ${process ? 4 : 3} /Alternate ${process ? "/DeviceCMYK" : "/DeviceRGB"} /Length ${color.profile.length} >>`, color.profile);
-  const count = 3 + pages.length * 3 + (color.profile ? 1 : 0);
+  for (const { id, inks } of transforms.values()) {
+    const code = ascii(devicenTransform(inks));
+    const n = 4 + inks.length;
+    object(id, `<< /FunctionType 4 /Domain [${Array(n).fill("0 1").join(" ")}] /Range [0 1 0 1 0 1 0 1] /Length ${code.length} >>`, code);
+  }
+  const count = nextId;
   const xref = length;
   push(`xref\n0 ${count}\n0000000000 65535 f \n`);
   for (let id = 1; id < count; id += 1) push(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);

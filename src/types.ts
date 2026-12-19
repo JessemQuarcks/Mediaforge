@@ -130,6 +130,46 @@ export interface ElementBase {
    * Optional: unset means the layer stands alone.
    */
   linkId?: string;
+  /**
+   * The spot inks this layer prints in (see lib/spots): the whole layer, or
+   * a shape's fill or stroke. At most one per part. Optional: unset means
+   * the layer prints in process colour.
+   */
+  spots?: SpotAssignment[];
+}
+
+/* -------------------------------------------------------------------------
+ * Spot inks
+ * ---------------------------------------------------------------------- */
+
+/**
+ * What an ink is, which decides how it separates by default: a flat colour,
+ * a metallic, an opaque white, or a clear varnish (white and varnish
+ * overprint what is beneath; the others knock it out).
+ */
+export type SpotInkKind = "spot" | "metallic" | "white" | "varnish";
+
+/** A named spot ink ("PANTONE 186 C"): a plate of its own in separations. */
+export interface SpotInk {
+  id: string;
+  /** The separation's name, as the print shop knows the ink. It names the plate in a PDF. */
+  name: string;
+  /** #rrggbb — how the ink shows on screen, and the process colour it falls back to where it isn't printed. */
+  color: string;
+  kind: SpotInkKind;
+  /** Print over what is beneath instead of knocking it out. Optional: unset means the kind's default. */
+  overprint?: boolean;
+}
+
+/** Which part of a layer prints in a spot ink. */
+export type SpotPart = "layer" | "fill" | "stroke";
+
+export interface SpotAssignment {
+  inkId: string;
+  /** "layer": all the layer draws. "fill" and "stroke": a shape's fill or its border only. */
+  part: SpotPart;
+  /** percent of solid ink, 1–100. Optional: unset means 100. */
+  tint?: number;
 }
 
 /* -------------------------------------------------------------------------
@@ -2502,6 +2542,26 @@ export interface SmartObjectSource {
   height: number;
   elements: LabelElement[];
   groups?: LayerGroup[];
+  /**
+   * Set when these contents were placed from the asset library (see
+   * lib/assets): which asset, and which revision of it they are a copy of.
+   * Optional: unset means contents of the design's own.
+   */
+  asset?: AssetLink;
+}
+
+/**
+ * Contents placed from the asset library, and how they stand to it. The
+ * design keeps its own copy of the contents — it opens anywhere, with or
+ * without the library — and the link says when the library has moved on.
+ */
+export interface AssetLink {
+  /** The library asset's id. */
+  id: string;
+  /** The asset's revision these contents are a copy of (when the asset last changed, ms since 1970). */
+  revision: number;
+  /** The contents were edited in this design since: they no longer follow the library until pushed to it or reverted. */
+  edited?: boolean;
 }
 
 /**
@@ -2670,6 +2730,8 @@ export interface LabelDesign {
    * Gallery, need particular modes, as in Photoshop.
    */
   colorMode?: ColorMode;
+  /** Window ▸ Spot inks: the design's named inks, in print order. Optional: unset means process colour only. */
+  spotInks?: SpotInk[];
   /** View ▸ Guides. Optional: unset means none. */
   guides?: Guide[];
   /** Measurements, count markers and notes. Optional: unset means none. */

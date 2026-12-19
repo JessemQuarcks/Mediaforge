@@ -5,6 +5,9 @@ import { PAPERS } from "../printData";
 import type { Selection } from "../selection/mask";
 import type { ExportJob, ExportSettings } from "./plan";
 import {
+  separatedNames,
+  exportsVector,
+  vectorProblem,
   DEFAULT_EXPORT,
   MAX_AREA_PX,
   cropToSelection,
@@ -253,12 +256,47 @@ describe("remembered settings", () => {
       annotations: false,
       profile: true,
       color: "rgb",
+      separations: false,
+      vector: true,
     });
+    // Vectors stay off once switched off.
+    expect(sanitizeSettings({ vector: false }).vector).toBe(false);
+    // Separations are asked for each time too.
+    expect(sanitizeSettings({ separations: true }).separations).toBe(false);
     // The profile stays out only when that was chosen; CMYK only when asked for.
     expect(sanitizeSettings({ profile: false, color: "cmyk" })).toMatchObject({ profile: false, color: "cmyk" });
     expect(sanitizeSettings({ profile: "no", color: "lab" })).toMatchObject({ profile: true, color: "rgb" });
     // Annotations are asked for each time, never remembered.
     expect(sanitizeSettings({ annotations: true }).annotations).toBe(false);
     expect(sanitizeSettings({ format: "tiff", source: "x", dpi: 1e9, quality: -4, transparent: "yes", paperId: "a0" })).toEqual(DEFAULT_EXPORT);
+  });
+});
+
+describe("separatedNames", () => {
+  it("adds each plate's name to each picture's, in a zip; a PDF stays one file", () => {
+    const plates = ["Cyan", "PANTONE 186/C"];
+    expect(separatedNames({ file: "Jar.png", pages: [] }, plates, "png")).toEqual({ file: "Jar-separations.zip", pages: ["Jar-Cyan.png", "Jar-PANTONE 186 C.png"] });
+    expect(separatedNames({ file: "Jar-sheet-png.zip", pages: ["Jar-sheet-01.png", "Jar-sheet-02.png"] }, ["Cyan"], "png")).toEqual({
+      file: "Jar-sheet-png-separations.zip",
+      pages: ["Jar-sheet-01-Cyan.png", "Jar-sheet-02-Cyan.png"],
+    });
+    expect(separatedNames({ file: "Jar.pdf", pages: [] }, plates, "pdf")).toEqual({ file: "Jar-separations.pdf", pages: [] });
+  });
+});
+
+describe("vector exports", () => {
+  const job = { selection: null, layerIds: [] as string[] };
+  const base = { color: "rgb" as const, separations: false, vector: true };
+  it("are SVG always, and a PDF unless it is converted to inks or cut from a picture", () => {
+    expect(exportsVector(job, { ...base, format: "svg", source: "composite" })).toBe(true);
+    expect(exportsVector(job, { ...base, format: "pdf", source: "sheet" })).toBe(true);
+    expect(exportsVector(job, { ...base, format: "pdf", source: "composite", vector: false })).toBe(false);
+    expect(exportsVector(job, { ...base, format: "pdf", source: "slices" })).toBe(false);
+    expect(exportsVector(job, { ...base, format: "png", source: "composite" })).toBe(false);
+    expect(exportsVector({ ...job, layerIds: ["a"] }, { ...base, format: "pdf", source: "selection" })).toBe(true);
+    // An SVG of slices is refused, with the reason.
+    expect(vectorProblem(job, { format: "svg", source: "slices" })).toMatch(/whole label/);
+    expect(vectorProblem(job, { format: "svg", source: "composite" })).toBeNull();
+    expect(exportNames("Jar", { format: "svg", source: "composite" }, 1)).toEqual({ file: "Jar.svg", pages: [] });
   });
 });

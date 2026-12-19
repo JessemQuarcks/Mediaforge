@@ -42,6 +42,8 @@ const PANEL_ICONS: Record<PanelId, IconName> = {
   channels: "channels",
   timeline: "timeline",
   spelling: "spelling",
+  spots: "drop",
+  assets: "folderOpen",
   info: "info",
   collab: "people",
 };

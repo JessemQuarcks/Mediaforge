@@ -11,14 +11,16 @@
  * (`api: 1`); a build provides the versions in `API_VERSIONS` and refuses an
  * extension that asks for another, by name, rather than running it wrong.
  * A new version is added beside the old ones — what version 1 promises
- * stays as it is.
+ * stays as it is. Version 2 adds *commands*: things an extension does to the
+ * document, through the same `app` a script in the console is handed (see
+ * lib/scripting).
  *
  * Pure, and shared with the tests: no sandbox, no storage.
  */
 import { tr } from "../../i18n";
 
 /** The API versions this build provides, oldest first. */
-export const API_VERSIONS: readonly number[] = [1];
+export const API_VERSIONS: readonly number[] = [1, 2];
 
 /* ------------------------------------------------------------------ limits */
 
@@ -26,6 +28,7 @@ export const MAX_SOURCE_BYTES = 1024 * 1024;
 export const MAX_EXTENSIONS = 32;
 export const MAX_FILTERS = 64;
 export const MAX_TOOLS = 32;
+export const MAX_COMMANDS = 64;
 export const MAX_CONTROLS = 40;
 export const MAX_CHOICES = 100;
 /** The most pixels a picture sent to or taken from an extension may have. */
@@ -96,6 +99,15 @@ export interface ToolInfo {
   cursor: ToolCursor;
 }
 
+/** Something an extension does to the document: it appears in File ▸ Scripts and in the script console. */
+export interface CommandInfo {
+  id: string;
+  name: string;
+  description: string;
+  options: Control[];
+  dynamic: boolean;
+}
+
 /** What an extension said of itself when it loaded. */
 export interface Manifest {
   api: number;
@@ -106,6 +118,8 @@ export interface Manifest {
   description: string;
   filters: FilterInfo[];
   tools: ToolInfo[];
+  /** API version 2 and later. */
+  commands: CommandInfo[];
 }
 
 /* ------------------------------------------------------------------ reading what an extension sent */
@@ -256,7 +270,9 @@ export const readManifest = (raw: unknown): Manifest => {
     ...base,
     cursor: TOOL_CURSORS.includes(entry.cursor as ToolCursor) ? (entry.cursor as ToolCursor) : "crosshair",
   }));
-  if (filters.length + tools.length === 0) throw new ExtensionError(tr("extensions.api.registersNothing"));
+  // Commands came with version 2: an extension written for version 1 has none, whatever it lists.
+  const commands = api >= 2 ? readParts(raw.commands, MAX_COMMANDS, tr("extensions.api.commands"), (_entry, base): CommandInfo => base) : [];
+  if (filters.length + tools.length + commands.length === 0) throw new ExtensionError(api >= 2 ? tr("extensions.api.registersNoFilterToolOrCommand") : tr("extensions.api.registersNothing"));
   return {
     api,
     id,
@@ -266,6 +282,7 @@ export const readManifest = (raw: unknown): Manifest => {
     description: str(raw.description, TEXT),
     filters,
     tools,
+    commands,
   };
 };
 

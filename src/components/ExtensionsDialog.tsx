@@ -134,7 +134,8 @@ const ExtensionsDialog = ({ onClose, notify }: { onClose: () => void; notify: (t
                   {manifest.description && <p className="text-[11px] leading-snug text-[var(--text-dim)]">{manifest.description}</p>}
                   <p className="text-[11px] leading-snug text-[var(--text-dim)]">
                     {manifest.filters.length > 0 && <span>{tr("extensionsDialog.filtersNames", { names: manifest.filters.map((f) => f.name).join(", ") })} </span>}
-                    {manifest.tools.length > 0 && <span>{tr("extensionsDialog.toolsNames", { names: manifest.tools.map((t) => t.name).join(", ") })}</span>}
+                    {manifest.tools.length > 0 && <span>{tr("extensionsDialog.toolsNames", { names: manifest.tools.map((t) => t.name).join(", ") })} </span>}
+                    {manifest.commands.length > 0 && <span>{tr("extensionsDialog.commandsNames", { names: manifest.commands.map((c) => c.name).join(", ") })}</span>}
                   </p>
                   {e.isolation && e.status === "ready" && (
                     <p className="text-[10.5px] leading-snug text-[var(--text-faint)]" data-testid="extension-isolation">

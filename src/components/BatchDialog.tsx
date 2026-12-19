@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "./Dialogs";
 import { Button, NumberInput, Select, Slider, TextInput, Toggle } from "./controls";
 import { allActions, useActions } from "../lib/actions/store";
+import { useScripts } from "../lib/scripting/store";
 import { isImageFile } from "../lib/imageFiles";
 import type { DirectoryHandle } from "../lib/batch/output";
 import { canPickFolder, canWriteWebp, folderDestination, pickFolder, saveDownload, zipDestination } from "../lib/batch/output";
@@ -273,6 +274,7 @@ const BatchDialog = ({
   const run = useBatchRun();
   const own = useActions();
   const actions = useMemo(() => allActions(own), [own]);
+  const { scripts } = useScripts();
   const [settings, setSettings] = useState<BatchSettings>(loadSettings);
   const [files, setFiles] = useState<File[]>([]);
   const [left, setLeft] = useState(0);
@@ -309,6 +311,8 @@ const BatchDialog = ({
   // An action that has since been deleted is no action.
   const action = settings.actionId ? actions.find((a) => a.id === settings.actionId) ?? null : null;
   const support = action ? batchSupport(action) : null;
+  // A script that has since been deleted is no script.
+  const script = settings.scriptId ? scripts.find((s) => s.id === settings.scriptId) ?? null : null;
   const { format, resize, naming } = settings;
   const formats = useMemo(() => files.map((f) => formatFor(f, format, canWebp)), [files, format, canWebp]);
   const names = useMemo(() => planNames(files, formats, naming), [files, formats, naming]);
@@ -348,6 +352,7 @@ const BatchDialog = ({
         files,
         settings,
         action,
+        script: script ? { name: script.name, source: script.source } : null,
         destination,
         process,
         canWebp,
@@ -512,6 +517,13 @@ const BatchDialog = ({
             ) : (
               <Note>{tr("batchDialog.recordWhatYouWantDoneOnce")}</Note>
             )}
+            <Select<string>
+              label={tr("batchDialog.thenRunScript")}
+              value={script?.id ?? ""}
+              options={[{ label: tr("batchDialog.noScript"), value: "" }, ...scripts.map((s) => ({ label: s.name, value: s.id }))]}
+              onChange={(id) => patch({ scriptId: id || null })}
+            />
+            <Note>{script ? tr("batchDialog.nameRunsOnEachPictureAfter", { name: script.name }) : tr("batchDialog.aScriptSavedInTheScript")}</Note>
           </Section>
 
           <Section title={tr("batchDialog.n3Output")}>

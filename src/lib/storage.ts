@@ -48,7 +48,7 @@ import { canonicalize } from "./layers";
 import { isMaskSrc, MASK_MAX_PX } from "./masks";
 import { hasDistort, isFlatGrid, WARP_STYLES } from "./transform";
 import type { Warp, WarpStyle } from "../types";
-import type { FilterSettings, ReduceNoiseChannel, SmartFilter, SmartObjectSource } from "../types";
+import type { AssetLink, FilterSettings, ReduceNoiseChannel, SmartFilter, SmartObjectSource } from "../types";
 import { BLEND_MODES } from "./layerStyle";
 import { DEFAULT_KERNEL, FILTER_DEFS } from "./filters";
 import { BLUR_SHAPES } from "./filters/blur";
@@ -71,6 +71,7 @@ import { normalizeChannels } from "./channels/channels";
 import { normalizeAnimation } from "./animation/frames";
 import { normalizeSlices } from "./slices";
 import { normalizeSpelling } from "./spelling/text";
+import { normalizeSpotInks, normalizeSpots, pruneSpots } from "./spots/inks";
 import { normalizeBarcodeFields } from "./barcode";
 import { normalizeDesignPaths, normalizeVectorMask, normalizeVectorPath } from "./paths/normalize";
 import { normalizeTypography } from "./typography";
@@ -210,7 +211,7 @@ const COLOR_TAGS = ["red", "orange", "yellow", "green", "blue", "violet", "gray"
 const colorTagOf = (value: unknown): { colorTag?: LayerColorTag } =>
   COLOR_TAGS.includes(value as LayerColorTag) ? { colorTag: value as LayerColorTag } : {};
 
-const normalizeGroup = (value: unknown): LayerGroup | null => {
+export const normalizeGroup = (value: unknown): LayerGroup | null => {
   if (!isRecord(value)) return null;
   const id = asString(value.id, "", 100);
   if (!id) return null;
@@ -725,7 +726,15 @@ const normalizeGraph = (value: unknown): NodeGraph | undefined => {
   return nodes.length ? repairGraph({ nodes, wires }) : undefined;
 };
 
-const normalizeSource = (value: unknown, depth: number): SmartObjectSource | null => {
+/** A smart object's link to the asset library, as saved. */
+export const normalizeAssetLink = (value: unknown): AssetLink | undefined => {
+  if (!isRecord(value)) return undefined;
+  const id = asString(value.id, "", 100);
+  if (!id || typeof value.revision !== "number" || !Number.isFinite(value.revision)) return undefined;
+  return { id, revision: Math.max(0, Math.round(value.revision)), ...(value.edited === true ? { edited: true } : {}) };
+};
+
+export const normalizeSource = (value: unknown, depth: number): SmartObjectSource | null => {
   if (!isRecord(value)) return null;
   const id = asString(value.id, "", 100);
   if (!id) return null;
@@ -749,6 +758,10 @@ const normalizeSource = (value: unknown, depth: number): SmartObjectSource | nul
     height: Math.min(Math.max(asPositive(value.height, 20), 0.1), MAX_SIZE_MM),
     elements: layers.elements,
     ...(layers.groups.length ? { groups: layers.groups } : {}),
+    ...(() => {
+      const asset = normalizeAssetLink(value.asset);
+      return asset ? { asset } : {};
+    })(),
   };
 };
 
@@ -783,6 +796,10 @@ export const normalizeElement = (value: unknown, depth = 0): LabelElement | null
     ...(value.flipY === true ? { flipY: true } : {}),
     ...(value.lockAspect === true ? { lockAspect: true } : {}),
     ...(typeof value.linkId === "string" && value.linkId ? { linkId: value.linkId.slice(0, 100) } : {}),
+    ...(() => {
+      const spots = normalizeSpots(value.spots, type);
+      return spots.length ? { spots } : {};
+    })(),
     ...(() => {
       const distort = normalizeDistort(value.distort);
       return distort ? { distort } : {};
@@ -909,7 +926,7 @@ export const normalizeElement = (value: unknown, depth = 0): LabelElement | null
 
 const WEIGHT_PATTERN = /^(normal|bold|[1-9]00( [1-9]00)?)$/;
 
-const normalizeFont = (value: unknown): CustomFont | null => {
+export const normalizeFont = (value: unknown): CustomFont | null => {
   if (!isRecord(value)) return null;
   const src = asFontSrc(value.src, "");
   const family = asFontFamily(value.family, "");
@@ -976,7 +993,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
   const repaired = canonicalize({ elements: layers.elements.filter(keep), groups: layers.groups });
   const sources = smartObjects.map((s) => (s.elements.every(keep) ? s : { ...s, elements: s.elements.filter(keep) }));
 
-  return pruneSources({
+  return pruneSpots(pruneSources({
     id: asString(value.id, newId(), 100) || newId(),
     name: asString(value.name, tr("storage.importedLabel"), 120) || tr("storage.importedLabel"),
     width: Math.min(Math.max(asPositive(value.width, 120), MIN_SIZE_MM), MAX_SIZE_MM),
@@ -992,6 +1009,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(sources.length ? { smartObjects: sources } : {}),
     ...(normalizeGlobalLight(value.globalLight) ? { globalLight: normalizeGlobalLight(value.globalLight) } : {}),
     ...(normalizeColorMode(value.colorMode) ? { colorMode: normalizeColorMode(value.colorMode) } : {}),
+    ...(normalizeSpotInks(value.spotInks).length ? { spotInks: normalizeSpotInks(value.spotInks) } : {}),
     ...(normalizeGuides(value.guides).length ? { guides: normalizeGuides(value.guides) } : {}),
     ...(normalizeAnnotations(value.annotations) ? { annotations: normalizeAnnotations(value.annotations)! } : {}),
     ...(normalizeDesignPaths(value.paths).length ? { paths: normalizeDesignPaths(value.paths) } : {}),
@@ -1004,7 +1022,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) && value.updatedAt > 0
       ? { updatedAt: Math.round(value.updatedAt) }
       : {}),
-  });
+  }));
 };
 
 /** Stored slices, kept on the label as it is read back (its size clamped as `normalizeDesign` clamps it). */

@@ -50,6 +50,8 @@ export type ExistsPolicy = "rename" | "overwrite" | "skip";
 export interface BatchSettings {
   /** The action played on every picture; null converts, resizes and renames only. */
   actionId: string | null;
+  /** A saved script run on every picture, after the action (see lib/scripting); null for none. */
+  scriptId: string | null;
   format: BatchFormat;
   /** 1–100, for JPEG and WebP. */
   quality: number;
@@ -60,6 +62,7 @@ export interface BatchSettings {
 
 export const DEFAULT_BATCH: BatchSettings = {
   actionId: null,
+  scriptId: null,
   format: "original",
   quality: 90,
   resize: { mode: "original", percent: 50, width: 1920, height: 1080, edge: 2048, enlarge: false },
@@ -81,6 +84,7 @@ export const sanitizeBatch = (raw: unknown): BatchSettings => {
   const n = isRecord(r.naming) ? r.naming : {};
   return {
     actionId: typeof r.actionId === "string" && r.actionId ? r.actionId.slice(0, 200) : null,
+    scriptId: typeof r.scriptId === "string" && r.scriptId ? r.scriptId.slice(0, 200) : null,
     format: oneOf(r.format, ["original", "png", "jpeg", "webp"] as const, d.format),
     quality: int(r.quality, 1, 100, d.quality),
     resize: {

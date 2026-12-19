@@ -121,6 +121,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   { id: "file.save", get label() { return tr("shortcuts.saveProject"); }, category: "File", defaults: ["Mod+S"] },
   { id: "file.export", get label() { return tr("shortcuts.exportImageOrPdf"); }, category: "File", defaults: ["Mod+Shift+E"] },
   { id: "file.print", get label() { return tr("shortcuts.print"); }, category: "File", defaults: ["Mod+P"] },
+  { id: "file.scripts", get label() { return tr("shortcuts.scriptConsole"); }, category: "File", defaults: [], get keywords() { return tr("shortcuts.scriptingAutomateJavascriptCodeMacro"); } },
   { id: "file.batch", get label() { return tr("shortcuts.batchProcess"); }, category: "File", defaults: [], get keywords() { return tr("shortcuts.bulkImagesConvertResizeRenameAction"); } },
 
   { id: "edit.undo", get label() { return tr("common.undo"); }, category: "Edit", defaults: ["Mod+Z"], repeat: true },

@@ -4,6 +4,7 @@ import { Icon } from "./icons";
 import { FILTER_DEFS, FILTER_GROUPS, filterDef, filterLabel, settingsSummary } from "../lib/filters";
 import { BLUR_GALLERY_TOOLS } from "../lib/filters/blurGallery";
 import { findSource, instanceCount, isSmartTransformed } from "../lib/smartObjects";
+import type { LinkStatus } from "../lib/assets/model";
 import { blendModeLabel } from "../lib/layerStyle";
 import { tr, trRich } from "../i18n";
 import { fixed } from "../i18n/format";
@@ -28,6 +29,20 @@ export interface SmartPanelActions {
   onRemoveFilter: (filterId: string) => void;
   /** Open the layer's filter graph. */
   onOpenGraph?: () => void;
+  /** Set when the contents were placed from the asset library: how they stand to it, and what can be done about it. */
+  asset?: AssetLinkInfo;
+}
+
+export interface AssetLinkInfo {
+  /** The asset's name in the library; null when this browser's library has no such asset. */
+  name: string | null;
+  status: LinkStatus;
+  /** Take the library's contents: brings an outdated placement up to date, or throws away what was edited here. */
+  onUpdate: () => void;
+  /** Make these contents the library asset (or, when the library has none, add them to it): every other placement follows. */
+  onPush: () => void;
+  /** Cut the tie: the contents become this design's own. */
+  onUnlink: () => void;
 }
 
 const fmt = (mm: number, unit: LabelDesign["unit"]) => (unit === "cm" ? `${fixed((mm / 10), 2)} cm` : `${fixed(mm, 1)} mm`);
@@ -64,6 +79,40 @@ const SmartObjectPanel = ({ design, element, actions }: { design: LabelDesign; e
           </div>
         )}
       </div>
+
+      {actions.asset && (
+        <div className="flex flex-col gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-2.5 text-[11px] text-[var(--text-dim)]" data-testid="asset-link" data-status={actions.asset.status}>
+          <div className="flex items-center gap-2 font-medium text-[var(--text)]">
+            <Icon name="link" size={13} /> {actions.asset.name ? tr("smartObjectPanel.libraryAssetName", { name: actions.asset.name }) : tr("smartObjectPanel.placedFromAnAssetLibrary")}
+          </div>
+          <div>
+            {actions.asset.status === "current"
+              ? tr("smartObjectPanel.upToDateWhenTheAsset")
+              : actions.asset.status === "outdated"
+                ? tr("smartObjectPanel.theLibraryHasANewerVersion")
+                : actions.asset.status === "edited"
+                  ? tr("smartObjectPanel.editedInThisDesignItNo")
+                  : tr("smartObjectPanel.thisLibraryDoesNotHaveThe")}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {actions.asset.status === "outdated" && <Button onClick={actions.asset.onUpdate}>{tr("smartObjectPanel.updateFromLibrary")}</Button>}
+            {actions.asset.status === "edited" && (
+              <>
+                <Button onClick={actions.asset.onPush} title={tr("smartObjectPanel.makeTheseContentsTheLibraryAsset")}>
+                  {tr("smartObjectPanel.updateLibraryAsset")}
+                </Button>
+                <Button onClick={actions.asset.onUpdate} title={tr("smartObjectPanel.throwAwayWhatWasChangedHere")}>
+                  {tr("smartObjectPanel.revertToLibrary")}
+                </Button>
+              </>
+            )}
+            {actions.asset.status === "missing" && <Button onClick={actions.asset.onPush}>{tr("smartObjectPanel.addToMyLibrary")}</Button>}
+            <Button onClick={actions.asset.onUnlink} title={tr("smartObjectPanel.keepTheContentsAsTheyAre")}>
+              {tr("smartObjectPanel.unlink")}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5">
         <Button onClick={actions.onEditContents} title={tr("smartObjectPanel.openTheOriginalLayersInTheir")}>
