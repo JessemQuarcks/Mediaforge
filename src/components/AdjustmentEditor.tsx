@@ -15,6 +15,7 @@ import {
 } from "../lib/adjustments";
 import { Button, ColorInput, NumberInput, SegmentedControl, Select, Slider, Toggle } from "./controls";
 import { GradientEditor, PatternEditor } from "./GradientEditor";
+import { FreeformEditor } from "./FreeformEditor";
 import type { AutoMethod, Histogram } from "../lib/histogram";
 import { autoBrightnessContrast, autoCurves, autoLevels, equalizeLut } from "../lib/histogram";
 import { fitCube, parseCube } from "../lib/lut";
@@ -190,6 +191,8 @@ export interface AdjustmentEditorProps {
   heading?: boolean;
   /** Offer "Clip to layer below" (off where there is no layer below: a node of a filter graph). */
   clipToggle?: boolean;
+  /** The layer's box, mm, where a fill measures distances in it (a freeform gradient). */
+  size?: { width: number; height: number };
 }
 
 const HDR_PRESETS: { label: string; value: Partial<Extract<Adjustment, { kind: "hdrToning" }>> }[] = [
@@ -201,7 +204,7 @@ const HDR_PRESETS: { label: string; value: Partial<Extract<Adjustment, { kind: "
 ];
 
 /** The Properties panel for a fill or adjustment layer. */
-const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampleBelow, heading = true, clipToggle = true }: AdjustmentEditorProps) => {
+const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampleBelow, heading = true, clipToggle = true, size = { width: 1, height: 1 } }: AdjustmentEditorProps) => {
   const [hueRange, setHueRange] = useState<"master" | HueRange>("master");
   const [autoMethod, setAutoMethod] = useState<AutoMethod>("tone");
   const [status, setStatus] = useState<string | null>(null);
@@ -273,6 +276,8 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         );
       case "patternFill":
         return <PatternEditor pattern={a.pattern} onChange={(pattern) => set({ pattern })} />;
+      case "freeformGradient":
+        return <FreeformEditor fill={a} size={size} onChange={onChange} />;
       case "brightnessContrast":
         return (
           <>

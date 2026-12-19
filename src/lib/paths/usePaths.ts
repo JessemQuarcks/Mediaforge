@@ -55,6 +55,9 @@ const withPaths = (d: LabelDesign, paths: DesignPath[]): LabelDesign => {
   return paths.length ? { ...rest, paths } : rest;
 };
 
+/** A path under a name, no longer the Work Path — and still a dieline, if it was one. */
+const saved = (p: DesignPath, name: string): DesignPath => ({ id: p.id, name, path: p.path, ...(p.dieline ? { dieline: p.dieline } : {}) });
+
 export const usePaths = ({ design, selected, updateDesign, addElement, selectLayer, shapeDefaults, pen, notify }: Deps) => {
   const [activeByDesign, setActiveByDesign] = useState<Record<string, PathTarget | null>>({});
   const [anchors, setAnchorsState] = useState<AnchorKey[]>([]);
@@ -184,7 +187,7 @@ export const usePaths = ({ design, selected, updateDesign, addElement, selectLay
       if (!work) return;
       const final = name?.trim() || nextPathName(latest.current.design);
       updateDesign(
-        (d) => withPaths(d, designPaths(d).map((p) => (p.id === work.id ? { id: p.id, name: final, path: p.path } : p))),
+        (d) => withPaths(d, designPaths(d).map((p) => (p.id === work.id ? saved(p, final) : p))),
         `path:save:${work.id}`
       );
     },
@@ -197,7 +200,7 @@ export const usePaths = ({ design, selected, updateDesign, addElement, selectLay
       if (!n) return;
       updateDesign(
         // Renaming the Work Path saves it, as in Photoshop.
-        (d) => withPaths(d, designPaths(d).map((p) => (p.id === id ? { id: p.id, name: n, path: p.path } : p))),
+        (d) => withPaths(d, designPaths(d).map((p) => (p.id === id ? saved(p, n) : p))),
         `path:rename:${id}`
       );
     },

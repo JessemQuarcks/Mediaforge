@@ -10,6 +10,7 @@
  * for analysis but is never used for print.
  */
 import { gradientSpanImage, gradientSvg, lineToSpan, patternSvg } from "../gradients";
+import { freeformImage } from "../freeform/model";
 import type { LabelDesign, LabelElement, Typography } from "../../types";
 import type { Rect } from "../imageEdit";
 import { cropOf, fullFrame } from "../imageEdit";
@@ -259,6 +260,10 @@ const drawLayer = async (
       if (a.kind === "solidColor") {
         cctx.fillStyle = a.color;
         cctx.fillRect(0, 0, W, H);
+      } else if (a.kind === "freeformGradient") {
+        const img = await loadImage(freeformImage(a, el, false));
+        if (!img) return null;
+        cctx.drawImage(img, 0, 0, W, H);
       } else if (a.kind === "gradientFill" || a.kind === "patternFill") {
         const src =
           a.kind === "patternFill"

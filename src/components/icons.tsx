@@ -105,6 +105,7 @@ export type IconName =
   | "magicWand"
   | "gradient"
   | "paintBucket"
+  | "freeformGradient"
   | "remove"
   | "sparkle"
   | "mask"
@@ -416,6 +417,14 @@ const PATHS: Record<IconName, ReactNode> = {
       <rect x="2" y="3.5" width="12" height="9" rx="1.2" />
       <path d="M5 3.5v9M7.4 3.5v9M9.4 3.5v9" strokeWidth="1.6" opacity="0.75" />
       <path d="M11.2 3.5v9" opacity="0.45" />
+    </>
+  ),
+  freeformGradient: (
+    <>
+      <rect x="2" y="2.5" width="12" height="11" rx="1.2" />
+      <path d="M2 7.2c3-1.6 5.4 1.6 8.6 0 1.4-.7 2.4-.8 3.4-.4 M6.2 2.5c-1.2 3.2 1.4 5.6.2 11" opacity="0.6" />
+      <circle cx="5" cy="5.2" r="1.25" fill="currentColor" />
+      <circle cx="11" cy="10.6" r="1.25" fill="currentColor" />
     </>
   ),
   paintBucket: (

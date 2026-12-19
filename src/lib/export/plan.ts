@@ -15,6 +15,9 @@ import { sampleGray, selectionBounds } from "../selection/mask";
 import type { Rgba } from "../selection/wand";
 import { numberSeries } from "../numbering";
 import { hasAnnotations } from "../annotations/model";
+import { hasDielines } from "../dieline/model";
+import type { PdfxSettings } from "../pdfx/settings";
+import { DEFAULT_PDFX, normalizePdfx } from "../pdfx/settings";
 import { readingOrder, sliceLabel, slicesOf } from "../slices";
 import type { Paper } from "../printData";
 import { PAGE_MARGIN, PAPERS, activeData, rowDesign, sheetLayout } from "../printData";
@@ -67,6 +70,18 @@ export interface ExportSettings {
    * picture of each page (see `exportsVector`). SVG is always vectors.
    */
   vector: boolean;
+  /**
+   * Carry the design's dielines (see `dieline/model.ts`): in a PDF and an
+   * SVG as paths in their spot colours over the artwork, in separations as
+   * a plate of their own. A plain picture never shows them.
+   */
+  dieline: boolean;
+  /**
+   * PDF/X-4: a PDF made for a press — vectors and type kept, colours in the
+   * output condition's process inks and spot inks as themselves, the
+   * profile embedded, with bleed and printer's marks (see lib/pdfx).
+   */
+  pdfx: PdfxSettings;
 }
 
 export type ExportColor = "rgb" | "cmyk";
@@ -177,6 +192,8 @@ export const DEFAULT_EXPORT: ExportSettings = {
   color: "rgb",
   separations: false,
   vector: true,
+  dieline: true,
+  pdfx: DEFAULT_PDFX,
 };
 
 /** Settings read back from storage: anything unusable falls back to the default. */
@@ -198,6 +215,8 @@ export const sanitizeSettings = (raw: unknown): ExportSettings => {
     // Deliberately not read back, as the annotations.
     separations: false,
     vector: typeof r.vector === "boolean" ? r.vector : DEFAULT_EXPORT.vector,
+    dieline: typeof r.dieline === "boolean" ? r.dieline : DEFAULT_EXPORT.dieline,
+    pdfx: normalizePdfx(r.pdfx),
   };
 };
 
@@ -210,6 +229,26 @@ export const paperOf = (settings: Pick<ExportSettings, "paperId">): Paper =>
  */
 export const drawsAnnotations = (job: Pick<ExportJob, "design">, settings: Pick<ExportSettings, "annotations" | "source">): boolean =>
   settings.annotations && settings.source !== "selection" && hasAnnotations(job.design);
+
+/**
+ * Whether this export is written as PDF/X-4: a PDF, asked for as one, of
+ * the whole label or the sheets of its run (a cut-out piece is no page a
+ * press prints).
+ */
+export const exportsPdfX = (settings: Pick<ExportSettings, "format" | "source" | "pdfx">): boolean =>
+  settings.format === "pdf" && settings.pdfx.enabled && (settings.source === "composite" || settings.source === "sheet");
+
+/**
+ * Whether this export can carry dielines at all: the whole label (or sheets
+ * of it) — a cut-out piece is artwork only — as a PDF or an SVG, which hold
+ * a path in a named colour, or as separations, which give it a plate.
+ */
+export const dielineCapable = (job: Pick<ExportJob, "color">, settings: Pick<ExportSettings, "format" | "source" | "separations">): boolean =>
+  (settings.source === "composite" || settings.source === "sheet") && (settings.format === "pdf" || settings.format === "svg" || exportsSeparations(job, settings));
+
+/** Whether this export carries the design's dielines: it can, it was asked to, and there are some. */
+export const exportsDielines = (job: Pick<ExportJob, "design" | "color">, settings: Pick<ExportSettings, "format" | "source" | "separations" | "dieline">): boolean =>
+  settings.dieline && dielineCapable(job, settings) && hasDielines(job.design);
 
 /* -------------------------------------------------------------------------
  * What "the selection" is

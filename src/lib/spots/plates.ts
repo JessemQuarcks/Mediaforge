@@ -19,13 +19,16 @@
  * A plate is one byte per pixel, 255 being solid ink — what a PDF's
  * Separation and DeviceN images hold.
  */
-import type { LabelDesign, LabelElement, LayerStyle, SpotInk, SpotInkKind } from "../../types";
+import type { Dieline, LabelDesign, LabelElement, LayerStyle, ShapeElement, SpotInk, SpotInkKind } from "../../types";
 import type { PrintCondition } from "../color/condition";
 import type { ProofSettings } from "../color/proof";
 import { proofColor } from "../color/proof";
 import { labToXyz, parseHex, xyzToSrgb } from "../color/spaces";
 import { isAdjustmentLayer } from "../adjustments";
 import { inkKey, inksOf, overprints, spotsOf, tintOf } from "./inks";
+import { dielineAlternate, dielineKey, dielinesOf } from "../dieline/model";
+import { shapePatch } from "../paths/targets";
+import { NO_BORDER } from "../defaults";
 import { tr } from "../../i18n";
 
 /* -------------------------------------------------------------------------
@@ -53,7 +56,9 @@ export interface Plate {
   process?: ProcessInk;
   /** The ink, for a spot plate. */
   ink?: SpotInk;
-  kind: SpotInkKind | "process";
+  /** The dieline, for a dieline's plate: the cut, not an ink (see `dieline/model.ts`). */
+  dieline?: Dieline;
+  kind: SpotInkKind | "process" | "dieline";
   /** The solid ink on paper, as the screen shows it (sRGB, 0–255). */
   screen: [number, number, number];
   /** The process colour the ink stands in for where it isn't printed (C M Y K, 0–1): a PDF's alternate. */
@@ -94,6 +99,21 @@ export const platesFor = (inks: readonly SpotInk[], condition: PrintCondition, s
   });
   return [...process, ...spots];
 };
+
+/** A plate for each dieline separation, after the inks': where the label is cut, as a separated export shows it. */
+export const dielinePlates = (dielines: readonly Dieline[]): Plate[] =>
+  dielines.map((dieline) => {
+    const rgb = parseHex(dieline.color) ?? [1, 0, 1];
+    return {
+      id: `dieline:${dielineKey(dieline)}`,
+      name: dieline.name.trim(),
+      label: dieline.name.trim(),
+      dieline,
+      kind: "dieline",
+      screen: [toByte(rgb[0]), toByte(rgb[1]), toByte(rgb[2])],
+      alternate: dielineAlternate(dieline.color),
+    };
+  });
 
 /* -------------------------------------------------------------------------
  * The design, drawn for a plate
@@ -235,6 +255,39 @@ export const spotDesign = (design: LabelDesign, key: string): LabelDesign => {
     border: { ...design.border, color: WHITE },
     elements,
   };
+};
+
+/** The thinnest a dieline is drawn on a plate's picture, mm: a true hairline would be lost between the pixels. */
+const PLATE_HAIRLINE = 0.15;
+
+/**
+ * The design as a dieline's plate shows it: nothing but the dielines of
+ * that name, black on white. Only for separations, which are pictures: a
+ * composite PDF or an SVG carries the dieline as the path it is.
+ */
+export const dielineDesign = (design: LabelDesign, key: string): LabelDesign => {
+  const elements = dielinesOf(design)
+    .filter((p) => dielineKey(p.dieline) === key)
+    .map((p, i): LabelElement => {
+      const base = {
+        id: `dieline-plate-${i}`,
+        type: "shape",
+        name: p.name,
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+        rotation: 0,
+        visible: true,
+        fill: "none",
+        border: { style: "solid", width: Math.max(p.dieline.width, PLATE_HAIRLINE), color: "#000000", radius: 0 },
+      } as ShapeElement;
+      return { ...base, ...shapePatch(base, p.path) };
+    });
+  const { groups: _groups, smartObjects: _smart, ...rest } = design;
+  void _groups;
+  void _smart;
+  return { ...rest, background: WHITE, border: { ...NO_BORDER }, elements };
 };
 
 /* -------------------------------------------------------------------------
@@ -380,7 +433,12 @@ export const inksAt = (px: PlatePixels, plates: readonly Plate[], index: number)
 };
 
 /** The most ink anywhere, all plates added up, percent — what a print shop checks against its limit. */
-export const maxTotalInk = (px: PlatePixels): number => {
+export const maxTotalInk = (px: PlatePixels, plates?: readonly Plate[]): number => {
+  // A dieline's plate is where a knife goes: no ink.
+  if (plates) {
+    const spots = plates.filter((p) => !p.process);
+    px = { cmyk: px.cmyk, spots: px.spots.filter((_, i) => !spots[i]?.dieline) };
+  }
   let most = 0;
   const pixels = px.cmyk.length / 4;
   for (let p = 0; p < pixels; p += 1) {

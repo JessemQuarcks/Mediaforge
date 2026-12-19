@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import type { BorderStyle, LabelElement, NumberElement, ShapeElement, ShapeKind, TextAlign, TextElement, Typography, Unit, PathOp } from "../types";
+import type { BorderStyle, FreeformMode, LabelElement, NumberElement, ShapeElement, ShapeKind, TextAlign, TextElement, Typography, Unit, PathOp } from "../types";
+import { MAX_MESH_LINES, MAX_SPREAD, MIN_SPREAD } from "../lib/freeform/model";
 import type { ToolId } from "../lib/tools";
 import { toolById } from "../lib/tools";
 import { toolShortcut, useKeymap } from "../lib/shortcuts";
@@ -162,12 +163,30 @@ export interface OptionsBarProps {
   fill?: { patterns: CustomPattern[]; busy: string | null; onOpenDialog: () => void };
   /** The Gradient tool: what its options edit (the tool's gradient, or the selected gradient fill layer's), and the way into the Gradient window. */
   gradient?: { binding: GradientBinding; onOpen: () => void };
+  /** The Freeform Gradient tool: the selected freeform gradient (if any), its picked point or node, and the edits the bar makes to them. */
+  freeform?: OptionsBarFreeform;
   /** When the options don't fit one row: wrap (the default) or scroll sideways. */
   overflow?: OptionsBarOverflow;
   /** Right-click on the bar's background. */
   onBarMenu?: (event: React.MouseEvent) => void;
   /** The extension tool that is picked: its name, and its options as the extension describes them. */
   extensionTool?: { name: string; options: React.ReactNode } | null;
+}
+
+export interface OptionsBarFreeform {
+  /** The selected freeform gradient's name; null when the bar sets up the next one. */
+  layerName: string | null;
+  mode: FreeformMode;
+  onMode: (mode: FreeformMode) => void;
+  /** The picked point's or node's colour; null with nothing picked. */
+  color: string | null;
+  onColor: (color: string) => void;
+  /** The picked point's spread (fraction of the diagonal); null unless a point is picked. */
+  spread: number | null;
+  onSpread: (spread: number) => void;
+  /** The mesh's cells: the selected layer's, or a new one's. */
+  mesh: { columns: number; rows: number };
+  onMesh: (columns: number, rows: number) => void;
 }
 
 export interface ShapeOpsProps {
@@ -321,6 +340,7 @@ const OptionsBar = ({
   shapeOps,
   fill,
   gradient,
+  freeform,
   overflow = "wrap",
   onBarMenu,
   extensionTool,
@@ -894,6 +914,54 @@ const OptionsBar = ({
               </>
             )}
             <span className="text-[10.5px] text-[var(--text-faint)]">{g.layerName ? tr("gradient.dragToRelay") : tr("gradient.dragToLay")}</span>
+          </>
+        );
+      }
+
+      case "freeform-gradient": {
+        if (!freeform) return null;
+        const f = freeform;
+        const percent = (v: number) => Math.round(v * 100);
+        return (
+          <>
+            <Target name={f.layerName} />
+            <InlineSelect<FreeformMode>
+              label={tr("common.mode")}
+              hideLabel
+              width="6.5rem"
+              value={f.mode}
+              options={[
+                { label: tr("freeform.points"), value: "points" },
+                { label: tr("freeform.mesh"), value: "mesh" },
+              ]}
+              onChange={f.onMode}
+            />
+            <BarDivider />
+            {f.color !== null ? (
+              <InlineColor label={f.mode === "points" ? tr("freeform.pointColour") : tr("freeform.nodeColour")} value={f.color} onChange={f.onColor} />
+            ) : (
+              <span className="text-[10.5px] text-[var(--text-faint)]">{tr("freeform.newOnesTakeTheForegroundColour")}</span>
+            )}
+            {f.mode === "points" && (
+              <InlineNumber
+                label={f.spread !== null ? tr("freeform.spread") : tr("freeform.newSpread")}
+                suffix="%"
+                min={Math.round(MIN_SPREAD * 100)}
+                max={Math.round(MAX_SPREAD * 100)}
+                integer
+                value={percent(f.spread ?? toolDefaults.freeformGradient.spread)}
+                onChange={(v) => (f.spread !== null ? f.onSpread(v / 100) : onToolDefaults("freeformGradient", { spread: v / 100 }))}
+              />
+            )}
+            {f.mode === "mesh" && (
+              <>
+                <InlineNumber label={tr("freeform.columns")} min={1} max={MAX_MESH_LINES} integer value={f.mesh.columns} onChange={(columns) => f.onMesh(columns, f.mesh.rows)} />
+                <InlineNumber label={tr("freeform.rows")} min={1} max={MAX_MESH_LINES} integer value={f.mesh.rows} onChange={(rows) => f.onMesh(f.mesh.columns, rows)} />
+              </>
+            )}
+            <span className="text-[10.5px] text-[var(--text-faint)]">
+              {!f.layerName ? tr("freeform.clickToMakeOne") : f.mode === "points" ? tr("freeform.pointsHelp") : tr("freeform.meshHelp")}
+            </span>
           </>
         );
       }

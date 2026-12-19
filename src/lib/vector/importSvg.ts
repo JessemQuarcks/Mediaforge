@@ -14,13 +14,14 @@
  * guessed at: clipping and masks are dropped, filters ignored, a gradient
  * becomes the colour at its middle.
  */
-import type { AdjustmentElement, BlendMode, Border, GradientStop, ImageElement, LabelElement, LayerGroup, PathOp, ShapeElement, Subpath, TextElement, Typography, VectorPath } from "../../types";
+import type { AdjustmentElement, BlendMode, Border, DesignPath, GradientStop, ImageElement, LabelElement, LayerGroup, PathOp, ShapeElement, Subpath, TextElement, Typography, VectorPath } from "../../types";
 import { DEFAULT_TYPOGRAPHY, NO_BORDER } from "../defaults";
 import { flattenSubpath, insidePolygon, mapPath, parsePathD, pathBounds } from "../paths/bezier";
 import { MAX_POINTS, MAX_SUBPATHS } from "../paths/normalize";
 import { asImageSrc } from "../sanitize";
 import { MM_PER_PT } from "../textLayout";
 import { newId } from "../units";
+import { normalizeDieline } from "../dieline/model";
 import type { Mat } from "./scene";
 import { IDENTITY, applyMat, multiply, parseColor } from "./scene";
 import { tr } from "../../i18n";
@@ -34,6 +35,8 @@ export interface SvgImport {
   /** A label written by this editor says what its paper and its border were. */
   background?: string;
   border?: Border;
+  /** The dielines this editor wrote into the file (see `svg.ts`): paths to cut along, not layers. In the file's mm. */
+  dielines?: DesignPath[];
   report: SvgImportReport;
 }
 
@@ -762,6 +765,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
 
   let background: string | undefined;
   let border: Border | undefined;
+  const dielines: DesignPath[] = [];
 
   const visit = (el: Element, parent: Walk) => {
     const kind = tagOf(el);
@@ -783,6 +787,24 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
       case "svg":
       case "switch": {
         // What this editor wrote as the label's own paper and border is the design's, not a layer.
+        // A dieline this editor wrote is where the label is cut, never artwork: it comes back as a path.
+        if (el.getAttribute("data-dieline") === "true") {
+          const spot = el.getAttribute("data-spot-color") ?? nameOf(el);
+          for (const child of Array.from(el.children)) {
+            const d = tagOf(child) === "path" ? child.getAttribute("d") : null;
+            if (!d || dielines.length >= 20) continue;
+            const settings = normalizeDieline({
+              name: spot,
+              color: child.getAttribute("stroke"),
+              width: (length(child.getAttribute("stroke-width")) ?? 0) * scaleOf(walk.ctm),
+              overprint: el.getAttribute("data-overprint") !== "false",
+              bleed: (length(el.getAttribute("data-bleed")) ?? 0) * scaleOf(walk.ctm),
+            });
+            const path = mapPath(parsePathD(d), (p) => applyMat(walk.ctm, p));
+            if (settings && path.subpaths.length) dielines.push({ id: makeId(), name: settings.name, path, dieline: settings });
+          }
+          return;
+        }
         const part = el.getAttribute("data-label-part");
         if (part === "background") {
           const rect = Array.from(el.children).find((c) => tagOf(c) === "rect");
@@ -870,7 +892,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
   };
 
   visit(root, { ctm: page, style: {}, opacity: 1, depth: 0 });
-  return { width: round(width, 3), height: round(height, 3), elements, groups, ...(background ? { background } : {}), ...(border ? { border } : {}), report };
+  return { width: round(width, 3), height: round(height, 3), elements, groups, ...(background ? { background } : {}), ...(border ? { border } : {}), ...(dielines.length ? { dielines } : {}), report };
 };
 
 /* -------------------------------------------------------------------------

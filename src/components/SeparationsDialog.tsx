@@ -8,6 +8,7 @@ import type { SeparationPreview } from "../lib/export/render";
 import { ExportError, isAbort, previewSeparations } from "../lib/export/render";
 import { inksAt, maxTotalInk, plateArea, plateToRgba, processLabel, simulatePlates } from "../lib/spots/plates";
 import { inkUses, kindLabel, overprints, partLabel } from "../lib/spots/inks";
+import { dielineOverprints } from "../lib/dieline/model";
 import { tr, trRich, useLocale } from "../i18n";
 
 /** The long side of the preview, in pixels. */
@@ -88,7 +89,7 @@ const SeparationsDialog = ({
   }, [preview, shown, solo, asFilm, color.condition]);
 
   const readout = preview && at !== null ? inksAt(preview.px, preview.plates, at) : null;
-  const total = useMemo(() => (preview ? maxTotalInk(preview.px) : 0), [preview]);
+  const total = useMemo(() => (preview ? maxTotalInk(preview.px, preview.plates) : 0), [preview]);
   const areas = useMemo(() => {
     if (!preview) return [];
     let s = 0;
@@ -175,7 +176,9 @@ const SeparationsDialog = ({
                     </span>
                   </div>
                   <div className="ml-6 text-[10px] text-[var(--text-faint)]">
-                    {plate.ink
+                    {plate.dieline
+                      ? tr("separationsDialog.dielinePlateSummary", { overprint: dielineOverprints(plate.dieline) })
+                      : plate.ink
                       ? tr("separationsDialog.spotPlateSummary", { kind: kindLabel(plate.ink.kind), overprint: overprints(plate.ink), area: areas[i] ?? 0 })
                       : tr("separationsDialog.processPlateSummary", { area: areas[i] ?? 0 })}
                   </div>

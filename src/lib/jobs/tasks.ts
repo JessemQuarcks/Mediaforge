@@ -26,6 +26,8 @@ import type { Planes } from "../contentAwareScale/carve";
 import { ContentAwareScaler } from "../contentAwareScale/carve";
 import type { StitchRequest, StitchResult } from "../panorama";
 import { stitch } from "../panorama";
+import type { StackRequest, StackResult } from "../focusStack";
+import { stack } from "../focusStack";
 import { combine } from "../graph/combine";
 import type { CombineRequest } from "../graph/combine";
 import { traceImage } from "../trace/trace";
@@ -311,6 +313,10 @@ const traceTask = async (req: TraceRequest, ctx: TaskContext): Promise<TraceResu
 const panoramaTask = async (req: StitchRequest, ctx: TaskContext): Promise<StitchResult> =>
   withProgressAsync(ctx.progress, () => stitch(req, ctx.checkpoint));
 
+/** Focus stacking: frames focused at different depths as one sharp picture, a masked layer per frame (see lib/focusStack). */
+const focusStackTask = async (req: StackRequest, ctx: TaskContext): Promise<StackResult> =>
+  withProgressAsync(ctx.progress, () => stack(req, ctx.checkpoint));
+
 /** Every kind of job, with what goes in and what comes out. */
 export interface Jobs {
   render: { in: RenderRequest; out: RenderResult };
@@ -324,6 +330,7 @@ export interface Jobs {
   resample: { in: ResampleRequest; out: Pixels };
   contentAwareScale: { in: ContentAwareScaleRequest; out: ContentAwareScaleResult };
   panorama: { in: StitchRequest; out: StitchResult };
+  focusStack: { in: StackRequest; out: StackResult };
 }
 
 export type JobKind = keyof Jobs;
@@ -340,6 +347,7 @@ export const tasks: { [K in JobKind]: (payload: Jobs[K]["in"], ctx: TaskContext)
   combine: combineTask,
   trace: traceTask,
   panorama: panoramaTask,
+  focusStack: focusStackTask,
 };
 
 /** The buffers in a job's answer, to hand over rather than copy. */

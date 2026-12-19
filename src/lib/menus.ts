@@ -116,6 +116,8 @@ export interface MenuCommands {
   artboard: (action: "new" | "duplicate" | "options" | "delete" | "previous" | "next") => void;
   /** File ▸ Merge to Panorama… (and Edit ▸ Auto-Align Layers…, on the selected pictures). */
   panorama: () => void;
+  /** File ▸ Focus Stack… (and Edit ▸ Auto-Blend Layers…, on the selected pictures). */
+  focusStack: () => void;
 
   undo: () => void;
   redo: () => void;
@@ -371,6 +373,18 @@ export interface MenuCommands {
   selectionFromShapes: () => void;
   /** The selection traced as a new shape layer. */
   shapeFromSelection: () => void;
+  /** Image ▸ Dieline: a cut line from the active path, the selected shapes, the pixel selection or the label's edge — or drawn with the pen. */
+  dielineFromPath: () => void;
+  dielineFromShapes: () => void;
+  dielineFromSelection: () => void;
+  dielineFromLabel: () => void;
+  drawDieline: () => void;
+  /** Its spot colour's name, line, overprint and bleed. */
+  dielineOptions: () => void;
+  /** Grow the label so the artwork can run past the cut by the bleed. */
+  addBleedToCanvas: () => void;
+  /** View ▸ Dielines: show or hide them on the canvas. */
+  toggleDielines: () => void;
   newPath: () => void;
   /** Layer ▸ Vector Mask ▸ Reveal All / Hide All / Current Path. */
   vectorMask: (kind: "reveal" | "hide" | "path") => void;
@@ -439,6 +453,8 @@ export interface MenuContext {
   hasActivePath?: boolean;
   /** Shape layers in the selection: how many can be combined, whether the one selected has components to merge, and how many there are at all. */
   shapeOps?: { combinable: number; mergeable: boolean; shapes: number };
+  /** The design's dielines: how many, and whether their bleed runs off the label. */
+  dielines?: { count: number; bleedShort: boolean };
   /** The filters of the extensions that are running (see lib/extensions). */
   extensionFilters?: OfferedFilter[];
   /** The commands of the extensions that are running, and the user's saved scripts (see lib/scripting): File ▸ Scripts. */
@@ -526,6 +542,20 @@ export const sliceMenuItems = (ctx: MenuContext, id: string): MenuEntry[] => [
   { label: tr("menus.exportSlices"), onSelect: ctx.cmd.exportSlices },
   sep,
   { label: tr("menus.showSlices"), checked: ctx.workspace.slices.show, onSelect: ctx.cmd.toggleSlices },
+];
+
+/** Image ▸ Dieline: where the label is cut (see lib/dieline). */
+const dielineItems = (ctx: MenuContext): MenuEntry[] => [
+  { label: tr("menus.dielineFromSelectedShape"), onSelect: ctx.cmd.dielineFromShapes, disabled: !ctx.shapeOps?.shapes },
+  { label: tr("menus.dielineFromSelection"), onSelect: ctx.cmd.dielineFromSelection, disabled: !ctx.hasPixelSelection },
+  { label: tr("menus.dielineFromActivePath"), onSelect: ctx.cmd.dielineFromPath, disabled: !ctx.hasActivePath },
+  { label: tr("menus.dielineFromLabelOutline"), onSelect: ctx.cmd.dielineFromLabel },
+  { label: tr("menus.drawDielineWithThePen"), onSelect: ctx.cmd.drawDieline },
+  sep,
+  { label: tr("menus.dielineOptions"), onSelect: ctx.cmd.dielineOptions, disabled: !ctx.dielines?.count },
+  { label: tr("menus.addBleedToCanvas"), onSelect: ctx.cmd.addBleedToCanvas, disabled: !ctx.dielines?.bleedShort },
+  sep,
+  { label: tr("menus.showDielines"), checked: ctx.workspace.dielines.show, onSelect: ctx.cmd.toggleDielines },
 ];
 
 /** Show / lock / snap toggles for rulers and guides. */
@@ -1299,6 +1329,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: ctx.batchRunning ? tr("menus.batchProcessRunning") : tr("menus.batchProcess"), shortcut: sc("file.batch"), onSelect: cmd.batch },
         { kind: "submenu", label: tr("menus.scripts"), items: scriptItems(ctx) },
         { label: tr("menus.mergeToPanorama"), onSelect: cmd.panorama, modes: STILL },
+        { label: tr("menus.focusStack"), onSelect: cmd.focusStack, modes: STILL },
         sep,
         { label: tr("menus.labelsFromCsv"), onSelect: cmd.dataMerge },
         { label: tr("menus.print"), shortcut: sc("file.print"), onSelect: cmd.print },
@@ -1323,6 +1354,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("common.deselect"), shortcut: "Esc", onSelect: cmd.deselect, disabled: nothing },
         sep,
         { label: tr("menus.autoAlignLayers"), onSelect: cmd.panorama, disabled: (ctx.photoLayers ?? 0) < 2, modes: STILL },
+        { label: tr("menus.autoBlendLayers"), onSelect: cmd.focusStack, disabled: (ctx.photoLayers ?? 0) < 2, modes: STILL },
         { label: tr("menus.findAndReplace"), shortcut: sc("edit.findReplace"), onSelect: cmd.findReplace, modes: LAYOUT },
         { label: tr("menus.checkSpelling"), shortcut: sc("edit.spelling"), onSelect: cmd.checkSpelling, modes: LAYOUT },
         sep,
@@ -1386,6 +1418,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("imageSize.imageSizeMenu"), shortcut: sc("image.imageSize"), onSelect: ctx.cmd.imageSize },
         { label: tr("imageSize.canvasSizeMenu"), shortcut: sc("image.canvasSize"), onSelect: ctx.cmd.canvasSize },
         { kind: "submenu", label: tr("menus.artboards"), items: artboardItems(ctx) },
+        { kind: "submenu", label: tr("menus.dieline"), items: dielineItems(ctx) },
         { label: tr("menus.imageTrace"), onSelect: ctx.cmd.imageTrace, disabled: ctx.selectedCount !== 1 || !canTrace(ctx.selected), modes: TRACING },
         sep,
         { label: tr("menus.cropCanvas"), shortcut: toolShortcut("crop"), onSelect: ctx.cmd.cropCanvas },
@@ -1498,6 +1531,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { kind: "submenu", label: tr("common.guides"), items: guideItems(ctx) },
         { label: tr("menus.annotations"), shortcut: sc("view.annotations"), checked: ctx.workspace.annotations.show, onSelect: cmd.toggleAnnotations, modes: LAYOUT },
         { label: tr("common.slices"), checked: ctx.workspace.slices.show, onSelect: cmd.toggleSlices, modes: LAYOUT },
+        { label: tr("menus.dielines"), checked: ctx.workspace.dielines.show, onSelect: cmd.toggleDielines },
         { kind: "submenu", label: tr("menus.clearAnnotations"), items: annotationItems(ctx), modes: LAYOUT },
         {
           kind: "submenu",

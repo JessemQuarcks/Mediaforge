@@ -24,6 +24,7 @@ export const ImageTraceDialog = lazyComponent(() => import("./ImageTraceDialog")
 export const AdjustmentEditor = lazyComponent(() => import("./AdjustmentEditor").then((m) => m.default));
 export const DataMergeDialog = lazyComponent(() => import("./DataMergeDialog").then((m) => m.default));
 export const PanoramaDialog = lazyComponent(() => import("./PanoramaDialog").then((m) => m.default));
+export const FocusStackDialog = lazyComponent(() => import("./FocusStackDialog").then((m) => m.default));
 export const ExtensionsDialog = lazyComponent(() => import("./ExtensionsDialog").then((m) => m.default));
 export const ImageSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.ImageSizeDialog));
 export const CanvasSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.CanvasSizeDialog));

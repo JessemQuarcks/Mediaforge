@@ -130,12 +130,14 @@ describe("a gradient fill layer's line", () => {
 describe("the Gradient tool", () => {
   it("shares the Paint Bucket's slot and key, and comes first", () => {
     const family = TOOL_FAMILIES.find((f) => f.tools.includes("gradient"));
-    expect(family?.tools).toEqual(["gradient", "paint-bucket"]);
+    expect(family?.tools).toEqual(["gradient", "paint-bucket", "freeform-gradient"]);
     // The slot keeps the Paint Bucket's shortcut id, so a key someone set for the bucket still works.
     expect(toolActionId("gradient")).toBe("tool.paint-bucket");
     expect(defaultKeymap()["tool.paint-bucket"]).toEqual(["G"]);
     expect(defaultKeymap()["toolCycle.paint-bucket"]).toEqual(["Shift+G"]);
+    // The Freeform Gradient comes last: Shift+G from the Gradient tool is still the bucket.
     expect(nextInFamily("gradient")).toBe("paint-bucket");
+    expect(nextInFamily("paint-bucket")).toBe("freeform-gradient");
   });
 
   it("reads its settings back checked", () => {

@@ -10,6 +10,7 @@
  */
 import type { VectorPath } from "../../types";
 import { pathD } from "../paths/bezier";
+import type { DielineStroke } from "../dieline/model";
 import type { Mat, Paint, Scene, SceneFont, SceneGroup, SceneImage, SceneNode, ScenePath, SceneText, SceneTextPath, Stroke } from "./scene";
 import { isIdentity } from "./scene";
 
@@ -180,6 +181,32 @@ const nodeMarkup = (w: Writer, node: SceneNode, depth: number): string => {
   }
 };
 
+/**
+ * The dielines, as a layer each on top of the artwork. SVG has no spot
+ * colours, so the separation's name travels the ways a cutter's software
+ * and a drawing program look for it: the layer's `id` and Inkscape label
+ * are the name itself ("CutContour"), and `data-spot-color` says it again
+ * for the way back in. The stroke is the stand-in colour, unfilled, at the
+ * line's weight.
+ */
+const dielineLayers = (w: Writer, dielines: readonly DielineStroke[]): string[] => {
+  const byName = new Map<string, DielineStroke[]>();
+  for (const d of dielines) byName.set(d.name.trim().toLowerCase(), [...(byName.get(d.name.trim().toLowerCase()) ?? []), d]);
+  return [...byName.values()].map((group) => {
+    const first = group[0];
+    const paths = group
+      .map(
+        (d) =>
+          `<path d="${pathD(d.path)}" fill="none" stroke="${xml(d.color)}" stroke-width="${n(d.width)}" stroke-linejoin="round"${d.overprint ? ' style="mix-blend-mode:multiply"' : ""}/>`
+      )
+      .join("\n");
+    return (
+      `<g id="${unique(w, idFrom(first.name))}" inkscape:label="${xml(first.name)}" inkscape:groupmode="layer" data-name="${xml(first.name)}" ` +
+      `data-dieline="true" data-spot-color="${xml(first.name)}" data-overprint="${first.overprint}"${first.bleed > 0 ? ` data-bleed="${n(first.bleed)}"` : ""}>\n${paths}\n</g>`
+    );
+  });
+};
+
 const cssString = (s: string) => `"${s.replace(/["\\\n<>]/g, "")}"`;
 
 export interface SvgOptions {
@@ -190,7 +217,9 @@ export interface SvgOptions {
 /** The scene as a standalone SVG document. */
 export const sceneToSvg = (scene: Scene, { embedFonts = true }: SvgOptions = {}): string => {
   const w: Writer = { defs: [], ids: new Set(), next: 0 };
-  const body = nodeMarkup(w, scene.root, 0);
+  // First, so each has its separation's name as its id whatever the layers are called.
+  const dielines = dielineLayers(w, scene.dielines ?? []);
+  const body = [nodeMarkup(w, scene.root, 0), ...dielines].join("\n");
   const fonts =
     embedFonts && scene.fonts.length
       ? `<style>${scene.fonts.map((f) => `@font-face{font-family:${cssString(f.family)};src:url(${cssString(f.src)});font-weight:${f.weight};font-style:${f.style};}`).join("").replace(/</g, "")}</style>`

@@ -39,6 +39,7 @@ import GradientWindow from "./components/GradientWindow";
 import NewAdjustmentDialog from "./components/NewAdjustmentDialog";
 import type { GradientBinding } from "./components/GradientWindow";
 import { gradientFillLayer, useGradientTool } from "./lib/gradient/useGradientTool";
+import { useFreeformTool } from "./lib/freeform/useFreeformTool";
 import HelpTooltips from "./components/HelpTooltips";
 import Tour, { TourInvite } from "./components/Tour";
 import { audienceOf, setHelpPrefs, useHelpPrefs } from "./lib/help/prefs";
@@ -101,6 +102,7 @@ import type { PhotoSource } from "./lib/panorama/sources";
 import { isPhotoLayer, sourceFromLayer } from "./lib/panorama/sources";
 import type { Merged } from "./lib/panorama/place";
 import { placePanorama } from "./lib/panorama/place";
+import type { Stacked } from "./lib/focusStack/sources";
 import type { ExportJob } from "./lib/export/plan";
 import type { AutosaveDisk } from "./lib/autosave/disks";
 import { defaultAutosaveDisk } from "./lib/autosave/disks";
@@ -127,7 +129,7 @@ import type { ColorPrefs } from "./lib/color/prefs";
 import { useColorManagement } from "./lib/color/useColorManagement";
 import ProofSetupDialog from "./components/ProofSetupDialog";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, ExtensionsDialog, ExportDialog, SeparationsDialog, ScriptConsole, CommandDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, FocusStackDialog, ExtensionsDialog, ExportDialog, SeparationsDialog, ScriptConsole, CommandDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -297,6 +299,9 @@ import InfoPanel from "./components/InfoPanel";
 import { clampZoom, nextZoomStep } from "./lib/zoom";
 import HistoryPanel from "./components/HistoryPanel";
 import { MakeSelectionDialog, MakeWorkPathDialog, PathNameDialog, StrokePathDialog } from "./components/PathDialogs";
+import { DielineDialog } from "./components/DielineDialog";
+import { addDieline, bleedOverrun, dielineProblems, dielinesOf, isDieline, nextDieline, nextDielinePathName, setDieline } from "./lib/dieline/model";
+import { rectPath } from "./lib/vector/scene";
 import type { StrokePathOptions } from "./components/PathDialogs";
 import { featherSelection } from "./lib/selection/morph";
 import type { SelectionMode } from "./lib/selection/mask";
@@ -495,6 +500,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | "share"
     | { kind: "artboard"; mode: "new" | "options" }
     | { kind: "panorama"; initial: PhotoSource[] }
+    | { kind: "focusStack"; initial: PhotoSource[] }
     | "autosave"
     | "proofSetup"
     | "separations"
@@ -509,6 +515,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | { kind: "strokePath"; target: PathTarget }
     | "makeWorkPath"
     | { kind: "pathName"; id: string; title: string; initial: string }
+    /** Dieline options, for the path of this id. */
+    | { kind: "dieline"; id: string }
     | { kind: "channelName"; title: string; initial: string; rename?: string }
     | "newWorkspace"
     | "manageWorkspaces"
@@ -2610,6 +2618,37 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (merged.dropped.length) notify("info", tr("panorama.droppedPhotos", { count: merged.dropped.length, names: merged.dropped.join(", ") }));
   };
 
+  /* ---------- Focus Stack ---------- */
+
+  /** File ▸ Focus Stack… (Edit ▸ Auto-Blend Layers…): opens on the selected pictures, if any, bottom layer first. */
+  const openFocusStack = () => {
+    if (transform) commitTransform();
+    if (crop) commitCrop();
+    setContextMenu(null);
+    const chosen = new Set(photoLayers.map((el) => el.id));
+    setDialog({ kind: "focusStack", initial: activeDesign.elements.filter((el) => chosen.has(el.id)).flatMap((el) => sourceFromLayer(el) ?? []) });
+  };
+  /** The stack goes on the label as a group of masked layers, a frame each, in one undo step. */
+  const applyFocusStack = (stacked: Stacked, hide: string[]) => {
+    const ids = Array.from({ length: stacked.layers.length + 1 }, () => newId());
+    const run = (d: LabelDesign) => {
+      let i = 0;
+      return placePanorama(d, stacked, { hide, name: tr("focusStack.groupName") }, () => ids[i++] ?? newId());
+    };
+    const placed = run(activeDesign);
+    if (!placed) return notify("error", tr("app.thisDesignHasReachedItsLayer"));
+    updateDesign((d) => run(d)?.design ?? d, `focus-stack:${Date.now()}`, tr("focusStack.focusStack"));
+    setDialog(null);
+    setMaskTarget(null);
+    setSelection([placed.groupId]);
+    revealPanel("layers");
+    notify("info", tr("focusStack.stackedCountFrames", { count: stacked.layers.length, cropped: stacked.cropped }));
+    // A frame that supplies nothing was no use to the stack: said, so it can be deleted (or the threshold lowered).
+    const idle = stacked.usage.filter((u) => u.share < 0.002).map((u) => u.name);
+    if (idle.length) notify("info", tr("focusStack.framesThatSupplyNothing", { count: idle.length, names: idle.join(", ") }));
+    if (stacked.unaligned.length) notify("info", tr("focusStack.framesNotAligned", { count: stacked.unaligned.length, names: stacked.unaligned.join(", ") }));
+  };
+
   /* ---------- Image Trace ---------- */
 
   /** The pixels of the layer the Image Trace dialog is open on: undefined while they are read, null if they can't be. */
@@ -2717,6 +2756,18 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     beginPaint: () => beginPaint(false),
     commitPaint,
     addElement,
+    patchElements,
+    batch,
+    notify,
+  });
+  const freeformTool = useFreeformTool({
+    design: activeDesign,
+    selected: selectedCount === 1 ? selected : null,
+    sel,
+    settings: ws.toolDefaults.freeformGradient,
+    color: brush.color,
+    addElement,
+    selectLayer: setSelectedId,
     patchElements,
     batch,
     notify,
@@ -3091,6 +3142,87 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     }));
   }, [channels.alpha, channels.view, quickTint]);
 
+  /* ---------- dielines: paths marked as where the label is cut (lib/dieline) ---------- */
+
+  const showDielines = () => {
+    if (!ws.dielines.show) updateWs(() => ({ dielines: { show: true } }));
+  };
+  const toggleDielines = () => {
+    const show = !ws.dielines.show;
+    updateWs(() => ({ dielines: { show } }));
+    notify("info", tr("app.dielinesShownHidden", { show }));
+  };
+
+  /** A new dieline along `path` (label mm), shown and made the active path. */
+  const makeDieline = (path: VectorPath, after?: () => void): string | null => {
+    if (!path.subpaths.some((sp) => sp.points.length > 1) && path.subpaths.length > 0) {
+      notify("info", tr("app.thereIsNoOutlineToCutAlong"));
+      return null;
+    }
+    const id = newId();
+    batch(tr("app.makeDieline"), () => {
+      updateDesign((d) => addDieline(d, path, nextDieline(d), id).design, `dieline:new:${id}`);
+      after?.();
+    });
+    paths.setActive({ kind: "design", id });
+    showDielines();
+    revealPanel("paths");
+    return id;
+  };
+
+  /** A path of the Paths panel marked as a dieline; a layer's own path (a shape's outline, a mask) is copied into one. */
+  const dielineFromPath = (target: PathTarget | null = paths.active?.target ?? null) => {
+    const path = target ? readTarget(activeDesign, target) : null;
+    if (!target || !path || !path.subpaths.some((sp) => sp.points.length > 1)) return notify("info", tr("app.drawOrChooseAPathToCutAlong"));
+    if (target.kind !== "design") return void makeDieline(path);
+    // Already one: its settings are what there is to change.
+    if ((activeDesign.paths ?? []).some((p) => p.id === target.id && isDieline(p))) return dielineOptions(target.id);
+    batch(tr("app.makeDieline"), () => updateDesign((d) => setDieline(d, target.id, nextDieline(d), nextDielinePathName(d)), `dieline:mark:${target.id}`));
+    showDielines();
+  };
+
+  /** The outlines of the selected shape layers, as one dieline. */
+  const dielineFromShapes = () => {
+    const outlines = designs.selectedElements.filter((e) => e.type === "shape").flatMap((e) => readTarget(activeDesign, { kind: "shape", id: e.id })?.subpaths ?? []);
+    if (outlines.length === 0) return notify("info", tr("app.selectAShapeLayerToCutAlong"));
+    makeDieline({ subpaths: outlines.map((sp) => ({ ...sp, op: "combine" as const })) });
+  };
+
+  /** The pixel selection traced as a dieline; the selection gives way to it. */
+  const dielineFromSelection = () => {
+    if (!sel.selection || !sel.hasSelection) return notify("info", tr("app.makeASelectionFirst"));
+    const path = selectionToPath(sel.selection, 2);
+    if (path.subpaths.length === 0) return notify("info", tr("app.theSelectionIsTooSmallTo"));
+    makeDieline(path, () => sel.deselect());
+  };
+
+  /** The label's own edge, rounded corners and all. */
+  const dielineFromLabel = () => void makeDieline(rectPath(0, 0, activeDesign.width, activeDesign.height, activeDesign.border.radius));
+
+  /** An empty dieline for the pen to draw into. */
+  const drawDieline = () => {
+    if (!makeDieline({ subpaths: [] })) return;
+    setTool("pen");
+    notify("info", tr("app.drawTheCutWithThePen"));
+  };
+
+  const dielineOptions = (id?: string) => {
+    const active = paths.active?.target.kind === "design" ? paths.active.target.id : null;
+    const all = (activeDesign.paths ?? []).filter(isDieline);
+    const entry = all.find((p) => p.id === (id ?? active)) ?? all[0];
+    if (!entry) return notify("info", tr("app.thisDesignHasNoDielineYet"));
+    setDialog({ kind: "dieline", id: entry.id });
+  };
+
+  const releaseDieline = (id: string) => batch(tr("app.releaseDieline"), () => updateDesign((d) => setDieline(d, id, null), `dieline:release:${id}`));
+
+  /** Image ▸ Dieline ▸ Add Bleed to Canvas: the label grown just enough that the artwork can run past the cut. */
+  const addBleedToCanvas = () => {
+    const over = bleedOverrun(activeDesign);
+    if (!over) return notify("info", tr("app.theLabelAlreadyHoldsTheBleed"));
+    void cropTool.resizeCanvas({ x: -over.left, y: -over.top, width: activeDesign.width + over.left + over.right, height: activeDesign.height + over.top + over.bottom }, false);
+  };
+
   /** The Paths context menu: on the canvas with a path tool, or on a row of the Paths panel. */
   const pathMenuItems = (target: PathTarget | null = paths.active?.target ?? null): MenuEntry[] => {
     const entry = target ? paths.entries.find((e) => sameTarget(e.target, target)) : undefined;
@@ -3122,6 +3254,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         items.push({ label: tr("app.createVectorMask"), disabled: selectedCount !== 1, onSelect: () => paths.addVectorMask("path") });
       }
       if (entry.kind !== "shape") items.push({ label: tr("app.makeShapeLayer"), onSelect: paths.toShapeLayer });
+      items.push({ kind: "separator" });
+      if (entry.dieline) {
+        items.push(
+          { label: tr("app.dielineOptions"), onSelect: () => dielineOptions(t.id) },
+          { label: tr("app.releaseDieline"), onSelect: () => releaseDieline(t.id) }
+        );
+      } else if (entry.kind !== "type") {
+        items.push({ label: tr("app.makeDieline"), disabled: !entry.path.subpaths.some((sp) => sp.points.length > 1), onSelect: () => dielineFromPath(t) });
+      }
       items.push({ kind: "separator" });
     }
     items.push(
@@ -4010,6 +4151,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     batch: () => setDialog("batch"),
     dataMerge: () => setDialog("dataMerge"),
     panorama: openPanorama,
+    focusStack: openFocusStack,
     extensions: () => setDialog("extensions"),
     scriptConsole: () => setScriptConsole(true),
     runSavedScript,
@@ -4220,6 +4362,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     mergeShapeComponents: mergeComponentsOfShape,
     selectionFromShapes: () => selectionFromShapes(),
     shapeFromSelection,
+    dielineFromPath: () => dielineFromPath(),
+    dielineFromShapes,
+    dielineFromSelection,
+    dielineFromLabel,
+    drawDieline,
+    dielineOptions: () => dielineOptions(),
+    addBleedToCanvas,
+    toggleDielines,
     newPath: paths.newPath,
     saveSelection: saveSelectionAs,
     loadChannel: (id) => void channels.load({ kind: "alpha", id }),
@@ -4266,6 +4416,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     aiCan: ai.can,
     maskTarget: maskLayer?.id ?? null,
     hasActivePath: !!paths.active,
+    dielines: { count: dielinesOf(activeDesign).length, bleedShort: !!bleedOverrun(activeDesign) },
     shapeOps: {
       combinable: combinable.length,
       mergeable,
@@ -4515,6 +4666,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       case "edit.selectAllLayers":
         return run(selectAll);
       case "edit.delete":
+        // The Freeform Gradient tool with a point or node picked: Delete takes that away, not the layer.
+        if (tool === "freeform-gradient" && freeformTool.selectedHandle) return run(freeformTool.deleteSelected);
         // With pixels selected, Delete works on pixels, never on whole layers.
         if (sel.hasSelection) return run(() => void clearSelectedPixels());
         if (selectedCount > 0) return run(deleteSelection);
@@ -5513,9 +5666,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             <div data-tour="canvas" className="relative min-h-0 flex-1">
               <Canvas
                 // Motion mode shows the design as it is at the playhead.
-                design={motionMode ? motion.pose(gradientTool.applyPreview(smart.applyPreview(canvasDesign))) : gradientTool.applyPreview(smart.applyPreview(canvasDesign))}
+                design={
+                  motionMode
+                    ? motion.pose(freeformTool.applyPreview(gradientTool.applyPreview(smart.applyPreview(canvasDesign))))
+                    : freeformTool.applyPreview(gradientTool.applyPreview(smart.applyPreview(canvasDesign)))
+                }
                 playback={motionMode && motion.live ? { clock: motion.clock, design: activeDesign, onPress: motion.pause } : null}
                 gradient={{ line: gradientTool.line, onDrag: gradientTool.onDrag, onCancel: gradientTool.onCancel }}
+                freeform={{ handles: freeformTool.handles, press: freeformTool.press }}
                 previewNumber={state.print.startNumber}
                 highlightId={
                   (findOpen && findMark?.designId === activeDesign.id ? findMark.elementId : null) ??
@@ -5635,6 +5793,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                     : null
                 }
                 paths={canvasPaths}
+                showDielines={ws.dielines.show}
                 guides={{
                   prefs: ws.guides,
                   preview: guidePreview,
@@ -6023,6 +6182,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             }}
             fill={{ patterns: fills.patterns, busy: fills.busy, onOpenDialog: () => openFill() }}
             gradient={{ binding: gradientBinding, onOpen: () => setGradientWindow((w) => w ?? { fresh: null, tool: null }) }}
+            freeform={{
+              layerName: freeformTool.layer?.name ?? null,
+              mode: freeformTool.layer?.adjustment.mode ?? ws.toolDefaults.freeformGradient.mode,
+              onMode: (mode) => (freeformTool.layer ? freeformTool.setMode(mode) : setToolDefaults("freeformGradient", { mode })),
+              color: freeformTool.pickedColor,
+              onColor: freeformTool.setColor,
+              spread: freeformTool.pickedSpread,
+              onSpread: freeformTool.setSpread,
+              mesh: freeformTool.layer
+                ? { columns: freeformTool.layer.adjustment.mesh.columns, rows: freeformTool.layer.adjustment.mesh.rows }
+                : { columns: ws.toolDefaults.freeformGradient.columns, rows: ws.toolDefaults.freeformGradient.rows },
+              onMesh: (columns, rows) => (freeformTool.layer ? freeformTool.setMeshSize(columns, rows) : setToolDefaults("freeformGradient", { columns, rows })),
+            }}
             slices={{
               slices: designSlices,
               selectedId: sliceSelected,
@@ -6414,11 +6586,21 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             onClose={() => setDialog(null)}
           />
         )}
+        {typeof dialog === "object" && dialog?.kind === "focusStack" && (
+          <FocusStackDialog design={activeDesign} initial={dialog.initial} onApply={(stacked, options) => applyFocusStack(stacked, options.hide)} onClose={() => setDialog(null)} />
+        )}
         {typeof dialog === "object" && dialog?.kind === "panorama" && (
           <PanoramaDialog design={activeDesign} initial={dialog.initial} onApply={(merged, options) => applyPanorama(merged, options.hide)} onClose={() => setDialog(null)} />
         )}
         {typeof dialog === "object" && dialog?.kind === "export" && (
-          <ExportDialog job={dialog.job} initialSource={dialog.source} notify={notify} onArtboardOutput={setArtboardRun} onClose={() => setDialog(null)} />
+          <ExportDialog
+            job={dialog.job}
+            initialSource={dialog.source}
+            notify={notify}
+            onArtboardOutput={setArtboardRun}
+            colour={{ conditions: color.conditions, condition: color.condition, settings: color.settings, onChoose: (conditionId) => setColorPrefs({ conditionId }), onLoad: color.addProfile }}
+            onClose={() => setDialog(null)}
+          />
         )}
         {dialog === "batch" && <BatchDialog notify={notify} onClose={() => setDialog(null)} />}
         {dialog === "imageSize" && (
@@ -6586,6 +6768,22 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             onClose={() => setDialog(null)}
           />
         )}
+        {typeof dialog === "object" &&
+          dialog?.kind === "dieline" &&
+          (() => {
+            const entry = (activeDesign.paths ?? []).filter(isDieline).find((p) => p.id === dialog.id);
+            if (!entry) return null;
+            return (
+              <DielineDialog
+                title={tr("app.dielineOptionsName", { name: entry.name })}
+                initial={entry.dieline}
+                problems={dielineProblems(activeDesign, entry)}
+                onApply={(next) => batch(tr("app.dielineOptions2"), () => updateDesign((d) => setDieline(d, entry.id, next), `dieline:edit:${entry.id}:${Date.now()}`))}
+                onRelease={() => releaseDieline(entry.id)}
+                onClose={() => setDialog(null)}
+              />
+            );
+          })()}
         {dialog === "describe" && (
           <DescribeDialog onSelect={(prompt) => sel.selectByText(prompt, "new")} onClose={() => setDialog(null)} />
         )}

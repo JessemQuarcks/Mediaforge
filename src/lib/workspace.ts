@@ -6,6 +6,8 @@ import { DEFAULT_CROP_SETTINGS, normalizeCropSettings } from "./crop/canvasCrop"
 import { DEFAULT_FILL, normalizeFill } from "./fill/settings";
 import type { GradientToolSettings } from "./gradient/settings";
 import { defaultGradientTool, normalizeGradientTool } from "./gradient/settings";
+import type { FreeformToolSettings } from "./freeform/settings";
+import { defaultFreeformTool, normalizeFreeformTool } from "./freeform/settings";
 import { useCallback, useEffect, useState } from "react";
 import type { BarcodeSymbology, Border, BorderStyle, PathOp, ShapeKind, Typography } from "../types";
 import { SYMBOLOGIES } from "./barcode";
@@ -29,6 +31,8 @@ import type { AnnotationPrefs } from "./annotations/model";
 import { DEFAULT_ANNOTATION_PREFS, normalizeAnnotationPrefs } from "./annotations/model";
 import type { SlicePrefs } from "./slices";
 import { DEFAULT_SLICE_PREFS, normalizeSlicePrefs } from "./slices";
+import type { DielinePrefs } from "./dieline/model";
+import { DEFAULT_DIELINE_PREFS, normalizeDielinePrefs } from "./dieline/model";
 import type { ColorPrefs } from "./color/prefs";
 import { DEFAULT_COLOR_PREFS, normalizeColorPrefs } from "./color/prefs";
 import type { ContentAwareScalePrefs } from "./contentAwareScale/settings";
@@ -160,6 +164,8 @@ export interface ToolDefaults {
   fill: FillSettings;
   /** The Gradient tool: its gradient, style, blending, and whether it leaves an editable fill layer. */
   gradient: GradientToolSettings;
+  /** The Freeform Gradient tool: the mode a new one starts in, a new point's spread, a new mesh's cells. */
+  freeformGradient: FreeformToolSettings;
   /** The Crop tool on the canvas: its ratio, and whether cropped pixels are deleted or only hidden. */
   crop: CropToolSettings;
   /** The Barcode tool: the kind of code the next one dropped will be. */
@@ -343,6 +349,8 @@ export interface WorkspacePrefs {
   annotations: AnnotationPrefs;
   /** View ▸ Slices: show the slices on the canvas while other tools are in use. */
   slices: SlicePrefs;
+  /** View ▸ Dielines: show where the label is cut, and its bleed, over the canvas. */
+  dielines: DielinePrefs;
   /** Colour management: soft-proofing, the gamut warning and the print condition they use. */
   color: ColorPrefs;
   /** Content-Aware Scale's Amount and skin-tone protection, as last used. */
@@ -432,6 +440,7 @@ export const DEFAULT_TOOL_DEFAULTS: ToolDefaults = {
   },
   fill: DEFAULT_FILL,
   gradient: defaultGradientTool(),
+  freeformGradient: defaultFreeformTool(),
   crop: DEFAULT_CROP_SETTINGS,
   barcode: { symbology: "qr" },
 };
@@ -527,6 +536,7 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
   guides: { ...DEFAULT_GUIDE_PREFS },
   annotations: { ...DEFAULT_ANNOTATION_PREFS },
   slices: { ...DEFAULT_SLICE_PREFS },
+  dielines: { ...DEFAULT_DIELINE_PREFS },
   color: { ...DEFAULT_COLOR_PREFS },
   contentAwareScale: { ...DEFAULT_CONTENT_AWARE_SCALE },
   workspaces: [],
@@ -748,6 +758,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
       pen: normalizePen(td.pen),
       fill: normalizeFill(td.fill),
       gradient: normalizeGradientTool(td.gradient),
+      freeformGradient: normalizeFreeformTool(td.freeformGradient),
       crop: normalizeCropSettings(td.crop),
       barcode: { symbology: asEnum(isRecord(td.barcode) ? td.barcode.symbology : undefined, SYMBOLOGIES.map((s) => s.id), d.barcode.symbology) },
     },
@@ -758,6 +769,7 @@ export const normalizeWorkspace = (value: unknown): WorkspacePrefs => {
     guides: normalizeGuidePrefs(value.guides),
     annotations: normalizeAnnotationPrefs(value.annotations),
     slices: normalizeSlicePrefs(value.slices),
+    dielines: normalizeDielinePrefs(value.dielines),
     color: normalizeColorPrefs(value.color),
     contentAwareScale: normalizeContentAwareScale(value.contentAwareScale),
     workspaces: normalizeSavedWorkspaces(value.workspaces, layoutOf(base)),

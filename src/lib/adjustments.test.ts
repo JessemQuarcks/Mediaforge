@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AdjustmentElement, AdjustmentKind, LabelElement, ShapeElement } from "../types";
 import {
   ADJUSTMENT_DEFS,
+  isFillKind,
   adjustmentFilter,
   blackWhiteWeights,
   brightnessContrastFn,
@@ -90,7 +91,7 @@ describe("tone maths", () => {
 });
 
 describe("compiling adjustments", () => {
-  const kinds = ADJUSTMENT_DEFS.map((d) => d.kind).filter((k) => !["solidColor", "gradientFill", "patternFill"].includes(k));
+  const kinds = ADJUSTMENT_DEFS.map((d) => d.kind).filter((k) => !isFillKind(k));
 
   it.each(kinds)("%s compiles to filter primitives when it changes something", (kind) => {
     const changed: Record<string, Record<string, unknown>> = {

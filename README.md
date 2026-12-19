@@ -269,6 +269,117 @@ pictures there (in an SVG they are vectors). Opacity and blend modes are real PD
 transparency. Converting to **CMYK** or to **separations** is done pixel by pixel, so
 those PDFs are pictures; so are slices and a cut-out selection.
 
+### PDF/X-4: a file for the press
+
+With **PDF** chosen (the whole label, the artboards of a document, or the print sheets),
+**PDF/X-4 (for the press)** writes the file a printer can take as it is — ISO 15930-7,
+PDF 1.6 — instead of the plainer RGB or pictured PDF:
+
+- **Vectors stay vectors.** Shapes and pen paths are path operators; opacity and blend modes
+  are real PDF transparency, composited in process colour. What can only be pixels (an
+  effect, a warp, a gradient, a mask) is embedded as a picture of that layer alone, at the
+  export's resolution — and the dialog lists which layers, and why.
+- **Type stays type, in embedded fonts.** PDF/X forbids relying on a reader's fonts, so every
+  font is embedded (whole, as a Type 0 / Identity-H font with a ToUnicode map, so the text
+  can still be searched and copied). The font file comes from the fonts **uploaded with the
+  design** (.ttf, .otf, .woff), or from **this computer's fonts** where the browser can read
+  them (Chromium's Local Font Access; it asks first — at export, or with *Read this
+  computer's fonts now*). Lines sit where the browser laid them out, justified lines
+  included. Type is embedded as a picture instead, and the preflight says so, when there is
+  no font file for it, the family has no real bold or italic face (a browser fakes one), the
+  font's licence forbids embedding, the file is WOFF2, a collection or CID-keyed, a variable font is asked for at a
+  weight other than its default, or the
+  script needs shaping (Arabic, Hebrew, Indic, combining marks), small caps, or type on a
+  path.
+- **Colours are the output profile's process inks.** Every colour is converted through the
+  print condition (the one in View ▸ Proof Setup, with its intent and black point
+  compensation), exactly, not through a lookup table; pictures pixel by pixel through the
+  same condition, with their transparency kept beside them. **Black as black ink only**
+  (on by default) prints pure black as K 100 rather than a four-ink build.
+- **Spot inks stay spot inks.** A fill, a stroke, type or a solid fill in a spot ink is
+  painted in a `/Separation` of the ink's name at its tint; a photo or pixel layer in an ink
+  is a monotone image in that separation. Inks that **overprint** (varnish and white, or
+  as set on the ink) do — `/OP`, `/op`, `/OPM 1` — and the rest knock out. A layer in a spot
+  ink that has to be a picture, a smart object, or anything under an adjustment layer
+  prints in process colour: the preflight names each one.
+- **Output profile** — choose among the CMYK print conditions, or **Load ICC profile…**
+  (the same list as Proof Setup). A loaded profile is embedded as it is, as the output
+  intent. The two built-in conditions are *models* with no profile of their own: the
+  profile embedded for them is written from the model (ICC v2, described as "(model)") and
+  the output condition is named *Custom* — valid, and self-consistent, but for a file that
+  matches a real press load the printer's profile.
+- **Bleed** — how far the page runs past the trim (3 mm by default). The page is built over
+  the bleed: what hangs over the label's edge shows there, and so does the paper colour.
+  With a **dieline** the cut is the dieline's and the bleed is the dieline's own. The page's
+  **TrimBox** and **BleedBox** say where each is. A print sheet is trimmed at the paper.
+- **Printer's marks** — crop marks, bleed marks, registration marks and colour bars, each
+  on or off, with their **offset from the bleed**. They are drawn in the registration colour
+  (a separation named *All*: every plate), outside the bleed, on a page made larger for
+  them.
+- **Preflight**, shown as you change settings: errors stop the export (no CMYK output
+  profile; two spot inks — or an ink and the dieline — sharing a name; a layer that could
+  not be drawn), warnings say what will come out other than hoped (type as a picture, a spot
+  layer in process colour, artwork that stops at the cut instead of running into the bleed,
+  a picture under 150 ppi, a dieline that is open or off the label, a model profile), and
+  notes say what was done (fonts embedded).
+- **Checked before it is written.** The assembled file is held against the PDF/X-4 rules
+  — PDF 1.6 with a file identifier; the information dictionary and XMP metadata present and
+  agreeing (`GTS_PDFXVersion`, `Trapped`, title, dates); exactly one `GTS_PDFX` output
+  intent carrying a CMYK output profile; a TrimBox on every page, inside its BleedBox,
+  inside the page; every font embedded with a ToUnicode map; no device RGB in any object or
+  page content; nothing a PDF/X file may not hold (encryption, scripts, LZW, transfer
+  functions…); pictures in colour spaces a press has; and each separation name standing for
+  one colour. A file that breaks a rule is not written.
+
+Not done: fonts are embedded whole rather than subset, so a file with system fonts is a
+megabyte or so per font; pictures are Flate-compressed CMYK, larger than JPEG; and there is
+no trapping, no total-ink check and no page-information slug. The file has been checked
+here with qpdf and a strict PDF parser, and rendered with PDFium — run it through your
+printer's own preflight (Acrobat's *PDF/X-4* profile, or PitStop) before a first job.
+
+### Dielines: where the label is cut
+
+A **dieline** is the path a finisher cuts (or kiss-cuts, creases, perforates) along. It
+is a path of the **Paths panel** marked as a dieline, so it is made and edited like any
+path, and it is **never part of the artwork**: no picture of the label, no process plate
+and no ink's plate carries it.
+
+- **Make one** with **Image ▸ Dieline**: *From Selected Shape* (the outlines of the
+  selected shape layers), *From Selection* (the pixel selection, traced), *From Active
+  Path* (the Work Path or a saved path is marked; a shape's or a mask's path is copied),
+  *From Label Outline* (the label's edge, rounded corners and all) or *Draw with the Pen*
+  (an empty dieline the pen draws into). Or right-click a path in the Paths panel ▸
+  **Make Dieline**. Edit it with the pen and path selection tools.
+- **Dieline Options…** (the same menus) set its **spot colour name** — *CutContour* by
+  default, with *Dieline*, *KissCut*, *Thru-cut*, *PerfCutContour* and *Crease* one click
+  away, or anything your press or cutter expects, to the letter — the colour it is shown
+  in, its line weight (0.25 pt), **Overprint** (on, as a dieline should be) and its
+  **Bleed** (2 mm). The dialog lists what a finisher would send back: an open path, a cut
+  or a bleed that runs off the label, a name that is also a process plate's or a spot
+  ink's. Several dielines, each with its own name, give several separations; dielines of
+  one name share one.
+- **View ▸ Dielines** shows or hides them on the canvas: the line in its colour with its
+  name, and a tinted band as wide as the bleed around it.
+- **Bleed**: the label is all the artwork there is, so a cut at the label's own edge has
+  nowhere to bleed. **Image ▸ Dieline ▸ Add Bleed to Canvas** grows the label by just the
+  missing amount, the cut and the layers staying where they are; then extend the
+  background past the cut.
+- **Export** (*Include dieline*, on by default):
+  - **PDF** — vector or pictured, RGB or CMYK — the dieline is a **path stroked in a
+    `/Separation` colour space of its name**, with overprint (`/OP true /op true /OPM 1`),
+    drawn last, over everything and outside every transparency group. The page's
+    **TrimBox** is the cut's box and its **BleedBox** that box plus the bleed (within the
+    page). On a print sheet every label carries its own cut.
+  - **SVG** has no spot colours, so the name travels the ways a cutter's software looks
+    for it: a top layer whose `id` and Inkscape label are the name itself (`CutContour`),
+    unfilled, stroked in the stand-in colour, with `data-dieline`, `data-spot-color`,
+    `data-overprint` and `data-bleed`. Opened in this editor again it comes back as a
+    dieline, not a layer.
+  - **Separations** give each dieline name a plate of its own after the inks'; the
+    Separations preview lists it too, and leaves it out of the ink total.
+  - A PNG, JPEG or WebP, a cut-out selection, slices and the browser's own Print are
+    artwork only.
+
 ### Bringing an SVG in as layers
 
 An SVG file **dropped on the label, placed (File ▸ Place Embedded…) or pasted as a file**
@@ -657,6 +768,36 @@ panel still edits the same layer.
 
 A gradient laid into pixels is pixels; a gradient fill layer stays vectors and prints at
 full sharpness.
+
+### Freeform gradients: colour points and meshes
+
+The **Freeform Gradient tool** shares the Gradient tool's slot (G; Shift+G steps through
+Gradient, Paint Bucket and Freeform Gradient). It leaves a **freeform gradient fill
+layer**: an editable fill, never pixels, that comes back with its handles whenever it is
+selected with the tool. Click an empty label to make one over the whole label (masked to
+the selection, if there is one), seeded with four colours to change; click an existing one
+to pick it.
+
+- **Points** mode: click anywhere on the layer to drop a point in the **foreground colour**
+  and drag it into place; drag any point to move it. The picked point shows its **spread**
+  as a dashed ring: drag the knob on the ring (or set *Spread* in the options bar) to let
+  its colour reach further into its neighbours. Each point is its own colour exactly where
+  it sits, and colours blend smoothly in between (in OKLab, so two bright colours don't
+  meet in grey).
+- **Mesh** mode: a lattice of colour nodes (3 × 3 cells to start). Drag a node and the
+  cells around it bend smoothly with it, for a liquid look. Click inside the mesh to add a
+  row and a column through that spot; the new node takes the foreground colour. Columns and
+  rows in the options bar make the whole lattice finer or coarser.
+- In both: **Alt-click** (or **Delete**) removes the picked point, or the picked node's
+  inner row and column (the mesh's edges stay); **Shift-click** recolours a point or node
+  with the foreground colour; the options bar's colour swatch recolours the picked one
+  live. Esc abandons a drag. Every drag, click or recolour is one undo step.
+- The layer keeps **both** its points and its mesh, so switching mode (options bar, or the
+  Properties panel) loses neither. The **Properties panel** lists every point with its
+  colour and spread, sets the mesh size, and can reset the mesh to match the points.
+- Points and nodes are stored relative to the layer's box, so the gradient moves, scales and
+  rotates with the layer. It is drawn as a picture of the blend (smaller while it is being
+  dragged, so the canvas keeps up); a vector PDF or SVG embeds it as a picture.
 
 Every other fill and adjustment layer (**Layer ▸ New fill layer** / **New adjustment
 layer**, or the Layers panel's half-circle button) opens its settings straight away, in a
@@ -2382,6 +2523,50 @@ ticks and numbers are kept with the document.
 *Artboards to print* — and **Print** prints every ticked artboard as many times as its
 number says, each numbered from *Start at*. *How many* is the open artboard's number. A
 design without artboards prints its run as before.
+
+## Focus Stack
+
+**File ▸ Focus Stack…** makes one picture that is sharp throughout out of several frames
+of the same subject focused at different depths — the way to get a whole product sharp
+when one exposure can't hold it. With two or more picture or pixel layers selected,
+**Edit ▸ Auto-Blend Layers…** opens it on those.
+
+- **Frames**: add up to 16 picture files (or drop them on the dialog), or start from the
+  selected layers. Files are sorted by name, as a camera numbers them; the arrows reorder.
+  The first frame becomes the bottom layer, the base.
+- **Auto-align the frames** (on): refocusing changes a lens's magnification a little, and
+  a tripod gets nudged, so each frame is scaled, turned and shifted onto the middle one.
+  Frames are first placed by the features they share, then corrected by comparing the
+  pictures themselves from small to large — which still works when two frames are sharp in
+  quite different places — to a fraction of a pixel. A frame that isn't the same picture is
+  left where it is, and named. Switch it off for a focusing rail or frames already aligned.
+- **Sharpness threshold** (0–100, 15 to start): how sharp a spot has to be to choose its
+  own frame. Clear detail takes the frame that is sharpest there; plain areas, where
+  nothing tells the frames apart, follow the detail near them rather than flickering
+  between frames on noise. **Lower** it and more pixels decide for themselves (at 0, every
+  one: the most detail, and speckle in plain areas); **raise** it and the choice is made in
+  broader, calmer regions (fewer halos, at the risk of fine detail between regions staying
+  soft). It is measured against the stack's own sharpest parts, so one setting suits a soft
+  stack and a crisp one.
+- **Detail radius**: the neighbourhood sharpness is judged over. Larger is steadier on noisy
+  frames; smaller follows fine edges more closely.
+- **Feather**: how softly one frame gives way to the next in the masks.
+- **Crop to the area every frame covers** (on): aligned frames don't quite cover each other
+  at the edges; this trims to what they all share.
+- **Hide the source layers**, when the frames were layers.
+
+The result lands on top of the label as a group called **Focus stack**: one pixel layer per
+frame, aligned, each with a **layer mask** — white where that frame is used. The group
+shows the finished, sharp picture, and nothing is flattened: to fix a halo round an edge or
+a ghost where something moved, paint on a mask (white to bring that frame in, black to let
+the layers beneath show). The masks are made so the stack of layers comes out as exactly
+the chosen blend; the bottom layer's mask is white throughout, so painting an upper mask
+black always shows something. The editor says which frames, if any, are the sharpest
+nowhere (their masks are black, and they can be deleted). One undo takes it all away.
+
+Frames are read at up to 4000 px a side (less for many frames, to keep within what a
+browser tab should hold) and the masks at up to 2048 px. It runs in the background and can
+be cancelled.
 
 ## Merge to Panorama
 

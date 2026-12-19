@@ -26,6 +26,7 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
   burn: "burn",
   sponge: "sponge",
   gradient: "gradient",
+  "freeform-gradient": "freeformGradient",
   "paint-bucket": "paintBucket",
   crop: "crop",
   slice: "slice",

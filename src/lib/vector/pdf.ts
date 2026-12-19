@@ -9,9 +9,13 @@
  * Opacity and blend modes are real: a group with either is a transparency
  * group, composited as a whole.
  */
-import type { VectorPath } from "../../types";
-import { isStraight, segments } from "../paths/bezier";
-import type { Mat, Scene, SceneCaps, SceneFont, SceneGroup, SceneImage, SceneNode, ScenePath, SceneText } from "./scene";
+import { dielineOps, dielineResources, pdfBox } from "../dieline/pdf";
+import { pdfPathOps } from "./pdfPath";
+import { pdfName } from "../export/pdfName";
+import type { PressMeta, UsedGlyphs } from "../pdfx/embed";
+import { embeddedFont, infoDictionary, pdfTextString, xmpPacket } from "../pdfx/embed";
+import type { PressFont } from "../pdfx/sfnt";
+import type { Mat, Scene, SceneCaps, SceneFont, SceneGroup, SceneImage, SceneInk, SceneNode, ScenePath, SceneText } from "./scene";
 import { applyMat, IDENTITY, invertMat, multiply, parseColor } from "./scene";
 
 /* -------------------------------------------------------------------------
@@ -119,12 +123,54 @@ export interface PdfImageData {
   alpha?: Uint8Array;
 }
 
+/** A picture as a press PDF holds it: its samples in the inks it prints in. */
+export interface PressPicture {
+  width: number;
+  height: number;
+  /** zlib-compressed samples: C M Y K, grey, or one ink's amount (255 is solid), by what was asked for. */
+  data: Uint8Array;
+  /** Its transparency (one byte a pixel, zlib-compressed) when it has any. */
+  alpha?: Uint8Array;
+}
+
+/**
+ * What turns the scenes into a file for a press (PDF/X-4, see lib/pdfx):
+ * colours as the output condition's process inks, spot inks as named
+ * separations, type in embedded fonts, and the file saying what it was made
+ * for. Without it the file is working-space RGB in the standard fonts.
+ */
+export interface PdfPress {
+  /** A working-space colour (0–1 each) as C M Y K for the output condition. */
+  cmyk: (r: number, g: number, b: number) => [number, number, number, number];
+  /** The embedded font type is set in. Null: none (a scene built for the press never asks for one it hasn't). */
+  font: (font: Pick<SceneFont, "family" | "weight" | "italic">) => PressFont | null;
+  /** Read a picture as process colour, as grey, or as the amount of one ink (its darkness). Null when it can't be read. */
+  picture: (href: string, as: "cmyk" | "gray" | "ink") => Promise<PressPicture | null>;
+  /** zlib, for the fonts and the profile. */
+  compress: (bytes: Uint8Array) => Promise<Uint8Array>;
+  /** The printing the file is made for, and its ICC profile (CMYK), which travels inside it. */
+  intent: { identifier: string; info: string; registered: boolean; profile: Uint8Array };
+  meta: PressMeta;
+}
+
 export interface VectorPdfOptions {
   /** Read a picture (a data: URL). `gray`: without its colour. Null when it can't be read: the picture is left out. */
   decode: (href: string, gray: boolean) => Promise<PdfImageData | null>;
   /** The working space's ICC profile (sRGB), so the file says what its colours are. */
   profile?: Uint8Array;
   title?: string;
+  /** Write for a press: see `PdfPress`. */
+  press?: PdfPress;
+}
+
+/** A PDF as it is about to be written: its objects (the first is number 1), and what its trailer points at. */
+export interface PdfDoc {
+  version: "1.4" | "1.6";
+  objects: { body: string; stream?: Uint8Array }[];
+  root: number;
+  info?: number;
+  /** 32 hex digits. */
+  id?: string;
 }
 
 /* -------------------------------------------------------------------------
@@ -152,29 +198,26 @@ const BLEND: Record<string, string> = {
   "soft-light": "SoftLight", difference: "Difference", exclusion: "Exclusion", hue: "Hue", saturation: "Saturation", color: "Color", luminosity: "Luminosity",
 };
 
-const pathOps = (path: VectorPath): string => {
-  const ops: string[] = [];
-  for (const sp of path.subpaths) {
-    if (sp.points.length === 0) continue;
-    ops.push(`${f(sp.points[0].x)} ${f(sp.points[0].y)} m`);
-    const all = segments(sp);
-    all.forEach((c, i) => {
-      // Closing the path draws the last straight side.
-      if (sp.closed && i === all.length - 1 && isStraight(c)) return;
-      if (isStraight(c)) ops.push(`${f(c[3].x)} ${f(c[3].y)} l`);
-      else ops.push(`${f(c[1].x)} ${f(c[1].y)} ${f(c[2].x)} ${f(c[2].y)} ${f(c[3].x)} ${f(c[3].y)} c`);
-    });
-    if (sp.closed) ops.push("h");
-  }
-  return ops.join(" ");
-};
+/** Overprint for stroke and fill, each as asked, in the mode that leaves the other plates alone where this one has no ink. */
+const overprintState = (stroke: boolean, fill: boolean) => `<< /Type /ExtGState /OP ${stroke} /op ${fill} /OPM 1 >>`;
+
+/** A colour's painting operators, for filling and for stroking. */
+interface PaintOps {
+  fill: string;
+  stroke: string;
+  /** 0–1. */
+  a: number;
+  overprint: boolean;
+}
 
 /**
- * A PDF of the scenes, a page each, every page the scene's own size.
- * Returned in pieces, ready for `new Blob(parts)`.
+ * The scenes as a PDF document, a page each, every page the scene's own
+ * size: its objects, ready to be checked (`lib/pdfx/conformance.ts`) and
+ * written (`pdfBytes`).
  */
-export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Promise<Uint8Array[]> => {
-  const objects: { body: string; stream?: Uint8Array }[] = [];
+export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): Promise<PdfDoc> => {
+  const { press } = opts;
+  const objects: PdfDoc["objects"] = [];
   /** A new object's number. Its content can be filled in later. */
   const add = (body = "", stream?: Uint8Array) => objects.push({ body, stream });
   const set = (id: number, body: string, stream?: Uint8Array) => (objects[id - 1] = { body, stream });
@@ -182,13 +225,16 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
   const catalogId = add();
   const pagesId = add();
   const resourcesId = add();
-  const profileId = opts.profile ? add(`<< /N 3 /Alternate /DeviceRGB /Length ${opts.profile.length} >>`, opts.profile) : 0;
+  const profileId = !press && opts.profile ? add(`<< /N 3 /Alternate /DeviceRGB /Length ${opts.profile.length} >>`, opts.profile) : 0;
   const rgbSpace = profileId ? `[/ICCBased ${profileId} 0 R]` : "/DeviceRGB";
+  const deviceSpace = press ? "/DeviceCMYK" : "/DeviceRGB";
 
   const fonts = new Map<string, { name: string; id: number }>();
+  const pressFonts = new Map<PressFont, { name: string; id: number; used: UsedGlyphs }>();
   const states = new Map<string, { name: string; body: string }>();
+  const inkSpaces = new Map<string, { name: string; body: string }>();
   const xobjects: { name: string; id: number }[] = [];
-  const images = new Map<string, { name: string; data: PdfImageData } | null>();
+  const images = new Map<string, { name: string; width: number; height: number } | null>();
 
   const fontRef = (base: string) => {
     let hit = fonts.get(base);
@@ -198,6 +244,15 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
     }
     return hit.name;
   };
+  const pressFontRef = (font: PressFont) => {
+    let hit = pressFonts.get(font);
+    if (!hit) {
+      // Written once every page is drawn: only then is it known which glyphs are used.
+      hit = { name: `F${pressFonts.size + 1}`, id: add(), used: new Map() };
+      pressFonts.set(font, hit);
+    }
+    return hit;
+  };
   const stateRef = (body: string) => {
     let hit = states.get(body);
     if (!hit) {
@@ -206,6 +261,25 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
     }
     return hit.name;
   };
+  /** A spot ink's colour space: a separation of its name, with the process colour that stands in for it. */
+  const inkSpace = (ink: SceneInk) => {
+    const key = ink.name.trim().toLowerCase();
+    let hit = inkSpaces.get(key);
+    if (!hit) {
+      // i18n-ignore: the registration colour's own name.
+      const all = key === "all";
+      const c = parseColor(ink.color) ?? { r: 0, g: 0, b: 0, a: 1 };
+      const alternate = all || !press ? [1, 1, 1, 1] : press.cmyk(c.r, c.g, c.b);
+      hit = {
+        name: `CS${inkSpaces.size + 1}`,
+        // i18n-ignore: PDF names.
+        body: `[/Separation ${all ? "/All" : pdfName(ink.name)} /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [${alternate.map(f).join(" ")}] /N 1 >>]`,
+      };
+      inkSpaces.set(key, hit);
+    }
+    return hit;
+  };
+
   const imageRef = async (href: string, gray: boolean) => {
     const key = `${gray ? "g" : "c"}|${href}`;
     if (!images.has(key)) {
@@ -221,18 +295,52 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
         );
         const name = `Im${xobjects.length + 1}`;
         xobjects.push({ name, id });
-        images.set(key, { name, data });
+        images.set(key, { name, width: data.width, height: data.height });
       }
     }
     return images.get(key) ?? null;
   };
 
-  /** A colour's operands, in grey where the label is. */
-  const rgb = (color: string, gray: boolean) => {
+  /** A picture for the press: process colour, grey (a design in greyscale), or a monotone in a spot ink. */
+  const pressImageRef = async (p: PdfPress, href: string, gray: boolean, ink: SceneInk | undefined) => {
+    const as = ink ? "ink" : gray ? "gray" : "cmyk";
+    const key = `${as}|${ink ? `${ink.name.trim().toLowerCase()}@${ink.tint}` : ""}|${href}`;
+    if (!images.has(key)) {
+      const data = await p.picture(href, as).catch(() => null);
+      if (!data) images.set(key, null);
+      else {
+        const size = `/Width ${data.width} /Height ${data.height} /BitsPerComponent 8`;
+        const mask = data.alpha ? add(`<< /Type /XObject /Subtype /Image ${size} /ColorSpace /DeviceGray /Filter /FlateDecode /Length ${data.alpha.length} >>`, data.alpha) : 0;
+        // A tint of the ink scales the picture's samples: the darkest is that much ink.
+        const space = ink ? `${inkSpace(ink).body}${ink.tint < 1 ? ` /Decode [0 ${f(ink.tint)}]` : ""}` : gray ? "/DeviceGray" : "/DeviceCMYK";
+        const id = add(`<< /Type /XObject /Subtype /Image ${size} /ColorSpace ${space} /Filter /FlateDecode${mask ? ` /SMask ${mask} 0 R` : ""} /Length ${data.data.length} >>`, data.data);
+        const name = `Im${xobjects.length + 1}`;
+        xobjects.push({ name, id });
+        images.set(key, { name, width: data.width, height: data.height });
+      }
+    }
+    return images.get(key) ?? null;
+  };
+
+  /**
+   * How a colour is painted: in the working space (grey where the label
+   * is), or — for a press — in its spot ink, in the process values given
+   * for it, in grey, or converted to the output condition's process inks.
+   */
+  const paint = (color: string, gray: boolean, ink?: SceneInk, cmyk?: readonly number[]): PaintOps => {
     const c = parseColor(color) ?? { r: 0, g: 0, b: 0, a: 1 };
-    if (!gray) return { ops: `${f(c.r)} ${f(c.g)} ${f(c.b)}`, a: c.a };
     const y = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
-    return { ops: `${f(y)} ${f(y)} ${f(y)}`, a: c.a };
+    if (!press) {
+      const ops = gray ? `${f(y)} ${f(y)} ${f(y)}` : `${f(c.r)} ${f(c.g)} ${f(c.b)}`;
+      return { fill: `${ops} rg`, stroke: `${ops} RG`, a: c.a, overprint: false };
+    }
+    if (ink) {
+      const space = inkSpace(ink).name;
+      return { fill: `/${space} cs ${f(ink.tint)} scn`, stroke: `/${space} CS ${f(ink.tint)} SCN`, a: c.a, overprint: ink.overprint };
+    }
+    if (gray && !cmyk) return { fill: `${f(y)} g`, stroke: `${f(y)} G`, a: c.a, overprint: false };
+    const ops = (cmyk ?? press.cmyk(c.r, c.g, c.b)).map(f).join(" ");
+    return { fill: `${ops} k`, stroke: `${ops} K`, a: c.a, overprint: false };
   };
 
   interface State {
@@ -243,67 +351,121 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
   }
 
   const drawPath = (node: ScenePath, st: State): string => {
-    const fill = node.fill?.kind === "solid" ? rgb(node.fill.color, st.gray) : null;
-    const stroke = node.stroke ? rgb(node.stroke.color, st.gray) : null;
+    const fill = node.fill?.kind === "solid" ? paint(node.fill.color, st.gray, node.fill.ink, node.fill.cmyk) : null;
+    const stroke = node.stroke ? paint(node.stroke.color, st.gray, node.stroke.ink) : null;
     if (!fill && !stroke) return "";
     const ops: string[] = ["q"];
     if ((fill && fill.a < 1) || (stroke && stroke.a < 1)) ops.push(`/${stateRef(`<< /ca ${f(fill?.a ?? 1)} /CA ${f(stroke?.a ?? 1)} >>`)} gs`);
-    if (fill) ops.push(`${fill.ops} rg`);
+    if (fill?.overprint || stroke?.overprint) ops.push(`/${stateRef(overprintState(!!stroke?.overprint, !!fill?.overprint))} gs`);
+    if (fill) ops.push(fill.fill);
     if (stroke && node.stroke) {
-      ops.push(`${stroke.ops} RG ${f(node.stroke.width)} w ${node.stroke.cap === "round" ? 1 : 0} J ${node.stroke.join === "round" ? 1 : 0} j`);
+      ops.push(`${stroke.stroke} ${f(node.stroke.width)} w ${node.stroke.cap === "round" ? 1 : 0} J ${node.stroke.join === "round" ? 1 : 0} j`);
       if (node.stroke.dash) ops.push(`[${node.stroke.dash.map(f).join(" ")}] 0 d`);
     }
-    ops.push(pathOps(node.path));
+    ops.push(pdfPathOps(node.path));
     ops.push(fill && stroke ? (node.evenOdd ? "B*" : "B") : fill ? (node.evenOdd ? "f*" : "f") : "S");
     ops.push("Q");
     return ops.join("\n");
   };
 
+  /** Where a line starts, by the text's anchor and the line's width. */
+  const lineStart = (anchor: SceneText["anchor"], at: number, width: number) => (anchor === "start" ? at : anchor === "middle" ? at - width / 2 : at - width);
+
   const drawText = (node: SceneText, st: State): string => {
-    const base = standardFont(node.font) ?? "Helvetica";
-    const colour = rgb(node.color, st.gray);
+    const colour = paint(node.color, st.gray, node.ink);
     const size = node.font.size;
     const ops: string[] = ["q"];
     if (colour.a < 1) ops.push(`/${stateRef(`<< /ca ${f(colour.a)} /CA ${f(colour.a)} >>`)} gs`);
-    ops.push(`${colour.ops} rg`, "BT", `/${fontRef(base)} ${f(size)} Tf`);
-    if (node.font.letterSpacing) ops.push(`${f(node.font.letterSpacing)} Tc`);
+    if (colour.overprint) ops.push(`/${stateRef(overprintState(false, true))} gs`);
     const rules: string[] = [];
+    const rule = (x: number, y: number, width: number) => rules.push(`${f(x)} ${f(y)} ${f(width)} ${f(size * 0.06)} re f`);
+    const decorate = (x: number, y: number, width: number) => {
+      if (node.font.underline) rule(x, y + size * 0.09, width);
+      if (node.font.strike) rule(x, y - size * 0.3, width);
+    };
+    const embedded = press ? press.font(node.font) : null;
+    if (press) {
+      // Never the standard fonts: a press file carries every font it uses.
+      if (!embedded) return "";
+      const entry = pressFontRef(embedded);
+      ops.push(colour.fill, "BT", `/${entry.name} ${f(size)} Tf`);
+      const spacing = node.font.letterSpacing;
+      for (const line of node.lines) {
+        const chars = [...line.text];
+        const glyphs = chars.map((ch) => {
+          const glyph = embedded.glyphOf(ch.codePointAt(0) as number);
+          if (!entry.used.has(glyph)) entry.used.set(glyph, ch);
+          return glyph;
+        });
+        if (glyphs.length === 0) continue;
+        const natural = (glyphs.reduce((sum, g) => sum + embedded.advanceOf(g), 0) / embedded.unitsPerEm) * size;
+        let width = natural + spacing * glyphs.length;
+        let tracking = spacing;
+        let gap = 0;
+        const spaces = chars.filter((ch) => ch === " ").length;
+        if (line.width !== undefined && line.width > 0) {
+          if (line.justify && spaces > 0) gap = (line.width - width) / spaces;
+          else {
+            // The browser kerns, a little; spread over the line, the difference ends it exactly where it ended on screen.
+            const fitted = (line.width - natural) / glyphs.length;
+            if (Math.abs(fitted - spacing) <= size * 0.03) tracking = fitted;
+          }
+          width = line.width;
+        }
+        const x = lineStart(node.anchor, line.x, width);
+        const code = (g: number) => g.toString(16).toUpperCase().padStart(4, "0");
+        let shown = "<";
+        chars.forEach((ch, i) => {
+          shown += code(glyphs[i]);
+          // A justified line's extra room goes after its spaces.
+          if (gap && ch === " " && i < chars.length - 1) shown += `> ${f((-gap / size) * 1000)} <`;
+        });
+        // The page runs downwards; type is turned the right way up where it is set.
+        ops.push(`${f(tracking)} Tc 1 0 0 -1 ${f(x)} ${f(line.y)} Tm [${shown}>] TJ`);
+        decorate(x, line.y, width);
+      }
+      ops.push("ET", ...rules, "Q");
+      return ops.join("\n");
+    }
+    const base = standardFont(node.font) ?? "Helvetica";
+    ops.push(colour.fill, "BT", `/${fontRef(base)} ${f(size)} Tf`);
+    if (node.font.letterSpacing) ops.push(`${f(node.font.letterSpacing)} Tc`);
     for (const line of node.lines) {
       const width = line.width ?? helveticaWidth(line.text, size, node.font.letterSpacing);
-      const x = node.anchor === "start" ? line.x : node.anchor === "middle" ? line.x - width / 2 : line.x - width;
+      const x = lineStart(node.anchor, line.x, width);
       // The page runs downwards; type is turned the right way up where it is set.
       ops.push(`1 0 0 -1 ${f(x)} ${f(line.y)} Tm ${pdfText(line.text)} Tj`);
-      const rule = (dy: number) => rules.push(`${f(x)} ${f(line.y + dy)} ${f(width)} ${f(size * 0.06)} re f`);
-      if (node.font.underline) rule(size * 0.09);
-      if (node.font.strike) rule(-size * 0.3);
+      decorate(x, line.y, width);
     }
     ops.push("ET", ...rules, "Q");
     return ops.join("\n");
   };
 
   const drawImage = async (node: SceneImage, st: State): Promise<string> => {
-    const picture = await imageRef(node.href, st.gray);
+    const picture = press ? await pressImageRef(press, node.href, st.gray, node.ink) : await imageRef(node.href, st.gray);
     if (!picture) return "";
     let { x, y, width, height } = node;
     let clip = "";
-    if (node.fit !== "fill" && picture.data.width > 0 && picture.data.height > 0) {
-      const sx = node.width / picture.data.width;
-      const sy = node.height / picture.data.height;
+    if (node.fit !== "fill" && picture.width > 0 && picture.height > 0) {
+      const sx = node.width / picture.width;
+      const sy = node.height / picture.height;
       const s = node.fit === "contain" ? Math.min(sx, sy) : Math.max(sx, sy);
-      width = picture.data.width * s;
-      height = picture.data.height * s;
+      width = picture.width * s;
+      height = picture.height * s;
       x = node.x + (node.width - width) / 2;
       y = node.y + (node.height - height) / 2;
       if (node.fit === "cover") clip = `${f(node.x)} ${f(node.y)} ${f(node.width)} ${f(node.height)} re W n\n`;
     }
-    return `q\n${clip}${f(width)} 0 0 ${f(-height)} ${f(x)} ${f(y + height)} cm /${picture.name} Do\nQ`;
+    // An ink that overprints leaves the other plates as they are under the picture.
+    const over = press && node.ink?.overprint ? `/${stateRef(overprintState(true, true))} gs\n` : "";
+    return `q\n${clip}${over}${f(width)} 0 0 ${f(-height)} ${f(x)} ${f(y + height)} cm /${picture.name} Do\nQ`;
   };
 
   const drawGroup = async (g: SceneGroup, st: State): Promise<string> => {
     const inner: State = { ...st, ctm: g.matrix ? multiply(st.ctm, g.matrix) : st.ctm, gray: st.gray || !!g.gray };
     const ops: string[] = ["q"];
     if (g.matrix) ops.push(`${g.matrix.map(f).join(" ")} cm`);
-    if (g.clip) ops.push(`${pathOps(g.clip.path)} ${g.clip.evenOdd ? "W*" : "W"} n`);
+    if (g.clip) ops.push(`${pdfPathOps(g.clip.path)} ${g.clip.evenOdd ? "W*" : "W"} n`);
     const parts: string[] = [];
     for (const child of g.children) {
       const drawn = await draw(child, inner);
@@ -321,7 +483,7 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
       const stream = ascii(body);
       const id = add(
         `<< /Type /XObject /Subtype /Form /BBox [${f(Math.min(...xs))} ${f(Math.min(...ys))} ${f(Math.max(...xs))} ${f(Math.max(...ys))}] ` +
-          `/Group << /S /Transparency /CS /DeviceRGB /I true >> /Resources ${resourcesId} 0 R /Length ${stream.length} >>`,
+          `/Group << /S /Transparency /CS ${deviceSpace} /I true >> /Resources ${resourcesId} 0 R /Length ${stream.length} >>`,
         stream
       );
       const name = `Fm${xobjects.length + 1}`;
@@ -348,31 +510,63 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
     }
   };
 
+  // Every page shares the resources: one separation per dieline name in the whole file.
+  const dielines = dielineResources(scenes.flatMap((scene) => scene.dielines ?? []));
+
   const pageIds: number[] = [];
   for (const scene of scenes) {
     const w = scene.width * PT_PER_MM;
     const h = scene.height * PT_PER_MM;
     const body = await draw(scene.root, { ctm: IDENTITY, gray: false, page: { width: scene.width, height: scene.height } });
-    const stream = ascii(`${f(PT_PER_MM)} 0 0 ${f(-PT_PER_MM)} 0 ${f(h)} cm\n${body}\n`);
+    // The dielines last, over everything and outside every group: each a stroke in its own separation.
+    const cut = scene.dielines?.length ? dielineOps(scene.dielines, dielines) : "";
+    const stream = ascii(`${f(PT_PER_MM)} 0 0 ${f(-PT_PER_MM)} 0 ${f(h)} cm\n${body}\n${cut ? `${cut}\n` : ""}`);
     const contentId = add(`<< /Length ${stream.length} >>`, stream);
+    // A press page always says where it is trimmed: the whole page, when nothing says otherwise.
+    const trim = scene.trim ?? (press ? { x: 0, y: 0, width: scene.width, height: scene.height } : undefined);
+    const boxes = `${scene.bleed ? ` /BleedBox ${pdfBox(scene.bleed, scene.height)}` : ""}${trim ? ` /TrimBox ${pdfBox(trim, scene.height)}` : ""}`;
     pageIds.push(
       add(
-        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${f(w)} ${f(h)}] /Resources ${resourcesId} 0 R /Contents ${contentId} 0 R` +
-          ` /Group << /S /Transparency /CS /DeviceRGB >> >>`
+        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${f(w)} ${f(h)}]${boxes} /Resources ${resourcesId} 0 R /Contents ${contentId} 0 R` +
+          ` /Group << /S /Transparency /CS ${deviceSpace} >> >>`
       )
     );
   }
 
+  if (press) for (const [font, entry] of pressFonts) set(entry.id, await embeddedFont(font, entry.used, add, press.compress));
+
   const dict = (entries: string[]) => (entries.length ? `<< ${entries.join(" ")} >>` : "<< >>");
+  const spaces = [...dielines.colorSpaces, ...[...inkSpaces.values()].map((v) => `/${v.name} ${v.body}`)];
   set(
     resourcesId,
-    `<< /Font ${dict([...fonts.values()].map((v) => `/${v.name} ${v.id} 0 R`))} /XObject ${dict(xobjects.map((v) => `/${v.name} ${v.id} 0 R`))} ` +
-      `/ExtGState ${dict([...states.values()].map((v) => `/${v.name} ${v.body}`))} >>`
+    `<< /Font ${dict([...[...fonts.values()], ...[...pressFonts.values()]].map((v) => `/${v.name} ${v.id} 0 R`))} /XObject ${dict(xobjects.map((v) => `/${v.name} ${v.id} 0 R`))} ` +
+      `/ExtGState ${dict([...[...states.values()].map((v) => `/${v.name} ${v.body}`), ...dielines.states])}` +
+      `${spaces.length ? ` /ColorSpace ${dict(spaces)}` : ""} >>`
   );
   set(pagesId, `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`);
+
+  if (press) {
+    const { intent, meta } = press;
+    const icc = await press.compress(intent.profile);
+    const iccId = add(`<< /N 4 /Alternate /DeviceCMYK /Filter /FlateDecode /Length ${icc.length} >>`, icc);
+    const xmp = xmpPacket(meta);
+    const xmpId = add(`<< /Type /Metadata /Subtype /XML /Length ${xmp.length} >>`, xmp);
+    const infoId = add(infoDictionary(meta));
+    set(
+      catalogId,
+      `<< /Type /Catalog /Pages ${pagesId} 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier ${pdfTextString(intent.identifier)} ` +
+        `/Info ${pdfTextString(intent.info)}${intent.registered ? " /RegistryName (http://www.color.org)" : ""} /DestOutputProfile ${iccId} 0 R >>] /Metadata ${xmpId} 0 R >>`
+    );
+    return { version: "1.6", objects, root: catalogId, info: infoId, id: meta.id.toUpperCase() };
+  }
+
   const intent = profileId ? ` /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB IEC61966-2.1) /DestOutputProfile ${profileId} 0 R >>]` : "";
   set(catalogId, `<< /Type /Catalog /Pages ${pagesId} 0 R${intent} >>`);
+  return { version: "1.4", objects, root: catalogId };
+};
 
+/** A document's bytes, in pieces ready for `new Blob(parts)`: its objects, the table of where each is, and the trailer. */
+export const pdfBytes = (doc: PdfDoc): Uint8Array[] => {
   const parts: Uint8Array[] = [];
   const offsets: number[] = [];
   let length = 0;
@@ -381,9 +575,9 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
     parts.push(p);
     length += p.length;
   };
-  push("%PDF-1.4\n");
+  push(`%PDF-${doc.version}\n`);
   push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
-  objects.forEach((object, i) => {
+  doc.objects.forEach((object, i) => {
     offsets[i + 1] = length;
     push(`${i + 1} 0 obj\n${object.body}\n`);
     if (object.stream) {
@@ -393,10 +587,16 @@ export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Prom
     }
     push("endobj\n");
   });
-  const count = objects.length + 1;
+  const count = doc.objects.length + 1;
   const xref = length;
   push(`xref\n0 ${count}\n0000000000 65535 f \n`);
   for (let id = 1; id < count; id += 1) push(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);
-  push(`trailer\n<< /Size ${count} /Root ${catalogId} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  push(`trailer\n<< /Size ${count} /Root ${doc.root} 0 R${doc.info ? ` /Info ${doc.info} 0 R` : ""}${doc.id ? ` /ID [<${doc.id}> <${doc.id}>]` : ""} >>\nstartxref\n${xref}\n%%EOF\n`);
   return parts;
 };
+
+/**
+ * A PDF of the scenes, a page each, every page the scene's own size.
+ * Returned in pieces, ready for `new Blob(parts)`.
+ */
+export const scenesToPdf = async (scenes: Scene[], opts: VectorPdfOptions): Promise<Uint8Array[]> => pdfBytes(await scenesToPdfDoc(scenes, opts));

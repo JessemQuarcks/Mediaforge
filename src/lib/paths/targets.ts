@@ -14,7 +14,7 @@
  * Fractions map to the label through the layer's rotation, flips and
  * distortion, so the path is edited exactly where it is drawn.
  */
-import type { DesignPath, LabelDesign, LabelElement, ShapeElement, TextElement, VectorPath } from "../../types";
+import type { DesignPath, Dieline, LabelDesign, LabelElement, ShapeElement, TextElement, VectorPath } from "../../types";
 import type { Pt } from "./bezier";
 import { EMPTY_PATH, mapPath, parsePathD, pathBounds } from "./bezier";
 import { shapePath } from "../shapes";
@@ -167,6 +167,8 @@ export interface PathEntry {
   name: string;
   kind: "work" | "saved" | "shape" | "vmask" | "type";
   path: VectorPath;
+  /** Set on a saved path that is a dieline: where the label is cut. */
+  dieline?: Dieline;
 }
 
 export const pathEntries = (design: LabelDesign, selected: LabelElement | null): PathEntry[] => {
@@ -184,7 +186,7 @@ export const pathEntries = (design: LabelDesign, selected: LabelElement | null):
     if (path) entries.push({ target: { kind: "vmask", id: selected.id }, name: tr("paths.targets.nameVectorMask", { name: selected.name }), kind: "vmask", path });
   }
   for (const p of designPaths(design)) {
-    entries.push({ target: { kind: "design", id: p.id }, name: p.name, kind: p.work ? "work" : "saved", path: p.path });
+    entries.push({ target: { kind: "design", id: p.id }, name: p.name, kind: p.work ? "work" : "saved", path: p.path, ...(p.dieline && !p.work ? { dieline: p.dieline } : {}) });
   }
   return entries;
 };

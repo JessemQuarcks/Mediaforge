@@ -22,6 +22,8 @@ export type ToolId =
   | "burn"
   | "sponge"
   | "gradient"
+  /** Freeform gradient: colour points or a mesh of colour nodes, as an editable fill layer (see lib/freeform). */
+  | "freeform-gradient"
   | "paint-bucket"
   | "remove"
   | "crop"
@@ -240,6 +242,12 @@ export const TOOLS: ToolDef[] = [
     get hint() { return tr("tools.gradientHint"); },
   },
   {
+    id: "freeform-gradient",
+    get label() { return tr("tools.freeformGradient"); },
+    shortcut: "G",
+    get hint() { return tr("tools.freeformGradientHint"); },
+  },
+  {
     id: "paint-bucket",
     get label() { return tr("tools.paintBucket"); },
     shortcut: "G",
@@ -321,7 +329,7 @@ export const TOOL_FAMILIES: ToolFamily[] = [
   { id: "heal", get label() { return tr("tools.healingTools"); }, tools: ["spot-heal", "remove"] },
   { id: "toning", get label() { return tr("tools.toningTools"); }, tools: ["dodge", "burn", "sponge"] },
   // Its id is the Paint Bucket's own, so a key set for the bucket still picks the slot.
-  { id: "paint-bucket", get label() { return tr("tools.fillTools"); }, tools: ["gradient", "paint-bucket"] },
+  { id: "paint-bucket", get label() { return tr("tools.fillTools"); }, tools: ["gradient", "paint-bucket", "freeform-gradient"] },
   // Its id is the Crop tool's own, so a key set for Crop still picks the slot.
   { id: "crop", get label() { return tr("tools.cropAndSliceTools"); }, tools: ["crop", "slice"] },
   { id: "annotate", get label() { return tr("tools.measureCountAndNoteTools"); }, tools: ["measure", "count", "note"] },

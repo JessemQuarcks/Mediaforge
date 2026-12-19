@@ -23,9 +23,13 @@ import { ancestorChain, isEffectivelyVisible } from "../layers";
 import { cssBlendMode, needsBackdrop } from "../layerStyle";
 import { isMaskSrc } from "../masks";
 import { formatNumber } from "../numbering";
-import { mapPath, parsePathD } from "../paths/bezier";
+import { mapPath, parsePathD, translatePath } from "../paths/bezier";
 import { mergeComponents } from "../paths/boolean";
 import { isSimpleRegion } from "../paths/region";
+import { cropDesign } from "../crop/canvasCrop";
+import { findInk, overprints, spotsOf, tintOf } from "../spots/inks";
+import type { Box, DielineStroke } from "../dieline/model";
+import { bleedBox, clipBox, dielineStrokes, trimBox } from "../dieline/model";
 import { dashFor, isOpenShape, isPathShape, shapePath } from "../shapes";
 import { contentDesign, findSource } from "../smartObjects";
 import { MM_PER_PT, isPathText, pathTextContent, pathTextLayout } from "../textLayout";
@@ -66,13 +70,30 @@ export interface GradientStopPaint {
   opacity: number;
 }
 
+/**
+ * A spot ink something prints in (see lib/spots): a format that has named
+ * colorants writes the ink itself; any other shows `color` as it is.
+ */
+export interface SceneInk {
+  /** The separation's name. "All" is the registration colour: every plate. */
+  name: string;
+  /** The solid ink as the screen shows it (#rrggbb): what stands in for it where there is no such plate. */
+  color: string;
+  /** 0–1. */
+  tint: number;
+  /** Lies over what is beneath instead of knocking it out. */
+  overprint: boolean;
+}
+
 export type Paint =
-  | { kind: "solid"; color: string }
+  /** `ink`: printed in that spot ink. `cmyk`: these exact process values (0–1 each), where the format is written in process colour. */
+  | { kind: "solid"; color: string; ink?: SceneInk; cmyk?: [number, number, number, number] }
   /** Linear: from (x1, y1) to (x2, y2). Radial: centred on (x1, y1), reaching (x2, y2). In the node's own units. */
   | { kind: "linear" | "radial"; stops: GradientStopPaint[]; x1: number; y1: number; x2: number; y2: number };
 
 export interface Stroke {
   color: string;
+  ink?: SceneInk;
   width: number;
   dash?: number[];
   cap: "butt" | "round";
@@ -122,6 +143,7 @@ export interface SceneText {
   type: "text";
   font: SceneFont;
   color: string;
+  ink?: SceneInk;
   anchor: "start" | "middle" | "end";
   lines: SceneLine[];
 }
@@ -148,6 +170,8 @@ export interface SceneImage {
   width: number;
   height: number;
   fit: "fill" | "contain" | "cover";
+  /** Printed as a monotone in this ink: the picture's darkness is the ink. */
+  ink?: SceneInk;
 }
 
 export interface SceneGroup {
@@ -197,6 +221,8 @@ export interface SceneReport {
   raster: { name: string; reason: RasterReason }[];
   /** Layers that could not be drawn at all (no rasteriser here). */
   dropped: string[];
+  /** Layers in a spot ink that are written in process colour all the same (a picture of a layer has no plates). Unset: none. */
+  spotLost?: { name: string; ink: string }[];
 }
 
 export interface Scene {
@@ -208,6 +234,16 @@ export interface Scene {
   /** The design's uploaded fonts its type uses, to travel with the file. */
   fonts: CustomFont[];
   report: SceneReport;
+  /**
+   * Where the page is cut: paths over everything else, in the page's own
+   * millimetres, each written as a stroke in a spot colour of its name.
+   * No part of `root`: nothing that clips, fades or greys the artwork
+   * touches them.
+   */
+  dielines?: DielineStroke[];
+  /** The box the dielines cut the page down to, and that box with its bleed (both within the page). */
+  trim?: Box;
+  bleed?: Box;
 }
 
 /** What the format being written can hold; anything it can't is embedded as a picture. */
@@ -239,6 +275,16 @@ export interface SceneOptions {
   inline?: (src: string) => Promise<string>;
   /** Break a text layer into its lines. Unset: measured in the page where there is one. */
   lines?: (el: TextElement | Extract<LabelElement, { type: "number" }>, text: string) => TextLine[];
+  /** Leave the design's dielines out (layers exported on their own, or an export that was asked not to carry them). */
+  noDielines?: boolean;
+  /**
+   * The part of the label's plane the scene shows, mm from the label's
+   * top-left corner — the label and its bleed, which reaches past its edges.
+   * The scene is that size; what hangs over the label's edge shows in it, the
+   * paper colour fills it, and the label's rounded corners cut nothing
+   * (the die does that). Unset: the label itself.
+   */
+  region?: Box;
 }
 
 /* -------------------------------------------------------------------------
@@ -315,14 +361,44 @@ interface Context {
   fonts: Set<CustomFont>;
   /** Smart object sources being drawn around this stack. */
   chain: string[];
+  /** The rasteriser for this stack: at the top it draws the scene's whole region, bleed and all. */
+  rasterize: SceneOptions["rasterize"];
 }
 
-const solid = (color: string): Paint => ({ kind: "solid", color });
+/** The inks a layer's parts print in. */
+interface LayerInks {
+  layer?: SceneInk;
+  fill?: SceneInk;
+  stroke?: SceneInk;
+}
 
-const strokeOf = (style: string, width: number, color: string, round = false): Stroke => {
+const NO_INKS: LayerInks = {};
+
+const inksOfLayer = (el: LabelElement, design: Pick<LabelDesign, "spotInks">): LayerInks => {
+  const spots = spotsOf(el);
+  if (!spots.length) return NO_INKS;
+  const out: LayerInks = {};
+  for (const a of spots) {
+    const ink = findInk(design, a.inkId);
+    if (ink) out[a.part] = { name: ink.name.trim(), color: ink.color, tint: tintOf(a) / 100, overprint: overprints(ink) };
+  }
+  return out;
+};
+
+/** A layer in a spot ink is being written as a picture, or as something that carries no ink: said in the report. */
+const loseInks = (el: LabelElement, ctx: Context) => {
+  const inks = inksOfLayer(el, ctx.design);
+  const names = [...new Set([inks.layer, inks.fill, inks.stroke].flatMap((i) => (i ? [i.name] : [])))];
+  if (names.length) (ctx.report.spotLost ??= []).push(...names.map((ink) => ({ name: el.name, ink })));
+};
+
+const solid = (color: string, ink?: SceneInk): Paint => ({ kind: "solid", color, ...(ink ? { ink } : {}) });
+
+const strokeOf = (style: string, width: number, color: string, round = false, ink?: SceneInk): Stroke => {
   const dash = dashFor(style, width);
   return {
     color,
+    ...(ink ? { ink } : {}),
     width,
     ...(dash ? { dash: dash.split(" ").map(Number) } : {}),
     cap: style === "dotted" || round ? "round" : "butt",
@@ -331,38 +407,42 @@ const strokeOf = (style: string, width: number, color: string, round = false): S
 };
 
 /** A box with a CSS border: the fill to the box's edge, the border inside it. */
-const boxNodes = (width: number, height: number, fill: string | undefined, border: { style: string; width: number; color: string; radius: number }): SceneNode[] => {
+const boxNodes = (width: number, height: number, fill: string | undefined, border: { style: string; width: number; color: string; radius: number }, inks: LayerInks = NO_INKS): SceneNode[] => {
+  const fillInk = inks.fill ?? inks.layer;
+  const strokeInk = inks.stroke ?? inks.layer;
   const stroked = border.style !== "none" && border.width > 0;
   const bw = stroked ? Math.min(border.width, width / 2, height / 2) : 0;
   const out: SceneNode[] = [];
   const filled = paints(fill);
   if (!stroked) {
-    if (filled) out.push(rectNode(0, 0, width, height, border.radius, { fill: solid(fill as string) }));
+    if (filled) out.push(rectNode(0, 0, width, height, border.radius, { fill: solid(fill as string, fillInk) }));
     return out;
   }
   const ring = (inset: number, w: number, withFill: boolean): ScenePath =>
     rectNode(inset, inset, width - inset * 2, height - inset * 2, Math.max(0, border.radius - inset), {
-      ...(withFill && filled ? { fill: solid(fill as string) } : {}),
-      stroke: strokeOf(border.style, w, border.color),
+      ...(withFill && filled ? { fill: solid(fill as string, fillInk) } : {}),
+      stroke: strokeOf(border.style, w, border.color, false, strokeInk),
     });
   if (border.style === "double" && bw >= 0.3) {
     // Two lines, each a third of the width, as a browser draws it.
-    if (filled) out.push(rectNode(0, 0, width, height, border.radius, { fill: solid(fill as string) }));
+    if (filled) out.push(rectNode(0, 0, width, height, border.radius, { fill: solid(fill as string, fillInk) }));
     out.push(ring(bw / 6, bw / 3, false), ring((bw * 5) / 6, bw / 3, false));
     return out;
   }
   // Dashes show the fill between them: it is laid under the border whole.
   if (filled && (border.style === "dashed" || border.style === "dotted")) {
-    out.push(rectNode(0, 0, width, height, border.radius, { fill: solid(fill as string) }), ring(bw / 2, bw, false));
+    out.push(rectNode(0, 0, width, height, border.radius, { fill: solid(fill as string, fillInk) }), ring(bw / 2, bw, false));
     return out;
   }
   out.push(ring(bw / 2, bw, true));
   return out;
 };
 
-const shapeNodes = (el: ShapeElement): SceneNode[] | null => {
+const shapeNodes = (el: ShapeElement, inks: LayerInks = NO_INKS): SceneNode[] | null => {
   const kind = el.shape ?? "rectangle";
-  if (!isPathShape(el)) return boxNodes(el.width, el.height, el.fill, el.border);
+  if (!isPathShape(el)) return boxNodes(el.width, el.height, el.fill, el.border, inks);
+  const fillInk = inks.fill ?? inks.layer;
+  const strokeInk = inks.stroke ?? inks.layer;
   const stroked = el.border.style !== "none" && el.border.width > 0;
   const filled = paints(el.fill);
   if (kind === "path") {
@@ -375,11 +455,11 @@ const shapeNodes = (el: ShapeElement): SceneNode[] | null => {
       if (!area) return null;
       const outlineIsArea = isSimpleRegion(local) && local.subpaths.every((sp) => sp.closed);
       // One closed component: the fill and the stroke are one path.
-      if (outlineIsArea && stroked) return [{ type: "path", path: area, evenOdd: true, fill: solid(el.fill), stroke: strokeOf(el.border.style, el.border.width, el.border.color) }];
-      out.push({ type: "path", path: area, evenOdd: true, fill: solid(el.fill) });
+      if (outlineIsArea && stroked) return [{ type: "path", path: area, evenOdd: true, fill: solid(el.fill, fillInk), stroke: strokeOf(el.border.style, el.border.width, el.border.color, false, strokeInk) }];
+      out.push({ type: "path", path: area, evenOdd: true, fill: solid(el.fill, fillInk) });
     }
     if (stroked || (allOpen && !filled)) {
-      out.push({ type: "path", path: local, stroke: stroked ? strokeOf(el.border.style, el.border.width, el.border.color) : strokeOf("solid", 0.3, "#000000") });
+      out.push({ type: "path", path: local, stroke: stroked ? strokeOf(el.border.style, el.border.width, el.border.color, false, strokeInk) : strokeOf("solid", 0.3, "#000000") });
     }
     return out;
   }
@@ -387,8 +467,8 @@ const shapeNodes = (el: ShapeElement): SceneNode[] | null => {
   const width = stroked ? el.border.width : open ? 0.5 : 0;
   const d = shapePath(kind, el.width, el.height, { inset: width / 2, sides: el.sides, innerRadius: el.innerRadius, cornerRadius: el.border.radius });
   const node: ScenePath = { type: "path", path: parsePathD(d) };
-  if (!open && filled) node.fill = solid(el.fill);
-  if (width > 0) node.stroke = strokeOf(stroked ? el.border.style : "solid", width, stroked ? el.border.color : filled ? el.fill : "#000000", open);
+  if (!open && filled) node.fill = solid(el.fill, fillInk);
+  if (width > 0) node.stroke = strokeOf(stroked ? el.border.style : "solid", width, stroked ? el.border.color : filled ? el.fill : "#000000", open, stroked ? strokeInk : filled ? fillInk : undefined);
   if (kind === "ellipse") {
     node.primitive = { kind: "ellipse", cx: el.width / 2, cy: el.height / 2, rx: Math.max(0.005, el.width / 2 - width / 2), ry: Math.max(0.005, el.height / 2 - width / 2) };
   }
@@ -413,7 +493,7 @@ const ANCHORS = { left: "start", center: "middle", right: "end", justify: "start
 
 const textOf = (el: LabelElement, number: number): string => (el.type === "text" ? el.text : el.type === "number" ? formatNumber(number, el) : "");
 
-const textNodes = (el: TextElement | Extract<LabelElement, { type: "number" }>, ctx: Context): SceneNode[] => {
+const textNodes = (el: TextElement | Extract<LabelElement, { type: "number" }>, ctx: Context, ink?: SceneInk): SceneNode[] => {
   const font = fontOf(el);
   const color = el.typography.color;
   if (isPathText(el)) {
@@ -434,10 +514,10 @@ const textNodes = (el: TextElement | Extract<LabelElement, { type: "number" }>, 
       ...(line.width > 0 ? { width: r4(line.width) } : {}),
       ...(justify && !line.last && line.width > 0 ? { justify: true } : {}),
     }));
-  return lines.length ? [{ type: "text", font, color, anchor, lines }] : [];
+  return lines.length ? [{ type: "text", font, color, ...(ink ? { ink } : {}), anchor, lines }] : [];
 };
 
-const barcodeNodes = (el: BarcodeElement, ctx: Context): SceneNode[] => {
+const barcodeNodes = (el: BarcodeElement, ctx: Context, ink?: SceneInk): SceneNode[] => {
   const view = barcodeView(el, barcodeValue(el, ctx.design.elements, ctx.opts.number));
   // A code that can't be made never reaches paper as a wrong or half-drawn one.
   if (!view.ok) return [];
@@ -456,9 +536,10 @@ const barcodeNodes = (el: BarcodeElement, ctx: Context): SceneNode[] => {
       // Everything is in whole modules, stretched over the layer's box.
       matrix: [el.width / layout.width, 0, 0, el.height / layout.height, 0, 0],
       children: [
-        { ...rectNode(layout.area.x, layout.area.y, layout.area.w, layout.area.h, 0, { fill: solid("#ffffff") }), crisp: true },
-        { type: "path", path: bars, fill: solid("#000000"), crisp: true },
-        ...layout.texts.map((t): SceneText => ({ type: "text", font: { ...font, size: t.size }, color: "#000000", anchor: t.anchor, lines: [{ text: t.text, x: t.x, y: t.y }] })),
+        // The quiet zone is paper: an ink that overprints leaves what is beneath to show there.
+        ...(ink?.overprint ? [] : [{ ...rectNode(layout.area.x, layout.area.y, layout.area.w, layout.area.h, 0, { fill: solid("#ffffff") }), crisp: true }]),
+        { type: "path", path: bars, fill: solid(ink ? ink.color : "#000000", ink), crisp: true },
+        ...layout.texts.map((t): SceneText => ({ type: "text", font: { ...font, size: t.size }, color: ink ? ink.color : "#000000", ...(ink ? { ink } : {}), anchor: t.anchor, lines: [{ text: t.text, x: t.x, y: t.y }] })),
       ],
     },
   ];
@@ -466,13 +547,13 @@ const barcodeNodes = (el: BarcodeElement, ctx: Context): SceneNode[] => {
 
 const inlined = async (src: string, ctx: Context) => (ctx.opts.inline && !src.startsWith("data:") ? ctx.opts.inline(src) : src);
 
-const imageNodes = async (el: ImageElement, ctx: Context): Promise<SceneNode[]> => {
+const imageNodes = async (el: ImageElement, ctx: Context, ink?: SceneInk): Promise<SceneNode[]> => {
   // An image with no source is a layout slot: it never reaches the file.
   if (!el.src) return [];
   const frame = fullFrame(el);
   const fx = frame.x - el.x;
   const fy = frame.y - el.y;
-  const picture: SceneImage = { type: "image", href: await inlined(el.src, ctx), x: fx, y: fy, width: frame.width, height: frame.height, fit: el.fit };
+  const picture: SceneImage = { type: "image", href: await inlined(el.src, ctx), x: fx, y: fy, width: frame.width, height: frame.height, fit: el.fit, ...(ink ? { ink } : {}) };
   const flipped = el.flipX || el.flipY;
   const masks = maskParts(el, { x: fx, y: fy, width: frame.width, height: frame.height });
   const inner: SceneNode =
@@ -503,9 +584,11 @@ const maskParts = (el: LabelElement, frame: { x: number; y: number; width: numbe
   return out;
 };
 
-const fillNodes = (el: AdjustmentElement, ctx: Context): SceneNode[] | null => {
+const fillNodes = (el: AdjustmentElement, ctx: Context, ink?: SceneInk): SceneNode[] | null => {
   const a = el.adjustment;
-  if (a.kind === "solidColor") return [rectNode(0, 0, el.width, el.height, 0, { fill: solid(a.color) })];
+  if (a.kind === "solidColor") return [rectNode(0, 0, el.width, el.height, 0, { fill: solid(a.color, ink) })];
+  // Anything else a fill paints has colours of its own: the ink is not carried.
+  if (ink) loseInks(el, ctx);
   if (a.kind === "gradientFill" && (a.style === "linear" || a.style === "radial") && ctx.caps.gradients) {
     const span = gradientFillSpan(a, el.width, el.height);
     const stops = sortedStops(a.reverse ? reverseGradient(a.gradient) : a.gradient).map((s) => ({ offset: Math.min(1, Math.max(0, s.offset)), color: s.color, opacity: (s.opacity ?? 100) / 100 }));
@@ -546,12 +629,20 @@ const rasterReason = (el: LabelElement, ctx: Context): RasterReason | null => {
   if (el.type === "adjustment") {
     const a = el.adjustment;
     if (a.kind === "patternFill") return "pattern";
+    // Blended point by point: only a picture holds it.
+    if (a.kind === "freeformGradient") return "gradient";
     if (a.kind === "gradientFill" && !(ctx.caps.gradients && (a.style === "linear" || a.style === "radial"))) return "gradient";
   }
   if (!ctx.caps.masks && el.mask?.enabled && isMaskSrc(el.mask.src)) return "mask";
   if (el.vectorMask?.enabled && !isSimpleRegion(el.vectorMask.path) && !mergeComponents(el.vectorMask.path)) return "mask";
   if (el.type === "shape" && el.shape === "path" && paints(el.fill) && el.path && !isSimpleRegion(el.path) && !mergeComponents(el.path)) return "mask";
   if (!ctx.caps.cssColors && coloursOf(el).some((c) => !parseColor(c))) return "color";
+  if (el.type === "barcode" && ctx.caps.text) {
+    // The digits under a code are type like any other: where they can't be set, the layer is a picture.
+    const view = barcodeView(el, barcodeValue(el, ctx.design.elements, ctx.opts.number));
+    const font: SceneFont = { family: BARCODE_FONT, size: 1, weight: 400, italic: false, underline: false, strike: false, letterSpacing: 0, smallCaps: false };
+    if (view.ok && view.layout.texts.some((t) => !ctx.caps.text?.(font, t.text, false))) return "font";
+  }
   if (el.type === "text" || el.type === "number") {
     if (isPathText(el)) return ctx.caps.textOnPath ? null : "textOnPath";
     if (ctx.caps.text && !ctx.caps.text(fontOf(el), pathTextContent(textOf(el, ctx.opts.number), el.typography), el.typography.align === "justify")) return "font";
@@ -566,13 +657,14 @@ const rasterLayer = async (el: LabelElement, alone: LabelElement[], reason: Rast
   // The blend mode composites with the layers beneath: it goes on the picture, not into it.
   const plain = alone.map((e) => (e === el && e.layerStyle?.blendMode ? ({ ...e, layerStyle: { ...e.layerStyle, blendMode: undefined } } as LabelElement) : e));
   const solo: LabelDesign = { ...ctx.design, background: "transparent", border: { ...NO_BORDER }, elements: plain.map((e) => ({ ...e, groupId: undefined })), groups: [] };
-  const picture = ctx.opts.rasterize ? await ctx.opts.rasterize(solo, ctx.opts.number, true) : null;
+  const picture = ctx.rasterize ? await ctx.rasterize(solo, ctx.opts.number, true) : null;
   if (!picture) {
-    if (!ctx.opts.rasterize) ctx.report.dropped.push(el.name);
+    if (!ctx.rasterize) ctx.report.dropped.push(el.name);
     // Drawn, and nothing there: an empty layer, not a failure.
     return null;
   }
   ctx.report.raster.push({ name: el.name, reason });
+  loseInks(el, ctx);
   return { type: "group", role: "layer", layerType: el.type, name: el.name, ...(blendOf(el) ? { blend: blendOf(el) } : {}), children: [{ type: "image", fit: "fill", ...picture }] };
 };
 
@@ -586,13 +678,14 @@ const vectorLayer = async (el: LabelElement, ctx: Context): Promise<SceneNode | 
   const matrix = layerMatrix(el) ?? IDENTITY;
   let children: SceneNode[] | null;
   let clip: SceneGroup["clip"];
+  const inks = inksOfLayer(el, ctx.design);
   switch (el.type) {
     case "shape":
-      children = shapeNodes(el);
+      children = shapeNodes(el, inks);
       break;
     case "text":
     case "number": {
-      children = textNodes(el, ctx);
+      children = textNodes(el, ctx, inks.layer);
       usesFont(el, ctx);
       // Paragraph type is cut off at its box, where it runs past it.
       const text = children.find((n): n is SceneText => n.type === "text");
@@ -600,22 +693,25 @@ const vectorLayer = async (el: LabelElement, ctx: Context): Promise<SceneNode | 
       break;
     }
     case "barcode":
-      children = barcodeNodes(el, ctx);
+      children = barcodeNodes(el, ctx, inks.layer);
       break;
     case "image":
-      children = await imageNodes(el, ctx);
+      children = await imageNodes(el, ctx, inks.layer);
       break;
     case "raster":
-      children = el.src ? [{ type: "image", href: el.src, x: 0, y: 0, width: el.width, height: el.height, fit: "fill" }] : [];
+      children = el.src ? [{ type: "image", href: el.src, x: 0, y: 0, width: el.width, height: el.height, fit: "fill", ...(inks.layer ? { ink: inks.layer } : {}) }] : [];
       break;
     case "adjustment":
-      children = fillNodes(el, ctx);
+      children = fillNodes(el, ctx, inks.layer);
       break;
     case "smart": {
       const source = findSource(ctx.design.smartObjects, el.sourceId);
       if (!source || ctx.chain.includes(source.id)) return null;
+      // Its contents are layers of their own, in their own colours.
+      loseInks(el, ctx);
       const content = contentDesign(source, ctx.design);
-      const inner = await stack(content, { ...ctx, design: content, chain: [...ctx.chain, source.id] });
+      // Inside, pictures are drawn on the contents' own canvas.
+      const inner = await stack(content, { ...ctx, design: content, chain: [...ctx.chain, source.id], rasterize: ctx.opts.rasterize });
       children = [{ type: "group", matrix: [el.width / source.width, 0, 0, el.height / source.height, 0, 0], clip: { path: rectPath(0, 0, source.width, source.height) }, children: inner }];
       break;
     }
@@ -657,8 +753,9 @@ const stack = async (design: LabelDesign, ctx: Context): Promise<SceneNode[]> =>
   const placed: { node: SceneNode; groupId?: string }[] = [];
   if (flat >= 0) {
     const under = els.slice(0, flat + 1);
-    const picture = ctx.opts.rasterize ? await ctx.opts.rasterize({ ...design, border: { ...NO_BORDER }, elements: under }, ctx.opts.number, false) : null;
+    const picture = ctx.rasterize ? await ctx.rasterize({ ...design, border: { ...NO_BORDER }, elements: under }, ctx.opts.number, false) : null;
     for (const e of under.filter(shown)) {
+      loseInks(e, { ...ctx, design });
       if (!picture) ctx.report.dropped.push(e.name);
       else ctx.report.raster.push({ name: e.name, reason: adjusts(e) ? "adjustment" : needsBackdrop(e.layerStyle) ? "blending" : "adjustment" });
     }
@@ -700,39 +797,67 @@ const stack = async (design: LabelDesign, ctx: Context): Promise<SceneNode[]> =>
 export const buildScene = async (design: LabelDesign, opts: SceneOptions): Promise<Scene> => {
   const report: SceneReport = { vector: 0, raster: [], dropped: [] };
   const fonts = new Set<CustomFont>();
-  const ctx: Context = { design, opts, caps: opts.caps ?? SVG_CAPS, report, fonts, chain: [] };
+  const region = opts.region;
+  const whole = opts.rasterize;
+  // Over a region, a picture is drawn on a canvas of that region, and put back where it belongs on the label.
+  const rasterize: SceneOptions["rasterize"] =
+    whole && region
+      ? async (d, n, transparent) => {
+          const picture = await whole(cropDesign(d, { box: region, angle: 0, pivot: { x: 0, y: 0 } }), n, transparent);
+          return picture && { ...picture, x: picture.x + region.x, y: picture.y + region.y };
+        }
+      : whole;
+  const ctx: Context = { design, opts, caps: opts.caps ?? SVG_CAPS, report, fonts, chain: [], rasterize };
   const children: SceneNode[] = [];
   const radius = design.border.radius;
+  const area = region ?? { x: 0, y: 0, width: design.width, height: design.height };
   if (paints(design.background)) {
-    children.push({ type: "group", name: tr("common.background"), part: "background", children: [rectNode(0, 0, design.width, design.height, 0, { fill: solid(design.background) })] });
+    children.push({ type: "group", name: tr("common.background"), part: "background", children: [rectNode(area.x, area.y, area.width, area.height, 0, { fill: solid(design.background) })] });
   }
   children.push(...(await stack(design, ctx)));
   if (design.border.style !== "none" && design.border.width > 0) {
     children.push({ type: "group", name: tr("properties.border"), part: "border", children: boxNodes(design.width, design.height, undefined, design.border) });
   }
+  const dielines = opts.noDielines ? [] : dielineStrokes(design);
+  const trim = dielines.length ? trimBox(design) : null;
+  const bleed = dielines.length ? bleedBox(design) : null;
+  // On the scene: the region's corner is its origin.
+  const shift = (box: Box): Box => ({ ...box, x: box.x - area.x, y: box.y - area.y });
+  const trimmed = trim && clipBox(shift(trim), area.width, area.height);
+  const bled = bleed && clipBox(shift(bleed), area.width, area.height);
   return {
     name: design.name,
-    width: design.width,
-    height: design.height,
+    width: area.width,
+    height: area.height,
     root: {
       type: "group",
-      // The label's rounded corners cut everything on it.
-      ...(radius > 0 ? { clip: { path: rectPath(0, 0, design.width, design.height, radius) } } : {}),
+      ...(region
+        ? // Everything in the region shows, and nothing past it.
+          { matrix: [1, 0, 0, 1, -region.x, -region.y] as Mat, clip: { path: rectPath(region.x, region.y, region.width, region.height) } }
+        : // The label's rounded corners cut everything on it.
+          radius > 0
+          ? { clip: { path: rectPath(0, 0, design.width, design.height, radius) } }
+          : {}),
       ...(design.colorMode?.model === "grayscale" ? { gray: true } : {}),
       children,
     },
     fonts: [...fonts],
     report,
+    ...(dielines.length ? { dielines: region ? dielines.map((d) => ({ ...d, path: translatePath(d.path, -region.x, -region.y) })) : dielines } : {}),
+    ...(trimmed ? { trim: trimmed } : {}),
+    ...(bled ? { bleed: bled } : {}),
   };
 };
 
 /** The part of a scene inside a rectangle (mm), as a scene of that size: layers exported on their own, trimmed to what they draw. */
-export const cropScene = (scene: Scene, x: number, y: number, width: number, height: number): Scene => ({
-  ...scene,
-  width,
-  height,
-  root: { type: "group", matrix: [1, 0, 0, 1, -x, -y], children: [scene.root] },
-});
+export const cropScene = (scene: Scene, x: number, y: number, width: number, height: number): Scene => {
+  // A piece of the label is artwork alone: where the whole label is cut says nothing about it.
+  const { dielines: _dielines, trim: _trim, bleed: _bleed, ...rest } = scene;
+  void _dielines;
+  void _trim;
+  void _bleed;
+  return { ...rest, width, height, root: { type: "group", matrix: [1, 0, 0, 1, -x, -y], children: [scene.root] } };
+};
 
 /**
  * The box (mm on the label) these layers draw in: their outlines as
@@ -784,9 +909,14 @@ export const pageScene = (name: string, width: number, height: number, placed: {
     })),
   },
   fonts: [...new Set(placed.flatMap((p) => p.scene.fonts))],
+  // Every label's cut, where the label lies on the sheet.
+  ...(placed.some((p) => p.scene.dielines?.length)
+    ? { dielines: placed.flatMap(({ scene, x, y }) => (scene.dielines ?? []).map((d) => ({ ...d, path: translatePath(d.path, x, y) }))) }
+    : {}),
   report: {
     vector: placed.reduce((n, p) => n + p.scene.report.vector, 0),
     raster: placed.flatMap((p) => p.scene.report.raster),
     dropped: placed.flatMap((p) => p.scene.report.dropped),
+    ...(placed.some((p) => p.scene.report.spotLost?.length) ? { spotLost: placed.flatMap((p) => p.scene.report.spotLost ?? []) } : {}),
   },
 });

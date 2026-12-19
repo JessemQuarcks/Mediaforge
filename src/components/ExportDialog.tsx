@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "./Dialogs";
 import { Button, NumberInput, Select, Slider, Toggle } from "./controls";
 import { hasAnnotations } from "../lib/annotations/model";
+import { dielineSeparations } from "../lib/dieline/model";
 import { PAGE_MARGIN, PAPERS, activeData } from "../lib/printData";
 import { MAX_COPIES, artboardName } from "../lib/artboards";
 import { INTENT_LABELS } from "../lib/color/condition";
@@ -11,6 +12,8 @@ import {
   artboardChoices,
   artboardExportNames,
   artboardParts,
+  dielineCapable,
+  exportsPdfX,
   takesArtboards,
   DPI_PRESETS,
   EXPORT_SETTINGS_KEY,
@@ -43,6 +46,29 @@ import type { Estimate, ExportProgress } from "../lib/export/render";
 import { ExportError, clearSamples, estimateExport, isAbort, runArtboardExport, runExport, saveBlob, supportsWebp } from "../lib/export/render";
 import { tr, trRich } from "../i18n";
 import { usedInksOf } from "../lib/spots/inks";
+import type { PrintCondition } from "../lib/color/condition";
+import type { ProofSettings } from "../lib/color/proof";
+import { requestLocalFonts } from "../lib/pdfx/fonts";
+import { hasErrors } from "../lib/pdfx/preflight";
+import type { PdfxMarks, PdfxSettings } from "../lib/pdfx/settings";
+import { MAX_MARK_OFFSET, MAX_PRESS_BLEED } from "../lib/pdfx/settings";
+
+/** The print conditions there are, the one in use, and how another is chosen or loaded: the dialog's own way into View ▸ Proof Setup. */
+export interface ExportColour {
+  conditions: PrintCondition[];
+  condition: PrintCondition;
+  settings: ProofSettings;
+  onChoose: (id: string) => void;
+  /** Load an ICC profile and choose it. Resolves to what went wrong, or null. */
+  onLoad: (file: File) => Promise<string | null>;
+}
+
+const MARKS: { key: keyof PdfxMarks; label: () => string }[] = [
+  { key: "crop", label: () => tr("exportDialog.cropMarks") },
+  { key: "bleed", label: () => tr("exportDialog.bleedMarks") },
+  { key: "registration", label: () => tr("exportDialog.registrationMarks") },
+  { key: "colorBars", label: () => tr("exportDialog.colourBars") },
+];
 
 
 const loadSettings = (): ExportSettings => {
@@ -99,7 +125,9 @@ type EstimateState =
   | { status: "failed"; message: string };
 
 /** Why a layer of a vector export is a picture, in a few words. */
-const reasonText = (reason: RasterReason, pdf: boolean): string => {
+const reasonText = (reason: RasterReason, pdf: boolean, press = false): string => {
+  // A press file embeds its fonts: what stops type there is the font file, not a list of standard fonts.
+  if (reason === "font" && press) return tr("exportDialog.reasonFontPress");
   switch (reason) {
     case "warp":
       return tr("exportDialog.reasonWarp");
@@ -139,13 +167,16 @@ const reasonText = (reason: RasterReason, pdf: boolean): string => {
  * encoded with these very settings, and the preview is that picture.
  */
 const ExportDialog = ({
-  job,
+  job: opened,
   onClose,
   notify,
   initialSource,
   onArtboardOutput,
+  colour,
 }: {
   job: ExportJob;
+  /** The print conditions, live: the profile a PDF/X-4 is made for is chosen here as well as in Proof Setup. */
+  colour?: ExportColour;
   /** An artboard was ticked, unticked or given another count: kept with the document, for next time and for printing. */
   onArtboardOutput?: (id: string, output: { include: boolean; copies: number }) => void;
   onClose: () => void;
@@ -153,6 +184,8 @@ const ExportDialog = ({
   /** What to export, when the dialog is opened for one thing (Export slices…); otherwise what was used last. */
   initialSource?: ExportSource;
 }) => {
+  // The job as it was when the dialog opened, with the print condition as it is now.
+  const job = useMemo<ExportJob>(() => (colour ? { ...opened, color: { condition: colour.condition, settings: colour.settings } } : opened), [opened, colour?.condition, colour?.settings]); // eslint-disable-line react-hooks/exhaustive-deps -- only the condition and its settings matter
   const selected = selectionKind(job);
   const sliceCount = job.design.slices?.length ?? 0;
   const [settings, setSettings] = useState<ExportSettings>(() => {
@@ -180,11 +213,15 @@ const ExportDialog = ({
   const { format, source, dpi, quality, transparent } = settings;
   // The CMYK print condition a PDF can be converted to, if Proof Setup has one chosen; and whether this export is.
   const press = job.color?.condition.space === "cmyk" ? job.color : null;
-  const process = exportsCmyk(job, settings);
+  /** PDF/X-4: vectors for a press. It decides its own colour, so the plainer PDF choices give way to it. */
+  const pressFile = exportsPdfX(settings);
+  const pdfx = settings.pdfx;
+  const patchPdfx = (next: Partial<PdfxSettings>) => patch({ pdfx: { ...pdfx, ...next } });
+  const process = !pressFile && exportsCmyk(job, settings);
   /** Separated into plates: a page or a picture for each. An SVG is never plates. */
-  const separated = !!press && settings.separations && format !== "svg";
+  const separated = !pressFile && !!press && settings.separations && format !== "svg";
   /** Written as vectors: shapes, paths and type as what they are. */
-  const vector = exportsVector(job, settings);
+  const vector = pressFile || exportsVector(job, settings);
   const paper = paperOf(settings);
 
   /* ---------- several artboards ---------- */
@@ -216,8 +253,12 @@ const ExportDialog = ({
   const title = exportTitle(job);
   // The spot inks the export carries: those its designs' layers print in, one per name.
   const spotInks = useMemo(() => usedInksOf(multi ? parts.map((p) => p.artboard) : [job.design]), [multi, parts, job.design]);
+  const cutNames = useMemo(() => dielineSeparations(multi ? parts.map((p) => p.artboard) : [job.design]).map((d) => d.name.trim()), [multi, parts, job.design]);
+  /** Whether this export can carry the dielines, and whether it does. */
+  const cutCapable = dielineCapable(job, settings);
+  const cut = cutCapable && settings.dieline && cutNames.length > 0;
   // i18n-ignore: the plates' own names, as the files and the PDF call them.
-  const plateNames = ["Cyan", "Magenta", "Yellow", "Black", ...spotInks.map((ink) => ink.name.trim())];
+  const plateNames = ["Cyan", "Magenta", "Yellow", "Black", ...spotInks.map((ink) => ink.name.trim()), ...(cut ? cutNames : [])];
   const images = (multi ? partSizes.reduce((sum, s) => sum + (s?.pages ?? 1), 0) : (size?.pages ?? 1)) * (separated ? plateNames.length : 1);
   const names = multi
     ? artboardExportNames(job.design.name, parts, partSizes.map((s) => s?.pages ?? 1), format)
@@ -226,6 +267,10 @@ const ExportDialog = ({
   /* ---------- the estimate ---------- */
 
   const [estimate, setEstimate] = useState<EstimateState>({ status: "working" });
+  /** Bumped when something the estimate reads has changed outside the settings (this computer's fonts became readable). */
+  const [again, setAgain] = useState(0);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const profileFile = useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = useState<ExportProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const previewUrl = useRef<string | null>(null);
@@ -262,7 +307,7 @@ const ExportDialog = ({
       abort.abort();
       window.clearTimeout(timer);
     };
-  }, [shown, settings, blocked, showPreview]);
+  }, [shown, settings, blocked, showPreview, again]);
 
   const exportAbort = useRef<AbortController | null>(null);
   useEffect(
@@ -310,6 +355,10 @@ const ExportDialog = ({
   /* ---------- what is shown ---------- */
 
   const done = estimate.status === "done" && !blocked ? estimate.estimate : null;
+  /** What the preflight of a PDF/X-4 found; errors keep the file from being written. */
+  const findings = pressFile ? (done?.press?.findings ?? []) : [];
+  const preflightStops = pressFile && hasErrors(findings);
+  const cmykConditions = (colour?.conditions ?? []).filter((c) => c.space === "cmyk");
   const pixelWidth = done?.width ?? size?.width ?? 0;
   const pixelHeight = done?.height ?? size?.height ?? 0;
   const mmPerPx = 25.4 / dpi;
@@ -526,7 +575,84 @@ const ExportDialog = ({
             </p>
           </div>
 
-          {format === "pdf" && press && (
+          {format === "pdf" && (source === "composite" || source === "sheet") && (
+            <div className="flex flex-col gap-1">
+              <Toggle label={tr("exportDialog.pdfx4ForThePress")} checked={pdfx.enabled} onChange={(next) => patchPdfx({ enabled: next })} />
+              <p className="text-[11px] leading-snug text-[var(--text-faint)]">
+                {pdfx.enabled ? tr("exportDialog.vectorsAndTypeStayColoursBecome") : tr("exportDialog.aFileAPrinterCanTakeAs")}
+              </p>
+            </div>
+          )}
+          {pressFile && (
+            <div role="group" aria-label={tr("exportDialog.pdfx4")} className="flex flex-col gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
+              <div className="flex flex-col gap-1">
+                {cmykConditions.length > 0 && colour ? (
+                  <Select
+                    label={tr("exportDialog.outputProfile")}
+                    value={cmykConditions.some((c) => c.id === colour.condition.id) ? colour.condition.id : ""}
+                    options={[
+                      ...(cmykConditions.some((c) => c.id === colour.condition.id) ? [] : [{ label: tr("exportDialog.chooseAProfile"), value: "" }]),
+                      ...cmykConditions.map((c) => ({ label: c.profile ? c.name : tr("exportDialog.nameModel", { name: c.name }), value: c.id })),
+                    ]}
+                    onChange={(id) => id && colour.onChoose(id)}
+                  />
+                ) : (
+                  <span className="text-[11px] text-[var(--text-dim)]">
+                    {tr("exportDialog.outputProfile")}: {press ? press.condition.name : tr("exportDialog.noneChooseOneInProofSetup")}
+                  </span>
+                )}
+                {colour && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={profileFile}
+                      type="file"
+                      accept=".icc,.icm,application/vnd.iccprofile"
+                      aria-label={tr("exportDialog.iccProfileFile")}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) void colour.onLoad(file).then(setProfileError);
+                      }}
+                    />
+                    <Button onClick={() => profileFile.current?.click()}>{tr("exportDialog.loadIccProfile")}</Button>
+                    <span className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("exportDialog.theProfileIsEmbeddedAsThe")}</span>
+                  </div>
+                )}
+                {profileError && (
+                  <p role="alert" className="text-[11px] leading-snug text-[var(--danger)]">
+                    {profileError}
+                  </p>
+                )}
+              </div>
+              {source === "sheet" ? (
+                <p className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("exportDialog.aSheetIsTrimmedAtThePaper")}</p>
+              ) : (
+                <>
+                  <div className="flex flex-col gap-1">
+                    {done?.press?.fromDieline ? (
+                      <span className="text-[11px] text-[var(--text-dim)]">{tr("exportDialog.bleedFromTheDieline", { bleed: done.press.bleed })}</span>
+                    ) : (
+                      <NumberInput label={tr("exportDialog.bleed")} suffix="mm" value={pdfx.bleed} min={0} max={MAX_PRESS_BLEED} step={0.5} allowMin onChange={(bleed) => patchPdfx({ bleed })} />
+                    )}
+                    <p className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("exportDialog.whatHangsOverTheLabelsEdge")}</p>
+                  </div>
+                  <div role="group" aria-label={tr("exportDialog.printersMarks")} className="flex flex-col gap-1">
+                    <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("exportDialog.printersMarks")}</span>
+                    {MARKS.map((m) => (
+                      <Toggle key={m.key} label={m.label()} checked={pdfx.marks[m.key]} onChange={(next) => patchPdfx({ marks: { ...pdfx.marks, [m.key]: next } })} />
+                    ))}
+                    <NumberInput label={tr("exportDialog.markOffset")} suffix="mm" value={pdfx.markOffset} min={0} max={MAX_MARK_OFFSET} step={0.5} allowMin onChange={(markOffset) => patchPdfx({ markOffset })} />
+                  </div>
+                </>
+              )}
+              <div className="flex flex-col gap-1">
+                <Toggle label={tr("exportDialog.blackAsBlackInkOnly")} checked={pdfx.pureBlack} onChange={(next) => patchPdfx({ pureBlack: next })} />
+                <p className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("exportDialog.pureBlackPrintsInOneInk")}</p>
+              </div>
+            </div>
+          )}
+          {format === "pdf" && press && !pressFile && (
             <div className="flex flex-col gap-1">
               <Select
                 label={tr("common.colour")}
@@ -551,7 +677,7 @@ const ExportDialog = ({
               )}
             </div>
           )}
-          {format === "pdf" && !process && !separated && vectorSource(job, settings) && (
+          {format === "pdf" && !pressFile && !process && !separated && vectorSource(job, settings) && (
             <div className="flex flex-col gap-1">
               <Toggle label={tr("exportDialog.vectors")} checked={settings.vector} onChange={(next) => patch({ vector: next })} />
               <p className="text-[11px] leading-snug text-[var(--text-faint)]">
@@ -561,7 +687,7 @@ const ExportDialog = ({
               </p>
             </div>
           )}
-          {press && format !== "svg" && (
+          {press && format !== "svg" && !pressFile && (
             <div className="flex flex-col gap-1">
               <Toggle label={tr("exportDialog.separations")} checked={settings.separations} onChange={(next) => patch({ separations: next })} />
               <p className="text-[11px] leading-snug text-[var(--text-faint)]">
@@ -581,6 +707,24 @@ const ExportDialog = ({
               )}
             </div>
           )}
+          {cutNames.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <Toggle label={tr("exportDialog.includeDieline")} checked={cut} onChange={(next) => patch({ dieline: next })} />
+              <p className="text-[11px] leading-snug text-[var(--text-faint)]">
+                {!cutCapable
+                  ? source === "selection" || source === "slices"
+                    ? tr("exportDialog.aPieceOfTheLabelIsArtwork")
+                    : tr("exportDialog.aPictureCantHoldACutLine")
+                  : !cut
+                    ? tr("exportDialog.theFileIsArtworkOnlyNoCut")
+                    : separated
+                      ? tr("exportDialog.thePlateNamesIsWhereTheLabel", { names: cutNames.join(", ") })
+                      : format === "svg"
+                        ? tr("exportDialog.aLayerNamedNamesOverTheArtwork", { names: cutNames.join(", ") })
+                        : tr("exportDialog.aPathInTheSpotColourNames", { names: cutNames.join(", ") })}
+              </p>
+            </div>
+          )}
           {hasAnnotations(job.design) && (
             <div className="flex flex-col gap-1">
               <Toggle
@@ -595,7 +739,7 @@ const ExportDialog = ({
               </p>
             </div>
           )}
-          {format !== "svg" && <div className="flex flex-col gap-1">
+          {format !== "svg" && !pressFile && <div className="flex flex-col gap-1">
             <Toggle label={tr("exportDialog.embedColourProfile")} checked={settings.profile} onChange={(next) => patch({ profile: next })} />
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
               {!settings.profile
@@ -607,7 +751,7 @@ const ExportDialog = ({
                   : tr("exportDialog.theFileCarriesWorkingspacenameTheEditors", { workingSpaceName: WORKING_SPACE_NAME })}
             </p>
           </div>}
-          {format === "svg" ? null : hasAlpha(format) ? (
+          {format === "svg" || pressFile ? null : hasAlpha(format) ? (
             <Toggle label={tr("exportDialog.keepTransparency")} checked={transparent} onChange={(next) => patch({ transparent: next })} />
           ) : (
             <p className="text-[11px] leading-snug text-[var(--text-faint)]">
@@ -690,13 +834,43 @@ const ExportDialog = ({
                 <ul className="mt-0.5 max-h-24 overflow-auto">
                   {[...new Map(done.vector.raster.map((r) => [`${r.name}|${r.reason}`, r])).values()].map((r) => (
                     <li key={`${r.name}|${r.reason}`}>
-                      <span className="text-[var(--text)]">{r.name}</span> <span className="text-[var(--text-faint)]">— {reasonText(r.reason, format === "pdf")}</span>
+                      <span className="text-[var(--text)]">{r.name}</span> <span className="text-[var(--text-faint)]">— {reasonText(r.reason, format === "pdf", pressFile)}</span>
                     </li>
                   ))}
                 </ul>
               )}
               {done.vector.dropped.length > 0 && (
                 <p className="text-[var(--danger)]">{tr("exportDialog.thisBrowserCouldNotDrawThese", { value: [...new Set(done.vector.dropped)].join(", ") })}</p>
+              )}
+            </div>
+          )}
+          {pressFile && done?.press && (
+            <div className="flex flex-col gap-1 text-[11px] leading-snug" data-testid="export-preflight">
+              <p className="text-[var(--text-dim)]">
+                <span className="font-medium text-[var(--text)]">{tr("exportDialog.preflight")}</span>
+                {done.press.page && (
+                  <span> · {tr("exportDialog.pageWidthHeightMmBleed", { width: round(done.press.page.width, 1), height: round(done.press.page.height, 1), bleed: done.press.bleed })}</span>
+                )}
+              </p>
+              <ul aria-label={tr("exportDialog.preflight")} className="flex max-h-32 flex-col gap-0.5 overflow-auto">
+                {findings.length === 0 && <li className="text-[var(--text-dim)]">{tr("exportDialog.nothingToReport")}</li>}
+                {findings.map((finding, i) => (
+                  <li key={`${finding.code}:${i}`} data-severity={finding.severity} className={finding.severity === "error" ? "font-medium text-[var(--danger)]" : finding.severity === "warning" ? "text-[var(--text)]" : "text-[var(--text-faint)]"}>
+                    <span aria-hidden="true">{finding.severity === "error" ? "✕ " : finding.severity === "warning" ? "⚠ " : "· "}</span>
+                    {finding.message}
+                  </li>
+                ))}
+              </ul>
+              {done.press.local === "prompt" && findings.some((f) => f.code === "font-ask") && (
+                <div>
+                  <Button
+                    onClick={() => {
+                      void requestLocalFonts().then(() => setAgain((n) => n + 1));
+                    }}
+                  >
+                    {tr("exportDialog.readThisComputersFontsNow")}
+                  </Button>
+                </div>
               )}
             </div>
           )}
@@ -717,7 +891,7 @@ const ExportDialog = ({
           </span>
         )}
         <Button onClick={cancel}>{tr("common.cancel")}</Button>
-        <Button variant="primary" disabled={blocked || !!exporting || (estimate.status === "failed" && !problem)} onClick={() => void start()}>
+        <Button variant="primary" disabled={blocked || !!exporting || preflightStops || (estimate.status === "failed" && !problem)} onClick={() => void start()}>
           {exporting ? tr("exportDialog.exporting") : tr("common.export")}
         </Button>
       </div>

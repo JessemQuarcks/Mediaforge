@@ -138,7 +138,7 @@ const PathsPanel = ({
               role="option"
               aria-selected={isActive}
               aria-label={entry.name}
-              title={KIND_LABEL[entry.kind]}
+              title={entry.dieline ? tr("pathsPanel.dielineCutAlongAsName", { name: entry.dieline.name }) : KIND_LABEL[entry.kind]}
               tabIndex={0}
               onClick={() => onActivate(entry.target)}
               onKeyDown={(e) => {
@@ -190,6 +190,15 @@ const PathsPanel = ({
               ) : (
                 <span className={`min-w-0 flex-1 truncate text-[11.5px] ${entry.kind === "work" || entry.kind !== "saved" ? "italic" : ""}`}>
                   {entry.name}
+                </span>
+              )}
+              {entry.dieline && (
+                <span
+                  data-dieline-badge=""
+                  className="flex shrink-0 items-center gap-1 rounded-[4px] border border-[var(--border-strong)] px-1 text-[10px] leading-[15px] text-[var(--text-dim)]"
+                >
+                  <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: entry.dieline.color }} />
+                  {entry.dieline.name}
                 </span>
               )}
             </li>

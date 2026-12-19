@@ -33,7 +33,7 @@ export const sourceFromLayer = (el: LabelElement): PhotoSource | null =>
   isPhotoLayer(el) ? { kind: "layer", key: nextKey(), name: el.name, layerId: el.id, src: el.src } : null;
 
 /** A mask plane as an opaque grey PNG, as layer masks are stored. */
-const greyPng = (plane: { width: number; height: number; data: Uint8ClampedArray }, signal?: AbortSignal) => {
+export const greyPng = (plane: { width: number; height: number; data: Uint8ClampedArray }, signal?: AbortSignal) => {
   const rgba = new Uint8ClampedArray(plane.width * plane.height * 4);
   for (let i = 0; i < plane.data.length; i += 1) {
     rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = plane.data[i];

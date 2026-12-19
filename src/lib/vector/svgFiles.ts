@@ -8,6 +8,8 @@ import { createBlankDesign } from "../defaults";
 import { MAX_ELEMENTS, MAX_SIZE_MM } from "../storage";
 import { measurePointText } from "../textLayout";
 import { newId } from "../units";
+import { mapPath } from "../paths/bezier";
+import { normalizeDieline } from "../dieline/model";
 import type { SvgImport, SvgImportOptions, SvgImportReport } from "./importSvg";
 import { measureLines } from "./textLines";
 import { importSvg, placeImport } from "./importSvg";
@@ -54,6 +56,16 @@ export const designFrom = (imported: SvgImport, name: string): LabelDesign => {
     ...(imported.border ? { border: imported.border } : {}),
     elements: placeImport(imported, { width, height }),
     ...(imported.groups.length ? { groups: imported.groups } : {}),
+    // The cut it was exported with, scaled as the label is.
+    ...(imported.dielines?.length
+      ? {
+          paths: imported.dielines.map((p) => ({
+            ...p,
+            path: mapPath(p.path, (pt) => ({ x: pt.x * k, y: pt.y * k })),
+            ...(p.dieline ? { dieline: normalizeDieline({ ...p.dieline, width: p.dieline.width * k, bleed: (p.dieline.bleed ?? 0) * k }) ?? p.dieline } : {}),
+          })),
+        }
+      : {}),
   };
 };
 

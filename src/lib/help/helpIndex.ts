@@ -59,6 +59,7 @@ const topics = (): Topic[] => [
   { id: "serial", title: tr("help.topics.serialTitle"), body: tr("help.topics.serialBody"), keywords: tr("help.topics.serialKeywords") },
   { id: "csv", title: tr("help.topics.csvTitle"), body: tr("help.topics.csvBody"), keywords: tr("help.topics.csvKeywords") },
   { id: "panorama", title: tr("help.topics.panoramaTitle"), body: tr("help.topics.panoramaBody"), keywords: tr("help.topics.panoramaKeywords") },
+  { id: "focusStack", title: tr("help.topics.focusStackTitle"), body: tr("help.topics.focusStackBody"), keywords: tr("help.topics.focusStackKeywords") },
   { id: "artboards", title: tr("help.topics.artboardsTitle"), body: tr("help.topics.artboardsBody"), keywords: tr("help.topics.artboardsKeywords") },
   { id: "extensions", title: tr("help.topics.extensionsTitle"), body: tr("help.topics.extensionsBody"), keywords: tr("help.topics.extensionsKeywords") },
   { id: "collab", title: tr("help.topics.collabTitle"), body: tr("help.topics.collabBody"), keywords: tr("help.topics.collabKeywords") },

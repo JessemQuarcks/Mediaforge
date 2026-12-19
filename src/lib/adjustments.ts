@@ -26,6 +26,7 @@ import { clamp, FilterGraph, filterMarkup, hex, hexToRgb, LUMA } from "./filterG
 import { DEFAULT_PATTERN, gradientFillCss, gradientPreset, gradientSpanImage, lineToSpan, patternSvg, reverseGradient, sampleGradient } from "./gradients";
 import { PX_PER_MM } from "./units";
 import type { CSSProperties } from "react";
+import { defaultFreeform, freeformImage } from "./freeform/model";
 import { tr } from "../i18n";
 
 /* -------------------------------------------------------------------------
@@ -43,6 +44,7 @@ export const FILL_DEFS: AdjustmentDef[] = [
   { kind: "solidColor", get label() { return tr("adjustments.solidColor"); }, fill: true },
   { kind: "gradientFill", get label() { return tr("common.gradient"); }, fill: true },
   { kind: "patternFill", get label() { return tr("common.pattern"); }, fill: true },
+  { kind: "freeformGradient", get label() { return tr("adjustments.freeformGradient"); }, fill: true },
 ];
 
 /** In Photoshop's menu order, grouped the same way. */
@@ -179,6 +181,8 @@ export const createAdjustment = (kind: AdjustmentKind): Adjustment => {
       return { kind, gradient: gradientPreset("bw"), style: "linear", angle: 90, scale: 100, reverse: false };
     case "patternFill":
       return { kind, pattern: { ...DEFAULT_PATTERN } };
+    case "freeformGradient":
+      return defaultFreeform();
     case "brightnessContrast":
       return { kind, brightness: 0, contrast: 0, legacy: false };
     case "levels":
@@ -572,6 +576,7 @@ export const compileAdjustment = (fg: FilterGraph, src: string, adj: Adjustment)
     case "solidColor":
     case "gradientFill":
     case "patternFill":
+    case "freeformGradient":
       return src;
     case "brightnessContrast":
       if (adj.brightness === 0 && adj.contrast === 0) return src;
@@ -915,6 +920,9 @@ export const fillLayerStyle = (el: AdjustmentElement): CSSProperties | null => {
         backgroundImage: `url("${patternSvg(a.pattern, el.width, el.height, a.pattern.scale)}")`,
         backgroundSize: "100% 100%",
       };
+    case "freeformGradient":
+      // Drawn as a picture of the box; smaller while it is being dragged.
+      return { backgroundImage: `url("${freeformImage(a, el)}")`, backgroundSize: "100% 100%", backgroundRepeat: "no-repeat" };
     default:
       return null;
   }

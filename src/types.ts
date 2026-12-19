@@ -224,6 +224,27 @@ export interface DesignPath {
   /** The Work Path. At most one per design. */
   work?: boolean;
   path: VectorPath;
+  /** Set on a path that is a dieline (see lib/dieline): where the label is cut, not artwork. Never on the Work Path. */
+  dieline?: Dieline;
+}
+
+/**
+ * A dieline: a path the finisher cuts (or creases, or perforates) along.
+ * It is no part of the artwork — never drawn into the label's picture — and
+ * travels as a stroke in a spot colour of its own, by whose name the press
+ * or the cutter knows it ("CutContour"), overprinting what is beneath.
+ */
+export interface Dieline {
+  /** The separation's name, exactly as the press or cutter expects it: "CutContour", "Dieline", "KissCut"… */
+  name: string;
+  /** How it shows on screen and in a proof (#rrggbb): the spot colour's stand-in, not an ink. */
+  color: string;
+  /** The line's weight, mm. */
+  width: number;
+  /** Overprints the artwork rather than knocking it out. Optional: unset means it overprints, as a dieline should. */
+  overprint?: boolean;
+  /** How far the artwork should run past the cut, mm. Optional: unset means no bleed. */
+  bleed?: number;
 }
 
 /**
@@ -763,6 +784,12 @@ export type Adjustment =
       line?: GradientLine;
     }
   | { kind: "patternFill"; pattern: PatternSpec }
+  /**
+   * A freeform gradient (see lib/freeform): colour points that blend into
+   * one another, or a lattice of colour nodes pulled into shape. Both are
+   * kept, so switching mode loses neither; `mode` says which one paints.
+   */
+  | { kind: "freeformGradient"; mode: FreeformMode; points: FreeformPoint[]; mesh: FreeformMesh }
   | { kind: "brightnessContrast"; brightness: number; contrast: number; legacy: boolean }
   | { kind: "levels"; rgb: LevelsChannel; red: LevelsChannel; green: LevelsChannel; blue: LevelsChannel }
   | { kind: "curves"; rgb: CurvePoint[]; red: CurvePoint[]; green: CurvePoint[]; blue: CurvePoint[] }
@@ -884,6 +911,37 @@ export interface CustomLook {
 }
 
 export type AdjustmentKind = Adjustment["kind"];
+
+/** Points: colours dropped anywhere, blended by distance. Mesh: a lattice of colour nodes, pulled around. */
+export type FreeformMode = "points" | "mesh";
+
+/** One colour point of a freeform gradient. */
+export interface FreeformPoint {
+  id: string;
+  /** Where it is, in fractions of the layer's box, so it moves and scales with the layer. */
+  x: number;
+  y: number;
+  /** #rrggbb. */
+  color: string;
+  /** How far its colour reaches, as a fraction of the box's diagonal. */
+  spread: number;
+}
+
+/** A node of a freeform gradient's mesh. */
+export interface FreeformNode {
+  /** Fractions of the layer's box. */
+  x: number;
+  y: number;
+  /** #rrggbb. */
+  color: string;
+}
+
+/** A lattice of `columns` × `rows` cells: (columns + 1) × (rows + 1) nodes, row by row from the top-left. */
+export interface FreeformMesh {
+  columns: number;
+  rows: number;
+  nodes: FreeformNode[];
+}
 
 export type SelectiveRange =
   | "reds"

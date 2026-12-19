@@ -58,6 +58,8 @@ import { linesOf, SNAP_PX, snapValue } from "../lib/guides";
 import type { SmartHints, SnapBox, SnapScene } from "../lib/smartGuides";
 import { boundsOfPoints, smartHints, snapMove } from "../lib/smartGuides";
 import SmartGuidesOverlay from "./SmartGuidesOverlay";
+import DielineOverlay from "./DielineOverlay";
+import { dielinesOf } from "../lib/dieline/model";
 import RulersAndGuides, { RULER_PX } from "./RulersAndGuides";
 import type { CanvasPaths } from "./PathTools";
 import { usePathTools } from "./PathTools";
@@ -73,6 +75,8 @@ import type { CanvasSlices } from "./SliceTool";
 import { useSliceTool } from "./SliceTool";
 import type { CanvasGradient } from "./GradientTool";
 import { useGradientDragTool } from "./GradientTool";
+import type { CanvasFreeform } from "./FreeformGradientTool";
+import { useFreeformDragTool } from "./FreeformGradientTool";
 import type { PointSnap } from "../lib/annotations/model";
 import { tr } from "../i18n";
 
@@ -212,6 +216,10 @@ interface CanvasProps {
   gradient?: CanvasGradient;
   /** Rulers and guides. Optional: without it there are neither. */
   guides?: CanvasGuides;
+  /** The Freeform Gradient tool. Optional: without it the tool does nothing. */
+  freeform?: CanvasFreeform;
+  /** View ▸ Dielines: show where the label is cut, over the artwork. Optional: unset hides them. */
+  showDielines?: boolean;
   /** The Pen tools and path selection tools. Optional: without it they do nothing. */
   paths?: CanvasPaths;
   /** The Clone Stamp and Spot Healing Brush. Optional: without it they do nothing. */
@@ -289,7 +297,7 @@ const snapTo = (value: number, on: boolean) =>
 
 const PAINT_TOOLS: ToolId[] = ["brush", "eraser"];
 /** Tools that work anywhere on the label, never on a layer's box (pixels, and the path tools). */
-const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "gradient", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", "slice", "extension", "comment", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
+const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "gradient", "freeform-gradient", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", "slice", "extension", "comment", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
 /** Tools with a round brush cursor. */
 const ROUND_CURSOR: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "remove", "quick-select"];
 
@@ -316,6 +324,7 @@ const TOOL_CURSOR: Partial<Record<ToolId, string>> = {
   "object-select": "crosshair",
   "magic-wand": "crosshair",
   gradient: "crosshair",
+  "freeform-gradient": "crosshair",
   // A bucket whose drip marks the hot spot, as in Photoshop.
   "paint-bucket": `url("data:image/svg+xml,${encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 16 16" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#fff" stroke-width="2.6"><path d="M6.8 2.2l5.6 5.6-4.9 4.9a1.4 1.4 0 01-2 0L2.3 9.5a1.4 1.4 0 010-2z"/><path d="M13.6 10.2c.7 1 1 1.7 1 2.2a1 1 0 01-2 0c0-.5.3-1.2 1-2.2z"/></g><g stroke="#111" stroke-width="1.2"><path d="M6.8 2.2l5.6 5.6-4.9 4.9a1.4 1.4 0 01-2 0L2.3 9.5a1.4 1.4 0 010-2z M3 8.2h8.6"/><path d="M13.6 10.2c.7 1 1 1.7 1 2.2a1 1 0 01-2 0c0-.5.3-1.2 1-2.2z"/></g></svg>'
@@ -404,6 +413,8 @@ const Canvas = ({
   onBucket,
   gradient,
   guides,
+  freeform,
+  showDielines,
   paths,
   retouch,
   extensionTool,
@@ -569,6 +580,7 @@ const Canvas = ({
 
   const pathTools = usePathTools({ tool, paths, scale, pointToMm });
   const gradientTool = useGradientDragTool({ tool, gradient, hidden: !!canvasCrop, scale, pointToMm });
+  const freeformTool = useFreeformDragTool({ tool, freeform, hidden: !!canvasCrop, scale, pointToMm });
 
   /** What the canvas crop's edges snap to: the grid, visible guides, and the edges of the label and of what hangs over it. */
   const cropSnapLines = (): CropSnap => {
@@ -1421,6 +1433,7 @@ const Canvas = ({
       return;
     }
     if (gradientTool.onPointerDown(event)) return;
+    if (freeformTool.onPointerDown(event)) return;
     if (tool === "paint-bucket") {
       event.preventDefault();
       onBucket?.(pointToMm(event.clientX, event.clientY));
@@ -2091,6 +2104,8 @@ const Canvas = ({
               />
             )}
 
+            {showDielines && <DielineOverlay dielines={dielinesOf(design)} px={px} />}
+
             {smartGuides && <SmartGuidesOverlay hints={smartGuides} px={px} unit={design.unit} />}
 
             {pathTools.overlay(px)}
@@ -2100,6 +2115,8 @@ const Canvas = ({
             {sliceTool.overlay(px)}
 
             {gradientTool.overlay(px)}
+
+            {freeformTool.overlay(px)}
 
             {/* A shared project: other people's pointers and selections, and comments — over everything else. */}
             {collabLayer?.(px)}

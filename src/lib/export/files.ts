@@ -6,6 +6,9 @@
  * picture per page, and a zip of several files.
  */
 import { crc32 } from "../selection/pixels";
+import type { Box, DielineStroke } from "../dieline/model";
+import { dielineOps, dielineResources, pdfBox } from "../dieline/pdf";
+import { pdfName } from "./pdfName";
 import { tr } from "../../i18n";
 
 type Part = Uint8Array | Blob;
@@ -278,6 +281,15 @@ interface PdfPageSize {
   heightMm: number;
   /** What the page is called in a reader's page list ("Cyan"), for the pages of a separated export. */
   label?: string;
+  /**
+   * Dielines over the picture, in millimetres from the page's top-left
+   * corner: each stays a path, stroked in a Separation colour of its name
+   * (see `dieline/pdf.ts`).
+   */
+  dielines?: DielineStroke[];
+  /** Where the page is cut (its TrimBox) and how far the artwork runs past that (its BleedBox), mm from the top-left corner. */
+  trim?: Box;
+  bleed?: Box;
 }
 
 /** A spot ink as a PDF names it: its separation, and the process colour that stands in for it where it isn't printed. */
@@ -326,20 +338,7 @@ const pt = (mm: number) => String(Math.round(((mm * 72) / 25.4) * 1000) / 1000);
 /** Text as a PDF string: plain ASCII, with the characters that mean something escaped. */
 const pdfString = (value: string) => `(${value.replace(/[^\x20-\x7e]/g, "").replace(/[\\()]/g, "\\$&")})`;
 
-/**
- * A name as a PDF writes it ("/PANTONE#20186#20C"): its UTF-8 bytes, with
- * anything but plain printable characters — spaces, delimiters, `#` itself
- * and every byte past ASCII — written as `#` and two hex digits.
- */
-export const pdfName = (value: string): string => {
-  const bytes = new TextEncoder().encode(value.trim() || "Spot");
-  let out = "/";
-  for (const b of bytes) {
-    const plain = b > 0x20 && b < 0x7f && !"#()<>[]{}/%".includes(String.fromCharCode(b));
-    out += plain ? String.fromCharCode(b) : `#${b.toString(16).padStart(2, "0").toUpperCase()}`;
-  }
-  return out;
-};
+export { pdfName };
 
 /** A number for a PDF: no exponent, no more digits than mean anything. */
 const num = (v: number) => String(Math.round(v * 10000) / 10000);
@@ -454,11 +453,16 @@ export const pdfParts = (pages: PdfPage[], color: PdfColor = {}): Part[] => {
     const id = pageId(i);
     const w = pt(page.widthMm);
     const h = pt(page.heightMm);
-    object(
-      id,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`
-    );
-    const draw = ascii(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`);
+    const dielines = page.dielines?.length ? page.dielines : null;
+    const cut = dielines ? dielineResources(dielines) : null;
+    const resources =
+      `/XObject << /Im0 ${id + 2} 0 R >>` +
+      (cut ? ` /ColorSpace << ${cut.colorSpaces.join(" ")} >>${cut.states.length ? ` /ExtGState << ${cut.states.join(" ")} >>` : ""}` : "");
+    const boxes = `${page.bleed ? ` /BleedBox ${pdfBox(page.bleed, page.heightMm)}` : ""}${page.trim ? ` /TrimBox ${pdfBox(page.trim, page.heightMm)}` : ""}`;
+    object(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}]${boxes} /Resources << ${resources} >> /Contents ${id + 1} 0 R >>`);
+    // The picture, then the dielines over it: millimetres from the top-left corner, as they are kept.
+    const k = num(72 / 25.4);
+    const draw = ascii(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q` + (dielines && cut ? `\nq ${k} 0 0 -${k} 0 ${h} cm\n${dielineOps(dielines, cut)}\nQ` : ""));
     object(id + 1, `<< /Length ${draw.length} >>`, draw);
     let data: Part;
     let space: string;

@@ -27,6 +27,7 @@ import type {
 } from "../types";
 import { ADJUSTMENT_DEFS, createAdjustment, HUE_RANGES, LOOKS, SELECTIVE_RANGES } from "./adjustments";
 import { DEFAULT_PATTERN, PATTERNS } from "./gradients";
+import { normalizeFreeform } from "./freeform/model";
 import { BLEND_IF_CHANNELS, BLEND_MODES, CONTOUR_KINDS, DEFAULT_GLOBAL_LIGHT, defaultStyle, MAX_STROKES, STYLE_DEFS, tidyStyle } from "./layerStyle";
 import type { StyleKey, StyleOf } from "./layerStyle";
 import { tr } from "../i18n";
@@ -251,6 +252,8 @@ export const normalizeAdjustment = (v: unknown): Adjustment | null => {
       };
     case "patternFill":
       return { kind: d.kind, pattern: normalizePattern(v.pattern) };
+    case "freeformGradient":
+      return normalizeFreeform(v);
     case "brightnessContrast":
       return {
         kind: d.kind,

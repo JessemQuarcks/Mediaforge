@@ -30,20 +30,39 @@ import type { PdfColor, PdfInk, PdfPage } from "./files";
 import { pdfParts, withJpegDpi, withPngDpi, withProfile, zipParts } from "./files";
 import type { ArtboardPart, ExportJob, ExportSettings, ExportSize, Sample } from "./plan";
 import type { Plate, PlatePixels } from "../spots/plates";
-import { channelOf, inkFromPixels, interleave, plateToRgba, platesFor, processDesign, simulatePlates, spotDesign } from "../spots/plates";
+import { channelOf, dielineDesign, dielinePlates, inkFromPixels, interleave, plateToRgba, platesFor, processDesign, simulatePlates, spotDesign } from "../spots/plates";
+import type { Box, DielineStroke } from "../dieline/model";
+import { bleedBox, clipBox, dielineKey, dielineSeparations, dielineStrokes, trimBox } from "../dieline/model";
+import { translatePath } from "../paths/bezier";
 import { inkKey, usedInksOf } from "../spots/inks";
 import type { Scene, SceneOptions, SceneReport } from "../vector/scene";
 import { SVG_CAPS, buildScene, cropScene, drawnBounds, pageScene } from "../vector/scene";
 import { isEffectivelyVisible } from "../layers";
 import { SVG_MIME, sceneToSvg } from "../vector/svg";
 import type { PdfImageData } from "../vector/pdf";
-import { PDF_CAPS, scenesToPdf } from "../vector/pdf";
+import type { PdfPress, PressPicture } from "../vector/pdf";
+import { PDF_CAPS, pdfBytes, scenesToPdf, scenesToPdfDoc } from "../vector/pdf";
+import type { SceneCaps } from "../vector/scene";
+import { writeProfile, modelProfileName } from "../color/writeProfile";
+import { pressConverter, zlib } from "../pdfx/color";
+import { checkPdfX } from "../pdfx/conformance";
+import type { FontBook, LocalAccess } from "../pdfx/fonts";
+import { buildFontBook } from "../pdfx/fonts";
+import { pressPage } from "../pdfx/page";
+import type { Finding, PictureResolution } from "../pdfx/preflight";
+import { hasErrors, preflight } from "../pdfx/preflight";
+import type { PressGeometry } from "../pdfx/settings";
+import { bleedAmount, pressGeometry } from "../pdfx/settings";
+import { covers, simpleScript } from "../pdfx/sfnt";
+import { fullFrame } from "../imageEdit";
 import { loadImage } from "../selection/pixels";
 import {
   cropToSelection,
   exportNames,
   exportSize,
   exportsInks,
+  exportsDielines,
+  exportsPdfX,
   exportsSeparations,
   exportsVector,
   vectorProblem,
@@ -511,6 +530,20 @@ export interface Estimate {
   preview: string | null;
   /** A vector export: which layers stay vectors and which are embedded as pictures. */
   vector?: SceneReport;
+  /** A PDF/X-4 export: what the preflight found, and the page it makes. */
+  press?: PressEstimate;
+}
+
+export interface PressEstimate {
+  findings: Finding[];
+  /** The page, marks and all, mm; null when there is nothing to make it for. */
+  page: { width: number; height: number } | null;
+  /** The bleed on each side of the trim, mm. */
+  bleed: number;
+  /** The bleed is the dieline's own. */
+  fromDieline: boolean;
+  /** Whether this computer's fonts can be read (see `lib/pdfx/fonts.ts`). */
+  local: LocalAccess;
 }
 
 /** A PDF's own bytes around its pictures. */
@@ -529,6 +562,7 @@ export const clearSamples = () => sampleStore.pictures.clear();
 export const estimateExport = async (job: ExportJob, settings: ExportSettings, signal?: AbortSignal): Promise<Estimate | null> => {
   const size = exportSize(job, settings);
   if (!size) return null;
+  if (exportsPdfX(settings)) return estimatePress(job, settings, size, signal);
   if (exportsVector(job, settings)) return estimateVector(job, settings, size, signal);
   const count = settings.source === "sheet" ? sheetLabels(job.design, job.print).length : 1;
   const process = exportsInks(job, settings);
@@ -640,7 +674,47 @@ interface Image {
   inks?: PdfInk[];
   /** One plate of a separated export. */
   plate?: Plate;
+  /** A PDF page's dielines, over its picture, and the boxes they cut it down to (mm on the page). */
+  cut?: PageCut;
 }
+
+/** Where a page is cut: its dielines as paths, and — for a page that is one label — its trim and bleed boxes. */
+interface PageCut {
+  dielines: DielineStroke[];
+  trim?: Box;
+  bleed?: Box;
+}
+
+/** A label's dielines and the boxes they make, within the label. */
+const labelCut = (design: LabelDesign): PageCut | null => {
+  const dielines = dielineStrokes(design);
+  if (!dielines.length) return null;
+  const trim = trimBox(design);
+  const bleed = bleedBox(design);
+  const trimmed = trim && clipBox(trim, design.width, design.height);
+  const bled = bleed && clipBox(bleed, design.width, design.height);
+  return { dielines, ...(trimmed ? { trim: trimmed } : {}), ...(bled ? { bleed: bled } : {}) };
+};
+
+/**
+ * The dielines of one page of a PDF whose pages are pictures: the label's
+ * own, or every label's on a sheet where it lies. Null when the export
+ * doesn't carry them (see `exportsDielines`) or the page is a plate of a
+ * separated export — there the dielines are a plate themselves.
+ */
+const pageCut = (job: ExportJob, settings: ExportSettings, page: number): PageCut | null => {
+  if (settings.format !== "pdf" || !exportsDielines(job, settings)) return null;
+  const { design } = job;
+  if (settings.source !== "sheet") return labelCut(design);
+  const paper = paperOf(settings);
+  const run = sheetLabels(design, job.print);
+  const plan = sheetPlan(design, job.print.gap, paper, run.length);
+  const onPage = run.slice(page * plan.perPage, (page + 1) * plan.perPage);
+  // As the pictures are placed: worked out in whole pixels, at a thousand to the millimetre.
+  const places = sheetPlacements(design, job.print.gap, plan, 1000, onPage.length);
+  const dielines = onPage.flatMap((label, i) => dielineStrokes(label.design).map((d) => ({ ...d, path: translatePath(d.path, places[i].x / 1000, places[i].y / 1000) })));
+  return dielines.length ? { dielines } : null;
+};
 
 /** The spot plates of a CMYK export of these designs: the inks their layers use, one per name. */
 const platesOf = (designs: readonly LabelDesign[], job: ExportJob, settings: ExportSettings): Plate[] | null => {
@@ -648,8 +722,12 @@ const platesOf = (designs: readonly LabelDesign[], job: ExportJob, settings: Exp
   const inks = usedInksOf(designs);
   // A full-colour CMYK picture without spot inks is the plain CMYK export.
   if (!inks.length && !exportsSeparations(job, settings)) return null;
-  return platesFor(inks, job.color.condition, job.color.settings);
+  const plates = platesFor(inks, job.color.condition, job.color.settings);
+  // Separated, the dielines are a plate each; in full colour they are paths over the picture (see `pageCut`).
+  return settings.separations && settings.dieline && dielineCapableSource(settings) ? [...plates, ...dielinePlates(dielineSeparations(designs))] : plates;
 };
+
+const dielineCapableSource = (settings: Pick<ExportSettings, "source">) => settings.source === "composite" || settings.source === "sheet";
 
 const asPdfInk = (plate: Plate): PdfInk => ({ name: plate.name, alternate: plate.alternate });
 
@@ -664,10 +742,10 @@ const drawPlates = async (job: ExportJob, settings: ExportSettings, pxPerMm: num
   const process = await draw(job, settings, pxPerMm, page, { ...opts, variant: processDesign });
   const spots: HTMLCanvasElement[] = [];
   for (const plate of plates) {
-    if (!plate.ink) continue;
-    const key = inkKey(plate.ink);
+    const variant = plate.ink ? spotVariant(inkKey(plate.ink)) : plate.dieline ? dielineVariant(dielineKey(plate.dieline)) : null;
+    if (!variant) continue;
     // Progress counts each label once, with the process picture.
-    const drawn = await draw(job, settings, pxPerMm, page, { ...opts, onLabel: undefined, variant: spotVariant(key) });
+    const drawn = await draw(job, settings, pxPerMm, page, { ...opts, onLabel: undefined, variant });
     spots.push(drawn.canvas);
   }
   return { process: process.canvas, spots, labels: process.labels };
@@ -685,6 +763,22 @@ const spotVariant = (key: string): Variant => {
       return hit;
     };
     spotVariants.set(key, v);
+  }
+  return v;
+};
+
+/** The same for a dieline's plate. */
+const dielineVariants = new Map<string, Variant>();
+const dielineVariant = (key: string): Variant => {
+  let v = dielineVariants.get(key);
+  if (!v) {
+    const cache = new WeakMap<LabelDesign, LabelDesign>();
+    v = (design) => {
+      let hit = cache.get(design);
+      if (!hit) cache.set(design, (hit = dielineDesign(design, key)));
+      return hit;
+    };
+    dielineVariants.set(key, v);
   }
   return v;
 };
@@ -756,6 +850,7 @@ const renderImages = async (
   const opts: DrawOptions = { store: { maxPixels: 0, pictures: new Map() }, signal, onLabel: step };
   const images: Image[] = [];
   for (let page = 0; page < size.pages; page += 1) {
+    const cut = pageCut(job, settings, page);
     if (plates && cmyk) {
       const drawn = await drawPlates(job, settings, k, page, opts, plates);
       const { width, height } = drawn.process;
@@ -763,7 +858,7 @@ const renderImages = async (
       const heightMm = sheet ? size.heightMm : height / k;
       const spotInks = plates.filter((p) => p.ink).map(asPdfInk);
       for (const written of await encodeImage(drawn, settings, cmyk, plates, signal)) {
-        images.push({ blob: written.blob, width, height, widthMm, heightMm, ...(written.plate ? { plate: written.plate } : { inks: spotInks }) });
+        images.push({ blob: written.blob, width, height, widthMm, heightMm, ...(written.plate ? { plate: written.plate } : { inks: spotInks, ...(cut ? { cut } : {}) }) });
       }
       if (sheet || sliced) for (const c of [drawn.process, ...drawn.spots]) c.width = c.height = 0;
       if (sliced) step();
@@ -776,6 +871,7 @@ const renderImages = async (
       height: canvas.height,
       widthMm: sheet ? size.widthMm : canvas.width / k,
       heightMm: sheet ? size.heightMm : canvas.height / k,
+      ...(cut ? { cut } : {}),
     });
     // Give the pixels back now rather than whenever the canvas is collected.
     if (sheet || sliced) canvas.width = canvas.height = 0;
@@ -794,7 +890,7 @@ const bundle = async (images: Image[], names: string[], settings: ExportSettings
     let set = 0;
     const parts = pdfParts(
       images.map((image, i): PdfPage => {
-        const box = { width: image.width, height: image.height, widthMm: image.widthMm, heightMm: image.heightMm };
+        const box = { width: image.width, height: image.height, widthMm: image.widthMm, heightMm: image.heightMm, ...image.cut };
         if (image.plate) {
           // Each picture's plates in a row; with more than one picture, its number before the ink.
           if (i > 0 && images[i - 1].plate && image.plate.id === images.find((x) => x.plate)!.plate!.id) set += 1;
@@ -824,6 +920,18 @@ export const runExport = async (
   const size = sizeOrThrow(job, settings);
   const total = stepsOf(job, settings, size);
   if (total === 0) throw new ExportError(tr("export.render.thePrintRunHasNoLabels"));
+  if (exportsPdfX(settings)) {
+    let made = 0;
+    onProgress?.({ done: 0, total });
+    // First of all: reading this computer's fonts may ask the user, which a browser allows only straight after their click.
+    const ctx = await pressContext([job.design], job, settings, "export");
+    await waitForDesignFonts(job.design);
+    const scenes = await pressScenes(job, settings, ctx, settings.dpi, signal, () => onProgress?.({ done: Math.min(total, (made += 1)), total }));
+    await pressPreflight([job], settings, ctx, scenes, true);
+    const title = exportTitle(job);
+    const names = exportNames(title.name, settings, scenes.length, undefined, title.own);
+    return { blob: await pressBundle(scenes, ctx), filename: names.file, pages: scenes.length };
+  }
   if (exportsVector(job, settings)) {
     let made = 0;
     onProgress?.({ done: 0, total });
@@ -864,6 +972,25 @@ export const runArtboardExport = async (
   const sizes = parts.map((part) => sizeOrThrow(part.job, settings));
   const total = parts.reduce((sum, part, i) => sum + stepsOf(part.job, settings, sizes[i]), 0);
   if (total === 0) throw new ExportError(tr("export.render.thePrintRunHasNoLabels"));
+  if (exportsPdfX(settings)) {
+    let made = 0;
+    onProgress?.({ done: 0, total });
+    const jobs = parts.map((p) => p.job);
+    // One set of fonts and one output intent for the whole file.
+    const ctx = await pressContext(jobs.map((j) => j.design), { ...jobs[0], only: undefined, design: { ...jobs[0].design, name: documentName } }, settings, "export");
+    const scenes: Scene[] = [];
+    const each: number[] = [];
+    for (const job of jobs) {
+      await waitForDesignFonts(job.design);
+      const pages = await pressScenes(job, settings, ctx, settings.dpi, signal, () => onProgress?.({ done: Math.min(total, (made += 1)), total }));
+      scenes.push(...pages);
+      each.push(pages.length);
+    }
+    if (scenes.length === 0) throw new ExportError(tr("export.render.thePrintRunHasNoLabels"));
+    await pressPreflight(jobs, settings, ctx, scenes, true);
+    const names = artboardExportNames(documentName, parts, each, settings.format);
+    return { blob: await pressBundle(scenes, ctx), filename: names.file, pages: scenes.length };
+  }
   if (exportsVector(parts[0].job, settings)) {
     let made = 0;
     onProgress?.({ done: 0, total });
@@ -955,9 +1082,11 @@ const fallbackPicture =
     return { href, x: box.x / k, y: box.y / k, width: box.width / k, height: box.height / k };
   };
 
-const sceneOptions = (settings: ExportSettings, number: number, dpi: number, signal?: AbortSignal): SceneOptions => ({
+const sceneOptions = (settings: ExportSettings, number: number, dpi: number, signal?: AbortSignal, caps?: SceneCaps): SceneOptions => ({
   number,
-  caps: settings.format === "pdf" ? PDF_CAPS : SVG_CAPS,
+  // Layers on their own are artwork alone (`cropScene` would drop the dielines anyway).
+  ...(settings.dieline && settings.source !== "selection" ? {} : { noDielines: true }),
+  caps: caps ?? (settings.format === "pdf" ? PDF_CAPS : SVG_CAPS),
   ...(canDraw() ? { rasterize: fallbackPicture(dpi, signal) } : {}),
   inline: asDataUrl,
 });
@@ -967,13 +1096,13 @@ const sceneOptions = (settings: ExportSettings, number: number, dpi: number, sig
  * on their own, or each sheet of the print run with its labels in place.
  * `dpi` is the resolution of whatever has to be embedded as a picture.
  */
-const vectorScenes = async (job: ExportJob, settings: ExportSettings, dpi: number, signal: AbortSignal | undefined, step: () => void, maxPages = Infinity): Promise<Scene[]> => {
+const vectorScenes = async (job: ExportJob, settings: ExportSettings, dpi: number, signal: AbortSignal | undefined, step: () => void, maxPages = Infinity, caps?: SceneCaps): Promise<Scene[]> => {
   const { design } = job;
   check(signal);
   if (settings.source !== "sheet") {
     const alone = settings.source === "selection";
     const drawn = alone ? layersOnly(design, job.layerIds) : design;
-    const scene = await buildScene(drawn, sceneOptions(settings, job.number, dpi, signal));
+    const scene = await buildScene(drawn, sceneOptions(settings, job.number, dpi, signal, caps));
     step();
     if (!alone) return [scene];
     // Layers on their own are trimmed to what they draw, as a picture of them is.
@@ -997,7 +1126,7 @@ const vectorScenes = async (job: ExportJob, settings: ExportSettings, dpi: numbe
       const label = onPage[i];
       const key = `${idOf(label.design)}|${showsNumber(label.design) ? label.number : ""}`;
       let scene = built.get(key);
-      if (!scene) built.set(key, (scene = buildScene(label.design, sceneOptions(settings, label.number, dpi, signal))));
+      if (!scene) built.set(key, (scene = buildScene(label.design, sceneOptions(settings, label.number, dpi, signal, caps))));
       placed.push({ scene: await scene, x: places[i].x / 1000, y: places[i].y / 1000 });
       step();
     }
@@ -1081,6 +1210,7 @@ const mergedReport = (scenes: Scene[]): SceneReport => ({
   vector: scenes.reduce((n, s) => n + s.report.vector, 0),
   raster: scenes.flatMap((s) => s.report.raster),
   dropped: scenes.flatMap((s) => s.report.dropped),
+  ...(scenes.some((s) => s.report.spotLost?.length) ? { spotLost: scenes.flatMap((s) => s.report.spotLost ?? []) } : {}),
 });
 
 /** The resolution pictures are embedded at while a vector export is only being measured. */
@@ -1118,6 +1248,205 @@ const estimateVector = async (job: ExportJob, settings: ExportSettings, size: Ex
 };
 
 /* -------------------------------------------------------------------------
+ * PDF/X-4: the vectors, for a press (see lib/pdfx)
+ * ---------------------------------------------------------------------- */
+
+/** The program the file says made it. */
+// i18n-ignore
+const PRODUCER = "Label Number Generator";
+
+interface PressContext {
+  press: PdfPress;
+  book: FontBook;
+  /** What a press PDF holds as vectors: type only in a font that can be embedded and set glyph by glyph. */
+  caps: SceneCaps;
+  /** The output intent's profile, as it goes in. */
+  profile: Uint8Array;
+}
+
+/** A picture as the press's inks: process colour through the print condition, grey, or its darkness as one ink. */
+const pressPicture =
+  (table: ProofTable): PdfPress["picture"] =>
+  async (href, as): Promise<PressPicture | null> => {
+    const img = await loadImage(href);
+    if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+    const shrink = Math.min(1, MAX_PICTURE_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const width = Math.max(1, Math.round(img.naturalWidth * shrink));
+    const height = Math.max(1, Math.round(img.naturalHeight * shrink));
+    const canvas = makeCanvas(width, height);
+    const ctx = context2d(canvas);
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, width, height);
+    const data = ctx.getImageData(0, 0, width, height).data;
+    canvas.width = canvas.height = 0;
+    const alpha = new Uint8Array(width * height);
+    let seeThrough = false;
+    let samples: Uint8Array;
+    if (as === "cmyk") {
+      // Separated as they are: the transparency travels beside the inks, not mixed into them.
+      const opaque = new Uint8ClampedArray(data);
+      for (let i = 3, p = 0; i < opaque.length; i += 4, p += 1) {
+        alpha[p] = opaque[i];
+        if (opaque[i] < 255) seeThrough = true;
+        opaque[i] = 255;
+      }
+      samples = separatePixels(opaque, table);
+    } else {
+      samples = new Uint8Array(width * height);
+      for (let i = 0, p = 0; i < data.length; i += 4, p += 1) {
+        alpha[p] = data[i + 3];
+        if (data[i + 3] < 255) seeThrough = true;
+        const y = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+        samples[p] = as === "ink" ? 255 - y : y;
+      }
+    }
+    return { width, height, data: await zlib(samples), ...(seeThrough ? { alpha: await zlib(alpha) } : {}) };
+  };
+
+const fileId = (): string => {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") crypto.getRandomValues(bytes);
+  else for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+/**
+ * What a PDF/X-4 export of these designs is written with: their fonts, the
+ * conversion to the print condition's inks, its profile. Null without a
+ * CMYK print condition (the preflight says so). "export" may ask the user
+ * for this computer's fonts; "estimate" reads them only where it already may.
+ */
+const pressSetup = async (designs: readonly LabelDesign[], job: ExportJob, settings: ExportSettings, mode: "export" | "estimate"): Promise<PressContext | null> => {
+  const color = job.color;
+  if (!color || color.condition.space !== "cmyk") return null;
+  const book = await buildFontBook(designs, { local: mode === "export" ? "ask" : "granted" });
+  const rendering = { ...color.settings, paper: false };
+  const table = await proofTable(color.condition, rendering);
+  if (!table) throw new ExportError(tr("export.render.thePrintConditionsColourTableCould"));
+  const { condition } = color;
+  // A model has no profile of its own: the one embedded is written from it, and says so.
+  const profile = condition.profile ?? writeProfile(condition);
+  const press: PdfPress = {
+    cmyk: pressConverter(condition, rendering, settings.pdfx.pureBlack),
+    font: (font) => book.resolve(font),
+    picture: pressPicture(table),
+    compress: async (bytes) => {
+      try {
+        return await zlib(bytes);
+      } catch {
+        throw new ExportError(tr("export.render.thisBrowserCannotWriteACmyk"));
+      }
+    },
+    intent: condition.profile
+      ? { identifier: condition.registered ?? condition.name, info: condition.name, registered: false, profile }
+      : // i18n-ignore: PDF/X's own word for a condition no registry lists.
+        { identifier: "Custom", info: modelProfileName(condition), registered: false, profile },
+    meta: { title: exportTitle(job).name, created: new Date(), creator: PRODUCER, producer: PRODUCER, id: fileId() },
+  };
+  const caps: SceneCaps = {
+    gradients: false,
+    textOnPath: false,
+    masks: false,
+    cssColors: false,
+    text: (font, text) => {
+      const embedded = book.resolve(font);
+      return !!embedded && !font.smallCaps && simpleScript(text) && covers(embedded, text);
+    },
+  };
+  return { press, book, caps, profile };
+};
+
+const pressContext = async (designs: readonly LabelDesign[], job: ExportJob, settings: ExportSettings, mode: "export" | "estimate"): Promise<PressContext> => {
+  const ctx = await pressSetup(designs, job, settings, mode);
+  if (!ctx) throw new ExportError(tr("pdfx.preflight.pdfx4IsWrittenForACmyk"));
+  return ctx;
+};
+
+/** Each label's page (none for a print sheet: its page is the paper). */
+const pressGeometries = (jobs: readonly ExportJob[], settings: ExportSettings): PressGeometry[] =>
+  settings.source === "sheet" ? [] : jobs.map((j) => pressGeometry(j.design, settings.pdfx, settings.dieline));
+
+/** The pages of a PDF/X-4 export: the label on its page with bleed and marks, or each sheet of the print run. */
+const pressScenes = async (job: ExportJob, settings: ExportSettings, ctx: PressContext, dpi: number, signal: AbortSignal | undefined, step: () => void, maxPages = Infinity): Promise<Scene[]> => {
+  if (settings.source === "sheet") return vectorScenes(job, settings, dpi, signal, step, maxPages, ctx.caps);
+  check(signal);
+  const geometry = pressGeometry(job.design, settings.pdfx, settings.dieline);
+  const scene = await buildScene(job.design, { ...sceneOptions(settings, job.number, dpi, signal, ctx.caps), region: geometry.bleed });
+  step();
+  return [pressPage(scene, geometry, settings.pdfx.marks, settings.pdfx.markOffset)];
+};
+
+/** Each placed picture's resolution where it prints. Only where pictures can be read. */
+const pictureResolutions = async (designs: readonly LabelDesign[]): Promise<PictureResolution[]> => {
+  if (!canDraw()) return [];
+  const out: PictureResolution[] = [];
+  for (const design of designs) {
+    for (const el of design.elements) {
+      if (!isEffectivelyVisible(el, design.groups)) continue;
+      if (el.type === "raster" && el.pxWidth > 0 && el.width > 0) out.push({ name: el.name, ppi: el.pxWidth / (el.width / 25.4) });
+      else if (el.type === "image" && el.src) {
+        const img = await loadImage(await asDataUrl(el.src));
+        const frame = fullFrame(el);
+        // Drawings scale without end: only pixels have a resolution.
+        if (img?.naturalWidth && frame.width > 0 && !/^data:image\/svg/i.test(img.src)) out.push({ name: el.name, ppi: img.naturalWidth / (frame.width / 25.4) });
+      }
+    }
+  }
+  return out;
+};
+
+/** The preflight of a PDF/X-4 export. With `stop`, what would make the file wrong stops it here. */
+const pressPreflight = async (jobs: readonly ExportJob[], settings: ExportSettings, ctx: PressContext | null, scenes: Scene[], stop: boolean): Promise<Finding[]> => {
+  const designs = jobs.map((j) => j.design);
+  const findings = preflight({
+    designs,
+    condition: jobs[0]?.color?.condition,
+    ...(ctx ? { book: ctx.book, report: mergedReport(scenes), pictures: await pictureResolutions(designs) } : {}),
+    geometry: pressGeometries(jobs, settings),
+    withDieline: settings.dieline,
+  });
+  if (stop && hasErrors(findings)) throw new ExportError(findings.filter((f) => f.severity === "error").map((f) => f.message).join(" "));
+  return findings;
+};
+
+/** The scenes as a PDF/X-4 file — checked against the standard's rules first, and not written if it breaks one. */
+const pressBundle = async (scenes: Scene[], ctx: PressContext): Promise<Blob> => {
+  const doc = await scenesToPdfDoc(scenes, { decode: pdfPicture, press: ctx.press });
+  const broken = checkPdfX(doc, ctx.profile);
+  if (broken.length) throw new ExportError(tr("export.render.theFileDidNotPassThePdfx4", { rules: broken.map((v) => v.message).join(" ") }));
+  return new Blob(pdfBytes(doc) as BlobPart[], { type: "application/pdf" });
+};
+
+/** A PDF/X-4 export measured, with its preflight: the first page is made as it will be, pictures drawn small. */
+const estimatePress = async (job: ExportJob, settings: ExportSettings, size: ExportSize, signal?: AbortSignal): Promise<Estimate> => {
+  const geometry = pressGeometries([job], settings)[0];
+  const about = { bleed: geometry ? bleedAmount(geometry) : 0, fromDieline: !!geometry?.fromDieline };
+  const ctx = await pressSetup([job.design], job, settings, "estimate");
+  if (!ctx) {
+    return { bytes: 0, measured: false, width: size.width, height: size.height, preview: null, press: { findings: await pressPreflight([job], settings, null, [], false), page: null, local: "prompt", ...about } };
+  }
+  const dpi = Math.min(settings.dpi, ESTIMATE_DPI);
+  fallbackBytes = 0;
+  const scenes = await pressScenes(job, settings, ctx, dpi, signal, () => undefined, 1);
+  check(signal);
+  const report = mergedReport(scenes);
+  const findings = await pressPreflight([job], settings, ctx, scenes, false);
+  const blob = await pressBundle(scenes, ctx);
+  const pictures = report.raster.length > 0;
+  const grown = Math.min(blob.size, fallbackBytes * 0.75) * ((settings.dpi / dpi) ** 2 * 0.6 - 1);
+  const shown = scenes[0] && typeof URL.createObjectURL === "function" ? new Blob([sceneToSvg(scenes[0])], { type: SVG_MIME }) : null;
+  return {
+    bytes: Math.round(blob.size + (pictures ? Math.max(0, grown) : 0)) * size.pages,
+    measured: !pictures,
+    width: size.width,
+    height: size.height,
+    preview: shown ? URL.createObjectURL(shown) : null,
+    vector: report,
+    press: { findings, page: scenes[0] ? { width: scenes[0].width, height: scenes[0].height } : null, local: ctx.book.local, ...about },
+  };
+};
+
+/* -------------------------------------------------------------------------
  * Separations preview
  * ---------------------------------------------------------------------- */
 
@@ -1149,7 +1478,8 @@ export const previewSeparations = async (
   const height = Math.max(1, Math.round(design.height * k));
   const seen = new Set<string>();
   const inks = (design.spotInks ?? []).filter((ink) => !seen.has(inkKey(ink)) && seen.add(inkKey(ink)));
-  const plates = platesFor(inks, color.condition, color.settings);
+  const cuts = dielineSeparations([design]);
+  const plates = [...platesFor(inks, color.condition, color.settings), ...dielinePlates(cuts)];
   // Both read transparency as paper white.
   const process = (await pixels(design, number, width, height, processDesign)).data;
   check(signal);
@@ -1157,6 +1487,10 @@ export const previewSeparations = async (
   const spots: Uint8Array[] = [];
   for (const ink of inks) {
     spots.push(inkFromPixels((await pixels(design, number, width, height, spotVariant(inkKey(ink)))).data));
+    check(signal);
+  }
+  for (const cut of cuts) {
+    spots.push(inkFromPixels((await pixels(design, number, width, height, dielineVariant(dielineKey(cut)))).data));
     check(signal);
   }
   return { plates, px: { cmyk, spots }, width, height };

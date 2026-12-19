@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ExportDialog from "./ExportDialog";
+import type { ExportColour } from "./ExportDialog";
+import { BUILTIN_CONDITIONS } from "../lib/color/press";
 import { EXPORT_SETTINGS_KEY } from "../lib/export/plan";
 import { DEFAULT_TYPOGRAPHY, NO_BORDER } from "../lib/defaults";
 import type { ExportJob, ExportSettings } from "../lib/export/plan";
@@ -348,5 +350,163 @@ describe("exporting a document with several artboards", () => {
   it("offers no artboards for a design that stands alone", () => {
     open();
     expect(screen.queryByRole("group", { name: "Artboards" })).not.toBeInTheDocument();
+  });
+});
+
+describe("PDF/X-4", () => {
+  const press = (findings: { severity: "error" | "warning" | "info"; code: string; message: string }[] = [], local: "granted" | "prompt" = "granted") => ({
+    findings,
+    page: { width: 82, height: 52 },
+    bleed: 3,
+    fromDieline: false,
+    local,
+  });
+  const cmyk = BUILTIN_CONDITIONS[0];
+  const proof = { intent: "relative" as const, blackPoint: true, paper: false };
+  const openPress = (colour?: Partial<ExportColour>) => {
+    const onChoose = vi.fn();
+    const onLoad = vi.fn(async () => null);
+    render(
+      <ExportDialog
+        job={job({ color: { condition: cmyk, settings: proof } })}
+        onClose={vi.fn()}
+        notify={vi.fn()}
+        colour={{ conditions: BUILTIN_CONDITIONS, condition: cmyk, settings: proof, onChoose, onLoad, ...colour }}
+      />
+    );
+    return { onChoose, onLoad };
+  };
+  const turnOn = async () => {
+    await userEvent.selectOptions(screen.getByLabelText("Format"), "pdf");
+    await userEvent.click(screen.getByRole("switch", { name: "PDF/X-4 (for the press)" }));
+  };
+
+  it("is offered for a PDF of the label, and takes the plainer PDF choices' place", async () => {
+    openPress();
+    expect(screen.queryByRole("switch", { name: "PDF/X-4 (for the press)" })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("Format"), "pdf");
+    expect(screen.getByRole("switch", { name: "Vectors" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "PDF/X-4" })).toBeNull();
+    await userEvent.click(screen.getByRole("switch", { name: "PDF/X-4 (for the press)" }));
+    const panel = screen.getByRole("group", { name: "PDF/X-4" });
+    expect(within(panel).getByLabelText(/^Bleed/)).toHaveValue(3);
+    expect(within(panel).getByRole("switch", { name: "Crop marks" })).toBeChecked();
+    expect(within(panel).getByRole("switch", { name: "Registration marks" })).not.toBeChecked();
+    expect(within(panel).getByRole("switch", { name: "Black as black ink only" })).toBeChecked();
+    // It decides colour, vectors and the profile for itself.
+    for (const name of ["Vectors", "Separations", "Embed colour profile"]) expect(screen.queryByRole("switch", { name })).toBeNull();
+    expect(screen.queryByLabelText("Colour")).toBeNull();
+    await waitFor(() => expect(lastSettings().pdfx.enabled).toBe(true));
+    // A cut-out piece is no page for a press.
+    await userEvent.click(screen.getByRole("switch", { name: "PDF/X-4 (for the press)" }));
+    expect(screen.queryByRole("group", { name: "PDF/X-4" })).toBeNull();
+  });
+
+  it("sets the bleed, the marks and the black, and remembers them", async () => {
+    openPress();
+    await turnOn();
+    const panel = screen.getByRole("group", { name: "PDF/X-4" });
+    const bleed = within(panel).getByLabelText(/^Bleed/);
+    await userEvent.clear(bleed);
+    await userEvent.type(bleed, "5{Enter}");
+    await userEvent.click(within(panel).getByRole("switch", { name: "Registration marks" }));
+    await userEvent.click(within(panel).getByRole("switch", { name: "Colour bars" }));
+    await userEvent.click(within(panel).getByRole("switch", { name: "Black as black ink only" }));
+    await waitFor(() =>
+      expect(lastSettings().pdfx).toEqual({ enabled: true, bleed: 5, marks: { crop: true, bleed: false, registration: true, colorBars: true }, markOffset: 2, pureBlack: false })
+    );
+    expect(JSON.parse(localStorage.getItem(EXPORT_SETTINGS_KEY) ?? "{}").pdfx).toMatchObject({ enabled: true, bleed: 5 });
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    expect(run.mock.calls[0][1].pdfx).toMatchObject({ enabled: true, bleed: 5, pureBlack: false });
+  });
+
+  it("chooses the output profile, and loads one", async () => {
+    const { onChoose, onLoad } = openPress();
+    await turnOn();
+    const profile = screen.getByLabelText("Output profile");
+    expect(profile).toHaveValue(cmyk.id);
+    // A built-in condition is a model, and is called one.
+    expect(within(profile).getAllByRole("option").map((o) => o.textContent)).toEqual(BUILTIN_CONDITIONS.map((c) => `${c.name} (model)`));
+    await userEvent.selectOptions(profile, BUILTIN_CONDITIONS[1].id);
+    expect(onChoose).toHaveBeenCalledWith(BUILTIN_CONDITIONS[1].id);
+    const file = new File([new Uint8Array(4)], "press.icc");
+    await userEvent.upload(screen.getByLabelText("ICC profile file"), file);
+    expect(onLoad).toHaveBeenCalledWith(file);
+    // What went wrong with a profile is said where it was loaded.
+    onLoad.mockResolvedValueOnce("This is not an ICC profile." as never);
+    await userEvent.upload(screen.getByLabelText("ICC profile file"), file);
+    expect(await screen.findByText("This is not an ICC profile.")).toBeInTheDocument();
+  });
+
+  it("exports with the print condition as it is now, not as it was when the dialog opened", async () => {
+    const other = BUILTIN_CONDITIONS[1];
+    openPress({ condition: other });
+    await turnOn();
+    await waitFor(() => expect(estimate.mock.calls[estimate.mock.calls.length - 1][0].color?.condition).toBe(other));
+  });
+
+  it("lists what the preflight found, and won't write a file with an error in it", async () => {
+    estimate.mockImplementation(async () => ({
+      bytes: 1000,
+      measured: true,
+      width: 709,
+      height: 354,
+      preview: null,
+      vector: { vector: 2, raster: [], dropped: [] },
+      press: press([
+        { severity: "error", code: "ink-names", message: "Spot ink names are used twice: Gold." },
+        { severity: "warning", code: "bleed", message: "Box stops at the cut." },
+        { severity: "info", code: "fonts", message: "1 font embedded: Arial." },
+      ]),
+    }));
+    openPress();
+    await turnOn();
+    const list = await screen.findByRole("list", { name: "Preflight" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => [li.getAttribute("data-severity"), li.textContent])).toEqual([
+      ["error", "✕ Spot ink names are used twice: Gold."],
+      ["warning", "⚠ Box stops at the cut."],
+      ["info", "· 1 font embedded: Arial."],
+    ]);
+    expect(screen.getByTestId("export-preflight")).toHaveTextContent("page 82 × 52 mm, 3 mm bleed");
+    expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
+
+    // Warnings and notes alone let it through.
+    estimate.mockImplementation(async () => ({ bytes: 1000, measured: true, width: 709, height: 354, preview: null, press: press([{ severity: "warning", code: "bleed", message: "Box stops at the cut." }]) }));
+    await userEvent.click(within(screen.getByRole("group", { name: "PDF/X-4" })).getByRole("switch", { name: "Bleed marks" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export" })).toBeEnabled());
+  });
+
+  it("offers to read this computer's fonts where the browser would ask at export", async () => {
+    estimate.mockImplementation(async () => ({
+      bytes: 1000,
+      measured: true,
+      width: 709,
+      height: 354,
+      preview: null,
+      press: press([{ severity: "info", code: "font-ask", message: "Arial is read from this computer’s fonts when you export." }], "prompt"),
+    }));
+    openPress();
+    await turnOn();
+    const calls = () => estimate.mock.calls.length;
+    const button = await screen.findByRole("button", { name: "Read this computer’s fonts now" });
+    const before = calls();
+    await userEvent.click(button);
+    // Read or refused, the estimate is made again with what is known now.
+    await waitFor(() => expect(calls()).toBeGreaterThan(before));
+  });
+
+  it("gives a print sheet no bleed or marks of its own", async () => {
+    openPress();
+    await turnOn();
+    await choose("Print sheet");
+    const panel = screen.getByRole("group", { name: "PDF/X-4" });
+    expect(within(panel).queryByLabelText(/^Bleed/)).toBeNull();
+    expect(within(panel).queryByRole("switch", { name: "Crop marks" })).toBeNull();
+    expect(within(panel).getByText(/trimmed at the paper’s edge/)).toBeInTheDocument();
+    // A selection is artwork only: the standard is not offered for it.
+    await choose("Flattened composite");
+    expect(screen.getByRole("switch", { name: "PDF/X-4 (for the press)" })).toBeChecked();
   });
 });

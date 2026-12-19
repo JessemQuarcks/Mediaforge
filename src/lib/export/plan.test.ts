@@ -258,6 +258,8 @@ describe("remembered settings", () => {
       color: "rgb",
       separations: false,
       vector: true,
+      dieline: true,
+      pdfx: DEFAULT_EXPORT.pdfx,
     });
     // Vectors stay off once switched off.
     expect(sanitizeSettings({ vector: false }).vector).toBe(false);

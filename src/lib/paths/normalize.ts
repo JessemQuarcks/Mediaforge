@@ -5,6 +5,7 @@
 import type { DesignPath, PathOp, PathPoint, Subpath, VectorMask, VectorPath } from "../../types";
 import { asString, isRecord } from "../sanitize";
 import { newId } from "../units";
+import { normalizeDieline } from "../dieline/model";
 import { tr } from "../../i18n";
 
 export const PATH_OPS: PathOp[] = ["combine", "subtract", "intersect", "exclude"];
@@ -81,7 +82,9 @@ export const normalizeDesignPaths = (v: unknown): DesignPath[] => {
     seen.add(id);
     const isWork = item.work === true && !work;
     if (isWork) work = true;
-    out.push({ id, name: asString(item.name, tr("common.path"), 120) || tr("common.path"), ...(isWork ? { work: true } : {}), path });
+    // A dieline is a kept path: the Work Path is never one.
+    const dieline = isWork ? null : normalizeDieline(item.dieline);
+    out.push({ id, name: asString(item.name, tr("common.path"), 120) || tr("common.path"), ...(isWork ? { work: true } : {}), path, ...(dieline ? { dieline } : {}) });
   }
   return out;
 };

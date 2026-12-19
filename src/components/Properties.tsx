@@ -729,6 +729,7 @@ const Properties = ({
           clip={!!selected.clip}
           onClipChange={(clip) => onElementChange(selected.id, { clip: clip || undefined } as Partial<LabelElement>)}
           onSampleBelow={onSampleBelow ? () => onSampleBelow(selected.id) : undefined}
+          size={{ width: selected.width, height: selected.height }}
         />
       );
     }

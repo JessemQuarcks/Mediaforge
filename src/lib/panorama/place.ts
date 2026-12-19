@@ -44,7 +44,7 @@ export interface Placed {
  * for that many layers. `hide` are layers to hide (the photos it was made
  * from, when they were layers); `name` names the group.
  */
-export const placePanorama = (design: LabelDesign, merged: Merged, opts: { hide: readonly string[]; name: string }, makeId: () => string): Placed | null => {
+export const placePanorama = (design: LabelDesign, merged: Pick<Merged, "width" | "height" | "layers">, opts: { hide: readonly string[]; name: string }, makeId: () => string): Placed | null => {
   if (design.elements.length + merged.layers.length > MAX_ELEMENTS || merged.layers.length === 0) return null;
   // Fitted inside the label, centred: nothing of the panorama is out of sight.
   const mmPerPx = Math.min(design.width / merged.width, design.height / merged.height);
