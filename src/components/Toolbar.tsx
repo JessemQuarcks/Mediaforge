@@ -49,6 +49,8 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
   "convert-point": "anchorConvert",
   "path-select": "pathSelect",
   "direct-select": "directSelect",
+  extension: "extension",
+  comment: "comment",
 };
 
 
@@ -86,7 +88,14 @@ const Toolbar = ({
   onStripMenu,
   mode = "all",
   onMode,
+  extensionTools,
 }: {
+  /**
+   * The tools extensions provide (see lib/extensions): one slot for them
+   * all, shown when there is at least one. It opens their list; `name` is
+   * the one picked, if any.
+   */
+  extensionTools?: { count: number; name: string | null; onOpen: (event: React.MouseEvent) => void };
   tool: ToolId;
   /**
    * The mode the editor is arranged for: the strip shows its tools, in its
@@ -242,6 +251,27 @@ const Toolbar = ({
         {group === "vector" ? vector : group.map((slot) => slotButton(slot))}
       </div>
     ))}
+    {extensionTools && extensionTools.count > 0 && (
+      <div role="group" aria-label={tr("toolbar.extensionTools")} className="flex shrink-0 flex-col items-center gap-0.5">
+        <span aria-hidden="true" className="my-1 h-px w-6 bg-[var(--border)]" />
+        <button
+          type="button"
+          aria-label={extensionTools.name ? tr("toolbar.extensionToolName", { name: extensionTools.name }) : tr("toolbar.extensionTools")}
+          aria-haspopup="menu"
+          aria-pressed={tool === "extension"}
+          title={extensionTools.name ? tr("toolbar.extensionToolName", { name: extensionTools.name }) : tr("toolbar.extensionTools")}
+          onClick={extensionTools.onOpen}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            extensionTools.onOpen(e);
+          }}
+          className={`relative flex h-8 w-8 items-center justify-center rounded-[6px] transition-colors ${pressed(tool === "extension")}`}
+        >
+          <Icon name="extension" />
+          <More />
+        </button>
+      </div>
+    )}
     {borrowed && (
       // A tool of another mode, picked by its key (or by a command that needed it): it shows here while it is in use.
       <div role="group" aria-label={tr("toolbar.borrowedTool")} className="flex shrink-0 flex-col items-center gap-0.5">

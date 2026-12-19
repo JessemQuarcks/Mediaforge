@@ -282,6 +282,19 @@ export class Timeline<S> {
     this.list = this.list.map((e) => (e.state === from ? { ...e, state: to } : e));
   }
 
+  /**
+   * Map every state, the current one too: a collaborator's change, written
+   * into the whole history as if it had always been there — so undo and
+   * redo move only this person's own steps and never take a collaborator's
+   * work back.
+   */
+  mapAll(fn: (state: S) => S) {
+    this.list = this.list.map((e) => {
+      const state = fn(e.state);
+      return state === e.state ? e : { ...e, state };
+    });
+  }
+
   /** Map every state but the current one (compaction). */
   mapInactive(fn: (state: S) => S) {
     this.list = this.list.map((e, i) => (i === this.index ? e : { ...e, state: fn(e.state) }));

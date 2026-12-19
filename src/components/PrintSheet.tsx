@@ -5,11 +5,18 @@ import Label from "./Label";
 import { AnnotationSheet } from "./AnnotationMarks";
 import { annotationsOf, hasAnnotations } from "../lib/annotations/model";
 import { numberSeries } from "../lib/numbering";
-import { activeData, applyRow } from "../lib/printData";
+import { activeData, rowDesign } from "../lib/printData";
+import type { ArtboardRun } from "../lib/artboards";
 
 interface PrintSheetProps {
   design: LabelDesign;
   print: PrintSettings;
+  /**
+   * A document with several artboards: each artboard's part of the run, in
+   * order (see `documentRuns`). Left out, the sheet is `design` printed as
+   * `print` says.
+   */
+  runs?: ArtboardRun[];
   /**
    * False while uploaded fonts are still decoding. The sheet stays empty until
    * then, so a print triggered outside the app's own button — the browser menu
@@ -26,7 +33,8 @@ interface PrintSheetProps {
 /**
  * The print output, laid out at true physical size: `count` labels numbered
  * from `startNumber` — or, with a CSV attached to this design, one label per
- * row with its mapped layers filled in (serial numbers keep counting from
+ * row with its mapped layers filled in and its bound layers shown, coloured
+ * and pictured as the row decides (serial numbers keep counting from
  * `startNumber`). Hidden on screen; only `@media print` reveals it.
  *
  * Nothing here is visible while editing, so it never holds an edit up: the
@@ -36,8 +44,34 @@ interface PrintSheetProps {
  * — from the app, the browser menu or the OS shortcut — brings it up to date
  * before paper.
  */
-const PrintSheet = memo(function PrintSheet({ design, print, fontsReady = true, annotations = false }: PrintSheetProps) {
-  const latest = useMemo(() => ({ design, print }), [design, print]);
+/** One design's part of the sheet: its labels, one after another. */
+const SheetRun = memo(function SheetRun({ design, print, annotations }: { design: LabelDesign; print: PrintSettings; annotations: boolean }) {
+  const data = activeData(print, design);
+  // One design per row, built once per change to the design or the data: a
+  // change to the gap or the start number then redraws no label's layers.
+  const rowDesigns = useMemo(() => (data ? data.rows.map((_, index) => rowDesign(design, data, index)) : null), [data, design]);
+  const numbers = useMemo(() => numberSeries(rowDesigns ? { ...print, count: rowDesigns.length } : print), [print, rowDesigns]);
+  const marks = annotations && hasAnnotations(design) ? annotationsOf(design) : null;
+  return (
+    <>
+      {numbers.map((value, index) => {
+        const label = <Label key={value} design={rowDesigns?.[index] ?? design} number={value} hidePlaceholders />;
+        // Only for "Print with annotations": otherwise the sheet is the labels and nothing else.
+        return marks ? (
+          <div key={value} data-annotated-label="" style={{ position: "relative" }}>
+            {label}
+            <AnnotationSheet annotations={marks} width={design.width} height={design.height} unit={design.unit} />
+          </div>
+        ) : (
+          label
+        );
+      })}
+    </>
+  );
+});
+
+const PrintSheet = memo(function PrintSheet({ design, print, runs, fontsReady = true, annotations = false }: PrintSheetProps) {
+  const latest = useMemo(() => ({ runs: runs ?? [{ design, print }], gap: print.gap }), [runs, design, print]);
   const [printing, setPrinting] = useState(false);
   /** A pointer is down: a drag, a slider being scrubbed, a brush stroke. */
   const [held, setHeld] = useState(false);
@@ -73,34 +107,9 @@ const PrintSheet = memo(function PrintSheet({ design, print, fontsReady = true, 
   }, []);
 
   const shown = printing ? latest : deferred;
-  const data = activeData(shown.print, shown.design);
-  // One design per row, built once per change to the design or the data: a
-  // change to the gap or the start number then redraws no label's layers.
-  const rowDesigns = useMemo(
-    () => (data ? data.rows.map((row) => applyRow(shown.design, data.mapping, row)) : null),
-    [data, shown.design]
-  );
-  const numbers = useMemo(
-    () => numberSeries(rowDesigns ? { ...shown.print, count: rowDesigns.length } : shown.print),
-    [shown.print, rowDesigns]
-  );
-  const marks = annotations && hasAnnotations(shown.design) ? annotationsOf(shown.design) : null;
   return (
-    <div className="print-sheet" style={{ gap: `${shown.print.gap}mm` }}>
-      {fontsReady
-        ? numbers.map((value, index) => {
-            const label = <Label key={value} design={rowDesigns?.[index] ?? shown.design} number={value} hidePlaceholders />;
-            // Only for "Print with annotations": otherwise the sheet is the labels and nothing else.
-            return marks ? (
-              <div key={value} data-annotated-label="" style={{ position: "relative" }}>
-                {label}
-                <AnnotationSheet annotations={marks} width={shown.design.width} height={shown.design.height} unit={shown.design.unit} />
-              </div>
-            ) : (
-              label
-            );
-          })
-        : null}
+    <div className="print-sheet" style={{ gap: `${shown.gap}mm` }}>
+      {fontsReady ? shown.runs.map((run) => <SheetRun key={run.design.id} design={run.design} print={run.print} annotations={annotations} />) : null}
     </div>
   );
 });

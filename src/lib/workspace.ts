@@ -44,7 +44,7 @@ import { tr } from "../i18n";
  */
 export const WORKSPACE_KEY = "label-number-generator:workspace:v1";
 
-export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling" | "info";
+export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling" | "info" | "collab";
 export type DockSide = "left" | "right";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
@@ -62,6 +62,7 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   get channels() { return tr("common.channels"); },
   get timeline() { return tr("workspace.timeline"); },
   get spelling() { return tr("workspace.spelling"); },
+  get collab() { return tr("workspace.collaboration"); },
   get info() { return tr("workspace.info"); },
 };
 
@@ -440,7 +441,7 @@ export const DEFAULT_AI: AiPrefs = {
   negativePrompt: "",
 };
 
-export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling", "info"];
+export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling", "info", "collab"];
 
 /** Where a panel first floats: each a step down and right of the last, so none hides another. */
 const defaultFloat = (id: PanelId): FloatRect => {
@@ -491,8 +492,10 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
     timeline: docked("timeline", "right", true, true),
     // Window ▸ Spelling (Edit ▸ Check spelling…): the words spell check doesn't know, one at a time.
     spelling: docked("spelling", "right", true, true),
+    // Window ▸ Collaboration: who is in the shared project, what they did, and the comments. Opens when a shared project does.
+    collab: docked("collab", "right", false),
   },
-  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "info", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling"],
+  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "info", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling", "collab"],
   activeTabs: {},
   flyout: null,
   layersPanel: { ...DEFAULT_LAYERS_PANEL },

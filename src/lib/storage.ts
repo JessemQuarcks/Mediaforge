@@ -4,8 +4,10 @@ import type { GraphNode, GraphPort, NodeGraph } from "../types";
 import { normalizeAdjustment, normalizeGlobalLight, normalizeLayerStyle } from "./styleStorage";
 import type {
   AppState,
+  ArtboardInfo,
   Border,
   CustomFont,
+  DataBinding,
   EffectKind,
   GenerativeInfo,
   GenerativeKind,
@@ -21,6 +23,8 @@ import type {
 } from "../types";
 import { DEFAULT_BORDER, DEFAULT_PRINT } from "./defaults";
 import { MAX_CELL_LENGTH, MAX_DATA_COLUMNS } from "./printData";
+import { MAX_ARTBOARD_NAME, MAX_COPIES, repairArtboards } from "./artboards";
+import { BINDING_PROPERTIES, MAX_BINDINGS, MAX_BINDING_IMAGES, MAX_RULES, RULE_OPS, overrideKey, resultIsUsable } from "./dataRules";
 import {
   asBoolean,
   asCssValue,
@@ -251,7 +255,7 @@ const normalizeChannel = (value: unknown): ReduceNoiseChannel => {
   return { strength: Math.round(within(v.strength, 0, 0, 10)), preserveDetails: Math.round(within(v.preserveDetails, 0, 0, 100)) };
 };
 
-const FILTER_KINDS = FILTER_DEFS.map((d) => d.kind);
+const FILTER_KINDS = [...FILTER_DEFS.map((d) => d.kind), "extension"];
 const COLOR_TRIPLES = ["rgb", "hsb", "hsl"] as const;
 const DISTORT_EDGES = ["wrap", "repeat"] as const;
 const DISPLACE_MAPS = [...DISPLACE_PRESETS.map((p) => p.preset), "image" as const];
@@ -623,6 +627,21 @@ export const normalizeFilterSettings = (value: unknown): FilterSettings | null =
       return normalizePuppetWarp(value);
     case "perspectiveWarp":
       return normalizePerspectiveWarp(value);
+    case "extension": {
+      const id = (v: unknown) => (typeof v === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(v) ? v : "");
+      const extension = id(value.extension);
+      const filter = id(value.filter);
+      if (!extension || !filter) return null;
+      const values: Record<string, number | boolean | string> = {};
+      for (const [key, v] of Object.entries(isRecord(value.values) ? value.values : {}).slice(0, 60)) {
+        if (!id(key)) continue;
+        if (typeof v === "boolean") values[key] = v;
+        else if (typeof v === "number" && Number.isFinite(v)) values[key] = v;
+        else if (typeof v === "string") values[key] = v.slice(0, 2000);
+      }
+      const reach = within(value.reach, 0, 0, 2000);
+      return { kind, extension, filter, name: asString(value.name, "", 80), values, ...(reach > 0 ? { reach } : {}) };
+    }
   }
 };
 
@@ -907,6 +926,16 @@ const normalizeFont = (value: unknown): CustomFont | null => {
   };
 };
 
+/** A design's place among its document's artboards, or undefined when it stands alone. */
+const normalizeArtboard = (value: unknown): ArtboardInfo | undefined => {
+  if (!isRecord(value)) return undefined;
+  const documentId = asString(value.documentId, "", 100);
+  const name = asString(value.name, "", MAX_ARTBOARD_NAME).trim();
+  if (!documentId || !name) return undefined;
+  const copies = Math.min(asInteger(value.copies, 1, 1), MAX_COPIES);
+  return { documentId, name, ...(value.skip === true ? { skip: true } : {}), ...(copies > 1 ? { copies } : {}) };
+};
+
 export const normalizeDesign = (value: unknown): LabelDesign | null => {
   if (!isRecord(value)) return null;
   const elements = Array.isArray(value.elements)
@@ -971,6 +1000,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(normalizeMotion(value.motion) ? { motion: normalizeMotion(value.motion)! } : {}),
     ...slicesField(value.slices, value.width, value.height),
     ...(normalizeSpelling(value.spelling) ? { spelling: normalizeSpelling(value.spelling)! } : {}),
+    ...(normalizeArtboard(value.artboard) ? { artboard: normalizeArtboard(value.artboard)! } : {}),
     ...(typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) && value.updatedAt > 0
       ? { updatedAt: Math.round(value.updatedAt) }
       : {}),
@@ -989,6 +1019,56 @@ const slicesField = (value: unknown, width: unknown, height: unknown): { slices?
 
 /** An open smart object's contents tab: its edits already live on the parent, so it never outlives the session. */
 const isContentsTab = (value: unknown) => isRecord(value) && isRecord(value.smartContentOf);
+
+/** The layers a run's data shows, colours and pictures: only what can be read, pointing at columns there are. */
+const normalizeBindings = (value: unknown, width: number): DataBinding[] => {
+  if (!Array.isArray(value)) return [];
+  const column = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < width ? (v as number) : -1);
+  const out: DataBinding[] = [];
+  const seen = new Set<string>();
+  for (const b of value.filter(isRecord).slice(0, MAX_BINDINGS)) {
+    const layerId = asString(b.layerId, "", 100);
+    const property = asEnum(b.property, BINDING_PROPERTIES, "visible");
+    if (!layerId || b.property !== property || seen.has(overrideKey(layerId, property))) continue;
+    const images =
+      property === "image" && Array.isArray(b.images)
+        ? b.images
+            .filter(isRecord)
+            .slice(0, MAX_BINDING_IMAGES)
+            .map((i) => ({ name: asString(i.name, "", 200), src: asImageSrc(i.src) }))
+            .filter((i) => i.name && i.src)
+        : [];
+    const result = (v: unknown) => {
+      const text = asString(v, "", 2000).trim();
+      return text && resultIsUsable({ property, images }, text) ? text : "";
+    };
+    const rules = (Array.isArray(b.rules) ? b.rules : [])
+      .filter(isRecord)
+      .slice(0, MAX_RULES)
+      .map((r, i) => ({
+        id: asString(r.id, "", 100) || `rule-${i}`,
+        column: column(r.column),
+        op: asEnum(r.op, RULE_OPS, "is"),
+        value: asString(r.value, "", 200),
+        result: result(r.result),
+      }))
+      .filter((r) => r.column >= 0 && r.result);
+    const direct = column(b.column);
+    if (direct < 0 && rules.length === 0) continue;
+    const otherwise = result(b.otherwise);
+    seen.add(overrideKey(layerId, property));
+    out.push({
+      id: asString(b.id, "", 100) || `binding-${out.length}`,
+      layerId,
+      property,
+      ...(direct >= 0 ? { column: direct } : {}),
+      rules,
+      ...(otherwise ? { otherwise } : {}),
+      ...(images.length ? { images } : {}),
+    });
+  }
+  return out;
+};
 
 /** A CSV-driven run, or undefined when what was stored cannot drive one. */
 const normalizePrintData = (value: unknown): PrintData | undefined => {
@@ -1009,10 +1089,32 @@ const normalizePrintData = (value: unknown): PrintData | undefined => {
       }
     }
   }
-  return { fileName: asString(value.fileName, "", 200) || "data.csv", designId, columns, rows, mapping };
+  const bindings = normalizeBindings(value.bindings, columns.length);
+  const bound = new Set(bindings.map((b) => overrideKey(b.layerId, b.property)));
+  const overrides: Record<string, Record<string, string>> = {};
+  if (isRecord(value.overrides)) {
+    for (const [index, entries] of Object.entries(value.overrides).slice(0, MAX_COUNT)) {
+      const at = Number(index);
+      if (!/^\d+$/.test(index) || at >= rows.length || !isRecord(entries)) continue;
+      const row: Record<string, string> = {};
+      for (const [key, v] of Object.entries(entries).slice(0, 200)) {
+        if (typeof v === "string" && key.length <= 110 && (key.endsWith(":text") || bound.has(key))) row[key] = v.slice(0, MAX_CELL_LENGTH);
+      }
+      if (Object.keys(row).length) overrides[at] = row;
+    }
+  }
+  return {
+    fileName: asString(value.fileName, "", 200) || "data.csv",
+    designId,
+    columns,
+    rows,
+    mapping,
+    ...(bindings.length ? { bindings } : {}),
+    ...(Object.keys(overrides).length ? { overrides } : {}),
+  };
 };
 
-const normalizePrint = (value: unknown): PrintSettings => {
+export const normalizePrint = (value: unknown): PrintSettings => {
   if (!isRecord(value)) return { ...DEFAULT_PRINT };
   const data = normalizePrintData(value.data);
   return {
@@ -1029,10 +1131,12 @@ const normalizePrint = (value: unknown): PrintSettings => {
 export const normalizeState = (value: unknown): AppState | null => {
   if (!isRecord(value)) return null;
   const rawDesigns = Array.isArray(value.designs) ? value.designs.filter((d) => !isContentsTab(d)) : [];
-  const designs = rawDesigns
-    .slice(0, MAX_DESIGNS)
-    .map(normalizeDesign)
-    .filter((d): d is LabelDesign => d !== null);
+  const designs = repairArtboards(
+    rawDesigns
+      .slice(0, MAX_DESIGNS)
+      .map(normalizeDesign)
+      .filter((d): d is LabelDesign => d !== null)
+  );
   if (designs.length === 0) return null;
 
   const activeId = asString(value.activeId, "", 100);
@@ -1111,11 +1215,13 @@ export const parseImport = (text: string): ImportResult => {
   }
 
   if (Array.isArray(parsed)) {
-    const designs = parsed
-      .filter((d) => !isContentsTab(d))
-      .slice(0, MAX_DESIGNS)
-      .map(normalizeDesign)
-      .filter((d): d is LabelDesign => d !== null);
+    const designs = repairArtboards(
+      parsed
+        .filter((d) => !isContentsTab(d))
+        .slice(0, MAX_DESIGNS)
+        .map(normalizeDesign)
+        .filter((d): d is LabelDesign => d !== null)
+    );
     if (!designs.length) throw new Error(tr("storage.noUsableLabelDesignsFoundIn"));
     return { designs };
   }

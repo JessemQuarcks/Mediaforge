@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { DragOutApi } from "../lib/export/dragOut";
 import type { ImageCrop, ImageElement, LabelDesign, LabelElement, RasterElement } from "../types";
 import Label from "./Label";
@@ -62,6 +63,8 @@ import { usePathTools } from "./PathTools";
 import { ANNOTATION_TOOLS, isPathTool, PATH_TOOLS, TONING_TOOLS } from "../lib/tools";
 import type { CanvasRetouch, RetouchBegin } from "./Retouch";
 import { useRetouch } from "./Retouch";
+import type { CanvasExtensionTool } from "./ExtensionTool";
+import { useExtensionTool } from "./ExtensionTool";
 import { maskStyle } from "../lib/masks";
 import type { CanvasAnnotations } from "./AnnotationTools";
 import { useAnnotationTools } from "./AnnotationTools";
@@ -210,6 +213,16 @@ interface CanvasProps {
   paths?: CanvasPaths;
   /** The Clone Stamp and Spot Healing Brush. Optional: without it they do nothing. */
   retouch?: CanvasRetouch;
+  /** The extension tool that is picked (see lib/extensions). Optional: without it the Extension tool does nothing. */
+  extensionTool?: CanvasExtensionTool | null;
+  /**
+   * A shared project's layers over the label: other people's pointers and
+   * selections, and comment pins. Given the mm → screen px conversion.
+   * Optional: none outside a shared project.
+   */
+  collabLayer?: (px: (mm: number) => number) => ReactNode;
+  /** The Comment tool was clicked at `point` (mm), over the layer `elementId` (the topmost there), if any. */
+  onComment?: (point: { x: number; y: number }, elementId: string | null) => void;
   /** A layer to mark out — Find and Replace's current match, a linked layer just jumped to. Optional. */
   highlightId?: string | null;
   /** Measurements, count markers and notes, and their tools. Optional: without it there are none. */
@@ -273,7 +286,7 @@ const snapTo = (value: number, on: boolean) =>
 
 const PAINT_TOOLS: ToolId[] = ["brush", "eraser"];
 /** Tools that work anywhere on the label, never on a layer's box (pixels, and the path tools). */
-const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "gradient", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", "slice", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
+const PIXEL_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "gradient", "paint-bucket", "remove", "marquee-rect", "marquee-ellipse", "lasso", "lasso-poly", "object-select", "quick-select", "magic-wand", "slice", "extension", "comment", ...PATH_TOOLS, ...ANNOTATION_TOOLS];
 /** Tools with a round brush cursor. */
 const ROUND_CURSOR: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "remove", "quick-select"];
 
@@ -282,6 +295,7 @@ const CLOSE_PX = 8;
 const DOUBLE_CLICK_MS = 350;
 
 const TOOL_CURSOR: Partial<Record<ToolId, string>> = {
+  comment: "crosshair",
   brush: "none",
   eraser: "none",
   "clone-stamp": "none",
@@ -388,6 +402,9 @@ const Canvas = ({
   guides,
   paths,
   retouch,
+  extensionTool,
+  collabLayer,
+  onComment,
   highlightId,
   annotations,
   slices,
@@ -616,6 +633,8 @@ const Canvas = ({
     onCommitPaint,
     setPaint,
   });
+
+  const extensionTools = useExtensionTool({ tool, active: extensionTool, pointToMm, paintCanvasRef, onBeginPaint, onCommitPaint, setPaint });
 
   /* ---------- wheel: Alt (or Ctrl / pinch) zooms about the cursor ---------- */
   useEffect(() => {
@@ -1389,6 +1408,14 @@ const Canvas = ({
       return;
     }
     if (retouchTools.onPointerDown(event)) return;
+    if (extensionTools.onPointerDown(event)) return;
+    if (tool === "comment") {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const at = pointToMm(event.clientX, event.clientY);
+      onComment?.(at, layersAt(design, at)[0]?.id ?? null);
+      return;
+    }
     if (gradientTool.onPointerDown(event)) return;
     if (tool === "paint-bucket") {
       event.preventDefault();
@@ -1614,6 +1641,8 @@ const Canvas = ({
         ? cropTool.cursor ?? "crosshair"
       : retouchTools.cursor
         ? retouchTools.cursor
+      : extensionTools.cursor
+        ? extensionTools.cursor
       : selection.busy && isSelectionTool(tool)
         ? "progress"
         : isPathTool(tool)
@@ -2055,6 +2084,9 @@ const Canvas = ({
             {sliceTool.overlay(px)}
 
             {gradientTool.overlay(px)}
+
+            {/* A shared project: other people's pointers and selections, and comments — over everything else. */}
+            {collabLayer?.(px)}
 
             {annotationTools.overlay(px)}
 

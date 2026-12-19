@@ -122,4 +122,34 @@ describe("labels from a CSV", () => {
     await waitFor(() => expect(printed()).toHaveLength(2));
     expect(screen.getByText(/run\.csv fills “Jar”/)).toBeInTheDocument();
   });
+
+  it("prints layers shown by a rule, with one record overridden, and keeps both across a reload", async () => {
+    seed();
+    const ui = render(<App />);
+    const dialog = await loadCsv(4);
+    // The batch code only on the labels whose lot is L2 — and, by hand, on the fourth.
+    await userEvent.selectOptions(within(dialog).getByLabelText("Bind a layer to the data"), "Batch · visibility");
+    const rule = within(within(dialog).getByRole("group", { name: "Batch · visibility" }));
+    await userEvent.selectOptions(rule.getByLabelText("When"), "Lot");
+    await userEvent.selectOptions(rule.getByLabelText("Condition"), "is");
+    await userEvent.type(rule.getByLabelText("This value"), "L2");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Record 4" }));
+    await userEvent.selectOptions(within(dialog).getByLabelText("Batch · visibility here"), "Show the layer");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Use these 4 rows" }));
+
+    const expected = [
+      ["Item 1", "GH010"],
+      ["Item 2", "B000", "GH011"],
+      ["Item 3", "GH012"],
+      ["Item 4", "B000", "GH013"],
+    ];
+    await waitFor(() => expect(printed().map(texts)).toEqual(expected));
+    await waitFor(() => expect(saved()?.print.data?.overrides).toEqual({ 3: { "t-batch:visible": "show" } }));
+    // The design is as it was: the layer is hidden on paper, not in the document.
+    expect(saved()?.designs[0].elements[1].visible).toBe(true);
+
+    ui.unmount();
+    render(<App />);
+    expect(printed().map(texts)).toEqual(expected);
+  });
 });

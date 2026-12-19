@@ -19,6 +19,9 @@ const Svg = ({ children, size = 16 }: { children: ReactNode; size?: number }) =>
 );
 
 export type IconName =
+  | "comment"
+  | "people"
+  | "extension"
   | "adjust"
   | "smart"
   | "filter"
@@ -159,6 +162,12 @@ export type IconName =
   | "resize";
 
 const PATHS: Record<IconName, ReactNode> = {
+  // A speech bubble with a tail at the lower left, as a comment pin is.
+  comment: <path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z M5 6.5h6 M5 8.8h4" />,
+  // Two people, one in front of the other.
+  people: <path d="M6 7.5a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z M1.8 13.5c.4-2.4 2.1-3.8 4.2-3.8s3.8 1.4 4.2 3.8 M11 7a1.9 1.9 0 1 0 0-3.8 M11.6 9.7c1.6.2 2.8 1.5 3.1 3.6" />,
+  // A jigsaw piece: something that plugs in.
+  extension: <path d="M6.2 3H3.5v3.2a1.4 1.4 0 1 1 0 2.8V12.5h3.2a1.4 1.4 0 1 0 2.8 0h3V9a1.4 1.4 0 1 0 0-2.8V3H9.3a1.55 1.55 0 1 0-3.1 0z" />,
   move: <path d="M3 2.5l9 4-3.8 1.3L6.9 11.7z M8.3 8.1l3.4 3.4" />,
   hand: (
     <path d="M5 8V3.6a1 1 0 012 0V7.5 M7 7V2.6a1 1 0 012 0V7 M9 7V3.4a1 1 0 012 0V8.5 M11 6.4a1 1 0 012 0V9.5c0 2.5-1.8 4.5-4.4 4.5-1.6 0-2.7-.7-3.6-2L3.2 9.2a1 1 0 011.6-1.2L5 8.3" />

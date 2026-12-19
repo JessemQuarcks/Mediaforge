@@ -17,7 +17,8 @@ import { numberSeries } from "../numbering";
 import { hasAnnotations } from "../annotations/model";
 import { readingOrder, sliceLabel, slicesOf } from "../slices";
 import type { Paper } from "../printData";
-import { PAGE_MARGIN, PAPERS, activeData, applyRow, sheetLayout } from "../printData";
+import { PAGE_MARGIN, PAPERS, activeData, rowDesign, sheetLayout } from "../printData";
+import { MAX_COPIES, artboardCopies, artboardIncluded, artboardName } from "../artboards";
 import type { PrintCondition } from "../color/condition";
 import type { ProofSettings } from "../color/proof";
 import { tr } from "../../i18n";
@@ -75,6 +76,12 @@ export interface ExportJob {
    * named after `name` (the layer or group; for several layers, how many).
    */
   only?: { name: string; kind: "layer" | "group" | "layers" };
+  /**
+   * The artboards of the document `design` is one of, in order — when it has
+   * more than one. The export can then take several of them at once (see
+   * `artboardParts`).
+   */
+  artboards?: LabelDesign[];
 }
 
 /** What the export's files are named after: the layer or group of a quick export, otherwise the design. */
@@ -278,7 +285,7 @@ export interface SheetLabel {
  */
 export const sheetLabels = (design: LabelDesign, print: PrintSettings): SheetLabel[] => {
   const data = activeData(print, design);
-  const designs = data ? data.rows.map((row) => applyRow(design, data.mapping, row)) : null;
+  const designs = data ? data.rows.map((_, index) => rowDesign(design, data, index)) : null;
   return numberSeries(designs ? { ...print, count: designs.length } : print).map((number, i) => ({
     design: designs?.[i] ?? design,
     number,
@@ -468,7 +475,7 @@ export const formatBytes = (bytes: number): string => {
  * File names
  * ---------------------------------------------------------------------- */
 
-const safeName = (name: string) => name.replace(/[^\w\- ]+/g, "").trim() || "label";
+export const safeName = (name: string) => name.replace(/[^\w\- ]+/g, "").trim() || "label";
 
 export interface ExportNames {
   /** The file downloaded. */
@@ -513,4 +520,93 @@ export const exportNames = (
     file: `${base}-${ext}.zip`,
     pages: Array.from({ length: pages }, (_, i) => `${base}-${String(i + 1).padStart(digits, "0")}.${ext}`),
   };
+};
+
+/* -------------------------------------------------------------------------
+ * Several artboards at once
+ * ---------------------------------------------------------------------- */
+
+/** One artboard of the document, as the export is asked to take it. */
+export interface ArtboardChoice {
+  id: string;
+  include: boolean;
+  /** How many of it: files (or PDF pages) of the flattened artboard, labels on its print sheet. */
+  copies: number;
+}
+
+/** One piece of an export of several artboards: a job of its own, and what its file is called (without the extension). */
+export interface ArtboardPart {
+  artboard: LabelDesign;
+  job: ExportJob;
+  stem: string;
+}
+
+/** Whether these settings can take several artboards at once: the flattened artboard, or its print sheet. */
+export const takesArtboards = (job: Pick<ExportJob, "artboards" | "only">, settings: Pick<ExportSettings, "source">): boolean =>
+  !job.only && (job.artboards?.length ?? 0) > 1 && (settings.source === "composite" || settings.source === "sheet");
+
+/** The choices an export of the document starts from: what each artboard was last set to. */
+export const artboardChoices = (job: Pick<ExportJob, "artboards">): ArtboardChoice[] =>
+  (job.artboards ?? []).map((a) => ({ id: a.id, include: artboardIncluded(a), copies: artboardCopies(a) }));
+
+/**
+ * The export of the chosen artboards, piece by piece, in the document's
+ * order.
+ *
+ * - **Flattened**: one piece per copy. Copies count up from the run's start
+ *   number, so an artboard with a serial number gives 001, 002, 003; one
+ *   without gives that many of the same picture.
+ * - **Print sheet**: one piece per artboard — its own sheets, with `copies`
+ *   labels on them (an artboard filled from a CSV prints a label per row,
+ *   as ever).
+ */
+export const artboardParts = (job: ExportJob, choices: readonly ArtboardChoice[], settings: Pick<ExportSettings, "source">): ArtboardPart[] => {
+  const parts: ArtboardPart[] = [];
+  const chosen = new Map(choices.map((c) => [c.id, c]));
+  const used = new Map<string, number>();
+  const unique = (stem: string) => {
+    const n = (used.get(stem.toLowerCase()) ?? 0) + 1;
+    used.set(stem.toLowerCase(), n);
+    return n > 1 ? `${stem} (${n})` : stem;
+  };
+  for (const artboard of job.artboards ?? []) {
+    const choice = chosen.get(artboard.id);
+    if (!choice?.include) continue;
+    const copies = Math.min(Math.max(Math.round(choice.copies) || 1, 1), MAX_COPIES);
+    const base = unique(`${safeName(artboard.name)}-${safeName(artboardName(artboard))}`);
+    // The selection and the selected layers are the open artboard's: no part of the others.
+    const whole = { ...job, design: artboard, selection: null, layerIds: [] };
+    if (settings.source === "sheet") {
+      const print = activeData(job.print, artboard) ? job.print : { ...job.print, count: copies };
+      parts.push({ artboard, job: { ...whole, print }, stem: `${base}-sheet` });
+      continue;
+    }
+    const digits = Math.max(2, String(copies).length);
+    for (let copy = 0; copy < copies; copy += 1) {
+      parts.push({
+        artboard,
+        job: { ...whole, number: job.print.startNumber + copy },
+        stem: copies > 1 ? `${base}-${String(copy + 1).padStart(digits, "0")}` : base,
+      });
+    }
+  }
+  return parts;
+};
+
+/**
+ * The file an export of several artboards writes: a PDF holds every page; a
+ * single picture is itself; several go into one zip. `images` is how many
+ * pictures each part came to (a sheet may run to several pages).
+ */
+export const artboardExportNames = (documentName: string, parts: readonly Pick<ArtboardPart, "stem">[], images: readonly number[], format: ExportFormat): ExportNames => {
+  const ext = formatInfo(format).extension;
+  const base = safeName(documentName);
+  if (format === "pdf") return { file: `${base}-artboards.pdf`, pages: [] };
+  const files = parts.flatMap((part, i) => {
+    const n = images[i] ?? 1;
+    if (n <= 1) return [`${part.stem}.${ext}`];
+    const digits = Math.max(2, String(n).length);
+    return Array.from({ length: n }, (_, k) => `${part.stem}-${String(k + 1).padStart(digits, "0")}.${ext}`);
+  });
+  return files.length === 1 ? { file: files[0], pages: [] } : { file: `${base}-artboards-${ext}.zip`, pages: files };
 };

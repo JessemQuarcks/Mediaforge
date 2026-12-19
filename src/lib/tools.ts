@@ -37,7 +37,11 @@ export type ToolId =
   | "delete-anchor"
   | "convert-point"
   | "path-select"
-  | "direct-select";
+  | "direct-select"
+  /** Whichever tool of an extension is picked (see lib/extensions): one slot for them all. */
+  | "extension"
+  /** Pins a comment on the work, in a shared project (see lib/collab). */
+  | "comment";
 
 export interface ToolDef {
   id: ToolId;
@@ -276,6 +280,12 @@ export const TOOLS: ToolDef[] = [
     get label() { return tr("tools.note"); },
     shortcut: "I",
     get hint() { return tr("tools.clickToPinANoteAnd"); },
+  },
+  {
+    id: "comment",
+    get label() { return tr("tools.comment"); },
+    shortcut: "K",
+    get hint() { return tr("tools.clickToPinAComment"); },
   },
 ];
 

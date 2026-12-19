@@ -65,20 +65,20 @@ export const MODE_TOOLBAR: Record<EditMode, ToolGroup[]> = {
     ["move", "hand", "zoom"],
     ["marquee-rect", "lasso", "object-select"],
     ["brush", "eraser", "gradient"],
-    ["crop"],
+    ["crop", "comment"],
   ],
   vector: [
     ["move", "hand", "zoom"],
     ["text", "number", "barcode"],
     "vector",
-    ["crop", "measure"],
+    ["crop", "measure", "comment"],
   ],
   retouch: [
     ["move", "hand", "zoom"],
     ["marquee-rect", "lasso", "object-select"],
     ["spot-heal", "clone-stamp", "dodge"],
     ["brush", "eraser"],
-    ["crop"],
+    ["crop", "comment"],
   ],
   // Motion has no tool strip: these are the tools its preview offers.
   motion: [["move", "hand", "zoom"]],
@@ -88,7 +88,7 @@ export const MODE_TOOLBAR: Record<EditMode, ToolGroup[]> = {
     ["text", "number", "barcode"],
     "vector",
     ["brush", "eraser", "clone-stamp", "spot-heal", "dodge", "gradient"],
-    ["crop", "measure"],
+    ["crop", "measure", "comment"],
   ],
 };
 
@@ -116,7 +116,8 @@ export const modeTools = (mode: EditMode): Set<ToolId> => {
   return set;
 };
 
-export const toolInMode = (tool: ToolId, mode: EditMode) => modeTools(mode).has(tool);
+/** An extension's tool has no mode of its own: it is at home wherever there is a tool strip. */
+export const toolInMode = (tool: ToolId, mode: EditMode) => (tool === "extension" ? mode !== "motion" : modeTools(mode).has(tool));
 
 /** The main mode a tool belongs to (for "switch to … mode"): the first that offers it. */
 export const homeMode = (tool: ToolId): Exclude<EditMode, "all"> => MAIN_MODES.find((m) => toolInMode(tool, m)) ?? "pixel";

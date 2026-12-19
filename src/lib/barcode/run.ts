@@ -4,7 +4,7 @@
  * fits on label 1 can be unencodable — or too fine to scan — on label 100.
  */
 import type { BarcodeElement, LabelDesign, PrintSettings } from "../../types";
-import { activeData, applyRow, runLength } from "../printData";
+import { activeData, rowDesign, runLength } from "../printData";
 import { barcodeValue, errorLevelOf, symbologyDef } from "./index";
 import { code128Values, encodeEan13 } from "./linear";
 import { qrVersionFor } from "./qr";
@@ -63,11 +63,13 @@ export const checkRun = (design: LabelDesign, print: PrintSettings): RunReport =
   const report: RunReport = { checked: count, invalid: 0, fine: 0, first: null };
   for (let i = 0; i < count; i += 1) {
     const number = print.startNumber + i;
-    const elements = data ? applyRow(design, data.mapping, data.rows[i] ?? []).elements : design.elements;
+    const elements = data ? rowDesign(design, data, i).elements : design.elements;
     let invalid = false;
     let fine = false;
     for (const original of codes) {
       const el = (data ? elements.find((e) => e.id === original.id) : original) as BarcodeElement;
+      // Hidden on this label by the data: there is no code to check.
+      if (!el.visible) continue;
       const value = barcodeValue(el, elements, number);
       const width = value.ok ? symbolWidth(el, value.value) : value;
       let message: string | null = null;

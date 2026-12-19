@@ -25,6 +25,12 @@ export type { JobOptions } from "../jobs";
 /** The caller keeps its pixels: the worker is sent a copy. */
 export const runFilters = async (job: FilterJob, opts?: JobOptions): Promise<Pixels> => {
   if (job.stack.length === 0 && !job.mask) return job.img;
+  if (job.stack.some((f) => f.settings.kind === "extension")) {
+    // An extension's filter runs in its own sandbox: the stack is run in passes (lib/extensions/pipeline).
+    const { renderWithExtensions } = await import("../extensions/pipeline");
+    const passes = await renderWithExtensions({ img: job.img, stack: job.stack, mask: job.mask, pxScale: job.pxScale, pad: job.pad ?? 0 }, opts ?? {});
+    return passes.img as Pixels;
+  }
   const out = await runJob("render", { img: job.img, stack: job.stack, mask: job.mask, pxScale: job.pxScale, pad: job.pad ?? 0 }, opts);
   return out.img as Pixels;
 };

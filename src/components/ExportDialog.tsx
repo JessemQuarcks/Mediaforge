@@ -2,11 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "./Dialogs";
 import { Button, NumberInput, Select, Slider, Toggle } from "./controls";
 import { hasAnnotations } from "../lib/annotations/model";
-import { PAGE_MARGIN, PAPERS } from "../lib/printData";
+import { PAGE_MARGIN, PAPERS, activeData } from "../lib/printData";
+import { MAX_COPIES, artboardName } from "../lib/artboards";
 import { INTENT_LABELS } from "../lib/color/condition";
 import { WORKING_SPACE_NAME } from "../lib/color/srgbProfile";
-import type { ExportJob, ExportSettings, ExportSource } from "../lib/export/plan";
+import type { ArtboardChoice, ExportJob, ExportSettings, ExportSource } from "../lib/export/plan";
 import {
+  artboardChoices,
+  artboardExportNames,
+  artboardParts,
+  takesArtboards,
   DPI_PRESETS,
   EXPORT_SETTINGS_KEY,
   FORMATS,
@@ -31,7 +36,7 @@ import {
   sizeProblem,
 } from "../lib/export/plan";
 import type { Estimate, ExportProgress } from "../lib/export/render";
-import { ExportError, clearSamples, estimateExport, isAbort, runExport, saveBlob, supportsWebp } from "../lib/export/render";
+import { ExportError, clearSamples, estimateExport, isAbort, runArtboardExport, runExport, saveBlob, supportsWebp } from "../lib/export/render";
 import { tr, trRich } from "../i18n";
 
 
@@ -101,8 +106,11 @@ const ExportDialog = ({
   onClose,
   notify,
   initialSource,
+  onArtboardOutput,
 }: {
   job: ExportJob;
+  /** An artboard was ticked, unticked or given another count: kept with the document, for next time and for printing. */
+  onArtboardOutput?: (id: string, output: { include: boolean; copies: number }) => void;
   onClose: () => void;
   notify: (tone: "info" | "error", message: string) => void;
   /** What to export, when the dialog is opened for one thing (Export slices…); otherwise what was used last. */
@@ -137,13 +145,37 @@ const ExportDialog = ({
   const press = job.color?.condition.space === "cmyk" ? job.color : null;
   const process = exportsCmyk(job, settings);
   const paper = paperOf(settings);
-  const run = useMemo(() => sheetLabels(job.design, job.print), [job.design, job.print]);
-  const plan = sheetPlan(job.design, job.print.gap, paper, run.length);
-  // Nothing selected any more (the dialog was opened on "Selection"): the size is simply unknown.
-  const size = useMemo(() => exportSize(job, settings), [job, settings]);
-  const problem = size ? sizeProblem(job, settings, size) : null;
+
+  /* ---------- several artboards ---------- */
+
+  /** The document has several artboards and this kind of export can take more than one of them. */
+  const multi = takesArtboards(job, settings);
+  const [choices, setChoices] = useState<ArtboardChoice[]>(() => artboardChoices(job));
+  const choose = (id: string, change: Partial<ArtboardChoice>) => {
+    const next = choices.map((c) => (c.id === id ? { ...c, ...change } : c));
+    setChoices(next);
+    const now = next.find((c) => c.id === id);
+    if (now) onArtboardOutput?.(id, { include: now.include, copies: now.copies });
+  };
+  const parts = useMemo(() => (multi ? artboardParts(job, choices, { source }) : []), [multi, job, choices, source]);
+  // What is measured and previewed: the open artboard if it is among those chosen, else the first chosen.
+  const shownPart = parts.find((p) => p.artboard.id === job.design.id) ?? parts[0];
+  const shown = multi ? (shownPart?.job ?? null) : job;
+
+  const run = useMemo(() => (shown ? sheetLabels(shown.design, shown.print) : []), [shown]);
+  const plan = sheetPlan(shown?.design ?? job.design, job.print.gap, paper, run.length);
+  // Nothing selected any more (the dialog was opened on "Selection"), or no artboard chosen: the size is simply unknown.
+  const size = useMemo(() => (shown ? exportSize(shown, settings) : null), [shown, settings]);
+  const partSizes = useMemo(() => parts.map((p) => exportSize(p.job, settings)), [parts, settings]);
+  // Any artboard too large to draw stops the export, not only the one on show.
+  const problem =
+    parts.reduce<string | null>((found, p, i) => found ?? (partSizes[i] ? sizeProblem(p.job, settings, partSizes[i]!) : null), null) ??
+    (size && shown ? sizeProblem(shown, settings, size) : null);
   const title = exportTitle(job);
-  const names = exportNames(title.name, settings, size?.pages ?? 1, size?.pieces?.map((p) => p.label), title.own);
+  const images = multi ? partSizes.reduce((sum, s) => sum + (s?.pages ?? 1), 0) : (size?.pages ?? 1);
+  const names = multi
+    ? artboardExportNames(job.design.name, parts, partSizes.map((s) => s?.pages ?? 1), format)
+    : exportNames(title.name, settings, size?.pages ?? 1, size?.pieces?.map((p) => p.label), title.own);
 
   /* ---------- the estimate ---------- */
 
@@ -156,14 +188,14 @@ const ExportDialog = ({
     previewUrl.current = url;
   }, []);
 
-  const blocked = !size || !!problem;
+  const blocked = !size || !shown || !!problem;
   useEffect(() => {
-    if (blocked) return;
+    if (blocked || !shown) return;
     setEstimate({ status: "working" });
     const abort = new AbortController();
     // A slider being dragged asks many times; only where it comes to rest is measured.
     const timer = window.setTimeout(() => {
-      estimateExport(job, settings, abort.signal).then(
+      estimateExport(shown, settings, abort.signal).then(
         (result) => {
           if (abort.signal.aborted) {
             if (result?.preview) URL.revokeObjectURL(result.preview);
@@ -184,7 +216,7 @@ const ExportDialog = ({
       abort.abort();
       window.clearTimeout(timer);
     };
-  }, [job, settings, blocked, showPreview]);
+  }, [shown, settings, blocked, showPreview]);
 
   const exportAbort = useRef<AbortController | null>(null);
   useEffect(
@@ -205,7 +237,9 @@ const ExportDialog = ({
     setError(null);
     setExporting({ done: 0, total: 1 });
     try {
-      const result = await runExport(job, settings, { signal: abort.signal, onProgress: setExporting });
+      const result = multi
+        ? await runArtboardExport(job.design.name, parts, settings, { signal: abort.signal, onProgress: setExporting })
+        : await runExport(job, settings, { signal: abort.signal, onProgress: setExporting });
       if (abort.signal.aborted) return;
       saveBlob(result.blob, result.filename);
       notify("info", tr("exportDialog.exportedFilenameSize", { filename: result.filename, size: formatBytes(result.blob.size) }));
@@ -246,7 +280,9 @@ const ExportDialog = ({
   const pieces = size?.pieces;
   const sameSize = !!pieces && pieces.every((p) => p.width === pieces[0].width && p.height === pieces[0].height);
   const sizeText = !size
-    ? tr("exportDialog.nothingIsSelected2")
+    ? multi
+      ? tr("exportDialog.noArtboardIsChosen")
+      : tr("exportDialog.nothingIsSelected2")
     : pieces
       ? sameSize
         ? tr("exportDialog.widthHeightPxEach", { width: pieces[0].width, height: pieces[0].height })
@@ -260,11 +296,12 @@ const ExportDialog = ({
         : tr("exportDialog.valueValue2MmAtDpiDpi", { value: round((pieces ? pieces[0].width : pixelWidth) * mmPerPx, 1), value2: round((pieces ? pieces[0].height : pixelHeight) * mmPerPx, 1), dpi: round(dpi, 2) })
     : "";
   const fileText =
-    size && size.pages > 1
+    size && images > 1
       ? format === "pdf"
-        ? tr("exportDialog.onePdfOfPages", { pages: size.pages })
-        : tr("exportDialog.pagesLabelFilesInOneZip", { pages: size.pages, label: formats.find((f) => f.value === format)?.label ?? "" })
+        ? tr("exportDialog.onePdfOfPages", { pages: images })
+        : tr("exportDialog.pagesLabelFilesInOneZip", { pages: images, label: formats.find((f) => f.value === format)?.label ?? "" })
       : null;
+  const chosenCount = choices.filter((c) => c.include).length;
   const estimateText = blocked
     ? "—"
     : estimate.status === "working"
@@ -323,6 +360,63 @@ const ExportDialog = ({
                 checked={source === "sheet"}
                 onSelect={() => patch({ source: "sheet" })}
               />
+            </div>
+          )}
+
+          {job.artboards && !job.only && (
+            <div role="group" aria-label={tr("exportDialog.artboards")} className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("exportDialog.artboards")}</span>
+              {multi ? (
+                <>
+                  <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] p-1.5">
+                    {job.artboards.map((artboard) => {
+                      const choice = choices.find((c) => c.id === artboard.id) ?? { id: artboard.id, include: true, copies: 1 };
+                      const name = artboardName(artboard);
+                      // Filled from a CSV: its sheet prints a label per row, however many are asked for.
+                      const perRow = sheet && !!activeData(job.print, artboard);
+                      return (
+                        <li key={artboard.id} className="flex items-center gap-2 text-[11px] text-[var(--text)]">
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                            aria-label={tr("exportDialog.exportName", { name })}
+                            checked={choice.include}
+                            onChange={(e) => choose(artboard.id, { include: e.target.checked })}
+                          />
+                          <div className="min-w-0 flex-1 truncate">
+                            <span className="font-medium">{name}</span>
+                            <span className="text-[var(--text-faint)]"> · {tr("exportDialog.widthHeightMm", { width: round(artboard.width, 2), height: round(artboard.height, 2) })}</span>
+                          </div>
+                          {perRow ? (
+                            <span className="shrink-0 text-[var(--text-faint)]">{tr("exportDialog.onePerRow")}</span>
+                          ) : (
+                            <input
+                              type="number"
+                              min={1}
+                              max={MAX_COPIES}
+                              step={1}
+                              className="ui-field w-16 shrink-0 rounded-[5px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[11px] tabular-nums text-[var(--text)] disabled:opacity-40"
+                              aria-label={sheet ? tr("exportDialog.printsOfName", { name }) : tr("exportDialog.copiesOfName", { name })}
+                              disabled={!choice.include}
+                              value={choice.copies}
+                              onChange={(e) => {
+                                const copies = Math.round(Number(e.target.value));
+                                if (Number.isFinite(copies) && copies >= 1) choose(artboard.id, { copies: Math.min(copies, MAX_COPIES) });
+                              }}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="text-[11px] leading-snug text-[var(--text-faint)]" data-testid="export-artboards">
+                    {sheet ? tr("exportDialog.eachArtboardGetsItsOwnSheets") : tr("exportDialog.eachCopyIsAFileOf")}
+                    {shownPart && chosenCount > 1 && ` ${tr("exportDialog.thePreviewAndTheSizeAre", { name: artboardName(shownPart.artboard) })}`}
+                  </p>
+                </>
+              ) : (
+                <p className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("exportDialog.aSelectionAndSlicesAreOf", { name: artboardName(job.design) })}</p>
+              )}
             </div>
           )}
 

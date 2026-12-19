@@ -33,6 +33,8 @@ import { WARP_STYLES } from "./transform";
 import type { MemoryTab } from "./memory";
 import type { BlurGalleryTool, FilterKind, SmartObjectSource } from "../types";
 import { FILTER_DEFS, FILTER_GROUPS, filterLabel } from "./filters";
+import type { OfferedFilter } from "./extensions/manager";
+import { hasOptions } from "./extensions/manager";
 import { BLUR_GALLERY_TOOLS } from "./filters/blurGallery";
 import { filterTarget } from "./filterOps";
 import type { ColorMode, GalleryFilterId } from "../types";
@@ -108,6 +110,10 @@ export interface MenuCommands {
   batch: () => void;
   /** File ▸ Labels from CSV… */
   dataMerge: () => void;
+  /** Image ▸ Artboards: a new one, a copy of the open one, its options, deleting it, or stepping to the next. */
+  artboard: (action: "new" | "duplicate" | "options" | "delete" | "previous" | "next") => void;
+  /** File ▸ Merge to Panorama… (and Edit ▸ Auto-Align Layers…, on the selected pictures). */
+  panorama: () => void;
 
   undo: () => void;
   redo: () => void;
@@ -320,6 +326,12 @@ export interface MenuCommands {
   // Filters (Filter menu).
   /** Run a filter on the selected layer: a smart filter on a smart object, on the pixels otherwise. */
   filter: (kind: FilterKind) => void;
+  /** Filter ▸ Extensions ▸ …: a filter an extension provides. */
+  extensionFilter: (filter: OfferedFilter) => void;
+  /** Edit ▸ Extensions…: add, switch on and off, remove. */
+  extensions: () => void;
+  /** File ▸ Shared projects…, Share…, Leave shared project, and the account. */
+  collab: (action: "projects" | "share" | "leave" | "account") => void;
   /** Open the selected layer's filter graph (converting it to a smart object first, if it isn't one). */
   filterGraph: () => void;
   /** Filter ▸ Blur Gallery ▸ …: open the gallery with a pin of that blur. */
@@ -417,6 +429,14 @@ export interface MenuContext {
   hasActivePath?: boolean;
   /** Shape layers in the selection: how many can be combined, whether the one selected has components to merge, and how many there are at all. */
   shapeOps?: { combinable: number; mergeable: boolean; shapes: number };
+  /** The filters of the extensions that are running (see lib/extensions). */
+  extensionFilters?: OfferedFilter[];
+  /** Collaboration: whether someone is signed in, and whether a shared project is open. */
+  collab?: { signedIn: boolean; live: boolean };
+  /** How many artboards the document on screen has (0 for smart object contents, which have none). */
+  artboards?: number;
+  /** Picture and pixel layers in the selection: two or more can be merged into a panorama. */
+  photoLayers?: number;
   /** Layers reach past the label's edges (a non-destructive crop, say): Image ▸ Reveal all has something to show. */
   hasHiddenContent?: boolean;
   /** The design's alpha channels (saved selections), for Select ▸ Load Selection. */
@@ -533,8 +553,24 @@ export const guideMenuItems = (ctx: MenuContext, id: string): MenuEntry[] => {
   ];
 };
 
+/** Image ▸ Artboards: the canvases of this document. */
+export const artboardItems = (ctx: MenuContext): MenuEntry[] => {
+  const count = ctx.artboards ?? 0;
+  return [
+    { label: tr("menus.newArtboard"), onSelect: () => ctx.cmd.artboard("new"), disabled: count === 0 },
+    { label: tr("menus.duplicateArtboard"), onSelect: () => ctx.cmd.artboard("duplicate"), disabled: count === 0 },
+    { label: tr("menus.artboardOptions"), onSelect: () => ctx.cmd.artboard("options"), disabled: count === 0 },
+    sep,
+    { label: tr("menus.previousArtboard"), onSelect: () => ctx.cmd.artboard("previous"), disabled: count < 2 },
+    { label: tr("menus.nextArtboard"), onSelect: () => ctx.cmd.artboard("next"), disabled: count < 2 },
+    sep,
+    { label: tr("menus.deleteArtboard"), onSelect: () => ctx.cmd.artboard("delete"), disabled: count < 2, danger: true },
+  ];
+};
+
 export const newDesignItems = (ctx: MenuContext): MenuEntry[] => [
   { label: tr("menus.newProject"), onSelect: ctx.cmd.newProject },
+  { label: tr("menus.newArtboard"), onSelect: () => ctx.cmd.artboard("new"), disabled: (ctx.artboards ?? 0) === 0 },
   sep,
   { kind: "heading", label: tr("menus.newDesign") },
   ...ctx.presets.map((preset) => ({ label: preset.label, onSelect: () => ctx.cmd.newDesign(preset) })),
@@ -969,6 +1005,25 @@ export const filterItems = (ctx: MenuContext): MenuEntry[] => {
                 : []),
             ]
       ),
+    sep,
+    { kind: "submenu", label: tr("menus.extensions"), items: extensionFilterItems(ctx, none) },
+  ];
+};
+
+/** Filter ▸ Extensions: every filter the running extensions provide, under its extension's name — and the way to manage them. */
+const extensionFilterItems = (ctx: MenuContext, noLayer: boolean): MenuEntry[] => {
+  const filters = ctx.extensionFilters ?? [];
+  const names = [...new Set(filters.map((f) => f.extensionName))];
+  return [
+    ...(filters.length === 0 ? [{ label: tr("menus.noExtensionFilters"), onSelect: () => undefined, disabled: true }] : []),
+    ...names.flatMap((name): MenuEntry[] => [
+      { kind: "heading", label: name },
+      ...filters
+        .filter((f) => f.extensionName === name)
+        .map((f) => ({ label: hasOptions(f) ? `${f.name}…` : f.name, onSelect: () => ctx.cmd.extensionFilter(f), disabled: noLayer })),
+    ]),
+    sep,
+    { label: tr("menus.manageExtensions"), onSelect: ctx.cmd.extensions },
   ];
 };
 
@@ -1185,6 +1240,11 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("menus.saveProject"), shortcut: sc("file.save"), onSelect: cmd.saveProject },
         { label: tr("menus.autosaveRecovery"), onSelect: cmd.autosave },
         sep,
+        { label: tr("menus.sharedProjects"), onSelect: () => cmd.collab("projects") },
+        { label: tr("menus.shareProject"), onSelect: () => cmd.collab("share"), disabled: !ctx.collab?.live },
+        ...(ctx.collab?.live ? [{ label: tr("menus.leaveSharedProject"), onSelect: () => cmd.collab("leave") }] : []),
+        { label: ctx.collab?.signedIn ? tr("menus.yourAccount") : tr("menus.signIn"), onSelect: () => cmd.collab("account") },
+        sep,
         { label: tr("menus.placeEmbedded"), onSelect: cmd.placeEmbedded },
         { label: tr("common.import2"), shortcut: sc("file.import"), onSelect: cmd.importFile },
         { label: tr("menus.exportImageOrPdf"), shortcut: sc("file.export"), onSelect: cmd.exportImage },
@@ -1199,6 +1259,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("menus.deleteDesign"), onSelect: cmd.deleteDesign, disabled: ctx.designs.length <= 1, danger: true },
         sep,
         { label: ctx.batchRunning ? tr("menus.batchProcessRunning") : tr("menus.batchProcess"), shortcut: sc("file.batch"), onSelect: cmd.batch },
+        { label: tr("menus.mergeToPanorama"), onSelect: cmd.panorama, modes: STILL },
         sep,
         { label: tr("menus.labelsFromCsv"), onSelect: cmd.dataMerge },
         { label: tr("menus.print"), shortcut: sc("file.print"), onSelect: cmd.print },
@@ -1222,6 +1283,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("common.selectAllLayers"), shortcut: sc("edit.selectAllLayers"), onSelect: cmd.selectAll },
         { label: tr("common.deselect"), shortcut: "Esc", onSelect: cmd.deselect, disabled: nothing },
         sep,
+        { label: tr("menus.autoAlignLayers"), onSelect: cmd.panorama, disabled: (ctx.photoLayers ?? 0) < 2, modes: STILL },
         { label: tr("menus.findAndReplace"), shortcut: sc("edit.findReplace"), onSelect: cmd.findReplace, modes: LAYOUT },
         { label: tr("menus.checkSpelling"), shortcut: sc("edit.spelling"), onSelect: cmd.checkSpelling, modes: LAYOUT },
         sep,
@@ -1273,6 +1335,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("menus.clearUndoHistory"), onSelect: cmd.clearHistory, disabled: !ctx.canUndo && !ctx.canRedo },
         { label: tr("menus.memoryScratchDisks"), onSelect: () => cmd.memory("usage") },
         { label: tr("menus.presetLibrary"), onSelect: cmd.presetLibrary },
+        { label: tr("menus.manageExtensions"), onSelect: cmd.extensions },
         { label: tr("menus.appearanceWorkspace"), onSelect: cmd.appearance },
       ],
     },
@@ -1283,6 +1346,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         sep,
         { label: tr("imageSize.imageSizeMenu"), shortcut: sc("image.imageSize"), onSelect: ctx.cmd.imageSize },
         { label: tr("imageSize.canvasSizeMenu"), shortcut: sc("image.canvasSize"), onSelect: ctx.cmd.canvasSize },
+        { kind: "submenu", label: tr("menus.artboards"), items: artboardItems(ctx) },
         { label: tr("menus.imageTrace"), onSelect: ctx.cmd.imageTrace, disabled: ctx.selectedCount !== 1 || !canTrace(ctx.selected), modes: TRACING },
         sep,
         { label: tr("menus.cropCanvas"), shortcut: toolShortcut("crop"), onSelect: ctx.cmd.cropCanvas },

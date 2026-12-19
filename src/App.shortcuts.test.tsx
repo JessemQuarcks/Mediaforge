@@ -59,28 +59,28 @@ describe("keyboard shortcuts dialog", () => {
     await openShortcuts();
     await userEvent.click(within(row("Brush tool")).getByRole("button", { name: "Change B for Brush tool" }));
     expect(within(row("Brush tool")).getByRole("status")).toHaveTextContent("Press keys…");
-    await userEvent.keyboard("k");
-    expect(within(row("Brush tool")).getByRole("button", { name: "Change K for Brush tool" })).toBeInTheDocument();
+    await userEvent.keyboard("r");
+    expect(within(row("Brush tool")).getByRole("button", { name: "Change R for Brush tool" })).toBeInTheDocument();
     expect(within(row("Brush tool")).getByText("Customised")).toBeInTheDocument();
-    expect(stored()).toEqual({ version: 1, overrides: { "tool.brush": ["K"] } });
+    expect(stored()).toEqual({ version: 1, overrides: { "tool.brush": ["R"] } });
     await done();
 
     await userEvent.keyboard("b");
     expect(toolButton("Brush")).toHaveAttribute("aria-pressed", "false");
-    await userEvent.keyboard("k");
+    await userEvent.keyboard("r");
     expect(toolButton("Brush")).toHaveAttribute("aria-pressed", "true");
     // Tooltips and the options bar show the new key.
     fireEvent.pointerOver(toolButton("Brush"));
     const tip = await screen.findByRole("tooltip");
     expect(tip).toHaveTextContent(/^Brush tool/);
-    expect(within(tip).getByText("K")).toBeInTheDocument();
+    expect(within(tip).getByText("R")).toBeInTheDocument();
     fireEvent.pointerDown(document.body);
-    expect(toolButton("Brush")).toHaveAttribute("aria-keyshortcuts", "K");
+    expect(toolButton("Brush")).toHaveAttribute("aria-keyshortcuts", "R");
 
     unmount();
     render(<App />);
     await userEvent.keyboard("v");
-    await userEvent.keyboard("k");
+    await userEvent.keyboard("r");
     expect(toolButton("Brush")).toHaveAttribute("aria-pressed", "true");
   });
 

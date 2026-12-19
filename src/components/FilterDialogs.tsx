@@ -12,6 +12,7 @@ import {
   DISTORT_LIMITS,
   FILTER_LIMITS,
   filterDef,
+  filterLabel,
   IRIS_SHAPES,
   luminancePercent,
   newSeed,
@@ -32,6 +33,8 @@ import { BLUR_SHAPES, kernelCoverage } from "../lib/filters/blur";
 import { BLEND_MODE_GROUPS } from "../lib/layerStyle";
 import { context2d } from "../lib/selection/pixels";
 import { PREVIEW_SIZE } from "../lib/filterOps";
+import { offeredFilters, startSettings, withValues } from "../lib/extensions/manager";
+import { ExtensionOptions } from "./ExtensionOptions";
 import { tr, trRich } from "../i18n";
 
 const Actions = ({ children }: { children: ReactNode }) => <div className="mt-4 flex justify-end gap-2">{children}</div>;
@@ -1420,11 +1423,19 @@ export const FilterDialog = ({
     case "blurMore":
       controls = <p className="text-[11px] text-[var(--text-dim)]">{tr("filterDialogs.labelHasNoSettings", { label: def.label })}</p>;
       break;
+    case "extension":
+      // The extension describes its options; the editor draws them (see ExtensionOptions).
+      controls = <ExtensionOptions kind="filter" extension={s.extension} id={s.filter} values={s.values} onChange={(values) => update(withValues(s, values))} />;
+      break;
   }
+  // An extension's filter goes by its own name, and says what it does in its own words.
+  const offered = s.kind === "extension" ? offeredFilters().find((f) => f.extension === s.extension && f.id === s.filter) : undefined;
+  const title = s.kind === "extension" ? filterLabel(s) : def.label;
+  const about = s.kind === "extension" ? (offered ? tr("filterDialogs.descriptionFromExtension", { description: offered.description, extension: offered.extensionName }) : def.description) : def.description;
   const wide = s.kind === "lensBlur";
 
   return (
-    <Modal title={def.label} onClose={onCancel} width={wide ? "44rem" : s.kind === "reduceNoise" || s.kind === "smartSharpen" || s.kind === "custom" || s.kind === "wave" || s.kind === "displace" ? "34rem" : "30rem"}>
+    <Modal title={title} onClose={onCancel} width={wide ? "44rem" : s.kind === "reduceNoise" || s.kind === "smartSharpen" || s.kind === "custom" || s.kind === "wave" || s.kind === "displace" ? "34rem" : "30rem"}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -1432,7 +1443,7 @@ export const FilterDialog = ({
         }}
       >
         <p className="mb-3 text-[10.5px] leading-relaxed text-[var(--text-faint)]">
-          {target}. {def.description}
+          {target}. {about}
         </p>
         <div className="flex gap-4">
           <PreviewSquare
@@ -1454,6 +1465,8 @@ export const FilterDialog = ({
           <div className="flex gap-2">
             <Button
               onClick={() => {
+                // An extension's filter goes back to the defaults its own options give.
+                if (s.kind === "extension") return update(offered ? startSettings(offered) : withValues(s, {}));
                 const fresh = defaultSettings(s.kind);
                 // Keep the grain: "Reset" restores settings, not the random pattern.
                 update("seed" in s && "seed" in fresh ? ({ ...fresh, seed: s.seed } as FilterSettings) : fresh);

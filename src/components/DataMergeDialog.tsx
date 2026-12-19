@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import type { LabelDesign, PrintData, PrintSettings } from "../types";
+import type { DataBinding, LabelDesign, PrintData, PrintSettings } from "../types";
 import { Modal } from "./Dialogs";
 import { Button, Select, Toggle } from "./controls";
 import Label from "./Label";
+import { BindingsEditor, RecordPanel } from "./DataBindings";
 import { readCsvFile } from "../lib/csv";
 import {
   PAGE_MARGIN,
@@ -15,6 +16,7 @@ import {
   sheetLayout,
   toTable,
 } from "../lib/printData";
+import { applyRecord, bindingDecides, overriddenCount, remapBindings, shiftOverrides, without } from "../lib/dataRules";
 import { MAX_COUNT } from "../lib/storage";
 import { PX_PER_MM } from "../lib/units";
 import { tr } from "../i18n";
@@ -40,8 +42,11 @@ const sourceOf = (data: PrintData): Source => ({
 
 /**
  * File ▸ Labels from CSV… — load a spreadsheet saved as CSV, point its
- * columns at text layers, and see the sheets it fills before anything is
- * kept. Nothing about the run changes until "Use these rows".
+ * columns at text layers, bind other layers' visibility, colour or picture
+ * to it (outright, or by rules), and see the sheets it fills before anything
+ * is kept. The preview steps through the records one at a time, and a record
+ * the data has wrong can be put right there by itself. Nothing about the run
+ * changes until "Use these rows".
  *
  * Only the sheet on show is drawn, so the preview costs the same for thirty
  * rows as for three thousand.
@@ -64,7 +69,11 @@ const DataMergeDialog = ({
   const [hasHeader, setHasHeader] = useState(true);
   const [mapping, setMapping] = useState<Record<string, number>>(() => current?.mapping ?? {});
   const [paperId, setPaperId] = useState(PAPERS[0].id);
-  const [page, setPage] = useState(0);
+  const [bindings, setBindings] = useState<DataBinding[]>(() => current?.bindings ?? []);
+  /** Row index → what is put right for that record alone. */
+  const [overrides, setOverrides] = useState<Record<string, Record<string, string>>>(() => current?.overrides ?? {});
+  /** The record on show: the sheet drawn is the one it is on. */
+  const [record, setRecord] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -81,6 +90,8 @@ const DataMergeDialog = ({
     [layers, mapping, width]
   );
   const mappedCount = layers.filter((l) => usedColumns.includes(mapping[l.id] ?? NONE)).length;
+  /** Bindings that read the data and whose layer is still there. */
+  const boundCount = bindings.filter((b) => bindingDecides(b) && design.elements.some((e) => e.id === b.layerId)).length;
 
   const load = async (file: File | undefined) => {
     if (!file) return;
@@ -93,10 +104,14 @@ const DataMergeDialog = ({
       if (id !== request.current) return;
       const truncated = raw.length > MAX_COUNT + 1;
       const next: Source = { fileName: file.name, raw: truncated ? raw.slice(0, MAX_COUNT + 1) : raw, truncated };
+      const columns = toTable(next.raw, true).columns;
+      // Rules made for the last file follow their columns, by name, into this one; its records are other records.
+      setBindings((prev) => remapBindings(prev, table?.columns ?? [], columns));
+      setOverrides({});
       setSource(next);
       setHasHeader(true);
-      setMapping(guessMapping(layers, toTable(next.raw, true).columns));
-      setPage(0);
+      setMapping(guessMapping(layers, columns));
+      setRecord(0);
     } catch (e) {
       if (id === request.current) setError(e instanceof Error ? e.message : "That file could not be read.");
     } finally {
@@ -113,7 +128,8 @@ const DataMergeDialog = ({
   const paper = PAPERS.find((p) => p.id === paperId) ?? PAPERS[0];
   const layout = sheetLayout(design, print.gap, paper);
   const pages = Math.max(1, Math.ceil(rowCount / layout.perPage));
-  const shownPage = Math.min(page, pages - 1);
+  const shownRecord = Math.max(0, Math.min(record, rowCount - 1));
+  const shownPage = Math.min(Math.floor(shownRecord / layout.perPage), pages - 1);
   const first = shownPage * layout.perPage;
   const scale = Math.min(
     PREVIEW_BOX.width / (paper.width * PX_PER_MM),
@@ -125,10 +141,19 @@ const DataMergeDialog = ({
     () =>
       (table?.rows.slice(first, first + layout.perPage) ?? []).map((row, i) => ({
         index: first + i,
-        design: applyRow(design, mapping, row),
+        design: applyRecord(applyRow(design, mapping, row), row, bindings, overrides[first + i]),
       })),
-    [table, first, layout.perPage, design, mapping]
+    [table, first, layout.perPage, design, mapping, bindings, overrides]
   );
+  const overridden = overriddenCount(overrides);
+
+  const setOverride = (key: string, value: string | undefined) =>
+    setOverrides((prev) => {
+      const rest = without(prev[shownRecord] ?? {}, key);
+      const next = value === undefined ? rest : { ...rest, [key]: value };
+      const others = without(prev, String(shownRecord));
+      return Object.keys(next).length ? { ...others, [shownRecord]: next } : others;
+    });
 
   const emptyCells = useMemo(() => {
     let n = 0;
@@ -141,10 +166,10 @@ const DataMergeDialog = ({
     ...(table?.columns ?? []).map((name, i) => ({ label: name, value: i })),
   ];
 
-  const canApply = !!table && rowCount > 0 && mappedCount > 0;
+  const canApply = !!table && rowCount > 0 && mappedCount + boundCount > 0;
   const apply = () => {
     if (!table || !source || !canApply) return;
-    onApply(buildPrintData(design, source.fileName, table, mapping));
+    onApply(buildPrintData(design, source.fileName, table, mapping, { bindings, overrides }));
     onClose();
   };
 
@@ -160,7 +185,7 @@ const DataMergeDialog = ({
         onDrop={onDrop}
       >
         {/* ---------- File and columns ---------- */}
-        <div className="flex w-[19rem] shrink-0 flex-col gap-4">
+        <div className="flex max-h-[50rem] w-[19rem] shrink-0 flex-col gap-4 overflow-y-auto pr-1">
           <div
             className={`flex flex-col items-center gap-2 rounded-[var(--radius)] border border-dashed px-3 py-4 text-center ${
               dragging ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border-strong)] bg-[var(--surface-2)]"
@@ -208,7 +233,9 @@ const DataMergeDialog = ({
                 checked={hasHeader}
                 onChange={(next) => {
                   setHasHeader(next);
-                  setPage(0);
+                  // The first row joins the records, or leaves them: what was put right stays with its record.
+                  setOverrides((prev) => shiftOverrides(prev, next ? -1 : 1));
+                  setRecord(0);
                 }}
               />
               <div className="flex flex-col gap-3">
@@ -236,6 +263,7 @@ const DataMergeDialog = ({
                   </p>
                 )}
               </div>
+              <BindingsEditor design={design} columns={table.columns} rows={table.rows} bindings={bindings} onChange={setBindings} />
             </>
           )}
         </div>
@@ -248,14 +276,11 @@ const DataMergeDialog = ({
                 label={tr("dataMergeDialog.previewOn")}
                 value={paperId}
                 options={PAPERS.map((p) => ({ label: p.label, value: p.id }))}
-                onChange={(id) => {
-                  setPaperId(id);
-                  setPage(0);
-                }}
+                onChange={setPaperId}
               />
             </div>
             <div className="flex items-center gap-2">
-              <Button disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>
+              <Button disabled={shownPage === 0} onClick={() => setRecord((shownPage - 1) * layout.perPage)}>
                 {tr("dataMergeDialog.previous")}
               </Button>
               <span className="min-w-[9rem] text-center text-[11px] text-[var(--text-dim)]" aria-live="polite">
@@ -263,7 +288,7 @@ const DataMergeDialog = ({
                   ? tr("dataMergeDialog.sheetShownpageOfPagesRowsFirst", { shownPage: shownPage + 1, pages, first: first + 1, first2: Math.min(first + layout.perPage, rowCount) })
                   : tr("dataMergeDialog.noRowsYet")}
               </span>
-              <Button disabled={shownPage >= pages - 1} onClick={() => setPage(shownPage + 1)}>
+              <Button disabled={shownPage >= pages - 1} onClick={() => setRecord((shownPage + 1) * layout.perPage)}>
                 {tr("dataMergeDialog.next")}
               </Button>
             </div>
@@ -294,12 +319,70 @@ const DataMergeDialog = ({
                   transformOrigin: "top left",
                 }}
               >
-                {pageLabels.map(({ index, design: filled }) => (
-                  <Label key={index} design={filled} number={print.startNumber + index} hidePlaceholders />
-                ))}
+                {pageLabels.map(({ index, design: filled }) => {
+                  const selected = index === shownRecord;
+                  return (
+                    // Click a label to make it the record on show. No text of its own: the label is all there is to read.
+                    <div
+                      key={index}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={tr("dataMergeDialog.recordIndex", { index: index + 1 })}
+                      aria-pressed={selected}
+                      data-overridden={overrides[index] ? "" : undefined}
+                      onClick={() => setRecord(index)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter" && e.key !== " ") return;
+                        e.preventDefault();
+                        setRecord(index);
+                      }}
+                      style={{
+                        position: "relative",
+                        flex: "none",
+                        cursor: "pointer",
+                        // Drawn at the page's scale: keep the ring the same on screen whatever the paper.
+                        outline: selected ? `${2 / scale}px solid var(--accent)` : undefined,
+                        outlineOffset: `${1 / scale}px`,
+                      }}
+                    >
+                      <Label design={filled} number={print.startNumber + index} hidePlaceholders />
+                      {overrides[index] && (
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            position: "absolute",
+                            top: 0,
+                            right: 0,
+                            width: `${8 / scale}px`,
+                            height: `${8 / scale}px`,
+                            borderRadius: "50%",
+                            background: "var(--accent)",
+                            transform: "translate(40%, -40%)",
+                          }}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
+
+          {table && rowCount > 0 && (
+            <RecordPanel
+              design={design}
+              columns={table.columns}
+              row={table.rows[shownRecord] ?? []}
+              index={shownRecord}
+              count={rowCount}
+              mapping={mapping}
+              bindings={bindings}
+              overrides={overrides[shownRecord] ?? {}}
+              onOverride={setOverride}
+              onReset={() => setOverrides((prev) => without(prev, String(shownRecord)))}
+              onStep={(by) => setRecord(Math.max(0, Math.min(rowCount - 1, shownRecord + by)))}
+            />
+          )}
 
           <p className="text-[11px] leading-snug text-[var(--text-faint)]">
             {tr("dataMergeDialog.columnsRowsLabelsPerLabelSheet", { columns: layout.columns, rows: layout.rows, label: paper.label, pageMargin: PAGE_MARGIN })}
@@ -308,12 +391,17 @@ const DataMergeDialog = ({
                 {tr("dataMergeDialog.emptycellsCellIsEmptyInThe", { emptyCells })}
               </strong>
             )}
+            {overridden > 0 && (
+              <strong className="font-medium text-[var(--text-dim)]" data-testid="override-count">
+                {tr("dataMergeDialog.countRecordsAreOverridden", { count: overridden })}
+              </strong>
+            )}
           </p>
         </div>
       </div>
 
       <div className="mt-4 flex items-center justify-end gap-2">
-        {table && layers.length > 0 && mappedCount === 0 && (
+        {table && mappedCount + boundCount === 0 && (
           <span className="mr-auto text-[11px] text-[var(--text-dim)]">{tr("dataMergeDialog.pointAtLeastOneColumnA")}</span>
         )}
         <Button onClick={onClose}>{tr("common.cancel")}</Button>

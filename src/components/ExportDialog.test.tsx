@@ -5,13 +5,13 @@ import ExportDialog from "./ExportDialog";
 import { EXPORT_SETTINGS_KEY } from "../lib/export/plan";
 import { DEFAULT_TYPOGRAPHY, NO_BORDER } from "../lib/defaults";
 import type { ExportJob, ExportSettings } from "../lib/export/plan";
-import { estimateExport, runExport, saveBlob } from "../lib/export/render";
+import { estimateExport, runArtboardExport, runExport, saveBlob } from "../lib/export/render";
 import type { LabelDesign, TextElement } from "../types";
 
 // Drawing needs a real canvas; here the dialog is what is under test.
 vi.mock("../lib/export/render", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/export/render")>();
-  return { ...actual, estimateExport: vi.fn(), runExport: vi.fn(), saveBlob: vi.fn(), supportsWebp: () => true };
+  return { ...actual, estimateExport: vi.fn(), runExport: vi.fn(), runArtboardExport: vi.fn(), saveBlob: vi.fn(), supportsWebp: () => true };
 });
 
 const estimate = vi.mocked(estimateExport);
@@ -234,5 +234,115 @@ describe("the export dialog", () => {
     expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), "Product.jpg");
     // The format is remembered; what File ▸ Export exports is left as it was.
     expect(JSON.parse(localStorage.getItem(EXPORT_SETTINGS_KEY) ?? "{}")).toMatchObject({ format: "jpeg", source: "sheet" });
+  });
+});
+
+describe("exporting a document with several artboards", () => {
+  const runAll = vi.mocked(runArtboardExport);
+  const front: LabelDesign = { ...design, id: "front", name: "Jar label", artboard: { documentId: "doc", name: "Front" } };
+  const back: LabelDesign = { ...design, id: "back", name: "Jar label", width: 60, height: 40, elements: [], artboard: { documentId: "doc", name: "Back", copies: 3 } };
+  const small: LabelDesign = { ...design, id: "small", name: "Jar label", width: 30, height: 15, artboard: { documentId: "doc", name: "Small", skip: true } };
+  const openDoc = (over: Partial<ExportJob> = {}) => {
+    const onArtboardOutput = vi.fn();
+    const onClose = vi.fn();
+    render(<ExportDialog job={job({ design: front, artboards: [front, back, small], ...over })} onClose={onClose} notify={vi.fn()} onArtboardOutput={onArtboardOutput} />);
+    return { onArtboardOutput, onClose };
+  };
+  const tick = (name: string) => screen.getByRole("checkbox", { name: `Export ${name}` });
+  const copies = (name: string) => screen.getByRole("spinbutton", { name: `Copies of ${name}` });
+
+  beforeEach(() => {
+    runAll.mockReset();
+    runAll.mockResolvedValue({ blob: new Blob(["zip"]), filename: "Jar label-artboards-png.zip", pages: 4 });
+  });
+
+  it("lists the artboards as they were last set: ticked or not, and how many of each", () => {
+    openDoc();
+    expect(tick("Front")).toBeChecked();
+    expect(tick("Back")).toBeChecked();
+    expect(tick("Small")).not.toBeChecked();
+    expect(copies("Front")).toHaveValue(1);
+    expect(copies("Back")).toHaveValue(3);
+    expect(copies("Small")).toBeDisabled();
+    // One Front and three Backs: four pictures, zipped.
+    expect(screen.getByTestId("export-file")).toHaveTextContent("Jar label-artboards-png.zip · 4 PNG files in one zip");
+    // The size shown is the open artboard's.
+    expect(pixels()).toBe("709 × 354 px");
+    expect(screen.getByTestId("export-artboards")).toHaveTextContent("The preview and the size are of “Front”.");
+  });
+
+  it("exports the ticked artboards, each as many times as asked, and remembers the choice", async () => {
+    const { onArtboardOutput, onClose } = openDoc();
+    await userEvent.click(tick("Small"));
+    fireEvent.change(copies("Small"), { target: { value: "2" } });
+    await userEvent.click(tick("Front"));
+    expect(onArtboardOutput.mock.calls).toEqual([
+      ["small", { include: true, copies: 1 }],
+      ["small", { include: true, copies: 2 }],
+      ["front", { include: false, copies: 1 }],
+    ]);
+    expect(screen.getByTestId("export-file")).toHaveTextContent("5 PNG files in one zip");
+    // The open artboard is no longer among them: the first chosen is measured instead.
+    expect(pixels()).toBe("709 × 472 px");
+    expect(screen.getByTestId("export-artboards")).toHaveTextContent("of “Back”");
+
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(run).not.toHaveBeenCalled();
+    const [documentName, parts] = runAll.mock.calls[0];
+    expect(documentName).toBe("Jar label");
+    expect(parts.map((p) => [p.stem, p.job.number])).toEqual([
+      ["Jar label-Back-01", 1],
+      ["Jar label-Back-02", 2],
+      ["Jar label-Back-03", 3],
+      ["Jar label-Small-01", 1],
+      ["Jar label-Small-02", 2],
+    ]);
+    expect(vi.mocked(saveBlob)).toHaveBeenCalledWith(expect.any(Blob), "Jar label-artboards-png.zip");
+  });
+
+  it("writes one PDF, a page per copy", async () => {
+    openDoc();
+    await userEvent.selectOptions(screen.getByLabelText("Format"), "pdf");
+    expect(screen.getByTestId("export-file")).toHaveTextContent("Jar label-artboards.pdf · One PDF of 4 pages");
+  });
+
+  it("can't export with every artboard unticked", async () => {
+    openDoc();
+    await userEvent.click(tick("Front"));
+    await userEvent.click(tick("Back"));
+    expect(pixels()).toBe("No artboard is chosen");
+    expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
+  });
+
+  it("counts prints on the sheet, an artboard's own sheets each", async () => {
+    openDoc();
+    await choose("Print sheet");
+    expect(screen.getByRole("spinbutton", { name: "Prints of Back" })).toHaveValue(3);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Prints of Front" }), { target: { value: "40" } });
+    // 60 × 30 mm: 24 to an A4 sheet, so 40 Fronts are two sheets and 3 Backs one.
+    expect(screen.getByTestId("export-file")).toHaveTextContent("3 PNG files in one zip");
+    expect(screen.getByTestId("export-sheet")).toHaveTextContent(/^40 labels/);
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(runAll).toHaveBeenCalled());
+    expect(runAll.mock.calls[0][1].map((p) => [p.stem, p.job.print.count])).toEqual([
+      ["Jar label-Front-sheet", 40],
+      ["Jar label-Back-sheet", 3],
+    ]);
+  });
+
+  it("keeps a selection and slices to the open artboard", async () => {
+    openDoc({ layerIds: ["t1"] });
+    await choose("Selection");
+    expect(screen.queryByRole("checkbox", { name: "Export Front" })).not.toBeInTheDocument();
+    expect(screen.getByText(/A selection and slices are of the open artboard, “Front”, only/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    expect(runAll).not.toHaveBeenCalled();
+  });
+
+  it("offers no artboards for a design that stands alone", () => {
+    open();
+    expect(screen.queryByRole("group", { name: "Artboards" })).not.toBeInTheDocument();
   });
 });

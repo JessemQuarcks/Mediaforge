@@ -28,7 +28,7 @@ import { proofPixels, proofTable, separatePixels } from "../color/proof";
 import { WORKING_SPACE_NAME, srgbProfile } from "../color/srgbProfile";
 import type { PdfColor } from "./files";
 import { pdfParts, withJpegDpi, withPngDpi, withProfile, zipParts } from "./files";
-import type { ExportJob, ExportSettings, Sample } from "./plan";
+import type { ArtboardPart, ExportJob, ExportSettings, ExportSize, Sample } from "./plan";
 import {
   cropToSelection,
   exportNames,
@@ -50,6 +50,7 @@ import {
   sheetPlan,
   sizeProblem,
   slicePieces,
+  artboardExportNames,
 } from "./plan";
 import { tr } from "../../i18n";
 
@@ -478,74 +479,133 @@ export interface ExportProgress {
   total: number;
 }
 
-export const runExport = async (
-  job: ExportJob,
-  settings: ExportSettings,
-  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (progress: ExportProgress) => void } = {}
-): Promise<ExportResult> => {
+interface Image {
+  blob: Blob;
+  width: number;
+  height: number;
+  /** A sheet's page is the paper exactly; anything else is its pixels at this resolution. */
+  widthMm: number;
+  heightMm: number;
+}
+
+/** How many steps of progress a job comes to: a sheet's labels, the slices, otherwise one. */
+const stepsOf = (job: ExportJob, settings: ExportSettings, size: ExportSize): number =>
+  settings.source === "sheet" ? sheetLabels(job.design, job.print).length : settings.source === "slices" ? size.pages : 1;
+
+/** A job's size, or the reason it can't be exported. */
+const sizeOrThrow = (job: ExportJob, settings: ExportSettings): ExportSize => {
   const size = exportSize(job, settings);
   if (!size) throw new ExportError(tr("export.render.nothingIsSelected"));
   const problem = sizeProblem(job, settings, size);
   if (problem) throw new ExportError(problem);
+  return size;
+};
+
+/** Every image of one job, drawn and encoded. `step` is called as each label (of a sheet), slice or picture is done. */
+const renderImages = async (job: ExportJob, settings: ExportSettings, size: ExportSize, cmyk: ProofTable | null, signal: AbortSignal | undefined, step: () => void): Promise<Image[]> => {
   const sheet = settings.source === "sheet";
   const sliced = settings.source === "slices";
-  const total = sheet ? sheetLabels(job.design, job.print).length : sliced ? size.pages : 1;
-  if (total === 0) throw new ExportError(tr("export.render.thePrintRunHasNoLabels"));
-
   // As for printing: text drawn before its font loads wraps differently.
   await waitForDesignFonts(job.design);
   check(signal);
-
-  const cmyk = await separation(job, settings);
-  check(signal);
-
   const k = pxPerMmAt(settings.dpi);
-  let done = 0;
-  onProgress?.({ done, total });
-  const opts: DrawOptions = {
-    store: { maxPixels: 0, pictures: new Map() },
-    signal,
-    onLabel: () => onProgress?.({ done: (done += 1), total }),
-  };
-
-  const images: { blob: Blob; width: number; height: number }[] = [];
+  const opts: DrawOptions = { store: { maxPixels: 0, pictures: new Map() }, signal, onLabel: step };
+  const images: Image[] = [];
   for (let page = 0; page < size.pages; page += 1) {
     const { canvas } = await draw(job, settings, k, page, opts);
-    images.push({ blob: await encode(canvas, settings, cmyk, signal), width: canvas.width, height: canvas.height });
+    images.push({
+      blob: await encode(canvas, settings, cmyk, signal),
+      width: canvas.width,
+      height: canvas.height,
+      widthMm: sheet ? size.widthMm : canvas.width / k,
+      heightMm: sheet ? size.heightMm : canvas.height / k,
+    });
     // Give the pixels back now rather than whenever the canvas is collected.
     if (sheet || sliced) canvas.width = canvas.height = 0;
-    if (sliced) onProgress?.({ done: (done += 1), total });
+    if (sliced) step();
   }
   check(signal);
+  if (!sheet && !sliced) step();
+  return images;
+};
 
-  const title = exportTitle(job);
-  const names = exportNames(title.name, settings, images.length, size.pieces?.map((p) => p.label), title.own);
-  let blob: Blob;
+/** The images as one file: a PDF of them all, the one picture, or a zip of the pictures under `names`. */
+const bundle = async (images: Image[], names: string[], settings: ExportSettings, cmyk: ProofTable | null): Promise<Blob> => {
   if (settings.format === "pdf") {
     const parts = pdfParts(
       images.map((image) => ({
         ...(cmyk ? { cmyk: image.blob } : { jpeg: image.blob }),
         width: image.width,
         height: image.height,
-        // A sheet's page is the paper exactly; anything else is its pixels at this resolution.
-        widthMm: sheet ? size.widthMm : image.width / k,
-        heightMm: sheet ? size.heightMm : image.height / k,
+        widthMm: image.widthMm,
+        heightMm: image.heightMm,
       })),
       pdfColor(settings, cmyk)
     );
-    blob = new Blob(parts as BlobPart[], { type: "application/pdf" });
-  } else if (images.length > 1) {
-    const entries = [];
-    for (let i = 0; i < images.length; i += 1) entries.push({ name: names.pages[i], data: await finished(images[i].blob, settings) });
-    blob = new Blob(zipParts(entries) as BlobPart[], { type: "application/zip" });
-  } else {
-    blob = new Blob([(await finished(images[0].blob, settings)) as BlobPart], { type: formatInfo(settings.format).mime });
+    return new Blob(parts as BlobPart[], { type: "application/pdf" });
   }
-  if (!sheet && !sliced) onProgress?.({ done: 1, total: 1 });
+  if (images.length > 1) {
+    const entries = [];
+    for (let i = 0; i < images.length; i += 1) entries.push({ name: names[i], data: await finished(images[i].blob, settings) });
+    return new Blob(zipParts(entries) as BlobPart[], { type: "application/zip" });
+  }
+  return new Blob([(await finished(images[0].blob, settings)) as BlobPart], { type: formatInfo(settings.format).mime });
+};
+
+export const runExport = async (
+  job: ExportJob,
+  settings: ExportSettings,
+  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (progress: ExportProgress) => void } = {}
+): Promise<ExportResult> => {
+  const size = sizeOrThrow(job, settings);
+  const total = stepsOf(job, settings, size);
+  if (total === 0) throw new ExportError(tr("export.render.thePrintRunHasNoLabels"));
+  const cmyk = await separation(job, settings);
+  check(signal);
+
+  let done = 0;
+  onProgress?.({ done, total });
+  const images = await renderImages(job, settings, size, cmyk, signal, () => onProgress?.({ done: (done += 1), total }));
+
+  const title = exportTitle(job);
+  const names = exportNames(title.name, settings, images.length, size.pieces?.map((p) => p.label), title.own);
+  const blob = await bundle(images, names.pages, settings, cmyk);
   return { blob, filename: names.file, pages: images.length };
 };
 
-/** Hand a file to the browser to save. */
+/**
+ * Several artboards in one go (see `artboardParts`): every part drawn as
+ * its own job, and all of them written as one file — a PDF whose pages keep
+ * each artboard's own size, the one picture, or a zip of the pictures.
+ */
+export const runArtboardExport = async (
+  documentName: string,
+  parts: readonly ArtboardPart[],
+  settings: ExportSettings,
+  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (progress: ExportProgress) => void } = {}
+): Promise<ExportResult> => {
+  if (parts.length === 0) throw new ExportError(tr("export.render.noArtboardIsChosen"));
+  const sizes = parts.map((part) => sizeOrThrow(part.job, settings));
+  const total = parts.reduce((sum, part, i) => sum + stepsOf(part.job, settings, sizes[i]), 0);
+  if (total === 0) throw new ExportError(tr("export.render.thePrintRunHasNoLabels"));
+  const cmyk = await separation(parts[0].job, settings);
+  check(signal);
+
+  let done = 0;
+  onProgress?.({ done, total });
+  const images: Image[] = [];
+  const counts: number[] = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    const made = await renderImages(parts[i].job, settings, sizes[i], cmyk, signal, () => onProgress?.({ done: (done += 1), total }));
+    images.push(...made);
+    counts.push(made.length);
+  }
+  if (images.length === 0) throw new ExportError(tr("export.render.thePrintRunHasNoLabels"));
+  const names = artboardExportNames(documentName, parts, counts, settings.format);
+  const blob = await bundle(images, names.pages, settings, cmyk);
+  return { blob, filename: names.file, pages: images.length };
+};
+
 export const saveBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

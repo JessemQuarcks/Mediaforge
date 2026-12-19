@@ -9,6 +9,7 @@
 import type { StackEntry } from "../filters";
 import type { Pixels } from "../filters/noise";
 import { padGray, padPixels } from "../filters/blur";
+import { maskMix } from "../filters/blend";
 import { applyFilterStackSteps, prepareFilterStack } from "../filters/stack";
 import { contentAwareFill } from "../fill/contentAware";
 import type { ContentAwareInput } from "../fill/contentAware";
@@ -23,6 +24,8 @@ import { resample } from "../imageSize/resample";
 import type { ResampleMethod } from "../imageSize/resample";
 import type { Planes } from "../contentAwareScale/carve";
 import { ContentAwareScaler } from "../contentAwareScale/carve";
+import type { StitchRequest, StitchResult } from "../panorama";
+import { stitch } from "../panorama";
 import { combine } from "../graph/combine";
 import type { CombineRequest } from "../graph/combine";
 import { traceImage } from "../trace/trace";
@@ -61,6 +64,15 @@ export interface RenderRequest {
   pad?: number;
   /** After filtering, cut the room added by `grow` back to what was drawn on. */
   trim?: boolean;
+  /**
+   * A stack run in several passes (one with an extension's filter in it, see
+   * lib/extensions/pipeline) — this is a later one. The picture already has
+   * this much room from the first pass: none is added, `mask` is the size of
+   * the picture without it, and `trim` cuts it back.
+   */
+  grown?: number;
+  /** With `grown`: the picture as the first pass left it — what shows where the mask keeps the filters out. */
+  before?: Pixels;
   /** Answer with a PNG data URL rather than pixels, where this engine can make one. */
   encode?: boolean;
 }
@@ -124,32 +136,39 @@ const render = async (req: RenderRequest, ctx: TaskContext): Promise<RenderResul
       if (!img) throw new Error(CODEC_UNAVAILABLE);
     }
     if (!img) throw new Error(tr("jobs.tasks.nothingToFilter"));
+    const grown = Math.max(0, Math.round(req.grown ?? 0));
+    // The mask is the size of the picture itself, without the room around it.
+    const inner = { width: img.width - 2 * grown, height: img.height - 2 * grown };
     let mask = req.mask ?? null;
     if (!mask && req.maskSrc) {
-      mask = await decodeGray(req.maskSrc, img.width, img.height);
+      mask = await decodeGray(req.maskSrc, inner.width, inner.height);
       if (!mask) throw new Error(CODEC_UNAVAILABLE);
     }
     await ctx.checkpoint();
 
-    const grow = Math.max(0, Math.round(req.grow ?? 0));
+    const grow = grown ? 0 : Math.max(0, Math.round(req.grow ?? 0));
+    const room = grow || grown;
     const pad = (req.pad ?? 0) + grow;
     const padded = padPixels(img, grow);
-    const paddedMask = mask && grow ? padGray(mask, img.width, img.height, grow) : mask;
+    const paddedMask = mask && room ? padGray(mask, inner.width, inner.height, room) : mask;
+    // In a later pass the mask mixes with the picture as it was before any pass, not with what this one was handed.
+    const before = req.before ?? null;
 
     // Pictures pasted into Vanishing Point are decoded first; everything else runs at once.
     await prepareFilterStack(req.stack);
     const leave = enterSpan(filtersFrom, filtersTo);
     let out: Pixels;
     try {
-      out = await applyFilterStackSteps(padded, req.stack, paddedMask, req.pxScale, pad, ctx.checkpoint);
+      out = await applyFilterStackSteps(padded, req.stack, before ? null : paddedMask, req.pxScale, pad, ctx.checkpoint);
+      if (before && paddedMask && paddedMask.length === out.width * out.height && before.data.length === out.data.length) out = maskMix(before, out, paddedMask);
     } finally {
       leave();
     }
     await ctx.checkpoint();
 
-    let margins = { left: grow, top: grow, right: grow, bottom: grow };
-    if (req.trim && grow) {
-      const t = trimGrowth(out, grow);
+    let margins = { left: room, top: room, right: room, bottom: room };
+    if (req.trim && room) {
+      const t = trimGrowth(out, room);
       out = t.img;
       margins = { left: t.left, top: t.top, right: t.right, bottom: t.bottom };
     }
@@ -288,6 +307,10 @@ const traceTask = async (req: TraceRequest, ctx: TaskContext): Promise<TraceResu
   return traceImage(req.img, req.settings);
 };
 
+/** Photomerge: overlapping photos as one panorama, a layer per photo with a mask (see lib/panorama). */
+const panoramaTask = async (req: StitchRequest, ctx: TaskContext): Promise<StitchResult> =>
+  withProgressAsync(ctx.progress, () => stitch(req, ctx.checkpoint));
+
 /** Every kind of job, with what goes in and what comes out. */
 export interface Jobs {
   render: { in: RenderRequest; out: RenderResult };
@@ -300,6 +323,7 @@ export interface Jobs {
   gifFrame: { in: GifFrameRequest; out: { data: Uint8Array } };
   resample: { in: ResampleRequest; out: Pixels };
   contentAwareScale: { in: ContentAwareScaleRequest; out: ContentAwareScaleResult };
+  panorama: { in: StitchRequest; out: StitchResult };
 }
 
 export type JobKind = keyof Jobs;
@@ -315,6 +339,7 @@ export const tasks: { [K in JobKind]: (payload: Jobs[K]["in"], ctx: TaskContext)
   contentAwareScale,
   combine: combineTask,
   trace: traceTask,
+  panorama: panoramaTask,
 };
 
 /** The buffers in a job's answer, to hand over rather than copy. */
@@ -328,5 +353,13 @@ export const buffersOf = (result: unknown): ArrayBuffer[] => {
   add((result as { img?: unknown } | null | undefined)?.img);
   // A mask beside the picture (Content-Aware Scale).
   add({ data: (result as { mask?: unknown } | null | undefined)?.mask });
+  // A panorama's layers, and their masks.
+  const layers = (result as { layers?: unknown } | null | undefined)?.layers;
+  if (Array.isArray(layers)) {
+    for (const layer of layers as { img?: unknown; mask?: unknown }[]) {
+      add(layer?.img);
+      add(layer?.mask);
+    }
+  }
   return out;
 };

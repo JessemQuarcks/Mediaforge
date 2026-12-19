@@ -36,6 +36,8 @@ import type { MenuCommands } from "./lib/menus";
 import type { MenuEntry } from "./components/Menu";
 import type { Pixels } from "./lib/filters";
 import { defaultSettings, filterDef, filterLabel, newSeed } from "./lib/filters";
+import type { OptionValues } from "./lib/extensions/api";
+import { hasOptions, startSettings } from "./lib/extensions/manager";
 import type { FilterTarget } from "./lib/filterOps";
 import { PREVIEW_SIZE, backdropAvailable, backdropPixels, filterLayerPixels, filterMaskFromSelection, filterTarget, newSmartFilter, pxScaleOf, rasterizeLayer, releaseLayerPixels, selectionOnPixels } from "./lib/filterOps";
 import { isCancelled } from "./lib/jobs";
@@ -188,7 +190,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
 
   const [session, setSession] = useState<FilterSession | null>(null);
   const [blending, setBlending] = useState<BlendingSession | null>(null);
-  const [prompt, setPrompt] = useState<{ id: string; kind: FilterKind; tool?: BlurGalleryTool; galleryFilter?: GalleryFilterId } | null>(null);
+  const [prompt, setPrompt] = useState<{ id: string; kind: FilterKind; tool?: BlurGalleryTool; galleryFilter?: GalleryFilterId; settings?: FilterSettings; ask?: boolean } | null>(null);
   /** After converting or rasterising for a filter: run it once the new layer exists. */
   const [pending, setPending] = useState<{
     id: string;
@@ -197,12 +199,16 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     settings?: FilterSettings;
     tool?: BlurGalleryTool;
     galleryFilter?: GalleryFilterId;
+    /** Open the dialog on `settings` rather than applying them as they are (an extension's filter, with options to set). */
+    ask?: boolean;
   } | null>(null);
   const colorMode = colorModeOf(design);
   const grayscale = colorMode.model === "grayscale";
   const [lastFilter, setLastFilter] = useState<FilterSettings | null>(null);
   /** Last settings per filter, as Photoshop reopens a dialog with them. */
   const lastSettings = useRef(new Map<FilterKind, FilterSettings>());
+  /** The same for extensions' filters, which share one kind: the values each was last run with. */
+  const lastExtensionValues = useRef(new Map<string, OptionValues>());
   /** The dialog's preview picture, and how many of its pixels make one document pixel. */
   const [sample, setSample] = useState<{ px: Pixels; scale: number; fit: boolean } | null>(null);
   /** Liquify's Mask Options: the selection and the layer mask, the size of the sample. */
@@ -229,6 +235,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
 
   const remember = (s: FilterSettings) => {
     lastSettings.current.set(s.kind, s);
+    if (s.kind === "extension") lastExtensionValues.current.set(`${s.extension}/${s.filter}`, s.values);
     setLastFilter(s);
   };
 
@@ -335,7 +342,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
    * `galleryFilter` for Filter ▸ Artistic ▸ … and the like: the Filter
    * Gallery, open on that filter.
    */
-  const runFilter = (kind: FilterKind, el: LabelElement | null = single, given?: FilterSettings, tool?: BlurGalleryTool, galleryFilter?: GalleryFilterId) => {
+  const runFilter = (kind: FilterKind, el: LabelElement | null = single, given?: FilterSettings, tool?: BlurGalleryTool, galleryFilter?: GalleryFilterId, ask = false) => {
     const target = filterTarget(el);
     if (!el || target === "none") {
       notify("info", el ? tr("useSmartFilters.nameHasNoPixelsForA", { name: el.name }) : tr("useSmartFilters.selectOneLayerToFilter"));
@@ -343,7 +350,13 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     }
     if (kind === "filterGallery" && !galleryReady()) return;
     if (target === "needsConversion") {
-      setPrompt({ id: el.id, kind, tool, galleryFilter });
+      setPrompt({ id: el.id, kind, tool, galleryFilter, ...(kind === "extension" ? { settings: given, ask } : {}) });
+      return;
+    }
+    if (given && ask) {
+      // An extension's filter with options to set: its dialog opens on the settings given.
+      deps.settle();
+      setSession({ id: el.id, target, mode: "add", draft: given, preview: true });
       return;
     }
     if (kind === "filterGallery" && !given) {
@@ -427,7 +440,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     const el = elementById(pending.id);
     if (!el || el.type !== pending.type) return;
     setPending(null);
-    runFilter(pending.kind, el, pending.settings, pending.tool, pending.galleryFilter);
+    runFilter(pending.kind, el, pending.settings, pending.tool, pending.galleryFilter, pending.ask);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, design]);
 
@@ -848,6 +861,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     | "blurGallery"
     | "filterGallery"
     | "lastFilter"
+    | "extensionFilter"
     | "convertForSmartFilters"
   > = {
     convertToSmartObject,
@@ -869,6 +883,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     blurGallery: (tool) => runFilter("blurGallery", single, undefined, tool),
     filterGallery: (filter) => runFilter("filterGallery", single, undefined, undefined, filter),
     lastFilter: () => lastFilter && runFilter(lastFilter.kind, single, lastFilter),
+    // An extension's filter: with the values it was last run with, and its options first when it has any.
+    extensionFilter: (filter) => runFilter("extension", single, startSettings(filter, lastExtensionValues.current.get(`${filter.extension}/${filter.id}`)), undefined, undefined, hasOptions(filter)),
     convertForSmartFilters: () => {
       if (!single || isSmartObject(single)) return;
       if (designs.convertSelectionToSmartObject([single.id])) notify("info", tr("useSmartFilters.convertedForSmartFiltersNowStay"));
@@ -1122,14 +1138,14 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
             const p = prompt;
             setPrompt(null);
             const id = designs.convertSelectionToSmartObject([p.id]);
-            if (id) setPending({ id, kind: p.kind, type: "smart", tool: p.tool, galleryFilter: p.galleryFilter });
+            if (id) setPending({ id, kind: p.kind, type: "smart", tool: p.tool, galleryFilter: p.galleryFilter, settings: p.settings, ask: p.ask });
           }}
           onRasterize={() => {
             const p = prompt;
             setPrompt(null);
             const el = elementById(p.id);
             void rasterize(el).then((raster) => {
-              if (raster) setPending({ id: raster.id, kind: p.kind, type: "raster", tool: p.tool, galleryFilter: p.galleryFilter });
+              if (raster) setPending({ id: raster.id, kind: p.kind, type: "raster", tool: p.tool, galleryFilter: p.galleryFilter, settings: p.settings, ask: p.ask });
             });
           }}
         />

@@ -166,6 +166,8 @@ export interface OptionsBarProps {
   overflow?: OptionsBarOverflow;
   /** Right-click on the bar's background. */
   onBarMenu?: (event: React.MouseEvent) => void;
+  /** The extension tool that is picked: its name, and its options as the extension describes them. */
+  extensionTool?: { name: string; options: React.ReactNode } | null;
 }
 
 export interface ShapeOpsProps {
@@ -321,6 +323,7 @@ const OptionsBar = ({
   gradient,
   overflow = "wrap",
   onBarMenu,
+  extensionTool,
 }: OptionsBarProps) => {
   const def = toolById(tool);
   const toolKey = toolShortcut(tool, useKeymap());
@@ -1246,7 +1249,7 @@ const OptionsBar = ({
   };
 
   // The Shape tool goes by the name of the shape tool in use: Rectangle, Ellipse, Line…
-  const toolName = tool === "shape" ? shapeToolLabel(toolDefaults.shape.kind, toolDefaults.shape.border.radius) : def.label;
+  const toolName = tool === "extension" ? (extensionTool?.name ?? tr("optionsBar.extensionTool")) : tool === "shape" ? shapeToolLabel(toolDefaults.shape.kind, toolDefaults.shape.border.radius) : def.label;
   return (
     <div
       role="toolbar"
@@ -1274,7 +1277,7 @@ const OptionsBar = ({
           )}
         </span>
         <BarDivider />
-        {transform ? <TransformOptions {...transform} /> : content()}
+        {transform ? <TransformOptions {...transform} /> : tool === "extension" ? (extensionTool?.options ?? null) : content()}
         {!transform && shapeOps && (tool === "shape" || tool === "move" || tool === "path-select" || tool === "direct-select") && <ShapeOps ops={shapeOps} />}
       </OverflowStrip>
       {/* Kept beside the first row, never wrapped away from it. */}

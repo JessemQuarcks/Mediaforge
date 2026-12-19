@@ -67,6 +67,8 @@ export interface Rendered extends Omit<RenderResult, "img" | "url"> {
  * `url`; without, always an `img`.
  */
 export const renderPixels = async (req: RenderRequest, opts: RenderOptions = {}): Promise<Rendered> => {
+  // An extension's filter runs in its own sandbox, not in the pool: a stack with one in it is run in passes.
+  if (req.stack.some((f) => f.settings.kind === "extension")) return (await import("../extensions/pipeline")).renderWithExtensions(req, opts);
   const { give, ...job } = opts;
   let request = req;
   const viaWorker = codecLikely();

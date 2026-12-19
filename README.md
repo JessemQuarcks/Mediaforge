@@ -113,16 +113,47 @@ per row of a spreadsheet instead:
   the file's columns. Columns named like a layer are matched for you; a layer left on
   *Keep the layer's own text* prints as designed. A serial number with no column keeps
   counting from *Start at*; with a column it shows the cell as written.
+- **Layers that follow the data** binds more than text. *Bind a layer to the data* lists
+  every layer with what of it a record can decide:
+  - **visibility** (any layer) — an "Organic" badge only on the organic rows;
+  - **colour** (text, serial numbers, shapes, solid-colour fill layers);
+  - **picture** (image layers) — add the pictures to choose between with *Add pictures…*;
+    a cell names one by its file name, with or without the extension or a folder
+    (`lemon`, `Lemon.JPG`, `photos/lemon.jpg`), or holds a web address.
+
+  Each binding can be *read straight from* a column (empty, `no`, `false` or `0` hides,
+  anything else shows; a colour name or hex such as `#2e7d32`; a picture's name), or
+  decided by **rules**: *When* [column] [is yes / is no / is / is not / contains / is more
+  than / is at least / is less than / is at most / is empty / is not empty] [value] *Then*
+  [show or hide / a colour / a picture]. The first rule that holds wins, so
+  "Price is more than 100 → red" goes above "Price is more than 10 → orange". Comparisons
+  are of numbers however the sheet writes them (`4,50`, `€ 19,90`, `$1,299.00`, `15 %`).
+  When no rule holds the column's own value is used, then *Otherwise* (for visibility),
+  else the layer prints as designed — as does a record asking for a colour that is not
+  one or a picture that was never added, which the binding counts for you.
 - The right-hand side is the **filled sheet**: the labels as they lay out on A4 or US
   Letter with the print margin and gap, a sheet at a time (*Previous* / *Next*). Only the
   sheet on show is drawn, so a long file previews as fast as a short one.
+- Under it is **the record on show** — ringed on the sheet; click any label to pick it, or
+  step with ‹ ›, which turns the sheet when it runs off the end. It lists the record's
+  cells and, for every filled or bound layer, a control to **override this record alone**:
+  retype its text, show or hide a layer, give it a colour of its own or another of the
+  pictures. Each control says what the data would do (*Follow the data (hidden)*). The
+  rules and the data are untouched, so every other record goes on following them; an
+  overridden label carries a dot, the count is shown under the sheet, and *Follow the
+  data again* puts the record back.
+- Choosing another file keeps the bindings and rules, finding their columns again by
+  name (a rule whose column is gone is dropped); overrides belong to the old file's
+  records and are cleared.
 - Nothing changes until **Use these rows**. After that the panel shows the file and row
   count, *Print* prints one label per row, *Change…* reopens the dialog and *Remove data*
   goes back to plain sequential numbering. The design itself is never edited — the
   canvas keeps showing the layers' own text.
 
-The rows are saved with the workspace (only the columns in use) and belong to the design
-they were loaded for; other designs keep printing the numbered run.
+The rows are saved with the workspace (only the columns in use), with the bindings,
+their pictures and the overrides, and belong to the design they were loaded for; other
+designs keep printing the numbered run. Print, the export of the run and the barcode
+check all draw each record the same way (a barcode a record hides is not checked).
 
 ## Saving projects, autosave & recovery
 
@@ -1947,6 +1978,288 @@ The before is drawn by the same code as the canvas, so it is exactly what was on
 through Proof Colors and the Channels panel's view too. A step that has since left the
 history is said to be gone rather than silently replaced.
 
+## Extensions: adding filters and tools without touching the editor
+
+A filter or a tool can be added as an **extension**: one JavaScript file, loaded in
+**Edit ▸ Extensions…**. Nothing in the editor's own code changes. An extension's
+filters appear under **Filter ▸ Extensions** and its tools in the **Extension** slot at
+the foot of the tool strip.
+
+- **Adding**: *Add extension…* (or drop the `.js` file on the dialog). The file is
+  loaded once to see what it provides. One that doesn't load, registers nothing, or asks
+  for an API version this editor doesn't have is not added, and the dialog says why.
+  Adding a file with the same id again replaces the old one.
+- **Switching on and off**: each extension has a switch. *Restart* starts it afresh;
+  *Remove* deletes it; *Switch all off* stops them all. Extensions and their on/off state
+  are kept in this browser.
+- **Filters** run like the built-in ones: on a pixel or image layer they change its
+  pixels (inside the selection, as one undo step); on a smart object they are added as
+  a smart filter with blending options and a filter mask, and can be edited again. The
+  dialog has the usual preview.
+- **Tools** paint on the selected pixel layer (or a new one), inside the selection. A
+  stroke is one undo step.
+- **Options** are described by the extension — sliders, numbers, toggles, lists,
+  colours, text, notes — and drawn by the editor with its own controls, in the filter's
+  dialog or the options bar. The list can depend on the current values.
+- A design that uses an extension's filter still opens without the extension: the
+  filter stays on its layer, shows as *(extension missing)*, and has no effect until the
+  extension is back.
+
+### The sandbox
+
+Every extension runs in a **worker thread of its own, inside a hidden frame that has no
+origin**. It is handed copies of pixels and hands pixels back; that is the whole of what
+it can do.
+
+- It cannot reach the page, your designs, storage (IndexedDB, caches, cookies) or the
+  network: the frame's content policy forbids every request, and the network and
+  storage are removed from its scope as well.
+- What it sends back is checked: a manifest field by field, a picture's size and byte
+  count, a tool's write against the layer's bounds. Values it is given are fitted to
+  the controls it declared.
+- Every call has a **time limit** (10 s for a preview, 15 s plus 4 s per megapixel up to
+  3 minutes for a whole layer, 5 s for a step of a stroke). An extension still busy
+  when its time is up — a loop that never ends — is ended there and then; the editor
+  never waits on it and never freezes. The next call starts it afresh.
+- **Three failures in a row** (out of time, crashed, flooding the editor with messages)
+  switch the extension off, with a notice. A call that works clears the count.
+- If the editor did not finish starting its extensions last time, none is started the
+  next time: they are switched off, to be switched back on one at a time.
+- A tool works on a copy of the layer. If it fails mid-stroke, the copy is thrown away
+  and the layer is as it was.
+
+Where a browser can't start the frame, the extension runs in a **plain worker**
+instead, and the dialog says *Reduced isolation*. It still can't hang or crash the
+editor and has no storage or `fetch`, but a script could still load code from an
+address, so only add extensions you trust there.
+
+One thing no browser sandbox can stop is an extension that allocates memory until the
+tab itself runs out. The start-up guard above is the way back from that.
+
+### Writing one
+
+[`examples/extensions/starter.js`](examples/extensions/starter.js) is a commented
+extension with two filters and a tool; [`label-studio-extension.d.ts`](examples/extensions/label-studio-extension.d.ts)
+has the types. In short:
+
+```js
+labelStudio.register({
+  api: 1,                       // the API version this file was written for
+  id: "example.invert",
+  name: "Invert",
+  version: "1.0.0",
+  filters: [{
+    id: "invert",
+    name: "Invert",
+    options: [{ type: "slider", id: "amount", label: "Amount", min: 0, max: 100, default: 100, unit: "%" }],
+    apply(image, values, context) {            // image: { width, height, data } — RGBA, a copy
+      const d = image.data, k = values.amount / 100;
+      for (let i = 0; i < d.length; i += 4)
+        for (let c = 0; c < 3; c++) d[i + c] += (255 - 2 * d[i + c]) * k;
+      return image;                            // same size, or it is refused
+    },
+  }],
+  tools: [{
+    id: "dots",
+    name: "Dots",
+    async onMove(stroke) {                     // also onStart, onEnd
+      const p = await stroke.read(stroke.point.x - 4, stroke.point.y - 4, 8, 8);
+      p.data.fill(255);
+      await stroke.write(p);
+    },
+  }],
+});
+```
+
+- `apply(image, values, context)`: `context.scale` is picture pixels per document pixel,
+  `context.margin` the transparent room around the layer (declare `reach` to get some),
+  `context.preview` whether this is the dialog's preview, `context.progress(0…1)` reports
+  progress. It may be `async`.
+- A stroke has `surface` (`width`, `height`, `scale`), `values`, `color` (the foreground
+  colour), `point`, `points`, a `state` object of its own, and `read(x, y, w, h)` /
+  `write(patch)`.
+- Inside the sandbox there is `OffscreenCanvas`, `createImageBitmap`, timers, typed
+  arrays and the rest of plain JavaScript. There is no DOM, `fetch`, `importScripts`,
+  `Worker`, `indexedDB` or `FontFace`.
+- **Versioning**: `api: 1` is a promise kept. A later editor adds new versions beside
+  it; an extension asking for a version the editor doesn't have is refused by name.
+  `labelStudio.apiVersions` lists what is provided.
+
+Not in version 1: extension filters in **batch processing** (the file fails with a
+message saying so), tools on masks and channels, and reading layers other than the one
+being filtered or painted.
+
+## Real-time collaboration: accounts, shared projects, live cursors & comments
+
+Several people can work on one project at the same time. Everyone sees the others'
+cursors, selections and changes as they happen, and anyone in the project — including
+people who can only view — can pin comments to parts of the work.
+
+### Running the server
+
+Collaboration needs the small server in `collab-server/` (no extra dependencies; Node 22.18+
+for built-in SQLite and TypeScript):
+
+```sh
+npm run collab          # listens on http://127.0.0.1:8787
+```
+
+| Setting          | Default                                   | Meaning |
+| ---------------- | ----------------------------------------- | ------- |
+| `COLLAB_PORT`    | `8787`                                    | Port to listen on |
+| `COLLAB_HOST`    | `127.0.0.1`                               | `0.0.0.0` to accept connections from the network |
+| `COLLAB_DB`      | `collab-server/data/collab.db`            | The database file (accounts, projects, comments) |
+| `COLLAB_ORIGINS` | the dev/preview addresses and the desktop app | Comma-separated editor origins allowed to connect, or `*` |
+
+In the editor, the server address is under *Sign in ▸ Server*.
+
+### Accounts and profile
+
+Click **Sign in** in the title bar (or *File ▸ Sign in…*) and **create an account** with a
+name, email and password, or sign in to an existing one. **Your profile** sets your name
+and the colour your pointer, avatar and comments carry for everyone else. You can change
+your password (other devices are signed out), **sign out**, **sign out everywhere**, or
+delete the account (which deletes the shared projects you own).
+
+### Sharing a project and permissions
+
+*File ▸ Shared projects… ▸ Share the open design* puts a copy of the open design (with its
+artboards) on the server as a project you own, and opens it — your own copy stays as it is.
+From **Share** the owner then invites people, as:
+
+- **Can edit** (editor) — changes the work like the owner;
+- **Can view** (viewer) — sees everything live and can comment, but can't change anything
+  (the editor stops it, and the server refuses it independently).
+
+Invite someone **by the email of their account** (they accept the invitation under
+*Shared projects*), or create an **invite link** with a role and an optional expiry and
+send it privately; links are shown once and can be revoked. The owner can change a
+member's role or remove them at any time, and it takes effect at once for anyone who has
+the project open. Only the owner can rename, invite or delete; others can leave.
+
+### Working together
+
+- **Who's here**: avatars of everyone with the project open appear in the title bar; click
+  one to go to the design they're on.
+- **Live cursors and selections**: other people's pointers carry their name, and the layers
+  they've selected are outlined in their colour.
+- **Live changes**: edits arrive within a fraction of a second. The *Activity* list in the
+  Collaboration panel says who moved, added, removed or restyled what; recent changes
+  flash briefly in the author's colour.
+- **Undo is yours**: *Undo* only takes back your own steps — never someone else's.
+- **Losing the connection**: you keep working; your edits are sent when you're back, and
+  what others did meanwhile arrives.
+- While a shared project is open, it is saved on the server rather than in this browser;
+  leaving it puts your own workspace back as it was.
+
+### Comments
+
+The **Comment tool** (`K`) works for editors and viewers alike. Click the work to pin a
+numbered comment there; others can reply, the author can edit or delete their messages,
+and the thread can be resolved (and reopened). The **Collaboration** panel (*Window*) lists every thread,
+open or resolved; clicking one takes you to its pin.
+
+### Good to know
+
+- Simultaneous edits to the *same property* of the same layer: the last one to reach the
+  server wins. Different properties or different layers never collide.
+- Emails are not verified (prefer invite links for people you don't know), and there is no
+  password-reset email yet — the server is meant
+  for a team on a network you trust, or behind HTTPS on a server you run.
+- The sign-in token is kept in the browser's local storage; *Sign out everywhere* revokes it.
+- Passwords are stored as scrypt hashes; login attempts are rate-limited.
+
+## Artboards: several canvases in one document
+
+A document can hold several **artboards** — the front and the back of a label, or one
+label in three sizes. Each artboard is a canvas of its own, with its own size and its
+own layers, and every tool works on it as on any design. They share the document's
+name, fonts, unit, resolution and colour mode, and are saved together in the project.
+
+- **Adding one**: *Image ▸ Artboards ▸ New artboard…* (also in the tab strip's **+** menu
+  and the **+** at the end of the artboard bar). Give it a name and a size, and start it
+  *Blank* or as *A copy of* the open artboard. A copy at another size can have its
+  layers **scaled to the new size** (type, strokes and effects with them, from the
+  top-left corner) — that is how one label is kept in several sizes. The first time, the
+  design you had becomes "Artboard 1".
+- **The artboard bar** appears under the tabs once a document has artboards. It lists
+  them with a live thumbnail and their size. Click one to work on it; **double-click its
+  name to rename it**; its **⋯** button (or a right-click) has *Artboard options…*,
+  *Duplicate artboard*, *Move left / right*, *Include in exports and prints* and *Delete
+  artboard*. *Image ▸ Artboards ▸ Previous / Next artboard* steps through them.
+- **Resizing**: *Artboard options…* sets the artboard's name and its width and height
+  (the layers stay where they are), and the document's name. *Image ▸ Image Size…* and
+  *Canvas Size…* work on the open artboard as they always did — Image Size scales the
+  artwork with it.
+- **One document, one tab**: the tab is the whole document and comes back to the
+  artboard it last showed. Closing the tab, *File ▸ Duplicate design* and *Delete
+  design…* act on the document with all its artboards, and Home shows it as one project.
+  Deleting an artboard never deletes a document's last one. Every one of these is an
+  undo step.
+
+**Exporting.** With more than one artboard, *File ▸ Export image or PDF…* lists them
+under **Artboards**, each with a tick and a number:
+
+- *Flattened composite*: every ticked artboard is exported, as many **copies** as its
+  number says. Copies count up from *Start at*, so an artboard with a serial number
+  gives 001, 002, 003. One picture is one file; several go into one zip
+  (`Jar-Front.png`, `Jar-Back-01.png`, …); a PDF gets a page per copy, each at its
+  artboard's own size.
+- *Print sheet*: every ticked artboard gets its own sheets, with that many **prints** on
+  them. An artboard filled from a CSV prints a label per row, whatever its number.
+- *Selection* and *Slices* are of the open artboard only.
+
+The preview and the size shown are of the open artboard (or the first one ticked). The
+ticks and numbers are kept with the document.
+
+**Printing.** For a document with artboards the Print run panel shows the same list —
+*Artboards to print* — and **Print** prints every ticked artboard as many times as its
+number says, each numbered from *Start at*. *How many* is the open artboard's number. A
+design without artboards prints its run as before.
+
+## Merge to Panorama
+
+**File ▸ Merge to Panorama…** makes overlapping photos into one panorama. With two or
+more picture or pixel layers selected, **Edit ▸ Auto-Align Layers…** opens the same
+dialog with those layers already in it.
+
+- **Photos**: drop them on the dialog or use *Add photos…* (up to 16). The selected
+  layers are listed too, marked *From a layer*. Shoot from one spot, with each photo
+  overlapping the next by about a third.
+- **Layout**:
+  - *Perspective* keeps the middle photo as it is and draws the others onto its plane.
+    Straight lines stay straight but the ends stretch, so it suits panoramas up to
+    about 100° across.
+  - *Cylindrical* wraps the photos round a cylinder and unrolls it. Any width works and
+    nothing stretches, but horizontal lines bow.
+  - *Reposition* only moves the photos, never turning or stretching them. Use it for
+    scans of a large flat original.
+  - *Auto* picks Perspective for narrower panoramas and Cylindrical for wider ones. If
+    Perspective would fold or overstretch a photo, Cylindrical is used instead and you
+    are told so.
+- **Blend images together** finds a seam through each overlap that follows where the
+  two photos look most alike, so it goes round things rather than through them. The
+  seams are then feathered.
+- **Even out exposure and colour** gives each photo a gain per colour channel so the
+  overlaps agree. The typical photo keeps its exposure and the odd one out is brought
+  to it. What is left after that (vignetting, a sky brighter at one end) is smoothed
+  away from each seam, so no step shows.
+- **Auto-crop to a clean rectangle** crops to the largest rectangle the photos fill,
+  with no empty corners.
+- *Hide the layers it is made from* (shown when some photos are layers) hides the
+  originals rather than deleting them.
+
+The result lands on top of the label as a group called **Panorama**: one pixel layer per
+photo, warped into place and fitted inside the label. Each layer has a **layer mask**,
+and the masks do the blending. Paint on a mask to move a seam or bring back something
+that moved between shots; the stack adds up exactly to the blend. Without blending, the
+layers are just lined up and stacked. The whole merge is one undo step. A photo that
+overlaps none of the others is left out, and you are told which one.
+
+The panorama is at most 4,000 px on its longer side, the largest a pixel layer holds.
+Each photo is read at no more than that needs (up to 2,400 px). The work runs in the
+background job pool, with a progress bar and *Cancel*.
+
 ## Image Trace
 
 **Image ▸ Image Trace…** (also in the right-click menu of a picture, a pixel layer or a
@@ -2087,6 +2400,11 @@ src/lib/barcode/     barcode layers
   print.ts             staying vector on paper: which codes step out of the Grayscale filter, why one can't
 src/components/BarcodeFields.tsx   the Properties panel's Code tab
 src/lib/crop/        the Crop tool on the canvas
+src/lib/artboards.ts artboards: the designs of one document — adding, copying at a size, order, output counts (pure)
+src/lib/extensions/  the extension API: what an extension may declare (api.ts), the sandbox (sandbox.ts, guest.ts),
+                     one running extension with its time limits (host.ts), installing and switching (manager.ts),
+                     filter stacks run in passes (pipeline.ts), a tool's stroke and its checked surface
+src/lib/panorama/    Merge to Panorama: features, matching, RANSAC, layouts, seams, gains, masks (pure, unit tested)
   canvasCrop.ts        the box (handles, ratios), Straighten and its re-crop, the stage (label + what hangs
                        over it), and the cropped design: layers, guides, paths, selection (pure)
   pixels.ts            Delete cropped pixels: what the canvas keeps of a layer, and cutting it down

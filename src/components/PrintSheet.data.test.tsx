@@ -62,4 +62,29 @@ describe("print sheet driven by a CSV", () => {
     ui.rerender(<PrintSheet design={design} print={{ ...print, gap: 6 }} />);
     expect(labels()[300].querySelector("span")).toBe(before);
   });
+
+  it("prints each row with its bound layers as the data and its rules decide, and overridden rows as overridden", () => {
+    const print: PrintSettings = {
+      startNumber: 1,
+      count: 1,
+      gap: 4,
+      data: {
+        fileName: "x.csv",
+        designId: "d1",
+        columns: ["Product", "Organic"],
+        rows: [["Lemon", "yes"], ["Orange", "no"], ["Lime", "no"]],
+        mapping: { "t-product": 0 },
+        // "Krauter Mix" stands in for a badge: only on the organic ones.
+        bindings: [{ id: "b", layerId: "t-fixed", property: "visible", rules: [{ id: "r", column: 1, op: "yes", value: "", result: "show" }], otherwise: "hide" }],
+        // The sheet is wrong about the lime.
+        overrides: { 2: { "t-fixed:visible": "show", "t-product:text": "Lime (organic)" } },
+      },
+    };
+    render(<PrintSheet design={design} print={print} />);
+    expect(labels().map(texts)).toEqual([
+      ["Lemon", "Krauter Mix", "GH001"],
+      ["Orange", "GH002"],
+      ["Lime (organic)", "Krauter Mix", "GH003"],
+    ]);
+  });
 });

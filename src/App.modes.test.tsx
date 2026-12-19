@@ -52,18 +52,18 @@ describe("modes", () => {
 
   it("shows each mode's tools on the strip, and only those", async () => {
     start("vector");
-    expect(tools()).toEqual(["Move", "Hand", "Zoom", "Text", "Serial number", "Barcode", "Rectangle", "Rounded rectangle", "Ellipse", "Line", "Polygon", "Shape", "Pen", "Path selection", "Crop", "Measure"]);
+    expect(tools()).toEqual(["Move", "Hand", "Zoom", "Text", "Serial number", "Barcode", "Rectangle", "Rounded rectangle", "Ellipse", "Line", "Polygon", "Shape", "Pen", "Path selection", "Crop", "Measure", "Comment"]);
     // No painting here: no Quick Mask, and the Layers panel makes no pixel layers.
     expect(screen.queryByRole("button", { name: "Quick Mask mode: paint the selection" })).toBeNull();
     expect(screen.queryByRole("button", { name: "New pixel layer" })).toBeNull();
 
     await pick("Pixel");
-    expect(tools()).toEqual(["Move", "Hand", "Zoom", "Rectangular marquee", "Lasso", "Object selection", "Brush", "Eraser", "Gradient", "Crop"]);
+    expect(tools()).toEqual(["Move", "Hand", "Zoom", "Rectangular marquee", "Lasso", "Object selection", "Brush", "Eraser", "Gradient", "Crop", "Comment"]);
     expect(screen.getByRole("button", { name: "Quick Mask mode: paint the selection" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New pixel layer" })).toBeInTheDocument();
 
     await pick("Retouch");
-    expect(tools()).toEqual(["Move", "Hand", "Zoom", "Rectangular marquee", "Lasso", "Object selection", "Spot healing brush", "Clone stamp", "Dodge", "Brush", "Eraser", "Crop"]);
+    expect(tools()).toEqual(["Move", "Hand", "Zoom", "Rectangular marquee", "Lasso", "Object selection", "Spot healing brush", "Clone stamp", "Dodge", "Brush", "Eraser", "Crop", "Comment"]);
 
     await pick("All tools");
     expect(tools()).toEqual(expect.arrayContaining(["Text", "Pen", "Brush", "Clone stamp", "Gradient", "Measure"]));

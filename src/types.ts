@@ -1919,7 +1919,22 @@ export type FilterSettings =
   // Edit ▸ Puppet Warp
   | PuppetWarpSettings
   // Edit ▸ Perspective Warp
-  | PerspectiveWarpSettings;
+  | PerspectiveWarpSettings
+  /**
+   * A filter an extension provides (see lib/extensions). The one kind every
+   * extension's filters share: which extension, which of its filters, and the
+   * values of its options, as the extension's own controls describe them.
+   */
+  | {
+      kind: "extension";
+      extension: string;
+      filter: string;
+      /** The filter's name when it was applied: shown when the extension isn't there to ask. */
+      name: string;
+      values: Record<string, number | boolean | string>;
+      /** How far the filter spreads what it draws, in document px. Optional: unset means it stays inside the picture. */
+      reach?: number;
+    };
 
 export type FilterKind = FilterSettings["kind"];
 
@@ -2671,6 +2686,29 @@ export interface LabelDesign {
   slices?: Slice[];
   /** Spell check for this design (Spelling panel). Optional: unset means checked, in the default language. */
   spelling?: DesignSpelling;
+  /**
+   * Set when this design is one artboard of a document that holds several
+   * (the front and the back of a label, one label in three sizes). Optional:
+   * unset means a document of its own.
+   */
+  artboard?: ArtboardInfo;
+}
+
+/**
+ * One artboard's place in its document. The artboards of a document are the
+ * designs that carry the same `documentId`, in the order the designs are
+ * kept; each is a canvas of its own, with its own size and layers. They share
+ * the document's name (every artboard's `name`), fonts, unit, resolution and
+ * colour mode.
+ */
+export interface ArtboardInfo {
+  documentId: string;
+  /** The artboard's own name ("Front"). */
+  name: string;
+  /** Left out of exports and print runs of the document. Optional: unset means included. */
+  skip?: boolean;
+  /** How many of it an export or a print run of the document makes. Optional: unset means one. */
+  copies?: number;
 }
 
 /**
@@ -2689,6 +2727,58 @@ export interface PrintData {
   rows: string[][];
   /** Layer id → index into `columns`. Text and serial-number layers only. */
   mapping: Record<string, number>;
+  /** Layers whose visibility, colour or picture follows the data. Optional: unset means none. */
+  bindings?: DataBinding[];
+  /**
+   * Single records put right by hand: row index → what is overridden → its
+   * value. The key is `layerId:property` (see `overrideKey`), where the
+   * property is a binding's or "text"; the value is written as a rule's
+   * result is (or, for text, is the text). Optional: unset means none.
+   */
+  overrides?: Record<string, Record<string, string>>;
+}
+
+/** What of a layer the data can decide. */
+export type DataBindingProperty = "visible" | "color" | "image";
+
+/** How a rule reads its cell. The comparisons are of numbers ("€ 4,50" is 4.5). */
+export type DataRuleOp = "yes" | "no" | "is" | "isNot" | "contains" | "gt" | "gte" | "lt" | "lte" | "empty" | "filled";
+
+/** "When `column` `op` `value`, the layer gets `result`." */
+export interface DataRule {
+  id: string;
+  /** Index into the data's `columns`. */
+  column: number;
+  op: DataRuleOp;
+  /** What the cell is compared with. Unused by yes / no / empty / filled. */
+  value: string;
+  /** Visibility: "show" or "hide". Colour: a CSS colour. Picture: the name of one of the binding's `images`. */
+  result: string;
+}
+
+/** A picture a binding can put in an image layer, known by its file name. */
+export interface DataImage {
+  name: string;
+  src: string;
+}
+
+/**
+ * One property of one layer, decided per record. The first rule that holds
+ * wins; when none does, the cell of `column` is read as the value itself (a
+ * yes/no, a colour, a picture's name), and failing that `otherwise` applies —
+ * or the layer stays as designed.
+ */
+export interface DataBinding {
+  id: string;
+  layerId: string;
+  property: DataBindingProperty;
+  /** The column whose cell is the value itself. Optional: unset means only the rules decide. */
+  column?: number;
+  rules: DataRule[];
+  /** What the layer gets when nothing above decides, written like a rule's result. Optional: unset means as designed. */
+  otherwise?: string;
+  /** Picture bindings: what cells and rules choose between. */
+  images?: DataImage[];
 }
 
 export interface PrintSettings {

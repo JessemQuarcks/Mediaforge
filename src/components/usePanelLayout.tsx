@@ -43,6 +43,7 @@ const PANEL_ICONS: Record<PanelId, IconName> = {
   timeline: "timeline",
   spelling: "spelling",
   info: "info",
+  collab: "people",
 };
 
 const boxOf = (el: Element): Box => {

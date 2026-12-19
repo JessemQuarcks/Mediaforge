@@ -33,6 +33,7 @@ import { puppetWarp } from "./puppetWarpEngine";
 import { perspectiveWarp } from "./perspectiveWarpRender";
 import type { StackEntry } from "./index";
 import { progressSpan } from "../jobs/progress";
+import { tr } from "../../i18n";
 
 export interface FilterContext {
   /** The selection or filter mask the result will be shown through (Average measures only there). */
@@ -147,6 +148,10 @@ export const applyFilter = (img: Pixels, s: FilterSettings, pxScale = 1, ctx: Fi
     case "smartSharpen":
       // Scaled so a high-resolution layer is sharpened over the same distance.
       return smartSharpen(img, { ...s, scale: pxScale });
+    case "extension":
+      // An extension's filter runs in the extension's own sandbox, which only the editor can reach: a stack with one
+      // in it is run in passes from there (lib/extensions/pipeline) and never arrives here whole.
+      throw new Error(tr("filters.stack.extensionFiltersRunInTheEditor", { name: s.name }));
   }
 };
 

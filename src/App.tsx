@@ -55,7 +55,47 @@ import { useDesigns } from "./lib/useDesigns";
 import { createElement, createImageOverlayPreset, DEFAULT_TYPOGRAPHY, PRESETS } from "./lib/defaults";
 import type { Preset } from "./lib/defaults";
 import { MAX_COUNT, MAX_DESIGNS } from "./lib/storage";
+import { MAX_ARTBOARDS } from "./lib/artboards";
 import { activeData, runLength } from "./lib/printData";
+import type { NewArtboard } from "./lib/artboards";
+import {
+  addArtboard,
+  artboardCopies,
+  artboardIncluded,
+  artboardName,
+  artboardTitle,
+  artboardsOf,
+  documentHeads,
+  documentKey,
+  documentRunLength,
+  documentRuns,
+  duplicateDocument,
+  makeArtboard,
+  moveArtboard,
+  removeArtboard,
+  removeDocument,
+  renameArtboard,
+  renameDocument,
+  setArtboardOutput,
+} from "./lib/artboards";
+import type { ArtboardOptions } from "./components/Artboards";
+import { ArtboardBar, ArtboardDialog, ArtboardRunList } from "./components/Artboards";
+import type { OptionValues } from "./lib/extensions/api";
+import { useCollab } from "./lib/collab/useCollab";
+import type { Peer, CommentThread } from "./lib/collab/protocol";
+import type { AccountMode } from "./components/Collab";
+import { AccountDialog, CollabHeader, CollabPanel, ProjectsDialog, ShareDialog } from "./components/Collab";
+import type { CommentDraft } from "./components/CollabCanvas";
+import { CommentLayer, RemoteLayer } from "./components/CollabCanvas";
+import { anchorAt } from "./lib/collab/present";
+import type { OfferedTool } from "./lib/extensions/manager";
+import { initExtensions, offeredFilters, offeredTools, onExtensionNotice } from "./lib/extensions/manager";
+import { useExtensions } from "./lib/extensions/useExtensions";
+import { ExtensionOptions } from "./components/ExtensionOptions";
+import type { PhotoSource } from "./lib/panorama/sources";
+import { isPhotoLayer, sourceFromLayer } from "./lib/panorama/sources";
+import type { Merged } from "./lib/panorama/place";
+import { placePanorama } from "./lib/panorama/place";
 import type { ExportJob } from "./lib/export/plan";
 import type { AutosaveDisk } from "./lib/autosave/disks";
 import { defaultAutosaveDisk } from "./lib/autosave/disks";
@@ -82,7 +122,7 @@ import type { ColorPrefs } from "./lib/color/prefs";
 import { useColorManagement } from "./lib/color/useColorManagement";
 import ProofSetupDialog from "./components/ProofSetupDialog";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, ExportDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, ExtensionsDialog, ExportDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -332,6 +372,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     setVisibility,
     soloVisible,
     selectDesign,
+    reshapeDesigns,
     addDesign,
     duplicateDesign,
     deleteDesign,
@@ -435,6 +476,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | "imageSize"
     | "canvasSize"
     | "dataMerge"
+    | "extensions"
+    | { kind: "account"; mode: AccountMode }
+    | "sharedProjects"
+    | "share"
+    | { kind: "artboard"; mode: "new" | "options" }
+    | { kind: "panorama"; initial: PhotoSource[] }
     | "autosave"
     | "proofSetup"
     | { kind: "export"; job: ExportJob; source?: ExportSource }
@@ -665,6 +712,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const scratch = useScratch(scratchStore, ws.scratch, ai.status === "online", ws.ai.endpoint);
   useEffect(() => scratchStore.onError((message) => notify("error", message)), [scratchStore, notify]);
+  // The extensions that were on last time start in their sandboxes; what the manager has to say (one it switched off) is shown.
+  useEffect(() => {
+    void initExtensions();
+    return onExtensionNotice((notice) => notify(notice.tone, notice.message));
+  }, [notify]);
 
   /* ---------- compare: the label as it was beside (or instead of) the label as it is ---------- */
   const compare = useCompare({ design: activeDesign, designs: state.designs, selectedIds, layerState, history: designs.history, designAt: designs.designAt });
@@ -679,11 +731,41 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     [forgetOriginals, loadDesigns]
   );
 
+  // Collaboration: the account, and the shared project open (if any) in place of this person's own work.
+  const collabEditor = useMemo(
+    () => ({ liveApp: designs.liveApp, loadProject: designs.loadProject, applyRemote: designs.applyRemote, setEditGuard: designs.setEditGuard, setPersisting: designs.setPersisting }),
+    [designs.liveApp, designs.loadProject, designs.applyRemote, designs.setEditGuard, designs.setPersisting]
+  );
+  const collab = useCollab({
+    editor: collabEditor,
+    state,
+    activeDesign,
+    selectedIds,
+    tool,
+    notify,
+    onOpened: () => {
+      setView("editor");
+      revealPanel("collab");
+    },
+    onNeedSignIn: () => setDialog({ kind: "account", mode: "signIn" }),
+  });
+  const collabLive = collab.live;
+  /** The comment open on the canvas, and one being written. */
+  const [openThread, setOpenThread] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState<CommentDraft | null>(null);
+  useEffect(() => {
+    if (!collabLive) {
+      setOpenThread(null);
+      setCommentDraft(null);
+    }
+  }, [collabLive]);
+
   // Autosave and recovery: the project, written by itself to browser storage (or to files, on desktop).
   const [disk] = useState(() => (autosaveDisk !== undefined ? autosaveDisk : defaultAutosaveDisk()));
   const autosave = useAutosave({
     disk,
-    prefs: ws.autosave,
+    // A shared project lives on the collaboration server: nothing of it is autosaved here.
+    prefs: collabLive ? { ...ws.autosave, enabled: false } : ws.autosave,
     state,
     selections: designs.selections,
     revision: designs.revision,
@@ -714,7 +796,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   };
   const undoLabel = designs.history.items[designs.history.cursor]?.label;
   const redoLabel = designs.history.items[designs.history.cursor + 1]?.label;
-  const designNames = useMemo(() => Object.fromEntries(state.designs.map((d) => [d.id, d.name])), [state.designs]);
+  // An artboard is told from its siblings by its own name: "Jar – Back".
+  const designNames = useMemo(() => Object.fromEntries(state.designs.map((d) => [d.id, artboardTitle(d)])), [state.designs]);
   const runMemoryAction = async (kind: TipAction) => {
     if (kind === "scratchSettings") return setMemoryTab("scratch");
     if (kind === "clearHistory") purgeHistory();
@@ -859,22 +942,52 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (openIds.join() !== ws.openDesignIds.join()) updateWs({ openDesignIds: openIds });
   }, [openIds, ws.openDesignIds, updateWs]);
 
-  const openTabs = openIds
-    .map((id) => state.designs.find((d) => d.id === id))
-    .filter((d): d is NonNullable<typeof d> => !!d);
+  /** The artboards of the document on screen: the design itself, when it stands alone. */
+  const artboards = useMemo(() => artboardsOf(state.designs, activeDesign), [state.designs, activeDesign]);
+  /** The artboard last shown of each document: the one its tab comes back to. */
+  const lastArtboard = useRef(new Map<string, string>());
+  lastArtboard.current.set(documentKey(activeDesign), activeDesign.id);
+  /** The artboard a document shows: the one on screen, the one last shown, else the one given. */
+  const shownArtboard = (d: LabelDesign): LabelDesign => {
+    const key = documentKey(d);
+    if (key === documentKey(activeDesign) && !isContentsDesign(activeDesign)) return activeDesign;
+    const last = lastArtboard.current.get(key);
+    return state.designs.find((x) => x.id === last && documentKey(x) === key) ?? d;
+  };
+
+  /** One tab per document, however many of its artboards have been opened. */
+  const openTabs = (() => {
+    const seen = new Set<string>();
+    const tabs: LabelDesign[] = [];
+    for (const id of openIds) {
+      const d = state.designs.find((x) => x.id === id);
+      if (!d || seen.has(documentKey(d))) continue;
+      seen.add(documentKey(d));
+      tabs.push(shownArtboard(d));
+    }
+    return tabs;
+  })();
 
   const closeTab = (id: string) => {
+    const closing = state.designs.find((d) => d.id === id);
     // A smart object's contents tab: its edits are already on the document.
-    if (state.designs.find((d) => d.id === id)?.smartContentOf) {
+    if (closing?.smartContentOf) {
       updateWs({ openDesignIds: openIds.filter((x) => x !== id) });
       closeSmartContents(id);
       return;
     }
-    if (openIds.length <= 1) return;
-    const at = openIds.indexOf(id);
-    const rest = openIds.filter((x) => x !== id);
-    updateWs({ openDesignIds: rest });
-    if (id === activeDesign.id) selectDesign(rest[Math.min(at, rest.length - 1)]);
+    if (!closing || openTabs.length <= 1) return;
+    // The tab is the document: every artboard of it closes.
+    const key = documentKey(closing);
+    const at = openTabs.findIndex((t) => documentKey(t) === key);
+    const left = openTabs.filter((t) => documentKey(t) !== key);
+    updateWs({
+      openDesignIds: openIds.filter((x) => {
+        const d = state.designs.find((y) => y.id === x);
+        return !!d && documentKey(d) !== key;
+      }),
+    });
+    if (key === documentKey(activeDesign)) selectDesign(left[Math.min(Math.max(at, 0), left.length - 1)].id);
   };
 
   /* ---------------------------------------------------------------------
@@ -1477,7 +1590,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    */
   /** A CSV attached to this design drives its run; otherwise it is the plain numbered series. */
   const runData = activeData(state.print, activeDesign);
-  const runCount = runLength(state.print, activeDesign);
+  /** What Print prints: this design's run — or, for a document with artboards, each included artboard as many times as it asks. */
+  const printRuns = useMemo(() => documentRuns(state.designs, activeDesign, state.print), [state.designs, activeDesign, state.print]);
+  const runCount = activeDesign.artboard ? documentRunLength(printRuns) : runLength(state.print, activeDesign);
   /** The run's barcodes, checked label by label: tied codes say something different on each. */
   const codeReport = useMemo(() => checkRun(activeDesign, state.print), [activeDesign, state.print]);
   /** A barcode the browser will print as a picture rather than vectors, and why. */
@@ -1513,8 +1628,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       }
       // Smart filters render asynchronously: finish them before paper. Labels
       // whose smart objects don't show the serial number share one render.
-      const run = Array.from({ length: Math.min(runCount, 60) }, (_, i) => state.print.startNumber + i);
-      for (const n of run) await ensureSmartRenders(activeDesign, n);
+      for (const part of printRuns) {
+        const run = Array.from({ length: Math.min(runLength(part.print, part.design), 60) }, (_, i) => state.print.startNumber + i);
+        for (const n of run) await ensureSmartRenders(part.design, n);
+      }
       await new Promise((resolve) => window.setTimeout(resolve, 50));
       // Once this print is over the sheet is the plain labels again, whatever prints next (the browser's own menu too).
       if (withAnnotations) window.addEventListener("afterprint", () => setPrintMarks(false), { once: true });
@@ -1525,7 +1642,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       // Never got as far as printing: nothing is left waiting to carry them.
       if (!handedOver) setPrintMarks(false);
     }
-  }, [activeDesign, notify, printing, missingFonts, runCount, state.print.startNumber]);
+  }, [activeDesign, notify, printing, missingFonts, runCount, printRuns, state.print.startNumber]);
 
   /**
    * File ▸ Export image or PDF…: the dialog works on the design as it stands
@@ -1543,6 +1660,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         selection: sel.hasSelection ? sel.selection : null,
         layerIds: expandSelection(selectedIds, layerState),
         color: { condition: color.condition, settings: color.settings },
+        // A document with several artboards: the export can take any of them, each as many times as asked.
+        ...(artboards.length > 1 && !isContentsDesign(activeDesign) ? { artboards } : {}),
       },
     });
 
@@ -2004,6 +2123,224 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     if (crop) commitCrop();
     setContextMenu(null);
     setDialog(which);
+  };
+
+  /* ---------- Extensions ---------- */
+
+  /** The filters and tools the running extensions provide (see lib/extensions). The editor knows them only as data. */
+  const extensionStates = useExtensions();
+  const extensionFilters = useMemo(() => offeredFilters(extensionStates), [extensionStates]);
+  const extensionTools = useMemo(() => offeredTools(extensionStates), [extensionStates]);
+  /** The extension tool the Extension tool slot holds, and each tool's option values as they were last set. */
+  const [extensionPick, setExtensionPick] = useState<{ extension: string; tool: string } | null>(null);
+  const [extensionValues, setExtensionValues] = useState<Record<string, OptionValues>>({});
+  const extensionTool: OfferedTool | null = extensionPick ? (extensionTools.find((t) => t.extension === extensionPick.extension && t.id === extensionPick.tool) ?? null) : null;
+  const extensionToolKey = extensionTool ? `${extensionTool.extension}/${extensionTool.id}` : "";
+  const pickExtensionTool = (t: OfferedTool) => {
+    setExtensionPick({ extension: t.extension, tool: t.id });
+    setTool("extension");
+  };
+  // The picked tool's extension was switched off, removed or failed: back to the Move tool.
+  useEffect(() => {
+    if (tool === "extension" && !extensionTool) setToolState("move");
+  }, [tool, extensionTool]);
+  /** The tool strip's Extension slot: the tools on offer, and the way to manage extensions. */
+  const openExtensionTools = (event: React.MouseEvent) =>
+    openContextMenu(
+      event,
+      [
+        ...extensionTools.map((t) => ({
+          label: tr("app.toolNameFromExtension", { name: t.name, extension: t.extensionName }),
+          checked: tool === "extension" && extensionTool === t,
+          onSelect: () => pickExtensionTool(t),
+        })),
+        { kind: "separator" as const },
+        { label: tr("menus.manageExtensions"), onSelect: () => setDialog("extensions") },
+      ],
+      tr("toolbar.extensionTools")
+    );
+
+  /* ---------- Collaboration ---------- */
+
+  /** A design's name, for "Ama is on Back". */
+  const designLabel = (id: string | null): string => {
+    const d = id ? state.designs.find((x) => x.id === id) : undefined;
+    return d ? artboardTitle(d) : tr("collab.anotherDesign");
+  };
+  /** Show a design (opening its tab), and select layers on it. */
+  const showDesign = (designId: string | null, elementIds: string[] = []) => {
+    const d = designId ? state.designs.find((x) => x.id === designId) : undefined;
+    if (!d) return;
+    if (!openIds.includes(d.id)) updateWs({ openDesignIds: [...openIds, d.id] });
+    if (d.id !== activeDesign.id) selectDesign(d.id);
+    const here = elementIds.filter((id) => d.elements.some((e) => e.id === id));
+    if (here.length) setSelection(here);
+  };
+  /** Go to where someone is working. */
+  const goToPeer = (peer: Peer) => {
+    if (!peer.presence.designId || !state.designs.some((d) => d.id === peer.presence.designId)) return notify("info", tr("collab.nameIsntOnADesignYet", { name: peer.user.name }));
+    showDesign(peer.presence.designId);
+  };
+  /** Open a comment where it is pinned. */
+  const showThread = (thread: CommentThread) => {
+    showDesign(thread.anchor.designId);
+    setCommentDraft(null);
+    setOpenThread(thread.id);
+  };
+  /** The Comment tool was clicked: a new comment there — in a shared project; outside one, the way to one. */
+  const startComment = (point: { x: number; y: number }, elementId: string | null) => {
+    if (!collab.live) {
+      notify("info", collab.account.user ? tr("collab.commentsAreForSharedProjects") : tr("collab.signInToComment"));
+      return;
+    }
+    setOpenThread(null);
+    setCommentDraft({ anchor: anchorAt(activeDesign, point, elementId) });
+  };
+  const runCollab = (action: "projects" | "share" | "leave" | "account") => {
+    setContextMenu(null);
+    if (action === "account") return setDialog({ kind: "account", mode: collab.account.user ? "profile" : "signIn" });
+    if (!collab.account.user) return setDialog({ kind: "account", mode: "signIn" });
+    if (action === "projects") return setDialog("sharedProjects");
+    if (action === "share") return collab.live ? setDialog("share") : setDialog("sharedProjects");
+    collab.leave();
+  };
+
+  /* ---------- Artboards ---------- */
+
+  /** Smart object contents open in a tab are not a document: they have no artboards. */
+  const canHaveArtboards = !isContentsDesign(activeDesign);
+  const openArtboardDialog = (mode: "new" | "options") => {
+    if (!canHaveArtboards) return notify("info", tr("artboards.contentsHaveNoArtboards"));
+    if (transform) commitTransform();
+    if (crop) commitCrop();
+    setContextMenu(null);
+    setDialog({ kind: "artboard", mode });
+  };
+  /** Add an artboard to the document of `sourceId`, and show it. */
+  const addArtboardFrom = (sourceId: string, spec: NewArtboard): boolean => {
+    const source = state.designs.find((d) => d.id === sourceId);
+    if (!source) return false;
+    if (state.designs.length >= MAX_DESIGNS) {
+      notify("error", tr("app.youHaveMaxdesignsProjectsTheMost", { maxDesigns: MAX_DESIGNS }));
+      return false;
+    }
+    // Made once, so its ids are the same however often the change is worked out.
+    const board = makeArtboard(source, spec, newId);
+    const added = reshapeDesigns(
+      (all) => {
+        const next = addArtboard(all, sourceId, board);
+        return next ? { designs: next, activeId: board.id } : null;
+      },
+      `artboard-add:${board.id}`,
+      tr("artboards.newArtboard")
+    );
+    if (!added) notify("error", tr("artboards.thisDocumentIsFull"));
+    else notify("info", tr("artboards.addedNameWidthHeightMm", { name: spec.name, width: spec.width, height: spec.height }));
+    return added;
+  };
+  const createArtboard = (spec: NewArtboard) => {
+    if (addArtboardFrom(activeDesign.id, spec)) setDialog(null);
+  };
+  const duplicateArtboard = (id: string) => {
+    const source = state.designs.find((d) => d.id === id);
+    if (!source) return;
+    addArtboardFrom(id, { name: tr("useDesigns.nameCopy", { name: artboardName(source) }), width: source.width, height: source.height, from: "copy" });
+  };
+  const renameArtboardTo = (id: string, name: string) => {
+    reshapeDesigns((all) => ({ designs: renameArtboard(all, id, name) }), `artboard-rename:${id}`, tr("artboards.renameArtboard"));
+  };
+  const deleteArtboard = (id: string) => {
+    const d = state.designs.find((x) => x.id === id);
+    if (!d?.artboard || artboardsOf(state.designs, d).length <= 1) return;
+    if (!window.confirm(tr("artboards.deleteNameYouCanUndoThis", { name: artboardName(d) }))) return;
+    reshapeDesigns(
+      (all) => {
+        const out = removeArtboard(all, id);
+        return out ? { designs: out.designs, activeId: activeDesign.id === id ? out.nextId : activeDesign.id } : null;
+      },
+      `artboard-delete:${id}`,
+      tr("artboards.deleteArtboard")
+    );
+  };
+  const moveArtboardBy = (id: string, by: -1 | 1) => {
+    reshapeDesigns((all) => ({ designs: moveArtboard(all, id, by) }), `artboard-move:${id}:${Date.now()}`, tr("artboards.reorderArtboards"));
+  };
+  /** Whether an artboard is exported and printed with the document, and how many of it. */
+  const setArtboardRun = (id: string, output: { include?: boolean; copies?: number }) => {
+    reshapeDesigns((all) => ({ designs: setArtboardOutput(all, id, output) }), `artboard-output:${id}`, tr("artboards.artboardOutput"));
+  };
+  /** The artboard before or after the one on screen, round the ends. */
+  const stepArtboard = (by: -1 | 1) => {
+    if (artboards.length < 2) return;
+    const at = artboards.findIndex((a) => a.id === activeDesign.id);
+    selectDesign(artboards[(at + by + artboards.length) % artboards.length].id);
+  };
+  /** OK in Artboard options: the names, and the size — the layers staying where they are. */
+  const saveArtboardOptions = async (options: ArtboardOptions) => {
+    const id = activeDesign.id;
+    setDialog(null);
+    // The size first: it is worked out from the artboard as it is on screen. The names are then set on what that left.
+    await cropTool.resizeCanvas({ x: 0, y: 0, width: options.width, height: options.height }, false);
+    reshapeDesigns(
+      (all) => ({ designs: renameDocument(renameArtboard(all, id, options.name), id, options.documentName) }),
+      `artboard-options:${id}`,
+      tr("artboards.artboardOptions")
+    );
+  };
+  /** An artboard's ⋯ menu in the bar. */
+  const openArtboardMenu = (id: string, x: number, y: number) => {
+    const d = artboards.find((a) => a.id === id);
+    if (!d) return;
+    const at = artboards.indexOf(d);
+    const items: MenuEntry[] = [
+      {
+        label: tr("artboards.artboardOptionsMenu"),
+        onSelect: () => {
+          if (id !== activeDesign.id) selectDesign(id);
+          setDialog({ kind: "artboard", mode: "options" });
+        },
+      },
+      { label: tr("artboards.duplicateArtboard"), onSelect: () => duplicateArtboard(id), disabled: artboards.length >= MAX_ARTBOARDS },
+      { kind: "separator" },
+      { label: tr("artboards.moveLeft"), onSelect: () => moveArtboardBy(id, -1), disabled: at <= 0 },
+      { label: tr("artboards.moveRight"), onSelect: () => moveArtboardBy(id, 1), disabled: at >= artboards.length - 1 },
+      { kind: "separator" },
+      { label: tr("artboards.includeInExportsAndPrints"), checked: artboardIncluded(d), onSelect: () => setArtboardRun(id, { include: !artboardIncluded(d) }) },
+      { kind: "separator" },
+      { label: tr("artboards.deleteArtboard"), onSelect: () => deleteArtboard(id), disabled: artboards.length <= 1, danger: true },
+    ];
+    setContextMenu({ x, y, items, label: artboardName(d) });
+  };
+
+  /* ---------- Merge to Panorama ---------- */
+
+  /** The picture and pixel layers selected: a panorama can start from them. */
+  const photoLayers = designs.selectedElements.filter(isPhotoLayer);
+  /** File ▸ Merge to Panorama… (Edit ▸ Auto-Align Layers…): opens on the selected pictures, if any. */
+  const openPanorama = () => {
+    if (transform) commitTransform();
+    if (crop) commitCrop();
+    setContextMenu(null);
+    setDialog({ kind: "panorama", initial: photoLayers.flatMap((el) => sourceFromLayer(el) ?? []) });
+  };
+  /** The merged panorama goes on the label as a group of masked layers, in one undo step. */
+  const applyPanorama = (merged: Merged, hide: string[]) => {
+    const ids = Array.from({ length: merged.layers.length + 1 }, () => newId());
+    const run = (d: LabelDesign) => {
+      let i = 0;
+      return placePanorama(d, merged, { hide, name: tr("panorama.groupName") }, () => ids[i++] ?? newId());
+    };
+    const placed = run(activeDesign);
+    if (!placed) return notify("error", tr("app.thisDesignHasReachedItsLayer"));
+    updateDesign((d) => run(d)?.design ?? d, `panorama:${Date.now()}`, tr("panorama.mergeToPanorama"));
+    setDialog(null);
+    setMaskTarget(null);
+    setSelection([placed.groupId]);
+    revealPanel("layers");
+    const layout = merged.layout === "perspective" ? tr("panorama.perspective") : merged.layout === "cylindrical" ? tr("panorama.cylindrical") : tr("panorama.reposition");
+    notify("info", tr("panorama.mergedCountPhotos", { count: merged.layers.length, layout }));
+    if (merged.notes.length) notify("info", tr("panorama.perspectiveTooWideNote"));
+    if (merged.dropped.length) notify("info", tr("panorama.droppedPhotos", { count: merged.dropped.length, names: merged.dropped.join(", ") }));
   };
 
   /* ---------- Image Trace ---------- */
@@ -2655,8 +2992,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   /* ---------- Home: open, create, leave ---------- */
 
   const openProject = (id: string) => {
-    if (!openIds.includes(id)) updateWs({ openDesignIds: [...openIds, id] });
-    selectDesign(id);
+    // A document opens on the artboard it last showed.
+    const d = state.designs.find((x) => x.id === id);
+    const show = d ? shownArtboard(d).id : id;
+    if (!openIds.includes(show)) updateWs({ openDesignIds: [...openIds, show] });
+    selectDesign(show);
     setView("editor");
   };
 
@@ -2778,8 +3118,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   const deleteProject = (id: string) => {
     const d = state.designs.find((x) => x.id === id);
-    if (!d || state.designs.length <= 1) return;
-    if (window.confirm(tr("app.deleteNameThisRemovesTheProject", { name: d.name }))) deleteDesign(id);
+    if (!d || documentHeads(state.designs.filter((x) => !isContentsDesign(x))).length <= 1) return;
+    if (!window.confirm(tr("app.deleteNameThisRemovesTheProject", { name: d.name }))) return;
+    // A project is its whole document: every artboard goes with it.
+    if (d.artboard) reshapeDesigns((all) => ({ designs: removeDocument(all, id) }), `delete-document:${id}`, tr("useDesigns.closeDocument"));
+    else deleteDesign(id);
   };
 
   const openAiPanel = () => {
@@ -2789,13 +3132,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** Real documents — not smart object contents open in a tab. */
   const documents = state.designs.filter((d) => !isContentsDesign(d));
+  /** One entry per document, as the tabs show it: the artboard on screen or last shown. */
+  const documentList = documentHeads(documents).map(shownArtboard);
   /** What the compare view can compare against, and what the choice made is called: worked out only while it is on. */
   const compareInput = useMemo(
     () =>
       compare.state.on
         ? {
             design: activeDesign,
-            others: state.designs.filter((d) => !isContentsDesign(d) && d.id !== activeDesign.id).map((d) => ({ id: d.id, name: d.name })),
+            others: state.designs.filter((d) => !isContentsDesign(d) && d.id !== activeDesign.id).map((d) => ({ id: d.id, name: artboardTitle(d) })),
             selected: expandSelection(selectedIds, layerState),
             pins: compare.pins,
             history: designs.history,
@@ -3366,16 +3711,40 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       download(exportJson("active"), `${safe}.json`);
       notify("info", tr("app.exportedName", { name: activeDesign.name }));
     },
-    duplicateDesign,
+    // The design is the document: with artboards, all of them are copied (or deleted) together.
+    duplicateDesign: () => {
+      if (!activeDesign.artboard) return duplicateDesign();
+      const copyName = tr("useDesigns.nameCopy", { name: activeDesign.name });
+      const ids = Array.from({ length: 4 + artboards.reduce((n, a) => n + a.elements.length + 1, 0) }, () => newId());
+      reshapeDesigns(
+        (all) => {
+          let i = 0;
+          return duplicateDocument(all, activeDesign.id, copyName, () => ids[i++] ?? newId());
+        },
+        `duplicate-document:${ids[0]}`,
+        tr("useDesigns.newDocument")
+      );
+    },
     deleteDesign: () => {
-      if (state.designs.length <= 1) return;
-      if (window.confirm(tr("app.deleteNameYouCanUndoThis", { name: activeDesign.name }))) {
-        deleteDesign(activeDesign.id);
-      }
+      if (documentList.length <= 1) return;
+      if (!window.confirm(tr("app.deleteNameYouCanUndoThis", { name: activeDesign.name }))) return;
+      if (activeDesign.artboard) {
+        const id = activeDesign.id;
+        reshapeDesigns((all) => ({ designs: removeDocument(all, id) }), `delete-document:${id}`, tr("useDesigns.closeDocument"));
+      } else deleteDesign(activeDesign.id);
+    },
+    artboard: (action) => {
+      if (action === "new" || action === "options") openArtboardDialog(action);
+      else if (action === "duplicate") duplicateArtboard(activeDesign.id);
+      else if (action === "delete") deleteArtboard(activeDesign.id);
+      else stepArtboard(action === "next" ? 1 : -1);
     },
     print: () => void handlePrint(),
     batch: () => setDialog("batch"),
     dataMerge: () => setDialog("dataMerge"),
+    panorama: openPanorama,
+    extensions: () => setDialog("extensions"),
+    collab: runCollab,
     exportImage: () => openExport(),
     quickExport,
     exportGif: openGifExport,
@@ -3595,11 +3964,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     batchRunning: batchRun?.status === "running",
     selectedIds,
     groupSelected: !!selectedGroup,
-    designs: documents,
+    designs: documentList,
+    artboards: canHaveArtboards ? artboards.length : 0,
     smartSource: smart.smartSource,
     lastFilter: smart.lastFilter,
     activeDesign,
-    openIds,
+    openIds: openTabs.map((t) => t.id),
     presets: PRESETS,
     selected,
     selectedCount,
@@ -3629,6 +3999,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       mergeable,
       shapes: designs.selectedElements.filter((e) => e.type === "shape").length,
     },
+    photoLayers: photoLayers.length,
+    extensionFilters,
+    collab: { signedIn: !!collab.account.user, live: collab.live },
     alphaChannels: channels.alpha,
     hasHiddenContent: cropTool.hidden,
     link: {
@@ -4167,7 +4540,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         ? tr("app.toningTheMaskOfName", { name: maskLayer.name, tool: toolById(effectiveTool).label })
       : effectiveTool === "move" && !moveTool.autoSelect
         ? tr("app.autoSelectIsOffDragAnywhere")
-        : toolById(effectiveTool).hint;
+        : effectiveTool === "extension"
+          ? extensionTool?.description || tr("app.dragOnAPixelLayerToUse", { name: extensionTool?.name ?? "" })
+          : toolById(effectiveTool).hint;
 
   const panelBody = (id: PanelId): PanelChrome => {
     const p = ws.panels[id];
@@ -4494,6 +4869,22 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             />
           ),
         };
+      case "collab":
+        return {
+          id,
+          collapsed: p.collapsed,
+          content: (
+            <CollabPanel
+              collab={collab}
+              designName={designLabel}
+              onGoTo={(designId, elementIds) => showDesign(designId, elementIds)}
+              onGoToPeer={goToPeer}
+              onOpenThread={showThread}
+              onProjects={() => runCollab("projects")}
+              onSignIn={() => runCollab("account")}
+            />
+          ),
+        };
       case "info":
         return {
           id,
@@ -4508,7 +4899,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               // The picked measurement, else the one made last (as the Measure tool's options bar reads).
               measure={(annotationSelected?.kind === "measure" ? annotations.measures.find((m) => m.id === annotationSelected.id) : undefined) ?? annotations.measures[annotations.measures.length - 1] ?? null}
               counts={annotations.counts.length}
-              toolLabel={toolById(effectiveTool).label}
+              toolLabel={effectiveTool === "extension" && extensionTool ? extensionTool.name : toolById(effectiveTool).label}
               hint={hint}
               scale={scale}
               condition={color.condition}
@@ -4603,6 +4994,18 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                       {tr("app.runcountOnePerRow", { runCount })}
                     </span>
                   </div>
+                ) : activeDesign.artboard ? (
+                  // An artboard keeps its own count: each artboard of the document prints as many as it asks for.
+                  <NumberInput
+                    label={tr("app.howMany")}
+                    value={artboardCopies(activeDesign)}
+                    min={1}
+                    max={MAX_COUNT}
+                    step={1}
+                    integer
+                    allowMin
+                    onChange={(copies) => setArtboardRun(activeDesign.id, { copies })}
+                  />
                 ) : (
                   <NumberInput
                     label={tr("app.howMany")}
@@ -4616,6 +5019,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   />
                 )}
               </div>
+              {activeDesign.artboard && artboards.length > 1 && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("artboards.artboardsToPrint")}</span>
+                  <ArtboardRunList artboards={artboards} perRow={(a) => !!activeData(state.print, a)} onChange={setArtboardRun} />
+                  <p className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("artboards.printPrintsEveryTickedArtboard", { count: runCount })}</p>
+                </div>
+              )}
               <NumberInput
                 label={tr("app.gapBetweenLabels")}
                 suffix="mm"
@@ -4760,6 +5170,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               mode={mode}
               onMode={changeMode}
               onStripMenu={(e) => openContextMenu(e, toolbarStripMenu(menuCtx), tr("common.tools"))}
+              extensionTools={{ count: extensionTools.length, name: extensionTool?.name ?? null, onOpen: openExtensionTools }}
               onContextMenu={(e, t) =>
                 openContextMenu(
                   e,
@@ -4859,6 +5270,47 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   clip: (target) => (sel.hasSelection && sel.selection ? selectionCoverage(target, sel.selection) : null),
                   notify,
                 }}
+                onComment={startComment}
+                collabLayer={
+                  collab.session && collab.live
+                    ? (px) => (
+                        <>
+                          <RemoteLayer session={collab.session!} design={activeDesign} px={px} me={collab.account.user?.id ?? null} />
+                          <CommentLayer
+                            session={collab.session!}
+                            design={activeDesign}
+                            px={px}
+                            me={collab.account.user?.id ?? null}
+                            role={collab.role}
+                            openId={openThread}
+                            draft={commentDraft}
+                            onOpen={(id) => {
+                              setCommentDraft(null);
+                              setOpenThread(id);
+                            }}
+                            onDraftDone={(thread) => {
+                              setCommentDraft(null);
+                              if (thread) setOpenThread(thread.id);
+                            }}
+                          />
+                        </>
+                      )
+                    : undefined
+                }
+                extensionTool={
+                  extensionTool
+                    ? {
+                        extension: extensionTool.extension,
+                        tool: extensionTool.id,
+                        name: extensionTool.name,
+                        cursor: extensionTool.cursor,
+                        values: extensionValues[extensionToolKey] ?? {},
+                        color: brush.color,
+                        clip: (target) => (sel.hasSelection && sel.selection ? selectionCoverage(target, sel.selection) : null),
+                        notify,
+                      }
+                    : null
+                }
                 paths={canvasPaths}
                 guides={{
                   prefs: ws.guides,
@@ -5040,8 +5492,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
         {view === "home" ? (
           <HomeScreen
-            designs={documents}
-            activeDesign={activeDesign}
+            designs={documentHeads(documents)}
+            activeDesign={activeDesign.artboard ? artboards[0] : activeDesign}
             previewNumber={state.print.startNumber}
             prefs={home.prefs}
             onPrefs={(next) => home.update(next)}
@@ -5113,10 +5565,19 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               {theme.appearance.mode === "light" ? "☾" : "☀"}
             </button>
             <WorkspaceSwitcher prefs={ws} items={workspaceItems(menuCtx)} />
+            <CollabHeader
+              collab={collab}
+              designName={designLabel}
+              onSignIn={() => setDialog({ kind: "account", mode: "signIn" })}
+              onProfile={() => setDialog({ kind: "account", mode: "profile" })}
+              onProjects={() => runCollab("projects")}
+              onShare={() => runCollab("share")}
+              onGoToPeer={goToPeer}
+            />
             <Button variant="ghost" onClick={() => setDialog("appearance")} title={tr("app.appearanceWorkspace")}>
               {tr("app.appearance")}
             </Button>
-            <Button variant="primary" disabled={printing} onClick={() => void handlePrint()}>
+            <Button variant="primary" disabled={printing || runCount === 0} onClick={() => void handlePrint()}>
               {printing ? tr("app.preparing") : tr("app.printRuncount", { runCount })}
             </Button>
           </div>
@@ -5125,6 +5586,23 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
         {ws.showOptionsBar && !bare && !motionMode && (
           <OptionsBar
+            extensionTool={
+              extensionTool
+                ? {
+                    name: extensionTool.name,
+                    options: (
+                      <ExtensionOptions
+                        kind="tool"
+                        layout="inline"
+                        extension={extensionTool.extension}
+                        id={extensionTool.id}
+                        values={extensionValues[extensionToolKey] ?? {}}
+                        onChange={(values) => setExtensionValues((all) => ({ ...all, [extensionToolKey]: values }))}
+                      />
+                    ),
+                  }
+                : null
+            }
             overflow={ws.optionsBarOverflow}
             onBarMenu={(e) => openContextMenu(e, optionsBarMenu(menuCtx), tr("app.toolOptionsBar"))}
             tool={tool}
@@ -5312,6 +5790,17 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 onSelect={selectDesign}
                 onClose={closeTab}
                 newMenu={newDesignItems(menuCtx)}
+              />
+            )}
+            {activeDesign.artboard && canHaveArtboards && !bare && (
+              <ArtboardBar
+                artboards={artboards}
+                activeId={activeDesign.id}
+                number={state.print.startNumber}
+                onSelect={selectDesign}
+                onAdd={() => openArtboardDialog("new")}
+                onRename={renameArtboardTo}
+                onMenu={openArtboardMenu}
               />
             )}
             {canvasArea}
@@ -5554,8 +6043,26 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             onClose={() => setDialog(null)}
           />
         )}
+        {dialog === "extensions" && <ExtensionsDialog notify={notify} onClose={() => setDialog(null)} />}
+        {typeof dialog === "object" && dialog?.kind === "account" && <AccountDialog mode={dialog.mode} notify={notify} onClose={() => setDialog(null)} />}
+        {dialog === "sharedProjects" && <ProjectsDialog collab={collab} currentName={activeDesign.name} notify={notify} onClose={() => setDialog(null)} />}
+        {dialog === "share" && collab.live && <ShareDialog collab={collab} notify={notify} onClose={() => setDialog(null)} />}
+        {typeof dialog === "object" && dialog?.kind === "artboard" && (
+          <ArtboardDialog
+            key={`${dialog.mode}:${activeDesign.id}`}
+            mode={dialog.mode}
+            source={activeDesign}
+            artboards={artboards}
+            onCreate={createArtboard}
+            onSave={(options) => void saveArtboardOptions(options)}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {typeof dialog === "object" && dialog?.kind === "panorama" && (
+          <PanoramaDialog design={activeDesign} initial={dialog.initial} onApply={(merged, options) => applyPanorama(merged, options.hide)} onClose={() => setDialog(null)} />
+        )}
         {typeof dialog === "object" && dialog?.kind === "export" && (
-          <ExportDialog job={dialog.job} initialSource={dialog.source} notify={notify} onClose={() => setDialog(null)} />
+          <ExportDialog job={dialog.job} initialSource={dialog.source} notify={notify} onArtboardOutput={setArtboardRun} onClose={() => setDialog(null)} />
         )}
         {dialog === "batch" && <BatchDialog notify={notify} onClose={() => setDialog(null)} />}
         {dialog === "imageSize" && (
@@ -5777,7 +6284,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       </div>
 
       {/* ---------- Print output ---------- */}
-      <PrintSheet design={activeDesign} print={state.print} fontsReady={fontsReady} annotations={printMarks} />
+      <PrintSheet design={activeDesign} print={state.print} runs={activeDesign.artboard ? printRuns : undefined} fontsReady={fontsReady} annotations={printMarks} />
     </GamutContext.Provider>
   );
 }

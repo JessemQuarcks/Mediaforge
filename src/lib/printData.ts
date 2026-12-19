@@ -1,10 +1,12 @@
 /**
  * Print runs driven by a spreadsheet: every row is one label, and the columns
- * pointed at text layers replace what those layers say. Without data a run is
- * the plain numbered series (see `numbering`).
+ * pointed at text layers replace what those layers say; other layers can be
+ * shown, coloured or pictured by the row (see `dataRules`). Without data a
+ * run is the plain numbered series (see `numbering`).
  */
-import type { LabelDesign, LabelElement, PrintData, PrintSettings, TextElement } from "../types";
+import type { DataBinding, LabelDesign, LabelElement, PrintData, PrintSettings, TextElement } from "../types";
 import { tr } from "../i18n";
+import { MAX_BINDINGS, MAX_BINDING_IMAGES, MAX_RULES, applyRecord, bindableProperties } from "./dataRules";
 
 /** Columns a run can keep — each needs a layer to show it, so more is never useful. */
 export const MAX_DATA_COLUMNS = 40;
@@ -51,6 +53,20 @@ export const applyRow = (
   return changed ? { ...design, elements } : design;
 };
 
+/**
+ * The design as record `index` of the run prints it: its text filled in from
+ * the row, the layers bound to the data shown, coloured and pictured as the
+ * row decides, and whatever was overridden for this record alone on top.
+ */
+export const rowDesign = (
+  design: LabelDesign,
+  data: Pick<PrintData, "rows" | "mapping" | "bindings" | "overrides">,
+  index: number
+): LabelDesign => {
+  const row = data.rows[index] ?? [];
+  return applyRecord(applyRow(design, data.mapping, row), row, data.bindings, data.overrides?.[index]);
+};
+
 export interface DataTable {
   columns: string[];
   rows: string[][];
@@ -88,34 +104,86 @@ export const guessMapping = (layers: DataLayer[], columns: string[]): Record<str
   return mapping;
 };
 
+/** What a run keeps besides the columns pointed at text. Columns are indexes into the table, as in the mapping. */
+export interface DataExtras {
+  bindings?: readonly DataBinding[];
+  /** Row index → what is overridden for that record. */
+  overrides?: Record<string, Record<string, string>>;
+}
+
 /**
  * The run's data, ready to keep: only the columns some layer of the design
- * shows, re-indexed, and mappings to layers that no longer exist dropped.
+ * shows or some binding reads, re-indexed, and whatever points at layers
+ * that no longer exist dropped.
  */
 export const buildPrintData = (
   design: LabelDesign,
   fileName: string,
   table: DataTable,
-  mapping: Record<string, number>
+  mapping: Record<string, number>,
+  extras: DataExtras = {}
 ): PrintData => {
   const ids = new Set(dataLayers(design).map((l) => l.id));
   const used: number[] = [];
+  /** Where a table column lands in the kept columns, or -1 when there is no room (or no such column). */
+  const keep = (column: number): number => {
+    if (!Number.isInteger(column) || column < 0 || column >= table.columns.length) return -1;
+    const at = used.indexOf(column);
+    if (at >= 0) return at;
+    return used.length >= MAX_DATA_COLUMNS ? -1 : used.push(column) - 1;
+  };
   const kept: Record<string, number> = {};
   for (const [id, column] of Object.entries(mapping)) {
-    if (!ids.has(id) || column < 0 || column >= table.columns.length) continue;
-    let at = used.indexOf(column);
-    if (at < 0) {
-      if (used.length >= MAX_DATA_COLUMNS) continue;
-      at = used.push(column) - 1;
-    }
-    kept[id] = at;
+    if (!ids.has(id)) continue;
+    const at = keep(column);
+    if (at >= 0) kept[id] = at;
   }
+
+  const bindings: DataBinding[] = [];
+  const bound = new Set<string>();
+  for (const binding of extras.bindings ?? []) {
+    const layer = design.elements.find((e) => e.id === binding.layerId);
+    const key = `${binding.layerId}:${binding.property}`;
+    if (!layer || !bindableProperties(layer).includes(binding.property) || bound.has(key) || bindings.length >= MAX_BINDINGS) continue;
+    const column = binding.column === undefined ? -1 : keep(binding.column);
+    const rules = binding.rules
+      .slice(0, MAX_RULES)
+      .map((rule) => ({ ...rule, column: keep(rule.column) }))
+      .filter((rule) => rule.column >= 0);
+    // Nothing reads the data: there is nothing for the run to decide.
+    if (column < 0 && rules.length === 0) continue;
+    bound.add(key);
+    bindings.push({
+      id: binding.id,
+      layerId: binding.layerId,
+      property: binding.property,
+      ...(column >= 0 ? { column } : {}),
+      rules,
+      ...(binding.otherwise ? { otherwise: binding.otherwise } : {}),
+      ...(binding.property === "image" && binding.images?.length ? { images: binding.images.slice(0, MAX_BINDING_IMAGES) } : {}),
+    });
+  }
+
+  const overrides: Record<string, Record<string, string>> = {};
+  for (const [index, entries] of Object.entries(extras.overrides ?? {})) {
+    const at = Number(index);
+    if (!Number.isInteger(at) || at < 0 || at >= table.rows.length) continue;
+    const row: Record<string, string> = {};
+    for (const [key, value] of Object.entries(entries)) {
+      const text = key.endsWith(":text");
+      if (text ? ids.has(key.slice(0, -5)) : bound.has(key)) row[key] = value.slice(0, MAX_CELL_LENGTH);
+    }
+    if (Object.keys(row).length) overrides[at] = row;
+  }
+
   return {
     fileName,
     designId: design.id,
     columns: used.map((c) => table.columns[c]),
     rows: table.rows.map((row) => used.map((c) => (row[c] ?? "").slice(0, MAX_CELL_LENGTH))),
     mapping: kept,
+    ...(bindings.length ? { bindings } : {}),
+    ...(Object.keys(overrides).length ? { overrides } : {}),
   };
 };
 

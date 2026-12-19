@@ -9,6 +9,8 @@ import type { Pixels } from "../filters/noise";
 
 export type CombineRequest =
   | { op: "blend"; base: Pixels; top: Pixels; mode: BlendMode; /** 0–100 */ opacity: number }
+  /** A smart filter's blending options: `top` is what the filter made of `base`. For a filter run outside the stack (an extension's). */
+  | { op: "fade"; base: Pixels; top: Pixels; mode: BlendMode; /** 0–100 */ opacity: number; seed: number }
   | {
       op: "mix";
       width: number;
@@ -96,4 +98,8 @@ export const mixThrough = (
 };
 
 export const combine = (req: CombineRequest): Pixels =>
-  req.op === "blend" ? blendOver(req.base, req.top, req.mode, req.opacity) : mixThrough(req.width, req.height, req.a, req.b, req.mask, req.invert);
+  req.op === "blend"
+    ? blendOver(req.base, req.top, req.mode, req.opacity)
+    : req.op === "fade"
+      ? blendPixels(req.base, req.top, req.mode, req.opacity, req.seed)
+      : mixThrough(req.width, req.height, req.a, req.b, req.mask, req.invert);

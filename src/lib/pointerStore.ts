@@ -16,7 +16,10 @@ export const setPointerMm = (point: Point) => {
   listeners.forEach((l) => l());
 };
 
-const subscribe = (listener: () => void) => {
+/** The pointer's position now, outside React (the collaboration layer reads it to show it to others). */
+export const getPointerMm = (): Point => current;
+
+export const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

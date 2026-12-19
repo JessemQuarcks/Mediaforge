@@ -13,6 +13,7 @@ import { defaultLiquify, liquifyLabel } from "./liquify";
 import { defaultVanishingPoint, vanishingPointLabel } from "./vanishingPoint";
 import { defaultPuppetWarp, puppetLabel, puppetOutset } from "./puppetWarp";
 import { defaultPerspectiveWarp, perspectiveLabel, perspectiveOutset } from "./perspectiveWarp";
+import { filterAvailable } from "../extensions/available";
 import { tr } from "../../i18n";
 
 export type { Pixels } from "./noise";
@@ -25,8 +26,9 @@ export type { Pixels } from "./noise";
  * "liquify" and "vanishingPoint" are Filter ▸ Liquify… and Filter ▸ Vanishing Point…, items of their own too.
  * "distort" shares Filter ▸ Distort with the Filter Gallery's folder of that name.
  * "puppetWarp" and "perspectiveWarp" are in the Edit menu, as in Photoshop: on a smart object they are smart filters all the same.
+ * "extension" is every filter an extension provides (Filter ▸ Extensions lists them): one kind for them all, so adding one changes nothing here.
  */
-export type FilterGroup = "blur" | "blurGallery" | "cameraRaw" | "filterGallery" | "liquify" | "vanishingPoint" | "puppetWarp" | "perspectiveWarp" | "noise" | "sharpen" | "other" | "distort";
+export type FilterGroup = "blur" | "blurGallery" | "cameraRaw" | "filterGallery" | "liquify" | "vanishingPoint" | "puppetWarp" | "perspectiveWarp" | "noise" | "sharpen" | "other" | "distort" | "extension";
 
 export const FILTER_GROUPS: { group: FilterGroup; label: string }[] = [
   { group: "blur", get label() { return tr("filters.index.groupBlur"); } },
@@ -331,9 +333,28 @@ export const FILTER_DEFS: FilterDef[] = [
   },
 ];
 
-export const filterDef = (kind: FilterKind): FilterDef => FILTER_DEFS.find((d) => d.kind === kind) ?? FILTER_DEFS[0];
+/**
+ * What stands for every extension's filter. Not in the catalogue above: that lists the editor's own filters, each
+ * with factory settings, and an extension's filter is known only by the extension that provides it.
+ */
+export const EXTENSION_FILTER_DEF: FilterDef = {
+  kind: "extension",
+  get label() { return tr("filters.index.extensionFilter"); },
+  hasDialog: true,
+  group: "extension",
+  get description() { return tr("filters.index.aFilterAnExtensionProvides"); },
+};
 
-export const filterLabel = (s: FilterSettings | FilterKind) => filterDef(typeof s === "string" ? s : s.kind).label;
+export const filterDef = (kind: FilterKind): FilterDef => (kind === "extension" ? EXTENSION_FILTER_DEF : (FILTER_DEFS.find((d) => d.kind === kind) ?? FILTER_DEFS[0]));
+
+/** A filter's name. An extension's filter goes by its own — and says so when its extension isn't there to run it. */
+export const filterLabel = (s: FilterSettings | FilterKind): string => {
+  if (typeof s !== "string" && s.kind === "extension") {
+    const name = s.name || filterDef(s.kind).label;
+    return filterAvailable(s.extension, s.filter) ? name : tr("filters.index.nameExtensionMissing", { name });
+  }
+  return filterDef(typeof s === "string" ? s : s.kind).label;
+};
 
 /** Numeric limits of the blur dialogs' controls, as in Photoshop. */
 export const BLUR_LIMITS = {
@@ -551,6 +572,9 @@ export const defaultSettings = (kind: FilterKind): FilterSettings => {
       return defaultPuppetWarp();
     case "perspectiveWarp":
       return defaultPerspectiveWarp();
+    case "extension":
+      // Which filter of which extension is for whoever starts it to say (see lib/extensions).
+      return { kind, extension: "", filter: "", name: "", values: {} };
   }
 };
 
@@ -656,6 +680,11 @@ export const settingsSummary = (s: FilterSettings): string => {
       return puppetLabel(s);
     case "perspectiveWarp":
       return perspectiveLabel(s);
+    case "extension":
+      return Object.entries(s.values)
+        .slice(0, 6)
+        .map(([key, value]) => `${key}: ${typeof value === "number" ? Math.round(value * 100) / 100 : String(value)}`)
+        .join(" · ") || tr("filters.index.noSettings");
   }
 };
 
@@ -697,6 +726,8 @@ export const filterReach = (s: FilterSettings, pxScale: number, W: number, H: nu
       const out = warpOutset(s, W, H);
       return Math.max(out.x * W, out.y * H);
     }
+    case "extension":
+      return (s.reach ?? 0) * pxScale;
     default:
       return 0;
   }

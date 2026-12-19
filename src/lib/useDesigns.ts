@@ -61,6 +61,7 @@ import {
 import type { Annotations, Guide, SmartObjectSource } from "../types";
 import { annotationCount } from "./annotations/model";
 import { remapFrameLayers } from "./animation/frames";
+import { artboardsOf, separateDocuments, withDocumentFonts } from "./artboards";
 import { getLinkPrefs, syncLinkedLayers } from "./linkedLayers";
 import { Recorder } from "./actions/recorder";
 import type { RecItem } from "./actions/recorder";
@@ -228,6 +229,12 @@ export const useDesigns = (scratch?: ScratchStore) => {
   const bump = useCallback(() => setHistoryTick((t) => t + 1), []);
 
   /**
+   * Whether a change may be made, asked before every one (see `setEditGuard`):
+   * in a shared project someone who may only view can't change the work.
+   */
+  const editGuard = useRef<((prev: AppState, next: AppState) => boolean) | null>(null);
+
+  /**
    * Apply a change now. With `edit` it becomes (or joins) an undo step;
    * without, it's a change that isn't an edit (switching tabs, opening a
    * contents tab) and the current step just takes it in.
@@ -236,6 +243,8 @@ export const useDesigns = (scratch?: ScratchStore) => {
     (app: AppState, sel: Selections, edit?: { key: string; label?: string }) => {
       const prev = live.current;
       if (app === prev.app && sel === prev.selections) return;
+      // Refused (view only): neither the work nor the selection that came with the change moves.
+      if (app !== prev.app && editGuard.current && !editGuard.current(prev.app, app)) return;
       live.current = { app, selections: sel };
       if (app !== prev.app) setState(app);
       if (sel !== prev.selections) setSelections(sel);
@@ -511,6 +520,43 @@ export const useDesigns = (scratch?: ScratchStore) => {
     [commit, timeline, bump, setSelectedIds]
   );
 
+  /**
+   * A collaborator's change: applied to what is showing now, and written into
+   * the whole undo history (see Timeline.mapAll) — not a step of its own, and
+   * never something this person's undo takes back. `designs` changes a list
+   * of designs; `app` the whole state (the print settings, which aren't
+   * history, included).
+   */
+  const applyRemote = useCallback(
+    (change: { app: (app: AppState) => AppState; designs: (designs: LabelDesign[]) => LabelDesign[] }) => {
+      const prev = live.current;
+      const app = change.app(prev.app);
+      if (app === prev.app) return;
+      // A design someone else deleted can't stay open: show another.
+      const activeId = app.designs.some((d) => d.id === app.activeId) ? app.activeId : (app.designs.find((d) => !d.smartContentOf)?.id ?? app.designs[0]?.id ?? null);
+      const next = activeId === app.activeId ? app : { ...app, activeId };
+      live.current = { app: next, selections: prev.selections };
+      setState(next);
+      if (next.designs !== prev.app.designs) {
+        timeline.mapAll((doc) => {
+          const designs = change.designs(doc.designs);
+          return designs === doc.designs ? doc : { ...doc, designs };
+        });
+        timeline.amend({ designs: next.designs, selections: prev.selections });
+        // A layer someone else deleted can't stay selected.
+        const active = next.designs.find((d) => d.id === next.activeId);
+        setSelectedIds((ids) => ids.filter((id) => active?.elements.some((e) => e.id === id) || active?.groups?.some((g) => g.id === id)));
+        bump();
+      }
+    },
+    [timeline, bump, setSelectedIds]
+  );
+
+  /** Ask `guard` before every change from now on (null: no more asking). */
+  const setEditGuard = useCallback((guard: ((prev: AppState, next: AppState) => boolean) | null) => {
+    editGuard.current = guard;
+  }, []);
+
   /** Nothing has been changed since the editor opened (or since a project was loaded over it at start-up). */
   const isUntouched = useCallback(() => live.current.app === opened.current && !timeline.canUndo && !timeline.canRedo, [timeline]);
 
@@ -528,6 +574,9 @@ export const useDesigns = (scratch?: ScratchStore) => {
    * The active design as the next edit will see it — ahead of the render, so
    * an operation right after another (in the same tick) builds on it.
    */
+  /** The whole state as the next edit will see it — ahead of the render. */
+  const liveApp = useCallback((): AppState => live.current.app, []);
+
   const liveActive = useCallback((): LabelDesign | undefined => {
     const { designs, activeId } = live.current.app;
     return designs.find((d) => d.id === activeId) ?? designs[0];
@@ -543,7 +592,24 @@ export const useDesigns = (scratch?: ScratchStore) => {
   const [saveFailed, setSaveFailed] = useState(false);
   /** A save waiting for edits to settle; run early when the page is going away. */
   const pendingSave = useRef<(() => void) | null>(null);
+  /**
+   * Whether the state is written to this browser's storage. Off while a
+   * shared project is open: it lives on the collaboration server, and the
+   * workspace in storage is this person's own, to come back to.
+   */
+  const [persisting, setPersistingState] = useState(true);
+  const persistingRef = useRef(true);
+  const setPersisting = useCallback((on: boolean) => {
+    // Going off: what was waiting to be written goes first, so the workspace in storage is complete.
+    if (!on && persistingRef.current) pendingSave.current?.();
+    persistingRef.current = on;
+    setPersistingState(on);
+  }, []);
   useEffect(() => {
+    if (!persisting) {
+      pendingSave.current = null;
+      return;
+    }
     const save = () => {
       pendingSave.current = null;
       const ok = saveState(state);
@@ -555,7 +621,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(save, 300);
     return () => window.clearTimeout(saveTimer.current);
-  }, [state, revision]);
+  }, [state, revision, persisting]);
   useEffect(() => {
     // A reload or a closed tab in the 300 ms after an edit must not lose that edit.
     const flush = () => pendingSave.current?.();
@@ -1329,33 +1395,61 @@ export const useDesigns = (scratch?: ScratchStore) => {
     [setApp, setSelectedIds]
   );
 
+  /** A font belongs to the document: it is added to (and removed from) every artboard of it, as one undo step. */
   const addFont = useCallback(
-    (font: CustomFont) =>
-      updateActive((design) => {
-        const fonts = design.fonts ?? [];
-        if (fonts.length >= MAX_FONTS) return design;
+    (font: CustomFont) => {
+      const active = liveActive();
+      if (!active) return;
+      const add = (fonts: CustomFont[]) => {
+        if (fonts.length >= MAX_FONTS) return fonts;
         // Re-uploading the same family and weight replaces it rather than
         // stacking a second face the browser would have to choose between.
         const without = fonts.filter(
           (f) => !(f.family === font.family && f.weight === font.weight && f.style === font.style)
         );
-        return { ...design, fonts: [...without, font] };
-      }, `font:${font.id}`),
-    [updateActive]
+        return [...without, font];
+      };
+      const next = new Map(withDocumentFonts(live.current.app.designs, active.id, add).map((d) => [d.id, d]));
+      editDesigns((d) => next.get(d.id) ?? d, `font:${font.id}`, undefined, { sync: false });
+    },
+    [liveActive, editDesigns]
   );
 
   const removeFont = useCallback(
     (id: string) => {
       unregisterCustomFont(id);
-      updateActive(
-        (design) => ({
-          ...design,
-          fonts: (design.fonts ?? []).filter((f) => f.id !== id),
-        }),
-        `remove-font:${id}`
-      );
+      const active = liveActive();
+      if (!active) return;
+      const drop = (fonts: CustomFont[]) => (fonts.some((f) => f.id === id) ? fonts.filter((f) => f.id !== id) : fonts);
+      const next = new Map(withDocumentFonts(live.current.app.designs, active.id, drop).map((d) => [d.id, d]));
+      editDesigns((d) => next.get(d.id) ?? d, `remove-font:${id}`, undefined, { sync: false });
     },
-    [updateActive]
+    [liveActive, editDesigns]
+  );
+
+  /**
+   * Change which designs there are — artboards added, removed, reordered, a
+   * whole document copied or deleted — as one undo step. `change` gets the
+   * designs as they stand and answers with the new list and the design to
+   * show, or null to leave things alone.
+   */
+  const reshapeDesigns = useCallback(
+    (change: (designs: LabelDesign[], activeId: string | null) => { designs: LabelDesign[]; activeId?: string } | null, key: string, label: string): boolean => {
+      const prev = live.current.app;
+      const result = change(prev.designs, prev.activeId);
+      if (!result || result.designs.length === 0 || result.designs.length > MAX_DESIGNS) return false;
+      const at = Date.now();
+      const before = new Set(prev.designs);
+      const designs = result.designs.map((d) => (before.has(d) ? d : { ...d, updatedAt: d.updatedAt ?? at }));
+      const wanted = result.activeId ?? prev.activeId;
+      const activeId = designs.some((d) => d.id === wanted) ? wanted : designs[0].id;
+      // Nothing changed (a rename to the same name, a move past the end): no undo step.
+      if (activeId === prev.activeId && designs.length === prev.designs.length && designs.every((d, i) => d === prev.designs[i])) return false;
+      setApp(() => ({ ...prev, designs, activeId }), { key, label });
+      if (activeId !== prev.activeId) setSelectedIds([]);
+      return true;
+    },
+    [setApp, setSelectedIds]
   );
 
   const setPrint = useCallback(
@@ -1370,9 +1464,12 @@ export const useDesigns = (scratch?: ScratchStore) => {
       const { designs: imported, print } = parseImport(text);
       const room = Math.max(0, MAX_DESIGNS - live.current.app.designs.length);
       const existingIds = new Set(live.current.app.designs.map((d) => d.id));
-      const fresh = imported
-        .slice(0, room)
-        .map((design) => (existingIds.has(design.id) ? { ...design, id: newId() } : design));
+      // A document already open is not joined by the one coming in, even if they were once the same file.
+      const fresh = separateDocuments(
+        imported.slice(0, room).map((design) => (existingIds.has(design.id) ? { ...design, id: newId() } : design)),
+        live.current.app.designs,
+        newId
+      );
       if (!fresh.length) return 0;
       setApp(
         (prev) => ({
@@ -1391,7 +1488,8 @@ export const useDesigns = (scratch?: ScratchStore) => {
 
   const exportJson = useCallback(
     (scope: "active" | "all" = "all") =>
-      exportState(scope === "all" ? state.designs : [activeDesign], state.print),
+      // "This design" is the document: every artboard of it.
+      exportState(scope === "all" ? state.designs : artboardsOf(state.designs, activeDesign), state.print),
     [state.designs, state.print, activeDesign]
   );
 
@@ -1454,6 +1552,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
     setVisibility,
     soloVisible,
     selectDesign,
+    reshapeDesigns,
     addDesign,
     duplicateDesign,
     deleteDesign,
@@ -1485,6 +1584,10 @@ export const useDesigns = (scratch?: ScratchStore) => {
     /** When the designs and print run were last changed (ms since 1970). */
     revision,
     loadProject,
+    applyRemote,
+    setEditGuard,
+    setPersisting,
+    liveApp,
     isUntouched,
   };
 };
