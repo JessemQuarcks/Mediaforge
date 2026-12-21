@@ -32,9 +32,10 @@ import type { AlignControlsProps } from "./AlignControls";
 import { FONT_OPTIONS } from "../lib/fonts";
 import { fromMm, round, stepFor, toMm } from "../lib/units";
 import { isFamilyAvailable, splitStack } from "../lib/fontAvailability";
-import { isPathText, isPointText } from "../lib/textLayout";
+import { isPathText, isPointText, pathTextFit } from "../lib/textLayout";
 import { patchTypography as mergeTypography } from "../lib/typography";
-import { CharacterFields, ParagraphFields, PathTypeFields } from "./TypeFields";
+import { CharacterFields, ParagraphFields, PathTypeFields, WarpTextFields } from "./TypeFields";
+import { changeWarp } from "../lib/warpText";
 import { MAX_SIZE_MM } from "../lib/storage";
 import { linkedSize } from "../lib/geometry";
 import { isCropped } from "../lib/imageEdit";
@@ -51,6 +52,9 @@ import type { Histogram } from "../lib/histogram";
 import type { EffectsEditorProps } from "./EffectsEditor";
 import { hasDistort, hasWarp } from "../lib/transform";
 import { tr, trRich } from "../i18n";
+import { FrameFields, ItemFields } from "./AutoLayoutFields";
+import type { AutoLayoutActions } from "./AutoLayoutFields";
+import { isFrame } from "../lib/autoLayout/model";
 
 /* -------------------------------------------------------------------------
  * Shared field groups
@@ -184,6 +188,8 @@ export interface PropertiesProps {
   onUngroup: (id: string) => void;
   onDeleteGroup: (id: string) => void;
   onDuplicateGroup: (id: string) => void;
+  /** Auto layout: frames, and the layers inside them. */
+  autoLayout?: AutoLayoutActions;
   /** Effect stack actions for the selected layer. */
   effects: Omit<EffectsEditorProps, "layerName" | "effects">;
   /** Histogram of the visible layers beneath a layer (for Auto corrections). */
@@ -214,6 +220,13 @@ export const FillInput = ({ value, onChange }: { value: string; onChange: (fill:
       )}
     </div>
   );
+};
+
+/** Whether type on a path is longer than the path has room for (a hair's leeway for rounding). */
+const pathOverflows = (el: LabelElement): boolean => {
+  if (!isPathText(el)) return false;
+  const fit = pathTextFit(el);
+  return !!fit && fit.needs > fit.room + 0.3;
 };
 
 const Group = ({ title, children }: { title?: string; children: ReactNode }) => (
@@ -252,6 +265,7 @@ const Properties = ({
   onUngroup,
   onDeleteGroup,
   onDuplicateGroup,
+  autoLayout,
   effects: fx,
   onSampleBelow,
   onBlendingOptions,
@@ -382,6 +396,14 @@ const Properties = ({
           <p className="text-[11px] leading-snug text-[var(--text-dim)]">
             {tr("properties.groupmembercountLayerInsideMovingAligning", { groupMemberCount })}
           </p>
+          {autoLayout && (isFrame(selectedGroup) ? (
+            <FrameFields frame={selectedGroup} unit={unit} actions={autoLayout} />
+          ) : (
+            <Button onClick={autoLayout.onAdd} title={tr("autoLayout.addTitle")}>{tr("autoLayout.add")}</Button>
+          ))}
+          {autoLayout?.frameOf(selectedGroup.id) && (
+            <ItemFields id={selectedGroup.id} group={selectedGroup} settings={selectedGroup.layoutItem} actions={autoLayout} />
+          )}
           <div className="grid grid-cols-2 gap-1.5">
             <Button onClick={() => onUngroup(selectedGroup.id)}>{tr("common.ungroup")}</Button>
             <Button onClick={() => onDuplicateGroup(selectedGroup.id)}>{tr("common.duplicate")}</Button>
@@ -402,6 +424,12 @@ const Properties = ({
             </p>
           )}
           <AlignControls {...align} count={selectedCount} layout="panel" />
+          {autoLayout && selected && kind !== "multi" && autoLayout.frameOf(selected.id) && (
+            <ItemFields id={selected.id} element={selected} settings={selected.layoutItem} actions={autoLayout} />
+          )}
+          {autoLayout && kind !== "group" && !(selected && kind !== "multi" && autoLayout.frameOf(selected.id)) && (
+            <Button onClick={autoLayout.onAdd} title={tr("autoLayout.addTitle")}>{tr("autoLayout.add")}</Button>
+          )}
           <div className="flex flex-col gap-1.5">
             <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("properties.stackingOrder")}</span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -589,6 +617,7 @@ const Properties = ({
               <PathTypeFields
                 textPath={selected.textPath}
                 align={selected.typography.align}
+                overflows={pathOverflows(selected)}
                 onChange={(patch) => onElementChange(selected.id, { textPath: { ...selected.textPath, ...patch } } as Partial<LabelElement>)}
                 onRelease={() => onReleaseTextPath?.(selected.id)}
               />
@@ -605,6 +634,11 @@ const Properties = ({
               onElementChange(selected.id, { textMode: mode === "point" ? "point" : undefined } as Partial<LabelElement>)
             }
           />
+          )}
+          {!selected.textPath && (
+            <Group title={tr("properties.warp")}>
+              <WarpTextFields warp={selected.warp} onChange={(change) => onElementChange(selected.id, { warp: changeWarp(selected, change) })} />
+            </Group>
           )}
         </div>
       );
@@ -648,6 +682,9 @@ const Properties = ({
             hint={tr("properties.n3RendersLabel7As007")}
             onChange={(padTo) => onElementChange(selected.id, { padTo })}
           />
+          <Group title={tr("properties.warp")}>
+            <WarpTextFields warp={selected.warp} onChange={(change) => onElementChange(selected.id, { warp: changeWarp(selected, change) })} />
+          </Group>
         </Group>
       );
     }

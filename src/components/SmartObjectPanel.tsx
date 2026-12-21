@@ -205,6 +205,9 @@ const SmartObjectPanel = ({ design, element, actions }: { design: LabelDesign; e
             <Button variant="ghost" onClick={() => actions.onAddFilter("cameraRaw")} title={filterDef("cameraRaw").description}>
               <Icon name="plus" size={10} /> {tr("smartObjectPanel.cameraRawFilter")}
             </Button>
+            <Button variant="ghost" onClick={() => actions.onAddFilter("styleTransfer")} title={filterDef("styleTransfer").description}>
+              <Icon name="plus" size={10} /> {tr("menus.styleTransfer")}
+            </Button>
           </div>
         </div>
         <div role="group" aria-label={tr("smartObjectPanel.addALiquifyOrVanishingPoint")} className="flex flex-col gap-1">

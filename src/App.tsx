@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { frameOfItem } from "./lib/autoLayout/commands";
+import { isFrame } from "./lib/autoLayout/model";
+import type { AutoLayoutActions } from "./components/AutoLayoutFields";
 import type { ImageElement, LabelElement, LayerColorTag, NumberElement, TextElement, Typography } from "./types";
-import { isPathText, isPointText, measurePointText } from "./lib/textLayout";
+import { isPathText, isPointText, measurePointText, typeSubpath } from "./lib/textLayout";
 import { patchTypography } from "./lib/typography";
 import { Button, NumberInput, PrintSheet } from "./components";
 import Canvas from "./components/Canvas";
@@ -102,6 +105,8 @@ import type { PhotoSource } from "./lib/panorama/sources";
 import { isPhotoLayer, sourceFromLayer } from "./lib/panorama/sources";
 import type { Merged } from "./lib/panorama/place";
 import { placePanorama } from "./lib/panorama/place";
+import type { SkyReplacement } from "./lib/sky/place";
+import { placeSkyReplacement } from "./lib/sky/place";
 import type { Stacked } from "./lib/focusStack/sources";
 import type { ExportJob } from "./lib/export/plan";
 import type { AutosaveDisk } from "./lib/autosave/disks";
@@ -120,16 +125,23 @@ import { familyOf, isSelectionTool, nextInFamily, TOOL_FAMILIES, TOOLS, toolById
 import { actionsFor, eventToBinding, getKeymap, shortcutLabel, useKeymap } from "./lib/shortcuts";
 import { useAi } from "./lib/ai/useAi";
 import { cameraRawAi } from "./lib/cameraRawAi";
+import { styleAi } from "./lib/stylize/ai";
 import { liquifyFaceFinder } from "./lib/liquifyAi";
 import type { ColorMode } from "./types";
 import { colorModeLabel, colorModeOf, convertColorMode, enabledGalleryFilters, galleryAllowed } from "./lib/colorMode";
 import { designColors, replaceColors } from "./lib/color/designColors";
+import type { Vision } from "./lib/color/cvd";
+import { VISION_LABELS, nextVision, simFor } from "./lib/color/cvd";
+import type { VisionIssue } from "./lib/color/visionCheck";
+import { checkVision, replaceDataColor } from "./lib/color/visionCheck";
+import { proofColor } from "./lib/color/proof";
+import { parseHex, toHex } from "./lib/color/spaces";
 import { GamutContext } from "./lib/color/gamutContext";
 import type { ColorPrefs } from "./lib/color/prefs";
 import { useColorManagement } from "./lib/color/useColorManagement";
 import ProofSetupDialog from "./components/ProofSetupDialog";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, FocusStackDialog, ExtensionsDialog, ExportDialog, SeparationsDialog, ScriptConsole, CommandDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, FocusStackDialog, PatternMakerDialog, PaletteDialog, SkyReplacementDialog, ExtensionsDialog, ExportDialog, SeparationsDialog, ScriptConsole, CommandDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -265,9 +277,11 @@ import SpellingPanel from "./components/SpellingPanel";
 import SpotInksPanel from "./components/SpotInksPanel";
 import AssetsPanel from "./components/AssetsPanel";
 import type { AssetLinkInfo } from "./components/SmartObjectPanel";
-import { LibraryFullError, addAsset, updateAssetContent, useAssetLibrary } from "./lib/assets/library";
+import { LibraryFullError, addAsset, addSwatches, updateAssetContent, useAssetLibrary } from "./lib/assets/library";
 import type { Asset, Placement } from "./lib/assets/model";
-import { contentFromLayers, contentOfSource, isPlainInstance, linkStatus, placeAsset, relinkSource, syncDesign, unlinkSource, withColor } from "./lib/assets/model";
+import { colorOfLayer, contentFromLayers, contentOfSource, isPlainInstance, linkStatus, placeAsset, relinkSource, syncDesign, unlinkSource, withColor } from "./lib/assets/model";
+import type { PaletteTab } from "./components/PaletteDialog";
+import { paletteStart } from "./lib/color/palette";
 import { designFrom, importSummary, isSvgFile, layersFrom, readSvgFile } from "./lib/vector/svgFiles";
 import { canUnderline, useSpellingHighlights } from "./components/spellingHighlights";
 import { useSpelling } from "./lib/spelling/useSpelling";
@@ -355,6 +369,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     layerState,
     groupSelection,
     ungroupSelection,
+    addAutoLayoutTo,
+    removeAutoLayoutFrom,
+    patchLayout,
+    patchLayoutItem,
+    pinLayoutItem,
+    addFrameBackground,
     patchGroup,
     moveLayers,
     updateEffects,
@@ -438,7 +458,29 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   // Colour management: the print condition proofed against, and whether a colour prints under it.
   const setColorPrefs = useCallback((patch: Partial<ColorPrefs>) => updateWs((p) => ({ color: { ...p.color, ...patch } })), [updateWs]);
   const color = useColorManagement(ws.color, setColorPrefs);
-  const colorManaged = ws.color.proof || ws.color.gamutWarning;
+  const colorManaged = ws.color.proof || ws.color.gamutWarning || ws.color.vision !== "normal";
+  /** View ▸ Color Vision: the simulation the canvas shows, null for normal vision. */
+  const visionSim = useMemo(() => simFor(ws.color.vision, ws.color.visionSeverity / 100), [ws.color.vision, ws.color.visionSeverity]);
+  /**
+   * While proofing, the colour vision check compares colours as they print:
+   * a press that brings two colours together is part of the problem. Media
+   * relative — the paper's tint shifts every colour alike.
+   */
+  const printedColor = useMemo(() => {
+    if (!ws.color.proof) return null;
+    const { condition, settings } = color;
+    const seen = new Map<string, string>();
+    const fn = (hex: string) => {
+      let out = seen.get(hex);
+      if (out === undefined) {
+        const rgb = parseHex(hex);
+        out = rgb ? toHex(proofColor(condition, { ...settings, paper: false }, rgb).rgb) : hex;
+        seen.set(hex, out);
+      }
+      return out;
+    };
+    return { fn, key: `${condition.id}|${settings.intent}|${settings.blackPoint}`, name: condition.name };
+  }, [ws.color.proof, color]);
 
   /* ---------- Home screen ---------- */
   const home = useHomePrefs();
@@ -501,6 +543,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | { kind: "artboard"; mode: "new" | "options" }
     | { kind: "panorama"; initial: PhotoSource[] }
     | { kind: "focusStack"; initial: PhotoSource[] }
+    | { kind: "skyReplacement"; photoId: string }
     | "autosave"
     | "proofSetup"
     | "separations"
@@ -511,6 +554,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | { kind: "filterGraph"; id: string }
     | { kind: "imageTrace"; id: string }
     | "definePattern"
+    | "patternMaker"
+    | { kind: "palette"; tab: PaletteTab }
     | "motionExport"
     | { kind: "strokePath"; target: PathTarget }
     | "makeWorkPath"
@@ -1390,7 +1435,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   };
 
   /** How close, in screen px, a Type tool click must be to a path to set type on it. */
-  const TYPE_PATH_HIT_PX = 7;
+  const TYPE_PATH_HIT_PX = 12;
 
   /**
    * A new type layer running along `path` (label mm), anchored `offset`
@@ -1403,7 +1448,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     // Left-aligned type starts where the path was clicked. Centred or
     // right-aligned type anchored there would run off the path's end, so it
     // keeps to the path's middle or end until Position on path says otherwise.
-    const anchored = typography.align === "left" || typography.align === "justify" ? offset : undefined;
+    // Round a closed path there is no end to run off: the type is anchored where it was clicked, however it is aligned.
+    const closed = !!typeSubpath(path)?.subpath.closed;
+    const anchored = closed || typography.align === "left" || typography.align === "justify" ? offset : undefined;
     const patch = typeOnPathPatch({ ...(base as TextElement), typography }, path, anchored);
     const id = addElement("text", { typography, ...patch } as Partial<LabelElement>);
     if (!id) {
@@ -1641,6 +1688,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    * ------------------------------------------------------------------ */
 
   const library = useAssetLibrary();
+  /** The collection the Assets panel is asked to show (after a palette is added to it). */
+  const [assetsFocus, setAssetsFocus] = useState<{ collectionId: string; nonce: number } | null>(null);
   const assetsById = useMemo(() => new Map(library.assets.map((a) => [a.id, a])), [library.assets]);
 
   /** Put an asset on the open design: at `at` (mm), or in the middle. */
@@ -1795,6 +1844,25 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    */
   /** A CSV attached to this design drives its run; otherwise it is the plain numbered series. */
   const runData = activeData(state.print, activeDesign);
+  /**
+   * The colour vision check: pairs of colours that carry meaning and would
+   * look alike to a colour-blind viewer. Worked out while a colour vision is
+   * shown (the status bar) or Proof Setup is open — kept per design, so a
+   * render that changes nothing costs nothing.
+   */
+  const visionIssues = useMemo(
+    () =>
+      ws.color.vision !== "normal" || dialog === "proofSetup"
+        ? checkVision(activeDesign, {
+            severity: ws.color.visionSeverity / 100,
+            printed: printedColor?.fn,
+            printKey: printedColor?.key,
+            data: runData,
+            ignored: activeDesign.colorVision?.ignored,
+          })
+        : [],
+    [ws.color.vision, ws.color.visionSeverity, dialog, activeDesign, printedColor, runData]
+  );
   /** What Print prints: this design's run — or, for a document with artboards, each included artboard as many times as it asks. */
   const printRuns = useMemo(() => documentRuns(state.designs, activeDesign, state.print), [state.designs, activeDesign, state.print]);
   const runCount = activeDesign.artboard ? documentRunLength(printRuns) : runLength(state.print, activeDesign);
@@ -2060,6 +2128,22 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     openProperties("group", "group");
   };
   const ungroupSelected = () => rec({ type: "ungroupLayers" }, () => ungroupSelection(selectedIds));
+
+  /** Layer ▸ Add Auto Layout: the selection becomes a frame, shown in Properties. */
+  const addAutoLayoutToSelection = () => {
+    if (addAutoLayoutTo(selectedIds)) openProperties("group", "group");
+  };
+  /** The same command on a frame takes its layout off again. */
+  const toggleAutoLayout = () => (isFrame(selectedGroup) ? removeAutoLayoutFrom(selectedGroup.id) : addAutoLayoutToSelection());
+  const autoLayoutActions: AutoLayoutActions = {
+    frameOf: (id) => frameOfItem(layerState, id),
+    onAdd: addAutoLayoutToSelection,
+    onRemove: removeAutoLayoutFrom,
+    onLayout: patchLayout,
+    onItem: patchLayoutItem,
+    onPin: pinLayoutItem,
+    onAddBackground: addFrameBackground,
+  };
 
   /**
    * The layer a stroke or fill made for itself, and its undo step: the
@@ -2647,6 +2731,38 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const idle = stacked.usage.filter((u) => u.share < 0.002).map((u) => u.name);
     if (idle.length) notify("info", tr("focusStack.framesThatSupplyNothing", { count: idle.length, names: idle.join(", ") }));
     if (stacked.unaligned.length) notify("info", tr("focusStack.framesNotAligned", { count: stacked.unaligned.length, names: stacked.unaligned.join(", ") }));
+  };
+
+  /* ---------- Sky Replacement ---------- */
+
+  /** Edit ▸ Sky Replacement…: on the one selected picture or pixel layer. */
+  const openSkyReplacement = () => {
+    if (transform) commitTransform();
+    if (crop) commitCrop();
+    setContextMenu(null);
+    const photo = selectedCount === 1 && isPhotoLayer(selected) ? selected : null;
+    if (!photo) return notify("info", tr("sky.selectAPhotoLayer"));
+    setDialog({ kind: "skyReplacement", photoId: photo.id });
+  };
+  /**
+   * The new sky goes on as layers, in one undo step: a mask on the photo, the
+   * sky behind it, and the foreground adjustments clipped to it. The photo is
+   * left selected with its mask targeted, ready to paint the blend.
+   */
+  const applySkyReplacement = (r: SkyReplacement) => {
+    const ids = [newId(), newId(), newId()];
+    const run = (d: LabelDesign) => {
+      let i = 0;
+      return placeSkyReplacement(d, r, () => ids[i++] ?? newId());
+    };
+    const placed = run(activeDesign);
+    if (!placed) return notify("error", tr("app.thisDesignHasReachedItsLayer"));
+    updateDesign((d) => run(d)?.design ?? d, `sky-replacement:${Date.now()}`, tr("sky.skyReplacement"));
+    setDialog(null);
+    setSelection([r.photoId]);
+    setMaskTarget(r.photoId);
+    revealPanel("layers");
+    notify("info", tr("sky.replacedTip"));
   };
 
   /* ---------- Image Trace ---------- */
@@ -3632,6 +3748,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     openMenu: (e, items, label) => openContextMenu(e, items, label),
     cameraRawAi: cameraRawAi(ai),
     detectFaces: liquifyFaceFinder(ai),
+    styleAi: styleAi(ai, () => setModelsOpen(true)),
     colors: { foreground: brush.color, background: brush.secondaryColor },
     setColorMode: (mode) => setColorMode(mode),
     asCommand: designs.asCommand,
@@ -3779,6 +3896,41 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     setColorPrefs({ gamutWarning });
     notify("info", gamutWarning ? tr("app.gamutWarningWhatNameCantPrint", { name: color.condition.name }) : tr("app.gamutWarningOff"));
   };
+  /** View ▸ Color Vision ▸ …: picking the one on turns it off again, as a checked menu item does. */
+  const setColorVision = (vision: Vision) => {
+    const next: Vision = ws.color.vision === vision ? "normal" : vision;
+    setColorPrefs({ vision: next });
+    notify(
+      "info",
+      next === "normal"
+        ? tr("app.colorVisionOff")
+        : tr("app.colorVisionOn", { vision: VISION_LABELS[next], severity: ws.color.visionSeverity, partial: ws.color.visionSeverity < 100 })
+    );
+  };
+  const nextColorVision = () => setColorVision(nextVision(ws.color.vision));
+  /** A colour vision finding put right: one colour of the pair swapped for the suggested one, as one undo step. */
+  const fixVisionIssue = (issue: VisionIssue) => {
+    const fix = issue.fix;
+    if (!fix) return;
+    if (fix.where === "data") {
+      const data = state.print.data;
+      if (!data) return;
+      const next = replaceDataColor(data, issue.layers.map((l) => l.id), fix.from, fix.to);
+      if (next !== data) setPrint({ data: next });
+    } else {
+      const next = replaceColors(activeDesign, new Map([[fix.from, fix.to]]));
+      if (next === activeDesign) return;
+      batch(tr("app.colorVisionFix"), () =>
+        patchDesign({ background: next.background, border: next.border, elements: next.elements, ...(next.smartObjects ? { smartObjects: next.smartObjects } : {}) })
+      );
+    }
+    notify("info", tr("app.colorVisionFixed", { from: fix.from.toUpperCase(), to: fix.to.toUpperCase() }));
+  };
+  const ignoreVisionIssue = (id: string) => {
+    const ignored = activeDesign.colorVision?.ignored ?? [];
+    if (!ignored.includes(id)) batch(tr("app.colorVisionIgnore"), () => patchDesign({ colorVision: { ignored: [...ignored, id] } }));
+  };
+  const restoreVisionIssues = () => batch(tr("app.colorVisionRestore"), () => patchDesign({ colorVision: undefined }));
   /** Swap colours of the design for the nearest that print, as one undo step. */
   const pullColorsBack = (to: Map<string, string>) => {
     const next = replaceColors(activeDesign, to);
@@ -4152,6 +4304,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     dataMerge: () => setDialog("dataMerge"),
     panorama: openPanorama,
     focusStack: openFocusStack,
+    skyReplacement: openSkyReplacement,
     extensions: () => setDialog("extensions"),
     scriptConsole: () => setScriptConsole(true),
     runSavedScript,
@@ -4201,6 +4354,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     },
     group: groupSelected,
     ungroup: ungroupSelected,
+    addAutoLayout: addAutoLayoutToSelection,
+    removeAutoLayout: () => selectedGroup && removeAutoLayoutFrom(selectedGroup.id),
     setShapeKind: (shapeKind) => {
       setToolDefaults("shape", { kind: shapeKind });
       setTool("shape");
@@ -4239,6 +4394,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     flipCompare: compare.flip,
     compareWithoutSelected: () => compare.open({ kind: "withoutSelected" }),
     toggleGamutWarning,
+    colorVision: setColorVision,
+    nextColorVision,
     proofSetup: () => setDialog("proofSetup"),
     separationsPreview: () => setDialog("separations"),
     exportSlices,
@@ -4346,6 +4503,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     fill: (contents) => openFill(contents),
     quickFill: (contents) => void fills.quickFill(contents, false),
     definePattern: () => setDialog("definePattern"),
+    patternMaker: () => setDialog("patternMaker"),
+    colorPalette: (tab = "harmony") => setDialog({ kind: "palette", tab }),
     generativeFill: () => openAiPanel(),
     generativeRemove: () => void gen.remove(),
     generativeExpand: () => selected?.type === "image" && setDialog({ kind: "expand", id: selected.id }),
@@ -4386,6 +4545,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     batchRunning: batchRun?.status === "running",
     selectedIds,
     groupSelected: !!selectedGroup,
+    frameSelected: isFrame(selectedGroup),
     designs: documentList,
     artboards: canHaveArtboards ? artboards.length : 0,
     smartSource: smart.smartSource,
@@ -4726,6 +4886,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(groupSelected);
       case "layer.ungroup":
         return run(ungroupSelected);
+      case "layer.autoLayout":
+        return run(toggleAutoLayout);
       case "layer.forward":
         return reorder(1);
       case "layer.backward":
@@ -4772,6 +4934,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         return run(cmd.flipCompare);
       case "view.gamutWarning":
         return run(cmd.toggleGamutWarning);
+      case "view.colorVision":
+        return run(cmd.nextColorVision);
       case "file.printAnnotations":
         return run(cmd.printAnnotated);
       case "view.guides":
@@ -5137,6 +5301,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               groupMemberCount={selectedGroup ? membersOf(selectedGroup.id, layerState).length : 0}
               onGroupChange={patchGroup}
               onUngroup={(gid) => ungroupSelection([gid])}
+              autoLayout={autoLayoutActions}
               onDeleteGroup={() => deleteSelection()}
               onDuplicateGroup={(gid) => duplicateElements([gid])}
               effects={{
@@ -5336,6 +5501,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               onContextMenu={openContextMenu}
               onSaveFile={download}
               notify={notify}
+              focus={assetsFocus}
+              onMakePalette={() => setDialog({ kind: "palette", tab: "harmony" })}
             />
           ),
         };
@@ -5586,8 +5753,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   /** Colour management in the status bar, while the canvas is proofing or warning: against what, and how many of the design's colours won't print. */
   const proofStatus = ((): { label: string; title: string; alert: boolean } | null => {
     if (!colorManaged) return null;
-    const unprintable = designColors(activeDesign).filter((use) => color.check(use.hex)?.inGamut === false).length;
+    const printing = ws.color.proof || ws.color.gamutWarning;
+    const unprintable = printing ? designColors(activeDesign).filter((use) => color.check(use.hex)?.inGamut === false).length : 0;
     const more = tr("app.proofSetupThePrintConditionAnd");
+    const seeing = ws.color.vision !== "normal" ? tr("app.colorVisionStatus", { vision: VISION_LABELS[ws.color.vision], severity: ws.color.visionSeverity, partial: ws.color.visionSeverity < 100 }) : "";
+    // The colour vision check speaks up while a colour vision is being looked at.
+    if (seeing && visionIssues.length > 0 && unprintable === 0) {
+      return { label: tr("app.colorVisionIssuesLabel", { count: visionIssues.length }), title: tr("app.colorVisionIssuesTitle", { count: visionIssues.length, more }), alert: true };
+    }
+    if (!printing) return { label: seeing, title: tr("app.colorVisionStatusTitle", { vision: VISION_LABELS[ws.color.vision], more }), alert: false };
     if (unprintable > 0) {
       return {
         label: tr("app.unprintableColourWontPrintColours", { unprintable }),
@@ -5596,7 +5770,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       };
     }
     return {
-      label: tr("app.proofPreparingNameGamut", { proof: ws.color.proof, name: color.preparing ? "" : color.condition.name, preparing: color.preparing }),
+      label: [tr("app.proofPreparingNameGamut", { proof: ws.color.proof, name: color.preparing ? "" : color.condition.name, preparing: color.preparing }), seeing].filter(Boolean).join(" · "),
       title: tr("app.proofingAgainstNameMoreChecking", { proof: ws.color.proof, name: color.condition.name, more }),
       alert: false,
     };
@@ -5692,6 +5866,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 onSetSelection={setSelection}
                 // …and what is moved there goes to the keyframe at the playhead, where the property is animated.
                 onPatch={motionMode ? motion.patchLayers : patchElements}
+                typePathHit={(at) => !!typePathUnder(at)}
+                onFrameResize={(id, box, axes, key) =>
+                  patchLayout(id, { x: box.x, y: box.y, width: box.width, height: box.height, ...(axes.width ? { widthMode: "fixed" as const } : {}), ...(axes.height ? { heightMode: "fixed" as const } : {}) }, key)
+                }
                 onCreate={(type, rect, at) => createLayer(type, rect, at)}
                 makeDraft={makeDraft}
                 drawLine={ws.toolDefaults.shape.kind === "line"}
@@ -5725,7 +5903,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 canvasCrop={cropTool.canvas}
                 viewFilter={viewFilterCss(channels.view.shown)}
                 channelOverlays={channelOverlays}
-                proof={colorManaged ? { table: color.table, proof: ws.color.proof, gamut: ws.color.gamutWarning, warning: ws.color.warningColor } : null}
+                proof={colorManaged ? { table: color.table, proof: ws.color.proof, gamut: ws.color.gamutWarning, warning: ws.color.warningColor, vision: visionSim } : null}
                 selection={{
                   outline: sel.outline,
                   grid: { width: sel.size.width, height: sel.size.height },
@@ -6119,6 +6297,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             }
             onShowBrushPanel={() => revealPanel("brush")}
             onShowCharacterPanel={() => revealPanel("character")}
+            onWarpText={() => openProperties("text", "text")}
             annotations={{
               data: annotations,
               selected: annotationSelected,
@@ -6527,6 +6706,15 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             color={color}
             design={activeDesign}
             onPullBack={pullColorsBack}
+            vision={{ issues: visionIssues, ignored: activeDesign.colorVision?.ignored?.length ?? 0, printedOn: printedColor?.name ?? null }}
+            onVisionFix={fixVisionIssue}
+            onVisionIgnore={ignoreVisionIssue}
+            onVisionRestore={restoreVisionIssues}
+            onSelectLayers={(ids) => {
+              setSelection(ids);
+              setDialog(null);
+              revealPanel("layers");
+            }}
             onClose={() => setDialog(null)}
           />
         )}
@@ -6589,6 +6777,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
         {typeof dialog === "object" && dialog?.kind === "focusStack" && (
           <FocusStackDialog design={activeDesign} initial={dialog.initial} onApply={(stacked, options) => applyFocusStack(stacked, options.hide)} onClose={() => setDialog(null)} />
         )}
+        {typeof dialog === "object" && dialog?.kind === "skyReplacement" && (() => {
+          const photo = activeDesign.elements.find((e) => e.id === dialog.photoId);
+          return isPhotoLayer(photo) ? (
+            <SkyReplacementDialog design={activeDesign} photo={photo} ai={ai} onApply={applySkyReplacement} onClose={() => setDialog(null)} />
+          ) : null;
+        })()}
         {typeof dialog === "object" && dialog?.kind === "panorama" && (
           <PanoramaDialog design={activeDesign} initial={dialog.initial} onApply={(merged, options) => applyPanorama(merged, options.hide)} onClose={() => setDialog(null)} />
         )}
@@ -6739,6 +6933,55 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           />
         )}
         {dialog === "motionExport" && <MotionExportDialog design={activeDesign} number={state.print.startNumber} onClose={() => setDialog(null)} notify={notify} />}
+        {dialog === "patternMaker" && (
+          <PatternMakerDialog
+            sources={{
+              selection: sel.hasSelection,
+              // The one selected layer that draws something of its own.
+              layer: selectedCount === 1 && selected && !isAdjustmentLayer(selected) ? { id: selected.id, name: selected.name } : null,
+            }}
+            capture={fills.patternSource}
+            count={fills.patterns.length}
+            onSave={(name, made, fillNow) => {
+              // Saved: closed — or, for Save and Fill, on to Edit ▸ Fill with the new pattern picked. Not saved: left open, the reason shown.
+              if (fills.savePattern(name, made)) setDialog(fillNow ? { kind: "fill", contents: "pattern" } : null);
+            }}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {typeof dialog === "object" && dialog?.kind === "palette" && (
+          <PaletteDialog
+            initialTab={dialog.tab}
+            initialColor={paletteStart(colorOfLayer(selected), brush.color)}
+            sources={{
+              selection: sel.hasSelection,
+              layer: selectedCount === 1 && selected && !isAdjustmentLayer(selected) ? { id: selected.id, name: selected.name } : null,
+            }}
+            capture={(from) => fills.patternSource(from).then((s) => s?.img ?? null)}
+            collections={library.collections.map((c) => ({ id: c.id, name: c.name, swatches: library.assets.filter((a) => a.collectionId === c.id && a.kind === "swatch").length }))}
+            onSave={(into, name, colors) => {
+              try {
+                const { collection, added, skipped } = addSwatches(into, name, colors);
+                notify(
+                  "info",
+                  [
+                    added.length ? tr("app.paletteAdded", { count: added.length, name: collection.name }) : tr("app.paletteNothingNew", { name: collection.name }),
+                    added.length && skipped ? tr("app.paletteSkipped", { count: skipped }) : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
+                );
+                setDialog(null);
+                setAssetsFocus((f) => ({ collectionId: collection.id, nonce: (f?.nonce ?? 0) + 1 }));
+                revealPanel("assets");
+              } catch (error) {
+                if (error instanceof LibraryFullError) notify("error", error.message);
+                else throw error;
+              }
+            }}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {dialog === "definePattern" && (
           <DefinePatternDialog
             hasSelection={sel.hasSelection}

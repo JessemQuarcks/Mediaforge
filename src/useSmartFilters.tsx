@@ -28,6 +28,7 @@ import type {
   PuppetWarpSettings,
   SmartFilter,
   SmartObjectElement,
+  StyleTransferSettings,
   VanishingPointSettings,
 } from "./types";
 import type { useDesigns } from "./lib/useDesigns";
@@ -44,7 +45,10 @@ import { isCancelled } from "./lib/jobs";
 import { startActivity, withActivity } from "./lib/jobs/activity";
 import { decodePixels } from "./lib/jobs/render";
 import { fitPixels } from "./lib/filters/blur";
-import { BlurGallery, CameraRaw, ConvertForFilterDialog, FilterDialog, FilterGallery, Liquify, PerspectiveWarp, PuppetWarp, SmartFilterBlendingDialog, VanishingPoint } from "./components/lazy";
+import { BlurGallery, CameraRaw, ConvertForFilterDialog, FilterDialog, FilterGallery, Liquify, PerspectiveWarp, PuppetWarp, SmartFilterBlendingDialog, StyleTransfer, VanishingPoint } from "./components/lazy";
+import type { StyleApply } from "./components/StyleTransfer";
+import type { StyleAi } from "./lib/stylize/ai";
+import { RENDER_PX, SAME_PICTURE, pictureSignature, signatureDistance } from "./lib/stylize/settings";
 import type { CameraRawAi } from "./lib/filters/cameraRaw";
 import { defaultCameraRaw } from "./lib/filters/cameraRaw";
 import { defaultBlurGallery, withNewPin } from "./lib/filters/blurGallery";
@@ -54,7 +58,7 @@ import { defaultVanishingPoint } from "./lib/filters/vanishingPoint";
 import { defaultPuppetWarp, puppetActive } from "./lib/filters/puppetWarp";
 import { defaultPerspectiveWarp, perspectiveActive } from "./lib/filters/perspectiveWarp";
 import type { FaceBox } from "./lib/liquifyAi";
-import { isEmptySelection } from "./lib/selection/mask";
+import { isEmptySelection, selectionSize } from "./lib/selection/mask";
 import { colorModeOf, filterGalleryAvailability, grayHex } from "./lib/colorMode";
 import {
   contentDesign,
@@ -67,7 +71,7 @@ import {
 } from "./lib/smartObjects";
 import { renderSize, smartContentPixels } from "./lib/smartRender";
 import { decodeToGray } from "./lib/selection/pixels";
-import { invertPixels, maskFromPixels, solidMask } from "./lib/masks";
+import { invertPixels, maskFromPixels, maskPixelsToSelection, solidMask } from "./lib/masks";
 import { isAdjustmentLayer } from "./lib/adjustments";
 import { measureImage, readImageFile } from "./lib/imageFiles";
 import { newId } from "./lib/units";
@@ -109,6 +113,8 @@ export interface SmartFiltersDeps {
   cameraRawAi?: CameraRawAi;
   /** Liquify's face finder, when the AI server can look for faces. */
   detectFaces?: (img: Pixels) => Promise<FaceBox[]>;
+  /** Style Transfer's AI models, as the AI server offers them right now. */
+  styleAi?: StyleAi;
   /** The foreground and background colours (the toolbar's), which the Filter Gallery's Sketch filters draw with. */
   colors?: { foreground: string; background: string };
   /** Image ▸ Mode: change the design's colour mode (to RGB, when the Filter Gallery needs it). */
@@ -145,11 +151,13 @@ const isFilterGallery = (s: FilterSettings | undefined): s is FilterGallerySetti
 /** Filters with a full-window workspace of their own, which previews there rather than on the canvas. */
 const isLiquify = (s: FilterSettings | undefined): s is LiquifySettings => s?.kind === "liquify";
 const isVanishingPoint = (s: FilterSettings | undefined): s is VanishingPointSettings => s?.kind === "vanishingPoint";
+/** Filter ▸ Style Transfer: a dialog of its own, with its own preview. */
+const isStyleTransfer = (s: FilterSettings | undefined): s is StyleTransferSettings => s?.kind === "styleTransfer";
 /** Edit ▸ Puppet Warp and Edit ▸ Perspective Warp: workspaces too, with the design's other layers behind the picture. */
 const isPuppetWarp = (s: FilterSettings | undefined): s is PuppetWarpSettings => s?.kind === "puppetWarp";
 const isPerspectiveWarp = (s: FilterSettings | undefined): s is PerspectiveWarpSettings => s?.kind === "perspectiveWarp";
 const isWarp = (s: FilterSettings | undefined) => isPuppetWarp(s) || isPerspectiveWarp(s);
-const isWorkspace = (s: FilterSettings | undefined) => isGallery(s) || isCameraRaw(s) || isFilterGallery(s) || isLiquify(s) || isVanishingPoint(s) || isWarp(s);
+const isWorkspace = (s: FilterSettings | undefined) => isGallery(s) || isCameraRaw(s) || isFilterGallery(s) || isLiquify(s) || isVanishingPoint(s) || isWarp(s) || isStyleTransfer(s);
 
 /** A mask (0–255, `w` × `h`) at another size, nearest pixel. */
 const resizeMask = (mask: Uint8ClampedArray, w: number, h: number, toW: number, toH: number): Uint8ClampedArray => {
@@ -201,6 +209,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     galleryFilter?: GalleryFilterId;
     /** Open the dialog on `settings` rather than applying them as they are (an extension's filter, with options to set). */
     ask?: boolean;
+    /** Apply `settings` limited to this selection (null: the whole layer) rather than to the current one. */
+    limit?: { sel: Selection | null };
   } | null>(null);
   const colorMode = colorModeOf(design);
   const grayscale = colorMode.model === "grayscale";
@@ -211,8 +221,10 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   const lastExtensionValues = useRef(new Map<string, OptionValues>());
   /** The dialog's preview picture, and how many of its pixels make one document pixel. */
   const [sample, setSample] = useState<{ px: Pixels; scale: number; fit: boolean } | null>(null);
-  /** Liquify's Mask Options: the selection and the layer mask, the size of the sample. */
+  /** Liquify's Mask Options and Style Transfer's "Limit to": the selection and the layer mask, the size of the sample. */
   const [maskSources, setMaskSources] = useState<{ selection?: Uint8ClampedArray | null; layerMask?: Uint8ClampedArray | null }>({});
+  /** Style Transfer: the layer at the size an AI model is sent (larger than the sample). */
+  const [stylePicture, setStylePicture] = useState<Pixels | null>(null);
   /** Which layer each workspace filter was last used on (Vanishing Point keeps a layer's planes). */
   const lastLayer = useRef(new Map<FilterKind, string>());
   const [pixelPreview, setPixelPreview] = useState<{ id: string; patch: Partial<LabelElement> } | null>(null);
@@ -242,13 +254,17 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   /** An edit that is the command `cmd`, for recording actions. */
   const rec = <T,>(cmd: ActionCommand, fn: () => T): T => (deps.asCommand ? deps.asCommand(cmd, fn) : fn());
 
-  /** Add a smart filter, or change the pixels — no dialog. True when the filter was applied. */
-  const applyNow = async (el: LabelElement, s: FilterSettings): Promise<boolean> => {
+  /**
+   * Add a smart filter, or change the pixels — no dialog. True when the filter was applied.
+   * `limit` applies it inside that selection (null: the whole layer) instead of the current one.
+   */
+  const applyNow = async (el: LabelElement, s: FilterSettings, limit?: { sel: Selection | null }): Promise<boolean> => {
     remember(s);
     const target = filterTarget(el);
+    const region = limit ? limit.sel : selection;
     if (target === "smart" && isSmartObject(el)) {
       // Filtering with a selection: the filter shows only there (a filter mask from it).
-      const mask = !el.filterMask && !el.graph ? filterMaskFromSelection(el, selection) : null;
+      const mask = !el.filterMask && !el.graph ? filterMaskFromSelection(el, region) : null;
       rec({ type: "filter", settings: s }, () => designs.updateElement(
         el.id,
         (cur) =>
@@ -268,7 +284,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
       setBusy(true);
       try {
         // In a worker, with its progress (and Cancel) in the indicator: the editor stays usable while it runs.
-        const patch = await withActivity(filterLabel(s), el.name, (io) => filterLayerPixels(el, s, selection, io));
+        const patch = await withActivity(filterLabel(s), el.name, (io) => filterLayerPixels(el, s, region, io));
         if (!patch) {
           notify("error", tr("useSmartFilters.couldntReadThisLayersPixelsIn"));
           return false;
@@ -409,6 +425,15 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
       setSession({ id: el.id, target, mode: "add", draft, preview: true });
       return;
     }
+    if (kind === "styleTransfer" && !given) {
+      // The style and sliders as they were left; an AI rendering is of another picture, so it isn't carried over.
+      const last = lastSettings.current.get("styleTransfer");
+      const { render: _other, ...kept } = isStyleTransfer(last) ? last : (defaultSettings("styleTransfer") as StyleTransferSettings);
+      void _other;
+      deps.settle();
+      setSession({ id: el.id, target, mode: "add", draft: { ...kept, seed: newSeed() }, preview: true });
+      return;
+    }
     if (kind === "puppetWarp" && !given) {
       // As in Photoshop, Puppet Warp starts with no pins, and the options as they were left.
       const last = lastSettings.current.get("puppetWarp");
@@ -440,9 +465,72 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     const el = elementById(pending.id);
     if (!el || el.type !== pending.type) return;
     setPending(null);
+    if (pending.limit && pending.settings) {
+      void applyConverted(el, pending.settings, pending.limit);
+      return;
+    }
     runFilter(pending.kind, el, pending.settings, pending.tool, pending.galleryFilter, pending.ask);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, design]);
+
+  /**
+   * A layer converted to a smart object so that a filter worked out on its
+   * pixels can go on as a smart filter. An AI rendering made of the layer's
+   * whole picture is not a rendering of the smart object's contents when the
+   * layer was cropped or fitted inside its frame: then it is left out (the
+   * built-in engine draws the look) and the user is told how to get it back.
+   */
+  const applyConverted = async (el: LabelElement, s: FilterSettings, limit: { sel: Selection | null }) => {
+    let settings = s;
+    if (isStyleTransfer(s) && s.render && isSmartObject(el)) {
+      const px = await smartContentPixels(el, designRef.current, number);
+      if (!px || signatureDistance(pictureSignature(px), s.render.signature) > SAME_PICTURE) {
+        const { render: _stale, ...rest } = s;
+        void _stale;
+        settings = rest;
+        notify("info", tr("useSmartFilters.styleRenderingNotCarriedOver", { name: el.name }));
+      }
+    }
+    await applyNow(el, settings, limit);
+  };
+
+  /** The layer's mask as a pixel selection (Style Transfer ▸ Limit to ▸ Layer mask). Null when it can't be read. */
+  const maskAsSelection = async (el: LabelElement): Promise<Selection | null> => {
+    if (!el.mask) return null;
+    const gray = await decodeToGray(el.mask.src, el.mask.pxWidth, el.mask.pxHeight);
+    return gray ? maskPixelsToSelection(gray, el.mask.pxWidth, el.mask.pxHeight, el, selectionSize(design.width, design.height)) : null;
+  };
+
+  /**
+   * Style Transfer's OK: the look goes on inside what "Limit to" names, and
+   * — on a pixel layer — as a smart filter (the layer becomes a smart
+   * object first) or straight into its pixels, as "Apply as" says.
+   */
+  const finishStyleTransfer = (s: StyleTransferSettings, apply: StyleApply) => {
+    const cur = session;
+    // Editing a smart filter (or a node of a filter graph) changes its settings and nothing else.
+    if (!cur || cur.mode === "edit" || cur.node) return finishSession(s);
+    setSession(null);
+    setPixelPreview(null);
+    const el = elementById(cur.id);
+    if (!el) return;
+    lastLayer.current.set(s.kind, cur.id);
+    void (async () => {
+      let sel: Selection | null = null;
+      if (apply.limit === "selection") sel = selection;
+      else if (apply.limit === "mask") {
+        sel = await maskAsSelection(el);
+        if (!sel) return notify("error", tr("useSmartFilters.couldntReadTheLayerMask"));
+      }
+      if (cur.target === "pixels" && apply.output === "smart") {
+        remember(s);
+        const id = designs.convertSelectionToSmartObject([el.id]);
+        if (id) setPending({ id, kind: "styleTransfer", type: "smart", settings: s, limit: { sel } });
+        return;
+      }
+      await applyNow(el, s, { sel });
+    })();
+  };
 
   const editFilter = (id: string, filterId: string) => {
     const el = smartById(id);
@@ -493,6 +581,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
   const sessionKey = session ? `${session.id}:${session.filterId ?? "new"}` : null;
   useEffect(() => {
     setSample(null);
+    setStylePicture(null);
+    setMaskSources({});
     if (!session) return;
     const el = elementById(session.id);
     if (!el) return;
@@ -515,7 +605,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
       if (!px) return setSample(null);
       if (isWorkspace(session.draft)) {
         const fit = fitPixels(px, GALLERY_SAMPLE_MAX);
-        if (isLiquify(session.draft)) {
+        if (isStyleTransfer(session.draft)) setStylePicture(fitPixels(px, RENDER_PX).img);
+        if (isLiquify(session.draft) || isStyleTransfer(session.draft)) {
           // Mask Options can freeze from the selection or the layer mask: both, the size of the picture Liquify shows.
           const { width: w, height: h } = fit.img;
           let sel: Uint8ClampedArray | null = null;
@@ -1026,6 +1117,32 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
           color={deps.colors?.foreground}
           onChange={(draft) => setSession((s) => (s ? { ...s, draft } : s))}
           onOk={finishSession}
+          onCancel={() => {
+            setSession(null);
+            setPixelPreview(null);
+          }}
+        />
+      )}
+      {session && sessionEl && isStyleTransfer(session.draft) && (
+        <StyleTransfer
+          key={sessionKey ?? ""}
+          settings={session.draft}
+          target={
+            session.target === "smart"
+              ? tr("useSmartFilters.styleTransferOnSmartObject", { name: sessionEl.name, editing: session.mode === "edit" })
+              : tr("useSmartFilters.styleTransferOnPixelLayer", { name: sessionEl.name })
+          }
+          sample={sample?.px ?? null}
+          sampleScale={sample?.scale}
+          below={below}
+          picture={stylePicture}
+          // What the look can be limited to, when it is being added: the selection, the layer's mask.
+          limits={session.mode === "add" && !session.node ? { selection: !!selection && !isEmptySelection(selection), mask: !!sessionEl.mask } : undefined}
+          limitMasks={maskSources.selection || maskSources.layerMask ? { selection: maskSources.selection, mask: maskSources.layerMask } : undefined}
+          outputs={session.mode === "add" && !session.node && session.target === "pixels" ? ["smart", "pixels"] : undefined}
+          ai={deps.styleAi}
+          onChange={(draft) => setSession((s) => (s ? { ...s, draft } : s))}
+          onOk={finishStyleTransfer}
           onCancel={() => {
             setSession(null);
             setPixelPreview(null);

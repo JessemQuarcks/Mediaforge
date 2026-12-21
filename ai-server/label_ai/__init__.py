@@ -12,4 +12,5 @@ CAPABILITIES: tuple[str, ...] = (
     "generate",
     "variations",
     "edit",
+    "stylize",
 )

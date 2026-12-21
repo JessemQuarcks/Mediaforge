@@ -30,8 +30,9 @@ import {
 } from "../lib/layerStyle";
 import type { UnderEffectKey } from "../lib/layerStyle";
 import { safeId } from "../lib/filterGraph";
-import { frameTransformCss } from "../lib/transform";
+import { frameTransformCss, hasWarp } from "../lib/transform";
 import { warpFilter } from "../lib/warpRender";
+import { warpMesh } from "../lib/warpText";
 import type { ResolvedValue } from "../lib/barcode";
 import { BARCODE_FONT, barcodeValue, barcodeView, barsPath } from "../lib/barcode";
 import { liftedBarcodes } from "../lib/barcode/print";
@@ -220,6 +221,65 @@ const PathTextSvg = ({ el }: { el: TextElement & { textPath: TextPath } }) => {
         </textPath>
       </text>
     </svg>
+  );
+};
+
+/**
+ * Warped type is drawn as type, not as a picture of it bent: the layer is
+ * shown once in every cell of a mesh over its warp, each cell clipped to its
+ * own part of the layer and moved to where the warp puts it. The letters are
+ * real text in every one, so they are sharp at any zoom and in print.
+ */
+const meshWarped = (el: LabelElement): boolean => (el.type === "text" || el.type === "number") && !isPathText(el) && hasWarp(el);
+
+const WarpedType = ({
+  element,
+  frame,
+  type,
+  attrs,
+  words,
+  children,
+}: {
+  element: LabelElement;
+  frame: CSSProperties;
+  type: CSSProperties;
+  attrs: Record<string, unknown>;
+  /** What marks the layer's own words; only one cell carries it. */
+  words: { "data-text-layer"?: string };
+  children: ReactNode;
+}) => {
+  const grid = element.warp?.grid;
+  const key = grid?.join(",") ?? "";
+  const cells = useMemo(
+    () => (grid ? warpMesh(grid, element.width * PX_PER_MM, element.height * PX_PER_MM) : []),
+    // The grid is compared by what it holds: it is a new array on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, element.width, element.height]
+  );
+  return (
+    <div {...attrs} data-warped-type="" style={{ ...frame, overflow: "visible" }}>
+      {cells.map((cell, i) => (
+        <div
+          key={i}
+          // The words are met once: by assistive tech, and by the spell check.
+          {...(i === 0 ? words : { "aria-hidden": true })}
+          style={{
+            ...type,
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width: "100%",
+            height: "100%",
+            overflow: "hidden",
+            transformOrigin: "0 0",
+            transform: `matrix(${cell.matrix.join(",")})`,
+            clipPath: `polygon(${cell.clip[0]}px ${cell.clip[1]}px,${cell.clip[2]}px ${cell.clip[3]}px,${cell.clip[4]}px ${cell.clip[5]}px)`,
+          }}
+        >
+          {children}
+        </div>
+      ))}
+    </div>
   );
 };
 
@@ -447,26 +507,30 @@ const ElementView = memo(function ElementView({ element, number, hidePlaceholder
           </div>
         );
       }
+      const type: CSSProperties = {
+        ...typographyToCss(element.typography),
+        display: "flex",
+        flexDirection: "column",
+        // Point text never wraps; paragraph text wraps inside its box.
+        ...(isPointText(element)
+          ? { whiteSpace: "pre" as const }
+          : { whiteSpace: "pre-wrap" as const, wordBreak: "break-word" as const }),
+      };
+      const blocks = textBlocks(text, element.typography).map((block, i) => (
+        <span key={i} style={block.style}>
+          {block.text}
+        </span>
+      ));
+      if (meshWarped(element)) {
+        return (
+          <WarpedType element={element} frame={frame} type={type} attrs={fx} words={words}>
+            {blocks}
+          </WarpedType>
+        );
+      }
       return (
-        <div
-          {...fx}
-          {...words}
-          style={{
-            ...frame,
-            ...typographyToCss(element.typography),
-            display: "flex",
-            flexDirection: "column",
-            // Point text never wraps; paragraph text wraps inside its box.
-            ...(isPointText(element)
-              ? { whiteSpace: "pre" as const }
-              : { whiteSpace: "pre-wrap" as const, wordBreak: "break-word" as const }),
-          }}
-        >
-          {textBlocks(text, element.typography).map((block, i) => (
-            <span key={i} style={block.style}>
-              {block.text}
-            </span>
-          ))}
+        <div {...fx} {...words} style={{ ...frame, ...type }}>
+          {blocks}
         </div>
       );
     }
@@ -663,7 +727,8 @@ const renderStack = (
     const styleFilter = layerStyleFilter(styleId, element, design.globalLight, design);
     if (styleFilter) defs.push(styleFilter);
     const warpId = `${uid}-wp-${safeId(element.id)}`;
-    const warp = warpFilter(warpId, element);
+    // Type is warped as type (see WarpedType); everything else through a filter.
+    const warp = meshWarped(element) ? null : warpFilter(warpId, element);
     if (warp) defs.push(warp);
     const style = element.layerStyle;
     // Only these layers read the serial number or the rest of the design;

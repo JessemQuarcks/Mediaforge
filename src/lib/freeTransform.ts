@@ -8,6 +8,7 @@
  * touches the design until the session is applied, so Esc throws it all away
  * and Enter is a single undo step.
  */
+import { makeWarp } from "./warpText";
 import type { LabelElement, Warp, WarpStyle } from "../types";
 import { isAdjustmentLayer } from "./adjustments";
 import type { Mat3, Pt, Quad } from "./transform";
@@ -24,7 +25,6 @@ import {
   isFlatGrid,
   len,
   outlineOf,
-  presetGrid,
   quadCenter,
   quadToQuad,
   sub,
@@ -409,7 +409,9 @@ export const setWarpStyle = (s: TransformSession, style: WarpStyle, bend?: numbe
   if (style === "custom") {
     return { ...s, warp: { style, bend: nextBend, grid: current?.grid.slice() ?? FLAT_GRID.slice() } };
   }
-  return { ...s, warp: { style, bend: nextBend, grid: presetGrid(style, nextBend) } };
+  // The style keeps the distortion and direction the layer's warp already has (set with the type's Warp controls).
+  const box = s.originals[0] ?? { width: 4, height: 1 };
+  return { ...s, warp: makeWarp(box, style, nextBend, current && current.style !== "custom" ? current : {}) };
 };
 
 /** Move one warp control point (index 0–15) to box fractions (x, y). */

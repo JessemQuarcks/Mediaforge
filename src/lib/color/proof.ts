@@ -10,6 +10,8 @@
  */
 import type { Intent, PrintCondition } from "./condition";
 import type { Vec3 } from "./spaces";
+import type { VisionSim } from "./cvd";
+import { simulate, simulatePixels } from "./cvd";
 import { WHITE, deltaE, labToXyz, parseHex, srgbToXyz, toHex, xyzToLab, xyzToSrgb } from "./spaces";
 
 export interface ProofSettings {
@@ -265,14 +267,26 @@ export interface ProofView {
   gamut: boolean;
   /** The gamut warning's colour, 0–255 each. */
   warning: [number, number, number];
+  /**
+   * View ▸ Color Vision: then show it as this viewer sees it — the print as
+   * they see it, when proofing. The gamut warning is painted after, so it
+   * stays the colour chosen for it.
+   */
+  vision?: VisionSim | null;
 }
 
 /**
  * RGBA pixels (straight alpha, as a canvas hands them over) proofed in
  * place. Transparency is left as it is. Returns how many visible pixels are
- * out of gamut.
+ * out of gamut. Without a table (no print condition needed: only a colour
+ * vision is being simulated) only the vision is applied.
  */
-export const proofPixels = (data: Uint8ClampedArray, table: ProofTable, view: ProofView): number => {
+export const proofPixels = (data: Uint8ClampedArray, table: ProofTable | null, view: ProofView): number => {
+  const vision = view.vision ?? null;
+  if (!table || (!view.proof && !view.gamut)) {
+    if (vision) simulatePixels(data, vision);
+    return 0;
+  }
   const { shown } = table;
   const limit = table.condition.tolerance;
   const c = newCorners();
@@ -303,13 +317,19 @@ export const proofPixels = (data: Uint8ClampedArray, table: ProofTable, view: Pr
         pg = data[i + 1];
         pb = data[i + 2];
       }
+      if (vision) {
+        const seen = simulate(vision, [pr / 255, pg / 255, pb / 255]);
+        pr = Math.round(seen[0] * 255);
+        pg = Math.round(seen[1] * 255);
+        pb = Math.round(seen[2] * 255);
+      }
     }
     if (out) flagged += 1;
     if (out && view.gamut) {
       data[i] = view.warning[0];
       data[i + 1] = view.warning[1];
       data[i + 2] = view.warning[2];
-    } else if (view.proof) {
+    } else if (view.proof || vision) {
       data[i] = pr;
       data[i + 1] = pg;
       data[i + 2] = pb;

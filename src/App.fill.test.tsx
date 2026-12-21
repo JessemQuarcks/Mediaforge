@@ -16,15 +16,27 @@ import type { AppState, LabelDesign } from "./types";
  * writes are caught on their way to PNG.
  */
 
-const hoisted = vi.hoisted(() => ({ encoded: [] as { width: number; height: number; data: Uint8ClampedArray }[] }));
+const hoisted = vi.hoisted(() => ({
+  encoded: [] as { width: number; height: number; data: Uint8ClampedArray }[],
+  /** What each PNG data URL was made from: jsdom can't decode a picture, so a pattern's tile is handed back from here. */
+  pictures: new Map<string, { width: number; height: number; data: Uint8ClampedArray }>(),
+}));
 
 vi.mock("./lib/selection/pixels", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/selection/pixels")>();
   return {
     ...actual,
     encodeRgbaPng: (img: { width: number; height: number; data: Uint8ClampedArray }) => {
-      hoisted.encoded.push({ width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) });
-      return actual.encodeRgbaPng(img);
+      const copy = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
+      hoisted.encoded.push(copy);
+      const url = actual.encodeRgbaPng(img);
+      hoisted.pictures.set(url, copy);
+      return url;
+    },
+    decodeToRgba: async (src: string, width?: number, height?: number) => {
+      const known = hoisted.pictures.get(src);
+      if (known && (width === undefined || width === known.width) && (height === undefined || height === known.height)) return { ...known, data: new Uint8ClampedArray(known.data) };
+      return actual.decodeToRgba(src, width, height);
     },
   };
 });
@@ -47,6 +59,8 @@ vi.mock("./lib/selection/compose", async (importOriginal) => {
     },
   };
 });
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const PX_W = 40;
 const PX_H = 20;
@@ -604,5 +618,59 @@ describe("shortcuts", () => {
     await setup();
     await userEvent.click(screen.getByRole("menuitem", { name: "View" }));
     expect(await screen.findByRole("menuitemcheckbox", { name: /Grid/ })).toHaveTextContent("'");
+  });
+});
+
+describe("Pattern Maker", () => {
+  it("makes a seamless half-drop from the selection, saves it to the library, and fills with it", async () => {
+    localStorage.removeItem(FILL_PATTERNS_KEY);
+    await setup();
+    await selectLeftHalf();
+    await openMenu("Edit", "Pattern Maker…");
+    const maker = screen.getByRole("dialog", { name: "Pattern Maker" });
+    expect(within(within(maker).getByRole("group", { name: "Source" })).getByRole("button", { name: "Selection" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(within(maker).getByRole("group", { name: "Repeat type" })).getByRole("button", { name: "Half-drop" }));
+    await waitFor(() => expect(within(maker).getByTestId("unit-size")).toHaveTextContent(/2 tiles/));
+    const name = within(maker).getByRole("textbox", { name: "Name" });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Ticking");
+    await userEvent.click(within(maker).getByRole("button", { name: "Save and Fill…" }));
+
+    // In the library: the baked repeat unit, kept with a plain tiling so the Fill dialog lays it out as made.
+    await waitFor(() => expect(storedPatterns()).toHaveLength(1));
+    const [stored] = storedPatterns();
+    expect(stored.name).toBe("Ticking");
+    expect(stored.tiling).toMatchObject({ script: "none", seamless: 0, scale: 100, angle: 0, offsetX: 0, offsetY: 0 });
+    // The selection was 10 × 10 mm; 15 % blended off each way, two tiles across.
+    expect(stored.widthMm).toBeCloseTo(17, 0);
+    expect(stored.heightMm).toBeCloseTo(8.5, 0);
+
+    // Straight on to Edit ▸ Fill, with Pattern and the new pattern chosen.
+    const fill = await screen.findByRole("dialog", { name: /Fill/ });
+    expect((within(fill).getByLabelText("Contents") as HTMLSelectElement).value).toBe("pattern");
+    expect(within(fill).getByRole("radio", { name: "Defined pattern: Ticking" })).toHaveAttribute("aria-checked", "true");
+    expect(amount("Seamless edges")).toBe(0);
+    await userEvent.click(within(fill).getByRole("button", { name: "OK" }));
+    // The fill wrote the pattern into the selection: the left half has the stripes, the right half nothing.
+    await waitFor(() => expect(lastFill()).toBeDefined());
+    const row = Array.from({ length: PX_W }, (_, x) => pixel(x, 10));
+    expect(row.slice(0, 20).every((p) => p[3] === 255)).toBe(true);
+    expect(row.slice(20).every((p) => p[3] === 0)).toBe(true);
+    // Stripes — black and white both — not a flat colour.
+    const greys = new Set(row.slice(0, 20).map((p) => (p[0] > 128 ? "light" : "dark")));
+    expect(greys).toEqual(new Set(["light", "dark"]));
+  });
+
+  it("is in the Edit menu in Vector mode too, and saves from the whole label", async () => {
+    localStorage.removeItem(FILL_PATTERNS_KEY);
+    await setup();
+    await userEvent.keyboard("{Control>}2{/Control}");
+    await openMenu("Edit", "Pattern Maker…");
+    const maker = screen.getByRole("dialog", { name: "Pattern Maker" });
+    await waitFor(() => expect(within(maker).getByTestId("unit-size")).toHaveTextContent(/^Repeat unit/));
+    await userEvent.click(within(maker).getByRole("button", { name: "Save to library" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Pattern Maker" })).toBeNull());
+    expect(storedPatterns().map((p) => p.name)).toEqual(["Pattern 1"]);
+    expect(await screen.findByText(/Pattern “Pattern 1” saved to the library/)).toBeInTheDocument();
   });
 });

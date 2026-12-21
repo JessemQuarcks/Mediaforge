@@ -511,6 +511,48 @@ them — good for seeing what won't print, not a contract proof. A loaded ICC pr
 read exactly (its results match Little CMS to rounding) and is the one to trust for a
 particular press or printer. And a proof is only as true as the screen it is seen on.
 
+### Colour vision
+
+Colour often carries the meaning on a label — a red warning, a green "organic", a heat
+scale — and about 1 man in 12 and 1 woman in 200 can't see some of those differences. The
+editor shows the label as they see it, and finds where it matters.
+
+- **View ▸ Color Vision** ▸ *Normal Vision*, *Protanopia* (no red cones), *Deuteranopia*
+  (no green cones) or *Tritanopia* (no blue cones); **Next Color Vision**
+  (Ctrl/⌘ + Alt + Shift + Y) steps through them. It goes through the same proof the
+  canvas uses for printing, so it is exact for type, shapes, pictures and effects, and it
+  combines with **Proof Colors**: you see the *print* as they would see it. The gamut
+  warning stays the colour you chose. The status bar names the viewer, beside the print
+  condition when proofing.
+- **Proof Setup ▸ Colour vision**: which viewer to simulate, and the **severity** — 100 %
+  is the full deficiency; lower is the milder, anomalous form (deuteranomaly and the
+  like), which is far more common.
+- **Colours that carry meaning and look alike**, checked for all three deficiencies at
+  that severity (and, while proofing, with the colours as the press prints them):
+  - *Type on what is behind it*: the type's colour against the flat layers and label
+    background under its middle. Type that keeps a 3:1 contrast is left alone, whatever
+    its hue; type over a picture, gradient, blend mode or mask isn't judged.
+  - *Layers told apart only by colour*: shapes of one kind and about one size, or type of
+    one face and size, in different colours — badges, swatches, a word set in red.
+  - *Colours the data chooses*: the colours a layer can take from **Labels from CSV ▸ Bind
+    a layer to the data** (rules, the fallback, overrides and colour cells). Seen alone on
+    each label, these must be recognisable on their own, so the bar is higher.
+
+  Each finding shows the pair as designed and as the affected viewer sees it, how
+  different they are (CIEDE2000) for everyone and for them, and where they are —
+  **Select** picks those layers. **Use #…** swaps one of the two for the nearest colour
+  that keeps its look for normal vision and separates the pair for all three viewers,
+  mostly by lightness (one undo step; for data colours it changes the rules). **Ignore**
+  remembers, with the design, a pair that something besides colour already tells apart; a
+  word, symbol or pattern is the most robust fix of all. While a colour vision is shown,
+  the status bar says how many pairs look alike.
+
+The simulation is the model of Brettel, Viénot & Mollon (1997), worked out from the cone
+fundamentals rather than copied; its matrices match libDaltonLens's reference to four
+decimals for the red–green deficiencies (and within 0.015 for tritanopia). Milder
+severities mix it with normal vision. Simulations show what is lost, not exactly what any
+one person sees.
+
 **File ▸ Print** hands the labels to the browser as text and shapes, which is what keeps
 them sharp; a browser gives a page no way to carry a profile or CMYK, so its colours are
 sRGB and the printer driver converts them. Where colour matters, export the print sheet
@@ -708,6 +750,32 @@ whichever of the two was used last, **Shift+G** (or a right-click on the slot) t
 - **Define a pattern.** Select an area and choose **Edit ▸ Define Pattern…** (or *Define*
   at the bottom of the Fill dialog): what is visible inside the selection becomes a tile,
   its shape kept as transparency. With nothing selected the whole label is the tile.
+- **Make a seamless pattern.** **Edit ▸ Pattern Maker…** (any still mode, or the
+  selection's right-click menu) makes a repeating tile from the **selection**, the
+  selected **layer** (as it is seen — turned, masked, with its effects — on transparency)
+  or the **whole label**, with a live preview of it repeating, as a fill lays it.
+  - *Repeat*: **Grid**, **Brick** (each row moved along ½, ⅓, ⅔, ¼ or ¾ of a tile),
+    **Half-drop** (each column dropped by the same, like wallpaper) or **Mirror** (across,
+    down or both).
+  - *Spacing*: clear space round the picture, so a motif repeats with room between copies.
+  - *Wrap-around blend* (0–50 %): each edge is blended into what it actually meets *in that
+    repeat* — in a half-drop, the neighbouring column half a tile lower — using the
+    picture's own margin, so the tile comes out that much smaller. **Best seam** (the
+    default) cuts along the path where the two agree most and feathers a few pixels
+    either side, so a flower or a letter comes wholly from one side rather than as a faint
+    double; **Even fade** cross-fades across the whole strip, softest on plain textures.
+    Mirrored edges meet their own reflection and need no blend.
+  - *Even out lighting*: for a photo lit from one side, which would otherwise repeat as
+    light and dark tiles.
+
+  The repeat is baked into the tile — a half-drop of ½ is two tiles across, a mirror both
+  ways two by two — so the saved pattern repeats correctly laid edge to edge anywhere.
+  **Save to library** puts it in the pattern library, chosen for Edit ▸ Fill and the Paint
+  Bucket; **Save and Fill…** goes straight on to Edit ▸ Fill with it. It is kept with a
+  plain saved tiling (no script, no seamless edges), so picking it later lays it out as
+  it was made. The library lives in browser storage, so a made pattern is kept at most
+  768 px along its longer side and as WebP where the browser writes it (about 30 KB for a
+  photo-like tile).
 - **Tiling.** *Script* lays the tile out: Tiled, Brick fill, Cross weave, Symmetry fill
   (tiles mirrored in alternate rows and columns), Random, Spiral. Then:
   - **Scale** and **Angle**;
@@ -1136,6 +1204,7 @@ controls are shown:
 - Right-click for Scale, Rotate, Skew, Distort, Perspective, Warp, Rotate 180° / 90°
   and Flip horizontal / vertical. Warp bends one layer with a 4×4 Bézier mesh or a
   preset (Arc, Arch, Bulge, Flag, Wave, Fish, Rise, Inflate, Squeeze, Twist…).
+  Type layers have the presets in Properties too, with distortion sliders (see *Type*).
 - The options bar shows X / Y, W / H %, angle and skew to type exact values.
 - Enter applies (one undo step), Esc cancels. Edit ▸ Transform ▸ Rotate / Flip apply
   straight away.
@@ -1461,9 +1530,38 @@ show the same controls.
 Styles apply to the whole layer; there is no per-word styling. Settings a layer doesn't
 use aren't saved with it, so layers from before the panel load and draw as they did.
 
-**Type on a path**: with a path showing (drawn with the Pen, or picked in the Paths panel),
-click it with the Type tool and the text runs along it. *Set Type on Path* in the Paths
-panel's right-click menu does the same.
+**Warp** bends a text or serial-number layer and leaves it type. Select the layer and open
+*Properties ▸ Text ▸ Warp* (*Warp…* in the Type tool's options bar, or *Warp Text…* on the
+layer's right-click menu; a serial number has it under *Numbering*).
+
+- **Style**: None, Arc, Arc Lower, Arc Upper, Arch, Bulge, Flag, Wave, Fish, Rise, Inflate,
+  Squeeze, Twist. Choosing one starts it at a bend of 50.
+- **Bend** (−100 … 100) is how far it goes, and which way. **Horizontal distortion** makes
+  one side taller and the other shorter; **Vertical distortion** makes the top or the bottom
+  wider. **Direction** runs the style across the type or down it.
+- Every change is drawn as the slider moves.
+- **The type stays editable.** Change the words, the font, the size or the colour at any
+  time and the warp stays. An Arc is part of a circle and an Arch follows the same curve,
+  so when the words get longer or shorter the warp is made again for the new box — a
+  quarter turn stays a quarter turn — rather than stretched.
+- **It is drawn as type**, not as a picture of type: the layer is shown through a fine
+  mesh, each cell holding the real text, so the letters are sharp at any zoom and print
+  as text. (Shapes, pictures and barcodes are still warped through a filter, and a vector
+  export still embeds a warped layer as a picture of that layer, as before.)
+- Free Transform's Warp mode shows the same warp; drag its mesh there and it becomes a
+  *Custom* warp, which the Warp controls show as such and a style replaces.
+
+**Type on a path**: with a path showing (drawn with the Pen, picked in the Paths panel, or
+the outline of the selected shape layer), click it with the Type tool and the text runs
+along it. The pointer changes to an I-beam on a curve when a click will do that — within
+12 px of the path. *Set Type on Path* in the Paths panel's right-click menu does the same.
+
+- **Round a closed shape** (a circle, a badge) the type stands on the **outside**, is
+  anchored **where you clicked** whatever its alignment, and runs on past the point where
+  the path began, all the way round. *Flip to the other side* puts it inside, in the same
+  place.
+- When the words are longer than the path has room for, the rest is not drawn and
+  Properties says so.
 
 - The layer takes its **own copy** of the path, as Photoshop does; the path you clicked
   stays in the Paths panel unchanged. Select the layer and its path appears there as
@@ -2524,6 +2622,105 @@ ticks and numbers are kept with the document.
 number says, each numbered from *Start at*. *How many* is the open artboard's number. A
 design without artboards prints its run as before.
 
+## Auto layout frames
+
+Arranging a label by hand means moving everything again whenever a text gets longer. An
+**auto layout frame** does it for you: it keeps its layers in a row or a column with a
+set gap and padding, sizes itself to what is in it, and when one layer grows the others
+move along instead of overlapping.
+
+- **Making one**: select layers (or a group) and choose *Layer ▸ Add Auto Layout*
+  (**Ctrl+Alt+G**, also in the canvas and Layers context menus and under *Arrange* in
+  Properties). The frame keeps the arrangement the layers already have: a row if they sit
+  side by side, a column if they are one above another, the gap they are usually apart,
+  the edge or middle they line up on. A shape or picture lying behind the others becomes
+  the frame's **background** — pinned to its four edges, with its margins as the padding —
+  so a badge's box grows with its text. A frame is a group with a layout: it shows in the
+  Layers panel with its own icon, and the same command (or *Remove auto layout*) makes it
+  an ordinary group again, leaving the layers where they are.
+- **The frame's controls** (Properties, with the frame selected): *Direction* (row or
+  column), *Gap*, *Padding* on each side, *Alignment* across the direction, and for width
+  and height *Hug* (as big as the content) or *Fixed*. A hugging frame *grows from* its
+  left, centre or right (top, middle, bottom), so a right-aligned price stays put on the
+  right as it lengthens. A fixed frame can *distribute* its layers at the start, centre,
+  end, or with the *space between* them shared out. Dragging a frame's handles on the
+  canvas resizes it — the layers keep their sizes and are laid out again — instead of
+  scaling them. *Add background* puts a rectangle behind the content.
+- **The order** is the Layers panel's: the top layer is first in the row or column.
+  Drag a layer on the canvas past its neighbours and it takes that place; drop it and it
+  snaps into line. Hidden layers take no room.
+- **Each layer in a frame** (Properties ▸ Arrange, or the Group tab for a nested frame)
+  is *Fixed* (its own size), *Stretch* (takes the room the frame has, along or across the
+  direction) or, for paragraph text, *Hug* (as tall as its words — the default, which is
+  what makes text push its neighbours down). *Pinned* takes a layer out of the flow and
+  holds it to the frame's left, right, both sides or centre (and top, bottom, both or
+  middle) at the distance it has; pinned to both sides it stretches with the frame.
+- **Frames nest**: make a frame of some of a frame's layers, or of a frame and its
+  neighbours — a row of a badge and a weight inside a column of title and text. The inner
+  frame is laid out first and takes its place in the outer one.
+- **Everywhere text changes**: typing, find and replace, scripts and actions, linked
+  layers — and a **CSV print run**, where every record is laid out for its own words.
+
+Good to know: a frame draws nothing itself (its background is an ordinary layer), so it
+prints and exports exactly as the layers do. Point text, type on a path, serial-number
+layers, turned or warped layers and ordinary groups inside a frame keep their own size —
+they are placed, not stretched. Scaling several selected layers of a frame together
+scales the layers but not the gap and padding. Nudging a flow layer with the arrow keys
+does nothing lasting (the frame puts it back): reorder it, or pin it. A pinned layer is
+not counted when the frame hugs its content.
+
+## Color Palette: schemes from a colour, colours from a photo
+
+**Edit ▸ Color Palette…** makes a set of colours that go together, and puts them in the
+asset library as swatches. It also opens from the Assets panel (**Make a palette…**) and,
+on the picture side, from a picture layer's right-click menu (**Extract Palette…**).
+
+**From a colour.** Start from a base colour — the selected layer's, or the foreground
+colour — and choose a rule. Each gives five colours, the base first:
+
+| Rule | What it gives |
+| --- | --- |
+| Complementary | the base, a shade and a tint of it, the colour opposite, a tint of that |
+| Analogous | the base and its neighbours either side, *Spread* degrees apart |
+| Triadic | three hues a third of the way round, and a tint and a shade of the base |
+| Split complementary | the base and the two hues either side of its opposite (*Spread*) |
+| Square | four hues a quarter of the way round, and a tint of the base |
+| Monochromatic | one hue, from dark to light |
+
+- **The wheel**: drag the big marker (the base) to turn the whole scheme and make it more
+  or less colourful; drag any other marker to nudge just that colour — the nudge stays as
+  the base moves. Focus a marker and the arrow keys do the same (left/right turn it, up/down
+  move it out or in; Shift for bigger steps). **Lightness** and a hex field change the
+  selected colour; *Put every colour back on the rule* undoes the nudges.
+- **Which wheel**: *Painter's (red–yellow–blue)*, the default, where red faces green and
+  blue faces orange, as on most design tools; or *Light (red–green–blue)*, where red faces
+  cyan and blue faces yellow.
+- Colours are worked in OKLCH, so turned hues keep the base's lightness (a yellow is not
+  suddenly brighter than the blue it came from) and every colour is one the screen can
+  show.
+
+**From an image.** Pull the main colours out of the selected layer, the selection, the
+whole label, or a photo from your computer (**Open a picture…**).
+
+- You get the biggest colour first, then the biggest one that is clearly a *different*
+  colour, and so on. Lighter and darker shades of one area (the lit and shaded side of a
+  wall, the grain of a table) count as one colour, so a small lid or label gets a place
+  before a third shade of the background does. Spare places go to shades only once every
+  distinct colour has one. Each colour is one the picture really has, never a blend of two
+  areas, with its share of the picture.
+- **Colours** sets how many (2–10). **Favour vivid colours** weights pixels by how colourful
+  they are, so a small bright accent can beat a large dull background.
+- Each colour's dot shows where it was found. Select a swatch and click the picture to take
+  the colour there instead, or type a hex value. **Make a scheme from this colour** takes an
+  extracted colour to the other side as the base.
+
+**Into the library.** Give the palette a name and choose where it goes: **A new
+collection** (named after the palette), or a collection you already have — a brand kit.
+Colours the collection already has a swatch of are not added twice, and the swatches are
+named after the palette ("Sea glass 1", "Sea glass 2"…). The Assets panel then opens on
+that collection, and the swatches work like any other: drag one onto a layer, or
+double-click to colour the selection.
+
 ## Focus Stack
 
 **File ▸ Focus Stack…** makes one picture that is sharp throughout out of several frames
@@ -2567,6 +2764,95 @@ nowhere (their masks are black, and they can be deleted). One undo takes it all 
 Frames are read at up to 4000 px a side (less for many frames, to keep within what a
 browser tab should hold) and the masks at up to 2048 px. It runs in the background and can
 be cancelled.
+
+## Style Transfer
+
+**Filter ▸ Style Transfer…** (Pixel and Retouch workspaces) restyles a layer after a
+reference image — a painting, a texture, a brand look — or one of nine built-in styles.
+
+- **Style**: Oil paint, Watercolour, Ink sketch, Pop poster, Vintage print, Pastel chalk,
+  Two-ink print, Kraft paper and Linen canvas are painted by the editor itself (no bundled
+  artworks, nothing to download), or **Use your own image…**. A reference's *look* is
+  taken, not what it shows; it is shrunk to 512 px and kept inside the filter.
+- **Strength** (0–100 %, 60 to start) dials how far the layer is pushed; at 0 it is
+  untouched. **Preserve colours** keeps the layer's own colours, so only lightness,
+  brushwork and surface change (Linen canvas starts that way).
+- **Shape the look**: *Simplify* gathers fine detail into still, brush-like areas;
+  *Texture* is how much of the style's surface — brush marks, grain, weave — is laid on;
+  *Mark size* (25–400 %) is the size of the style's marks relative to the layer.
+- **Limit to**: the whole layer, the pixel selection (the default when there is one), or
+  the layer's mask — to restyle just part of a label.
+- **Apply as** (on a picture or pixel layer): a **smart filter** — the layer becomes a
+  smart object, and the filter can be re-opened with a double-click, masked, hidden,
+  re-ordered or removed — or straight into the **layer's pixels**. On a smart object it is
+  always a smart filter; type and shapes are offered conversion first, as for any filter.
+
+**Two ways it is drawn**
+
+| | What it does | Needs |
+|---|---|---|
+| Built-in engine | Matches the style's colours (the optimal-transport map between the two colour distributions), palette, local contrast and surface, and simplifies detail with an edge-keeping filter. A *look* match: it does not re-draw the picture in the style's strokes. | Nothing: it runs in the browser, and is what the preview shows at once |
+| **Render with AI** | The AI server's model re-draws the picture in the style | The local AI server and a style model (Edit ▸ AI models…) |
+
+The AI model is the one the **profile** names for this computer, as for the other AI tools:
+
+| Profile | Model | Notes |
+|---|---|---|
+| Lite | Neural style (VGG-19), 512 px | Runs without a graphics card: a minute or two per picture on a laptop CPU, about 1 GB of memory |
+| Standard | Neural style HD, 1024 px | For a graphics card (4 GB); the same 575 MB download |
+| Quality | SDXL + IP-Adapter (style) | Re-imagines the picture; needs 14 GB of graphics memory (7 GB with offloading). Fine detail such as small type is redrawn and can change |
+
+With no server, or no model that fits, the built-in engine is what you get — the tool
+always works. *Automatic* picks the highest of these that runs well here.
+
+An AI rendering is **kept inside the filter**, so the filter is drawn without the server
+from then on, survives a reload, and exports like anything else. Strength then *fades*
+it; pushing past the strength it was made at, or changing the style, Mark size or the
+layer's contents, needs **Render again** — until then the built-in engine draws the look,
+and the dialog says so. The rendering is made at up to 1536 px and laid over the layer
+with the layer's own fine detail put back, so edges stay sharp at print size.
+
+## Sky Replacement
+
+**Edit ▸ Sky Replacement…**, with one picture or pixel layer selected, finds the sky in
+a product or outdoor shot, masks it, and puts a new sky behind it — the horizons lined up
+and the foreground's colour and light matched so it doesn't look pasted in.
+
+- **Finding the sky**: with the AI server running, its *Select by description* model finds
+  it (the same one Select ▸ Sky uses). Without one, the built-in finder does: it places the
+  sky border column by column, learns the sky's and the land's colours, keeps only sky
+  that reaches the top of the photo (and patches seen through branches above the
+  horizon), and then decides the edge at full size from the colours just either side of
+  it — so no rim of the old sky is left round trees and rooftops. The dialog says which
+  one found it. If no sky is found, **Replace sky** still sets everything up, to paint the
+  sky in by hand.
+- **Sky**: eight built-in skies (Clear blue, Fair clouds, Golden hour, Sunset, Twilight,
+  Overcast, Stormy, Starry night), painted by the editor at the resolution the label
+  prints at — *New clouds* draws another variation — or **Use your own picture…**. A
+  picture of your own that has land in it is lined up by its own horizon; one that is all
+  sky is taken as such.
+- **Edge**: *Shift edge* takes in more sky (right) or keeps more of the photo (left);
+  *Fade edge* softens the transition.
+- **Sky fit**: the horizons meet by themselves; *Horizon* moves the new one up or down,
+  *Scale* enlarges the sky, *Position* slides it, *Flip the sky* mirrors it.
+- **Match lighting** (0–100 %, 50 to start): how far the foreground's colour and
+  brightness move toward the new sky's. The change is measured from the old and new
+  skies' average colours, in linear light.
+- **Mask** view shows the sky in a red wash, to judge the edge before applying.
+
+Nothing is baked in. The result is ordinary layers, in one undo step:
+
+| Layer | What it is | To tweak it |
+|---|---|---|
+| Foreground lighting | Exposure, clipped to the photo | its Exposure slider, opacity |
+| Foreground colour | Photo Filter, clipped to the photo | its colour, density, opacity |
+| *the photo* | untouched pixels, with a new **layer mask** (white = photo, black = sky) | paint the mask, Select and Mask, disable it |
+| Sky – *name* | a picture layer behind the photo, cropped to its box | move, scale, crop or replace it |
+
+The mask lives on the photo, so it stays registered to the photo's pixels whatever is done
+to the sky. After applying, the photo stays selected with its mask targeted, ready to
+paint. If the photo already had a mask, *Keep the layer's own mask too* combines the two
+instead of replacing it.
 
 ## Merge to Panorama
 
@@ -2732,6 +3018,12 @@ figure shows its change since the check before.
 ## Architecture
 
 ```
+src/lib/autoLayout/  auto layout frames (pure TypeScript, unit tested)
+  model.ts             what a frame and a frame child hold; what a saved file may hold
+  engine.ts            reflowFrames(prev, next): reads what an edit meant, lays every frame out
+  commands.ts          make a frame from an arrangement, remove, pin, background
+  measure.ts           type measured in the browser (point size, paragraph height at a width)
+src/lib/settle.ts    what every edit ends with: point text refitted, frames laid out
 src/lib/selection/   pixel selection engine (pure TypeScript, unit tested)
   mask.ts              selection type, combine/invert, grid ↔ mm
   shapes.ts            anti-aliased polygon / ellipse / brush-stroke rasteriser
@@ -2795,6 +3087,10 @@ src/lib/channels/    the Channels panel
   paint.ts             an alpha channel as a paint target; writing a stroke into the targeted channels
   useChannels.ts       the view per document; saving, loading, duplicating and deleting alpha channels
 src/lib/textLayout.ts   type: the CSS a typography becomes, paragraphs, point text, type on a path
+src/lib/color/oklch.ts  OKLCH conversions and bringing colours into gamut
+src/lib/color/palette.ts colour schemes on the painter's or the light wheel, nudged swatches
+src/lib/color/extract.ts the distinct main colours of a picture
+src/lib/warpText.ts     warp for type: preset settings kept true to the box, and the mesh that draws type warped
 src/lib/typography.ts   reading a typography back (clamped; optional settings kept only when on)
 src/lib/retouch/     the Clone Stamp, Spot Healing Brush, Dodge, Burn and Sponge
   settings.ts          their options and how stored ones are read back (pure)

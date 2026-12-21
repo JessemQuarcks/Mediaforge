@@ -7,6 +7,8 @@
 import type { DataBinding, LabelDesign, LabelElement, PrintData, PrintSettings, TextElement } from "../types";
 import { tr } from "../i18n";
 import { MAX_BINDINGS, MAX_BINDING_IMAGES, MAX_RULES, applyRecord, bindableProperties } from "./dataRules";
+import { reflowFrames } from "./autoLayout/engine";
+import { domMeasurer } from "./autoLayout/measure";
 
 /** Columns a run can keep — each needs a layer to show it, so more is never useful. */
 export const MAX_DATA_COLUMNS = 40;
@@ -64,7 +66,9 @@ export const rowDesign = (
   index: number
 ): LabelDesign => {
   const row = data.rows[index] ?? [];
-  return applyRecord(applyRow(design, data.mapping, row), row, data.bindings, data.overrides?.[index]);
+  const filled = applyRecord(applyRow(design, data.mapping, row), row, data.bindings, data.overrides?.[index]);
+  // Auto layout frames make room for this record's words (and close up round what it hides).
+  return filled === design ? design : reflowFrames(design, filled, domMeasurer);
 };
 
 export interface DataTable {

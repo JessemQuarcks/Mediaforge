@@ -353,6 +353,9 @@ describe("colour preferences", () => {
       blackPoint: false,
       paper: true,
       warningColor: "#ff00aa",
+      // A save from before View ▸ Color Vision: normal vision, full severity.
+      vision: "normal",
+      visionSeverity: 100,
     });
   });
 });

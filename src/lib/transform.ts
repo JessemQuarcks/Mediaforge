@@ -187,10 +187,11 @@ export const warpPoint = (grid: number[], u: number, v: number): Pt => {
 };
 
 export const isFlatGrid = (grid: number[] | undefined) =>
-  !grid || grid.length !== 32 || grid.every((v, i) => Math.abs(v - FLAT_GRID[i]) < 1e-6);
+  // Grids are kept to five decimals, so a flat one can be that far off a third.
+  !grid || grid.length !== 32 || grid.every((v, i) => Math.abs(v - FLAT_GRID[i]) < 1e-5);
 
 /** The warped outline, in box fractions, clockwise from the top-left. */
-export const warpOutline = (grid: number[], steps = 12): Pt[] => {
+export const warpOutline = (grid: number[], steps = 24): Pt[] => {
   const out: Pt[] = [];
   for (let i = 0; i < steps; i += 1) out.push(warpPoint(grid, i / steps, 0));
   for (let i = 0; i < steps; i += 1) out.push(warpPoint(grid, 1, i / steps));
@@ -204,10 +205,22 @@ export const warpOutline = (grid: number[], steps = 12): Pt[] => {
  * b in -1…1. The control grid is then solved so the patch passes exactly
  * through these at the 16 sample points.
  */
-const WARP_FIELDS: Record<Exclude<WarpStyle, "custom">, (u: number, v: number, b: number) => Pt> = {
-  arc: (u, v, b) => {
-    const s = 2 * u - 1;
-    return { x: u + b * 0.18 * s * (1 - 2 * v) * 0.5, y: v - b * 0.35 * (1 - s * s) };
+const WARP_FIELDS: Record<Exclude<WarpStyle, "custom">, (u: number, v: number, b: number, aspect: number) => Pt> = {
+  // Part of a ring: at full bend, half of one. The middle line keeps its
+  // length, so the letters keep their width; the outer edge fans out.
+  arc: (u, v, b, aspect) => {
+    if (Math.abs(b) < 1e-4) return { x: u, y: v };
+    const a = Math.max(aspect, 0.05);
+    // Worked out arching up; arching down is the same upside down.
+    const vv = b > 0 ? v : 1 - v;
+    // Never so tight that the inner edge passes the ring's centre.
+    const theta = Math.min(Math.abs(b) * Math.PI, a / 0.55);
+    const mid = a / theta;
+    const phi = (u - 0.5) * theta;
+    const r = mid + (0.5 - vv);
+    const sag = mid * (1 - Math.cos(theta / 2));
+    const y = 0.5 + (mid - r * Math.cos(phi)) - sag / 2;
+    return { x: 0.5 + (r * Math.sin(phi)) / a, y: b > 0 ? y : 1 - y };
   },
   arcLower: (u, v, b) => {
     const s = 2 * u - 1;
@@ -217,18 +230,25 @@ const WARP_FIELDS: Record<Exclude<WarpStyle, "custom">, (u: number, v: number, b
     const s = 2 * u - 1;
     return { x: u, y: v - b * 0.35 * (1 - s * s) * (1 - v) };
   },
-  arch: (u, v, b) => {
-    const s = 2 * u - 1;
-    return { x: u, y: v - b * 0.35 * (1 - s * s) };
+  // The same curve as an arc of the same bend, with everything on it left upright.
+  arch: (u, v, b, aspect) => {
+    if (Math.abs(b) < 1e-4) return { x: u, y: v };
+    const a = Math.max(aspect, 0.05);
+    const theta = Math.abs(b) * Math.PI;
+    const mid = a / theta;
+    const sag = mid * (1 - Math.cos(theta / 2));
+    // The middle rises half the arc's height and the ends drop the other half.
+    const lift = mid * (Math.cos((u - 0.5) * theta) - Math.cos(theta / 2)) - sag / 2;
+    return { x: u, y: v - Math.sign(b) * lift };
   },
   bulge: (u, v, b) => {
     const s = 2 * u - 1;
-    return { x: u, y: v + b * 0.3 * (1 - s * s) * (2 * v - 1) };
+    return { x: u, y: v + b * 0.5 * (1 - s * s) * (2 * v - 1) };
   },
-  flag: (u, v, b) => ({ x: u, y: v + b * 0.15 * Math.sin(2 * Math.PI * u) }),
-  wave: (u, v, b) => ({ x: u, y: v + b * 0.15 * Math.sin(2 * Math.PI * u) * (1 - v) + b * 0.15 * Math.sin(2 * Math.PI * u + Math.PI) * v }),
+  flag: (u, v, b) => ({ x: u, y: v + b * 0.6 * Math.sin(2 * Math.PI * u) }),
+  wave: (u, v, b) => ({ x: u, y: v + b * 0.4 * Math.sin(2 * Math.PI * u) * (1 - v) + b * 0.4 * Math.sin(2 * Math.PI * u + Math.PI) * v }),
   fish: (u, v, b) => ({ x: u, y: v + b * 0.3 * (2 * v - 1) * Math.sin(Math.PI * u) * (1 - u) * 1.5 }),
-  rise: (u, v, b) => ({ x: u, y: v - b * 0.25 * Math.sin(((2 * u - 1) * Math.PI) / 2) }),
+  rise: (u, v, b) => ({ x: u, y: v - b * 0.7 * Math.sin(((2 * u - 1) * Math.PI) / 2) }),
   inflate: (u, v, b) => {
     const s = 2 * u - 1;
     const t = 2 * v - 1;
@@ -284,14 +304,52 @@ const BERNSTEIN_INV: number[][] = (() => {
   return a.map((row) => row.slice(4));
 })();
 
+/** How a preset is applied, beyond its bend. */
+export interface WarpOptions {
+  /** Horizontal distortion, -100…100. */
+  horizontal?: number;
+  /** Vertical distortion, -100…100. */
+  vertical?: number;
+  /** Apply the style down the box instead of across it. */
+  axis?: "vertical";
+  /** The box's width ÷ height. Only an arc and an arch need it; 4 where it isn't known. */
+  aspect?: number;
+}
+
+/** The presets whose shape depends on the box's proportions (see Warp.aspect). */
+export const warpUsesAspect = (style: WarpStyle): boolean => style === "arc" || style === "arch";
+
+/** How much of the box a full distortion takes off one side and adds to the other. */
+const DISTORT = 0.75;
+
+const unit = (percent: number | undefined) => Math.max(-1, Math.min(1, (percent ?? 0) / 100));
+
 /** The control grid for a preset style at `bend` (-100…100). */
-export const presetGrid = (style: WarpStyle, bend: number): number[] => {
+export const presetGrid = (style: WarpStyle, bend: number, options: WarpOptions = {}): number[] => {
   if (style === "custom") return FLAT_GRID.slice();
-  const b = Math.max(-1, Math.min(1, bend / 100));
-  const field = WARP_FIELDS[style];
+  const b = unit(bend);
+  const h = unit(options.horizontal);
+  const w = unit(options.vertical);
+  const aspect = options.aspect && options.aspect > 0 ? options.aspect : 4;
+  const base = WARP_FIELDS[style];
+  const bent =
+    options.axis === "vertical"
+      ? (u: number, v: number) => {
+          const p = base(v, u, b, 1 / aspect);
+          return { x: p.y, y: p.x };
+        }
+      : (u: number, v: number) => base(u, v, b, aspect);
+  // Distortion scales the bent shape about the box's middle: more on one side, less on the other.
+  const field = (u: number, v: number): Pt => {
+    const p = bent(u, v);
+    return {
+      x: 0.5 + (p.x - 0.5) * (1 + DISTORT * w * (2 * v - 1)),
+      y: 0.5 + (p.y - 0.5) * (1 + DISTORT * h * (2 * u - 1)),
+    };
+  };
   const t = [0, 1 / 3, 2 / 3, 1];
   // Samples S[j][i] at (t_i, t_j); control points P = B⁻¹ · S · B⁻ᵀ.
-  const S = t.map((v) => t.map((u) => field(u, v, b)));
+  const S = t.map((v) => t.map((u) => field(u, v)));
   const out: number[] = new Array(32).fill(0);
   for (let j = 0; j < 4; j += 1) {
     for (let i = 0; i < 4; i += 1) {

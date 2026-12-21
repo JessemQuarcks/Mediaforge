@@ -69,6 +69,7 @@ export type IconName =
   | "undo"
   | "redo"
   | "warning"
+  | "frame"
   | "folder"
   | "folderOpen"
   | "folderPlus"
@@ -151,6 +152,7 @@ export type IconName =
   | "textRight"
   | "textJustify"
   | "typeOnPath"
+  | "warpText"
   | "fillPath"
   | "strokePath"
   | "pathToSelection"
@@ -274,6 +276,8 @@ const PATHS: Record<IconName, ReactNode> = {
   undo: <path d="M5 3L2 6l3 3 M2 6h7.5a4 4 0 010 8H6" />,
   redo: <path d="M11 3l3 3-3 3 M14 6H6.5a4 4 0 000 8H10" />,
   warning: <path d="M8 2l6.5 11.5h-13z M8 6.5v3 M8 11.6v.1" />,
+  /** An auto layout frame: a box with a row of things in it. */
+  frame: <path d="M2 3.5h12v9H2z M4.5 6v4 M8 6v4 M11.5 6v4" />,
   folder: <path d="M1.5 4.5a1 1 0 011-1h3.2l1.4 1.5h6.4a1 1 0 011 1v6.5a1 1 0 01-1 1h-11a1 1 0 01-1-1z" />,
   folderOpen: (
     <path d="M1.5 12V4.5a1 1 0 011-1h3.2l1.4 1.5H12a1 1 0 011 1v1 M1.5 12l2-5h11l-2 5.5h-10a1 1 0 01-1-.5z" />
@@ -578,6 +582,8 @@ const PATHS: Record<IconName, ReactNode> = {
   textCenter: <path d="M2.5 3.5h11 M4.5 6.5h7 M2.5 9.5h11 M5 12.5h6" />,
   textRight: <path d="M2.5 3.5h11 M6.5 6.5h7 M2.5 9.5h11 M7.5 12.5h6" />,
   textJustify: <path d="M2.5 3.5h11 M2.5 6.5h11 M2.5 9.5h11 M2.5 12.5h11" />,
+  /** Warp: a letter under an arch. */
+  warpText: <path d="M2 6.5c2-3.4 10-3.4 12 0 M5.4 9h5.2 M8 9v4.5" />,
   typeOnPath: <path d="M1.5 12.5c2-6 4.5-8 6.5-8s4.5 2 6.5 8 M6.6 8.2h2.8 M8 8.2v3.6" />,
   history: (
     <>

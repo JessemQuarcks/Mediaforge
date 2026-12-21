@@ -3,6 +3,8 @@ import { COMPOSING, EDIT_MODES, LAYOUT, MODE_LABELS, MOTION_ONLY, PAINTING, PIXE
 import { canTrace } from "./trace/apply";
 import type { FillContents } from "./fill/settings";
 import type { ImageFit, LabelDesign, LabelElement, LayerColorTag } from "../types";
+import type { Vision } from "./color/cvd";
+import { VISIONS, VISION_MENU_LABELS } from "./color/cvd";
 import { COLOR_TAGS } from "./layerPanel";
 import type { MenuDef, MenuEntry } from "../components/Menu";
 import type { Alignment, Distribution } from "./align";
@@ -97,6 +99,10 @@ export interface MenuCommands {
   compareWithoutSelected: () => void;
   /** View ▸ Gamut Warning: what won't print is marked. */
   toggleGamutWarning: () => void;
+  /** View ▸ Color Vision ▸ …: the canvas shows the design as this viewer sees it (normal vision turns it off). */
+  colorVision: (vision: Vision) => void;
+  /** View ▸ Color Vision ▸ Next: normal → protanopia → deuteranopia → tritanopia → normal. */
+  nextColorVision: () => void;
   /** View ▸ Proof Setup…: the print condition, and the design's colours that won't print. */
   proofSetup: () => void;
   /** View ▸ Separations preview…: the label plate by plate, process and spot inks. */
@@ -118,6 +124,8 @@ export interface MenuCommands {
   panorama: () => void;
   /** File ▸ Focus Stack… (and Edit ▸ Auto-Blend Layers…, on the selected pictures). */
   focusStack: () => void;
+  /** Edit ▸ Sky Replacement…, on the selected picture or pixel layer. */
+  skyReplacement: () => void;
 
   undo: () => void;
   redo: () => void;
@@ -156,6 +164,9 @@ export interface MenuCommands {
   toggleClip: () => void;
   group: () => void;
   ungroup: () => void;
+  /** Turn the selection into an auto layout frame, or a frame back into a group. */
+  addAutoLayout: () => void;
+  removeAutoLayout: () => void;
   setShapeKind: (kind: ShapeKind) => void;
   arrange: (to: "front" | "back") => void;
   reorder: (direction: 1 | -1) => void;
@@ -305,6 +316,10 @@ export interface MenuCommands {
   quickFill: (contents: "foreground" | "background") => void;
   /** Edit ▸ Define Pattern…: the selection's pixels as a pattern tile. */
   definePattern: () => void;
+  /** Edit ▸ Pattern Maker…: a seamless repeating tile from the selection, a layer or the label, saved to the pattern library. */
+  patternMaker: () => void;
+  /** Edit ▸ Color Palette…: colours that go together, from one colour by a wheel rule ("harmony") or out of a picture ("image"), into the asset library. */
+  colorPalette: (tab?: "harmony" | "image") => void;
 
   // Generative AI.
   generativeFill: () => void;
@@ -405,6 +420,8 @@ export interface MenuContext {
   learningAids?: boolean;
   /** The selected group, if the primary selection is a group. */
   groupSelected: boolean;
+  /** The selected group is an auto layout frame. */
+  frameSelected?: boolean;
   designs: LabelDesign[];
   activeDesign: LabelDesign;
   openIds: string[];
@@ -998,6 +1015,11 @@ export const filterItems = (ctx: MenuContext): MenuEntry[] => {
       onSelect: () => cmd.filter("vanishingPoint"),
       disabled: none,
     },
+    {
+      label: tr("menus.styleTransfer"),
+      onSelect: () => cmd.filter("styleTransfer"),
+      disabled: none,
+    },
     sep,
     // Photoshop's folders in its order: the Filter Gallery's six among Blur and Noise, and Other last.
     // Distort is one folder: its own nine filters, then the Filter Gallery's.
@@ -1355,6 +1377,12 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         sep,
         { label: tr("menus.autoAlignLayers"), onSelect: cmd.panorama, disabled: (ctx.photoLayers ?? 0) < 2, modes: STILL },
         { label: tr("menus.autoBlendLayers"), onSelect: cmd.focusStack, disabled: (ctx.photoLayers ?? 0) < 2, modes: STILL },
+        {
+          label: tr("menus.skyReplacement"),
+          onSelect: cmd.skyReplacement,
+          disabled: ctx.selectedCount !== 1 || !(ctx.selected?.type === "image" || ctx.selected?.type === "raster") || !ctx.selected.src,
+          modes: STILL,
+        },
         { label: tr("menus.findAndReplace"), shortcut: sc("edit.findReplace"), onSelect: cmd.findReplace, modes: LAYOUT },
         { label: tr("menus.checkSpelling"), shortcut: sc("edit.spelling"), onSelect: cmd.checkSpelling, modes: LAYOUT },
         sep,
@@ -1386,6 +1414,8 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("menus.fillWithBackgroundColour"), shortcut: sc("edit.fillBackground"), onSelect: () => cmd.quickFill("background"), modes: PAINTING },
         { label: tr("menus.contentAwareFill"), onSelect: () => cmd.fill("content-aware"), disabled: !ctx.hasPixelSelection, modes: PAINTING },
         { label: tr("menus.definePattern"), onSelect: cmd.definePattern, modes: PIXEL_ONLY },
+        { label: tr("menus.patternMaker"), onSelect: cmd.patternMaker, modes: STILL },
+        { label: tr("menus.colorPalette"), onSelect: () => cmd.colorPalette() },
         sep,
         { kind: "heading", label: tr("menus.generativeAi") },
         {
@@ -1452,6 +1482,9 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { kind: "submenu", label: tr("common.combineShapes"), items: combineShapeItems(ctx), disabled: (ctx.shapeOps?.combinable ?? 0) < 2 && !ctx.shapeOps?.mergeable, modes: LAYOUT },
         { label: tr("menus.groupLayers"), shortcut: sc("layer.group"), onSelect: cmd.group, disabled: nothing },
         { label: tr("common.ungroup"), shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup, disabled: !ctx.groupSelected },
+        ctx.frameSelected
+          ? { label: tr("menus.removeAutoLayout"), shortcut: sc("layer.autoLayout"), onSelect: cmd.removeAutoLayout }
+          : { label: tr("menus.addAutoLayout"), shortcut: sc("layer.autoLayout"), onSelect: cmd.addAutoLayout, disabled: nothing },
         sep,
         { kind: "submenu", label: tr("menus.smartObjects"), items: smartObjectItems(ctx) },
         { kind: "submenu", label: tr("menus.linkedLayers"), items: linkedItems(ctx) },
@@ -1522,6 +1555,15 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: tr("menus.proofSetup"), onSelect: cmd.proofSetup },
         { label: tr("menus.proofColors"), shortcut: sc("view.proofColors"), checked: ws.color.proof, onSelect: cmd.toggleProof },
         { label: tr("menus.gamutWarning"), shortcut: sc("view.gamutWarning"), checked: ws.color.gamutWarning, onSelect: cmd.toggleGamutWarning },
+        {
+          kind: "submenu",
+          label: tr("menus.colorVision"),
+          items: [
+            ...VISIONS.map((vision): MenuEntry => ({ label: VISION_MENU_LABELS[vision], checked: ws.color.vision === vision, onSelect: () => cmd.colorVision(vision) })),
+            sep,
+            { label: tr("menus.nextColorVision"), shortcut: sc("view.colorVision"), onSelect: cmd.nextColorVision },
+          ],
+        },
         { label: tr("menus.separationsPreview"), onSelect: cmd.separationsPreview },
         sep,
         { label: tr("common.grid"), shortcut: sc("view.grid"), checked: ctx.showGrid, onSelect: cmd.toggleGrid },
@@ -1640,12 +1682,14 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
         { label: tr("menus.editText"), onSelect: () => cmd.properties("text") },
         { label: tr("menus.character"), onSelect: () => cmd.properties("character") },
         { label: tr("menus.paragraph"), onSelect: () => cmd.properties("paragraph") },
+        ...(selected.textPath ? [] : [{ label: tr("menus.warpText"), onSelect: () => cmd.properties("text") }]),
         sep
       );
     } else if (selected.type === "number") {
       typeItems.push(
         { label: tr("menus.numbering"), onSelect: () => cmd.properties("numbering") },
         { label: tr("menus.character"), onSelect: () => cmd.properties("character") },
+        { label: tr("menus.warpText"), onSelect: () => cmd.properties("numbering") },
         sep
       );
     } else if (selected.type === "shape") {
@@ -1732,13 +1776,19 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
         ]
       : []),
     ...(!multi && !groupSelected && (selected?.type === "raster" || selected?.type === "image")
-      ? [{ label: tr("contentAwareScale.menuLabel"), shortcut: sc("edit.contentAwareScale"), onSelect: cmd.contentAwareScale, modes: PAINTING }]
+      ? [
+          { label: tr("contentAwareScale.menuLabel"), shortcut: sc("edit.contentAwareScale"), onSelect: cmd.contentAwareScale, modes: PAINTING },
+          { label: tr("menus.extractPalette"), onSelect: () => cmd.colorPalette("image") },
+        ]
       : []),
     sep,
     ...((ctx.shapeOps?.combinable ?? 0) >= 2 || ctx.shapeOps?.mergeable ? [{ kind: "submenu" as const, label: tr("common.combineShapes"), items: combineShapeItems(ctx), modes: LAYOUT }] : []),
     ...(ctx.shapeOps?.shapes ? [{ label: tr("menus.loadAsSelection"), onSelect: cmd.selectionFromShapes }] : []),
     { label: tr("menus.groupLayers"), shortcut: sc("layer.group"), onSelect: cmd.group },
     ...(groupSelected ? [{ label: tr("common.ungroup"), shortcut: sc("layer.ungroup"), onSelect: cmd.ungroup }] : []),
+    ctx.frameSelected
+      ? { label: tr("menus.removeAutoLayout"), shortcut: sc("layer.autoLayout"), onSelect: cmd.removeAutoLayout }
+      : { label: tr("menus.addAutoLayout"), shortcut: sc("layer.autoLayout"), onSelect: cmd.addAutoLayout },
     ...(selected?.type === "smart" && !multi ? [] : [{ label: tr("common.convertToSmartObject"), onSelect: cmd.convertToSmartObject }]),
     { kind: "submenu" as const, label: tr("menus.linkedLayers"), items: linkedItems(ctx) },
     sep,
@@ -1793,6 +1843,7 @@ export const buildCanvasMenu = (ctx: MenuContext): MenuEntry[] => {
         { label: tr("common.fill2"), onSelect: () => cmd.fill() },
         { label: tr("menus.contentAwareFill"), onSelect: () => cmd.fill("content-aware") },
         { label: tr("menus.definePattern"), onSelect: cmd.definePattern },
+        { label: tr("menus.patternMaker"), onSelect: cmd.patternMaker },
         { label: tr("menus.generativeFill"), onSelect: cmd.generativeFill, disabled: !ctx.aiCan("inpaint") && !ctx.aiCan("remove") },
         { label: tr("common.remove"), onSelect: cmd.generativeRemove, disabled: !ctx.aiCan("remove") && !ctx.aiCan("inpaint") },
         sep,

@@ -87,6 +87,9 @@ const decodeImage = async (src: string): Promise<Pixels | null> => {
   return null;
 };
 
+/** A picture kept in a filter's settings (a data: URL) as pixels, or null where it can't be decoded. Works in the filter worker. */
+export const decodeDataImage = (src: string): Promise<Pixels | null> => decodeImage(src);
+
 /** Decode the pictures these settings paste, so that `vanishingPoint` can draw them. */
 export const prepareVanishingPoint = async (s: Pick<VanishingPointSettings, "ops" | "images">): Promise<void> => {
   const used = new Set(s.ops.flatMap((o) => (o.type === "paste" ? [o.image] : [])));

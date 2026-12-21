@@ -951,7 +951,7 @@ const LayerList = ({
                         </span>
                       </button>
                       <span aria-hidden="true" className="mr-2 flex shrink-0 items-center text-[var(--text-faint)]">
-                        <Icon name={g.collapsed ? "folder" : "folderOpen"} size={thumb >= 38 ? 18 : 15} />
+                        <Icon name={g.layout ? "frame" : g.collapsed ? "folder" : "folderOpen"} size={thumb >= 38 ? 18 : 15} />
                       </span>
                       <div className="flex min-w-0 flex-1 items-center py-1.5">
                         {renaming === g.id ? (

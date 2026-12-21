@@ -29,6 +29,7 @@ import { cameraRaw } from "./cameraRawRender";
 import { filterGallery } from "./filterGalleryRender";
 import { liquify } from "./liquifyEngine";
 import { prepareVanishingPoint, vanishingPoint } from "./vanishingPointRender";
+import { prepareStyleTransfer, styleTransfer } from "../stylize/render";
 import { puppetWarp } from "./puppetWarpEngine";
 import { perspectiveWarp } from "./perspectiveWarpRender";
 import type { StackEntry } from "./index";
@@ -95,6 +96,9 @@ export const applyFilter = (img: Pixels, s: FilterSettings, pxScale = 1, ctx: Fi
       return liquify(img, s, ctx.pad ?? 0);
     case "vanishingPoint":
       return vanishingPoint(img, s, pxScale, ctx.pad ?? 0);
+    case "styleTransfer":
+      // The look is relative to the layer (its marks scale with it), laid on the layer itself, not on any margin around it.
+      return styleTransfer(img, s, ctx.pad ?? 0);
     // The mesh and the planes lie on the layer itself; what a warp pulls past its edge lands in the margin.
     case "puppetWarp":
       return puppetWarp(img, s, ctx.pad ?? 0);
@@ -210,9 +214,14 @@ export const applyFilterStackSteps = async (
 
 /**
  * What a stack needs before it can run that can't be had on the spot: the
- * pictures pasted into Vanishing Point are saved as files (data: URLs) and
- * decoding one takes a moment. Call this, wait, then run the stack.
+ * pictures pasted into Vanishing Point, and Style Transfer's reference and
+ * rendering, are saved as files (data: URLs) and decoding one takes a
+ * moment. Call this, wait, then run the stack.
  */
 export const prepareFilterStack = async (stack: StackEntry[]): Promise<void> => {
-  for (const f of stack) if (f.settings.kind === "vanishingPoint") await prepareVanishingPoint(f.settings);
+  for (const f of stack) {
+    if (f.settings.kind === "vanishingPoint") await prepareVanishingPoint(f.settings);
+    // Style Transfer's reference, and an AI rendering kept with it, are pictures in the settings too.
+    else if (f.settings.kind === "styleTransfer") await prepareStyleTransfer(f.settings);
+  }
 };

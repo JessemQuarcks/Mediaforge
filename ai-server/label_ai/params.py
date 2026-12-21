@@ -194,6 +194,18 @@ def validate(capability: str, params: Any) -> dict[str, Any]:
         out["image"] = _image(params)
         out["instruction"] = _str(params, "instruction", required=True)
         _gen_common(params, out)
+    elif capability == "stylize":
+        out["image"] = _image(params)
+        if params.get("style") is None:
+            raise bad_request("'style' is required")
+        # The reference only lends its look: a few hundred pixels say all there is to say.
+        out["style"] = decode_image(params["style"], "style", MAX_INPUT_SIDE)
+        out["strength"] = _float(params, "strength", 0.6, lo=0.0, hi=1.0)
+        out["scale"] = _float(params, "scale", 1.0, lo=0.25, hi=4.0)
+        out["prompt"] = _str(params, "prompt", "") or ""
+        _gen_common(params, out)
+        if out["count"] != 1:
+            raise bad_request("stylize makes one picture per request ('count' must be 1)")
     else:  # pragma: no cover - resolved earlier
         raise bad_request(f"unknown capability {capability!r}")
     return out

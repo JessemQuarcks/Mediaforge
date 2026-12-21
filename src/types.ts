@@ -136,6 +136,84 @@ export interface ElementBase {
    * the layer prints in process colour.
    */
   spots?: SpotAssignment[];
+  /**
+   * How the layer behaves in an auto layout frame (see lib/autoLayout): set
+   * on the direct children of a group that has a `layout`, and dropped when
+   * the layer leaves it. Optional: unset means not in a frame (or not yet
+   * placed by one).
+   */
+  layoutItem?: LayoutItem;
+}
+
+/* -------------------------------------------------------------------------
+ * Auto layout
+ * ---------------------------------------------------------------------- */
+
+export type LayoutDirection = "row" | "column";
+/** Where things sit along an axis: at its start (left / top), its middle, or its end (right / bottom). */
+export type LayoutAlign = "start" | "center" | "end";
+
+/**
+ * An auto layout frame: a group that arranges its direct children in a row
+ * or a column, a set gap apart, inside its padding — and (unless a size is
+ * fixed) is as large as what it holds. The frame draws nothing itself: it
+ * places and sizes its children, so every renderer and export sees ordinary
+ * layers where the frame put them.
+ */
+export interface AutoLayout {
+  direction: LayoutDirection;
+  /** mm between one child and the next. */
+  gap: number;
+  /** mm kept clear inside each edge. */
+  padding: { top: number; right: number; bottom: number; left: number };
+  /** Where children sit across the direction (in a row: top, middle, bottom). */
+  align: LayoutAlign;
+  /**
+   * Where children sit along the direction when the frame is larger than
+   * they need: packed to one end or the middle, or spread out evenly
+   * ("between") with the gap as the least distance.
+   */
+  justify: LayoutAlign | "between";
+  /** The frame's box on the label, mm. Kept up to date by the layout. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** "hug": as large as the children and padding need. "fixed": `width` / `height` as set. */
+  widthMode: "hug" | "fixed";
+  heightMode: "hug" | "fixed";
+  /**
+   * Which side stays where it is when a hugging frame changes size (text got
+   * longer): its start, its middle or its end. Optional: unset means start —
+   * the frame grows to the right and downwards.
+   */
+  anchorX?: LayoutAlign;
+  anchorY?: LayoutAlign;
+}
+
+/** A layer (or nested group) taken out of its frame's flow and held to the frame's edges instead. */
+export interface LayoutPin {
+  /** Across: held to the left edge, the right, both (it stretches with the frame), or the middle. */
+  h: "left" | "right" | "both" | "center";
+  /** Down: the same, for top and bottom. */
+  v: "top" | "bottom" | "both" | "center";
+  /** mm from each edge of the frame to the same edge of the layer, as it was pinned. */
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * A frame child's own say in the layout. A size left unset is fixed: the
+ * layer keeps the size it has. "fill" stretches it over the room the frame
+ * has on that axis; "hug" (paragraph text, for its height) makes it as tall
+ * as its text at the width it has. `pin` takes it out of the flow.
+ */
+export interface LayoutItem {
+  width?: "fill";
+  height?: "fill" | "hug";
+  pin?: LayoutPin;
 }
 
 /* -------------------------------------------------------------------------
@@ -384,6 +462,23 @@ export interface Warp {
   /** -100…100, how strongly a preset style bends. Ignored for "custom". */
   bend: number;
   grid: number[];
+  /**
+   * Horizontal distortion of a preset style, -100…100: one side of the layer
+   * taller, the other shorter, as if it leaned away. Optional: unset is none.
+   */
+  horizontal?: number;
+  /** Vertical distortion of a preset style, -100…100: the top or the bottom wider. Optional: unset is none. */
+  vertical?: number;
+  /** A preset style applied down the layer instead of across it. Optional: unset is across. */
+  axis?: "vertical";
+  /**
+   * The box's width ÷ height the grid was made for, on a preset whose shape
+   * depends on it (an arc is part of a circle whatever the box). When the box
+   * changes — the words got longer — the grid is made again for the new one.
+   * Optional: unset on custom warps and on warps from before this was kept,
+   * which stay exactly as they were drawn.
+   */
+  aspect?: number;
 }
 
 /* -------------------------------------------------------------------------
@@ -1003,6 +1098,10 @@ export interface LayerGroup {
   parentId?: string;
   /** Colour label shown in the Layers panel. Optional: unset means none. */
   colorTag?: LayerColorTag;
+  /** Set on an auto layout frame: how it arranges its children. Optional: unset means an ordinary group. */
+  layout?: AutoLayout;
+  /** This group's own place in the frame it sits in, when its parent is one. */
+  layoutItem?: LayoutItem;
 }
 
 export interface TextElement extends ElementBase {
@@ -2014,6 +2113,7 @@ export type FilterSettings =
   | LiquifySettings
   // Filter ▸ Vanishing Point
   | VanishingPointSettings
+  | StyleTransferSettings
   // Edit ▸ Puppet Warp
   | PuppetWarpSettings
   // Edit ▸ Perspective Warp
@@ -2396,6 +2496,64 @@ export interface VanishingPointSettings {
   renderMeasurements: boolean;
 }
 
+/* ---------- Filter ▸ Style Transfer ---------- */
+
+/** The built-in styles (see lib/stylize/presets): each a reference picture the editor paints itself. */
+export type StylePresetId = "oilPaint" | "watercolor" | "inkSketch" | "popPoster" | "vintagePrint" | "pastelChalk" | "duotone" | "kraftPaper" | "linenCanvas";
+
+/** Where a look comes from: a built-in style, or a reference image of the user's own. */
+export type StyleSource =
+  | { type: "preset"; preset: StylePresetId }
+  | {
+      type: "reference";
+      name: string;
+      /** A data: URL — the reference, shrunk: a look needs only a few hundred pixels. */
+      src: string;
+    };
+
+/**
+ * An AI model's rendering of the picture, kept in the settings so the
+ * filter redraws without the model (and without the AI server).
+ */
+export interface StyleRender {
+  /** A data: URL. */
+  src: string;
+  width: number;
+  height: number;
+  /** The model that made it, as the AI server names it. */
+  model: string;
+  /** The strength it was made at, 0–100: a lower Strength fades it; a higher one needs a new rendering. */
+  strength: number;
+  /** The style, mark size and seed it was made for (see styleKey): a rendering of other settings is not used. */
+  styleKey: string;
+  /** What the picture looked like then (see pictureSignature): once the picture changes, the rendering is of something else. */
+  signature: string;
+}
+
+/**
+ * Filter ▸ Style Transfer: the picture restyled after a reference image or
+ * a built-in style. Without `render` it is drawn by the built-in engine
+ * (lib/stylize/engine) from these settings alone; with one, the rendering
+ * is shown — faded by Strength — for as long as it matches the picture.
+ */
+export interface StyleTransferSettings {
+  kind: "styleTransfer";
+  style: StyleSource;
+  /** 0–100: how far the picture is pushed toward the style. */
+  strength: number;
+  /** 0–100: how far detail is gathered into brush-like areas (built-in engine). */
+  simplify: number;
+  /** 0–100: how much of the style's surface — brush marks, grain, weave — is laid on (built-in engine). */
+  texture: number;
+  /** 25–400 %: the size of the style's marks relative to the picture. */
+  scale: number;
+  /** Keep the picture's own colours: only its lightness, brushwork and surface change. */
+  preserveColor: boolean;
+  /** Where the surface is laid, and the seed an AI model starts from. */
+  seed: number;
+  render?: StyleRender;
+}
+
 /* ---------- Filter ▸ Filter Gallery ---------- */
 
 /** The six folders of Photoshop's Filter Gallery. */
@@ -2668,6 +2826,12 @@ export interface CustomFont {
 export type SpellLanguage = "en-US" | "en-GB" | "fr" | "es" | "nl";
 
 /** A design's spell check settings. Every field optional: unset means the default. */
+/** What the colour vision check was told about this design. */
+export interface DesignColorVision {
+  /** Findings "Ignore" told it to stop showing (see lib/color/visionCheck: an issue's id). */
+  ignored?: string[];
+}
+
 export interface DesignSpelling {
   /** Check this design's type layers and underline what is wrong. Unset: on. */
   enabled?: boolean;
@@ -2806,6 +2970,8 @@ export interface LabelDesign {
   slices?: Slice[];
   /** Spell check for this design (Spelling panel). Optional: unset means checked, in the default language. */
   spelling?: DesignSpelling;
+  /** The colour vision check for this design (View ▸ Proof Setup). Optional: unset means nothing ignored. */
+  colorVision?: DesignColorVision;
   /**
    * Set when this design is one artboard of a document that holds several
    * (the front and the back of a label, one label in three sizes). Optional:

@@ -8,9 +8,9 @@ import type { CSSProperties } from "react";
 import type { LabelDesign, LabelElement, Subpath, TextElement, TextPath, Typography, VectorPath } from "../types";
 import { PX_PER_MM } from "./units";
 import { isRecord } from "./sanitize";
-import { cubicLength, segment, segmentCount, subpathD } from "./paths/bezier";
+import { cubicLength, flattenSubpath, mapSubpath, segment, segmentCount, splitCubic, subpathD } from "./paths/bezier";
 import { normalizeVectorPath } from "./paths/normalize";
-import { reverseSubpath } from "./paths/edit";
+import { insertPoint, reverseSubpath } from "./paths/edit";
 
 /** Millimetres in a point. */
 export const MM_PER_PT = 25.4 / 72;
@@ -204,6 +204,79 @@ export const offsetAlong = (sp: Subpath, seg: number, t: number): number => {
   return total > 0 ? Math.round((before / total) * 1000) / 10 : 0;
 };
 
+/** A component's length, in whatever units its points are in. */
+export const subpathLength = (sp: Subpath): number => {
+  let total = 0;
+  for (let i = 0; i < segmentCount(sp); i += 1) total += cubicLength(segment(sp, i));
+  return total;
+};
+
+/** Where `percent` of the way along a component falls: the segment, and the parameter on it. */
+const locate = (sp: Subpath, percent: number): { seg: number; t: number } => {
+  const n = segmentCount(sp);
+  const lens = Array.from({ length: n }, (_, i) => cubicLength(segment(sp, i)));
+  const total = lens.reduce((a, b) => a + b, 0);
+  let left = (Math.min(100, Math.max(0, percent)) / 100) * total;
+  for (let i = 0; i < n; i += 1) {
+    if (left <= lens[i] || i === n - 1) {
+      if (lens[i] <= 0) return { seg: i, t: 0 };
+      // The parameter is not the distance: halve towards the one whose first part is as long as wanted.
+      const c = segment(sp, i);
+      let lo = 0;
+      let hi = 1;
+      for (let k = 0; k < 24; k += 1) {
+        const mid = (lo + hi) / 2;
+        if (cubicLength(splitCubic(c, mid)[0]) < left) lo = mid;
+        else hi = mid;
+      }
+      return { seg: i, t: (lo + hi) / 2 };
+    }
+    left -= lens[i];
+  }
+  return { seg: 0, t: 0 };
+};
+
+/**
+ * A closed component started again `percent` of the way round it: the same
+ * shape, with its seam — where it begins and ends — somewhere else. Type
+ * cannot run over a path's seam, so the seam is put where the type is not.
+ */
+export const reseam = (sp: Subpath, percent: number): Subpath => {
+  const at = ((percent % 100) + 100) % 100;
+  if (!sp.closed || sp.points.length < 2 || at < 1e-6 || at > 100 - 1e-6) return sp;
+  // Only the shape matters here: the Curvature Pen's points are taken as they stand, not fitted again.
+  const plain: Subpath = { ...sp, points: sp.points.map(({ auto: _a, ...p }) => (void _a, p)) };
+  const { seg, t } = locate(plain, at);
+  const n = plain.points.length;
+  let points = plain.points;
+  let first: number;
+  if (t < 1e-4) first = seg;
+  else if (t > 1 - 1e-4) first = (seg + 1) % n;
+  else {
+    const split = insertPoint({ subpaths: [plain] }, 0, seg, t);
+    points = split.path.subpaths[0].points;
+    first = split.index;
+  }
+  return first === 0 ? { ...plain, points } : { ...plain, points: [...points.slice(first), ...points.slice(0, first)] };
+};
+
+/**
+ * A closed component running clockwise as it is seen (y down), so that type
+ * set along it stands on its outside, reading the right way up at the top —
+ * as type set round a circle is expected to. Open paths are left as drawn.
+ */
+export const outward = (sp: Subpath): Subpath => {
+  if (!sp.closed || sp.points.length < 2) return sp;
+  const poly = flattenSubpath(sp, 0.05);
+  let area = 0;
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  return area < 0 ? reverseSubpath({ subpaths: [sp] }, 0).subpaths[0] : sp;
+};
+
 const ANCHOR_OFFSET = { left: 0, center: 50, right: 100, justify: 0 } as const;
 const ANCHOR = { left: "start", center: "middle", right: "end", justify: "start" } as const;
 
@@ -242,16 +315,33 @@ export const pathTextLayout = (el: TextElement & { textPath: TextPath }): PathTe
   const t = el.typography;
   const w = Math.max(el.width, 1e-6);
   const h = Math.max(el.height, 1e-6);
+  // In mm, where lengths along the path are what they are on the label.
+  const drawn = mapSubpath(found.subpath, (p) => ({ x: p.x * w, y: p.y * h }));
   // Flipping reverses the path: the type runs back along it, on its other side.
   const flip = !!el.textPath.flip;
-  const sp = flip ? reverseSubpath({ subpaths: [found.subpath] }, 0).subpaths[0] : found.subpath;
+  let sp = flip ? reverseSubpath({ subpaths: [drawn] }, 0).subpaths[0] : drawn;
   // A chosen anchor stays at the same spot on the path whichever way the type runs.
   const chosen = el.textPath.offset;
-  const startOffset = chosen === undefined ? ANCHOR_OFFSET[t.align] : flip ? 100 - chosen : chosen;
+  let startOffset: number = chosen === undefined ? ANCHOR_OFFSET[t.align] : flip ? 100 - chosen : chosen;
+  const anchor = ANCHOR[t.align];
+  if (sp.closed && flip && chosen !== undefined) {
+    // A closed path turned round begins at what was its last anchor, not its
+    // first: the anchor's place is counted back from there.
+    const total = subpathLength(drawn);
+    const last = cubicLength(segment(drawn, segmentCount(drawn) - 1));
+    const back = total > 0 ? (1 - last / total) * 100 - chosen : 0;
+    startOffset = ((back % 100) + 100) % 100;
+  }
+  if (sp.closed) {
+    // Round a closed path the type runs on past where the path began: the
+    // seam goes to the far side of the anchor, where the type gets to last.
+    sp = reseam(sp, anchor === "middle" ? startOffset + 50 : startOffset);
+    startOffset = anchor === "middle" ? 50 : anchor === "end" ? 100 : 0;
+  }
   return {
-    d: subpathD(sp, (p) => ({ x: p.x * w, y: p.y * h })),
+    d: subpathD(sp),
     text: pathTextContent(el.text, t),
-    anchor: ANCHOR[t.align],
+    anchor,
     startOffset,
     dy: -(t.baselineShift ?? 0) * MM_PER_PT,
     style: {
@@ -266,6 +356,31 @@ export const pathTextLayout = (el: TextElement & { textPath: TextPath }): PathTe
       ...(t.smallCaps ? SMALL_CAPS : {}),
     },
   };
+};
+
+/**
+ * How much path the type has, and how much it needs, in mm. Null where type
+ * cannot be measured (no DOM, or one without layout).
+ */
+export const pathTextFit = (el: TextElement & { textPath: TextPath }): { room: number; needs: number } | null => {
+  const found = typeSubpath(el.textPath.path);
+  if (!found) return null;
+  const w = Math.max(el.width, 1e-6);
+  const h = Math.max(el.height, 1e-6);
+  const sp = mapSubpath(found.subpath, (p) => ({ x: p.x * w, y: p.y * h }));
+  const length = subpathLength(sp);
+  const t = el.typography;
+  const size = measurePointText(pathTextContent(el.text, t), { ...t, textTransform: "none" });
+  if (!size) return null;
+  let room = length;
+  if (!sp.closed) {
+    const flip = !!el.textPath.flip;
+    const chosen = el.textPath.offset;
+    const at = (chosen === undefined ? ANCHOR_OFFSET[t.align] : flip ? 100 - chosen : chosen) / 100;
+    const anchor = ANCHOR[t.align];
+    room = length * (anchor === "middle" ? 2 * Math.min(at, 1 - at) : anchor === "end" ? at : 1 - at);
+  }
+  return { room, needs: size.width };
 };
 
 /**

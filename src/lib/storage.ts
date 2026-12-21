@@ -60,6 +60,7 @@ import { pruneSources } from "./smartObjects";
 import { normalizeCameraRaw } from "./cameraRawStorage";
 import { normalizeLiquify } from "./liquifyStorage";
 import { normalizeVanishingPoint } from "./vanishingPointStorage";
+import { normalizeStyleTransfer } from "./stylize/settings";
 import { normalizePerspectiveWarp, normalizePuppetWarp } from "./warpStorage";
 import type { ColorMode, FilterGallerySettings, GalleryEffect } from "../types";
 import { isGalleryFilterId, normalizeParams } from "./filters/galleryCatalog";
@@ -71,6 +72,8 @@ import { normalizeChannels } from "./channels/channels";
 import { normalizeAnimation } from "./animation/frames";
 import { normalizeSlices } from "./slices";
 import { normalizeSpelling } from "./spelling/text";
+import { normalizeColorVision } from "./color/visionCheck";
+import { normalizeLayout, normalizeLayoutItem } from "./autoLayout/model";
 import { normalizeSpotInks, normalizeSpots, pruneSpots } from "./spots/inks";
 import { normalizeBarcodeFields } from "./barcode";
 import { normalizeDesignPaths, normalizeVectorMask, normalizeVectorPath } from "./paths/normalize";
@@ -223,6 +226,8 @@ export const normalizeGroup = (value: unknown): LayerGroup | null => {
     collapsed: asBoolean(value.collapsed, false),
     ...(parentId ? { parentId } : {}),
     ...colorTagOf(value.colorTag),
+    ...(normalizeLayout(value.layout) ? { layout: normalizeLayout(value.layout)! } : {}),
+    ...(normalizeLayoutItem(value.layoutItem) ? { layoutItem: normalizeLayoutItem(value.layoutItem)! } : {}),
   };
 };
 
@@ -242,10 +247,20 @@ const normalizeWarp = (value: unknown): Warp | undefined => {
   const grid = value.grid;
   if (!Array.isArray(grid) || grid.length !== 32 || !grid.every(asFraction)) return undefined;
   if (isFlatGrid(grid as number[])) return undefined;
+  const style = asEnum(value.style, WARP_STYLE_VALUES, "custom");
+  const percent = (v: unknown) => Math.round(Math.min(Math.max(asNumber(v, 0), -100), 100));
+  const preset = style !== "custom";
+  const horizontal = preset ? percent(value.horizontal) : 0;
+  const vertical = preset ? percent(value.vertical) : 0;
+  const aspect = preset && typeof value.aspect === "number" && Number.isFinite(value.aspect) && value.aspect > 0 ? value.aspect : undefined;
   return {
-    style: asEnum(value.style, WARP_STYLE_VALUES, "custom"),
+    style,
     bend: Math.min(Math.max(asNumber(value.bend, 0), -100), 100),
     grid: (grid as number[]).slice(),
+    ...(horizontal ? { horizontal } : {}),
+    ...(vertical ? { vertical } : {}),
+    ...(preset && value.axis === "vertical" ? { axis: "vertical" as const } : {}),
+    ...(aspect ? { aspect } : {}),
   };
 };
 
@@ -624,6 +639,8 @@ export const normalizeFilterSettings = (value: unknown): FilterSettings | null =
       return normalizeLiquify(value);
     case "vanishingPoint":
       return normalizeVanishingPoint(value);
+    case "styleTransfer":
+      return normalizeStyleTransfer(value);
     case "puppetWarp":
       return normalizePuppetWarp(value);
     case "perspectiveWarp":
@@ -796,6 +813,7 @@ export const normalizeElement = (value: unknown, depth = 0): LabelElement | null
     ...(value.flipY === true ? { flipY: true } : {}),
     ...(value.lockAspect === true ? { lockAspect: true } : {}),
     ...(typeof value.linkId === "string" && value.linkId ? { linkId: value.linkId.slice(0, 100) } : {}),
+    ...(normalizeLayoutItem(value.layoutItem) ? { layoutItem: normalizeLayoutItem(value.layoutItem)! } : {}),
     ...(() => {
       const spots = normalizeSpots(value.spots, type);
       return spots.length ? { spots } : {};
@@ -1018,6 +1036,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(normalizeMotion(value.motion) ? { motion: normalizeMotion(value.motion)! } : {}),
     ...slicesField(value.slices, value.width, value.height),
     ...(normalizeSpelling(value.spelling) ? { spelling: normalizeSpelling(value.spelling)! } : {}),
+    ...(normalizeColorVision(value.colorVision) ? { colorVision: normalizeColorVision(value.colorVision)! } : {}),
     ...(normalizeArtboard(value.artboard) ? { artboard: normalizeArtboard(value.artboard)! } : {}),
     ...(typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) && value.updatedAt > 0
       ? { updatedAt: Math.round(value.updatedAt) }

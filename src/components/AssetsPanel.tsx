@@ -115,6 +115,10 @@ export interface AssetsPanelProps {
   onPlace: (asset: Asset, linked?: boolean) => void;
   /** Colour the selected layers with a swatch. */
   onApplySwatch: (asset: Asset) => void;
+  /** Show this collection (a palette was just added to it). A new nonce asks again. */
+  focus?: { collectionId: string; nonce: number } | null;
+  /** Open Color Palette: colours that go together, made or pulled from a picture, added here as swatches. */
+  onMakePalette?: () => void;
   /** Add the selected layers to a collection as one asset. */
   onAddSelection: (collectionId: string | null) => void;
   /** Replace what an asset holds with the selected layers: every placement of it follows. */
@@ -133,11 +137,34 @@ export interface AssetsPanelProps {
  * changes it wherever it is placed. A collection can be exported as one
  * file and imported somewhere else.
  */
-const AssetsPanel = ({ library, design, designs, selectedIds, onPlace, onApplySwatch, onAddSelection, onUpdateFromSelection, onSelectLayers, onContextMenu, onSaveFile, notify }: AssetsPanelProps) => {
-  const [collectionId, setCollectionId] = useState<string | null>(null);
+/** The last request to show a collection that the panel has scrolled into view for (see `focus`). */
+let scrolledFocus: number | null = null;
+
+const AssetsPanel = ({ library, design, designs, selectedIds, onPlace, onApplySwatch, onAddSelection, onUpdateFromSelection, onSelectLayers, onContextMenu, onSaveFile, notify, focus, onMakePalette }: AssetsPanelProps) => {
+  // Opened to show a collection (a palette just added to it), the panel starts on it: opening a panel can mount it afresh.
+  const [collectionId, setCollectionId] = useState<string | null>(() => focus?.collectionId ?? null);
   const collection = library.collections.find((c) => c.id === collectionId) ?? library.collections[0] ?? null;
   const [kind, setKind] = useState<AssetKind | "all">("all");
   const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Asked to show a collection: shown, with nothing filtered out, and the panel scrolled into view in the dock —
+  // once for each ask (not again whenever the panel is opened), and only counted as done once it is.
+  useEffect(() => {
+    if (!focus) return;
+    setCollectionId(focus.collectionId);
+    setKind("all");
+    setQuery("");
+    if (scrolledFocus === focus.nonce) return;
+    const nonce = focus.nonce;
+    // After the dock has laid the panel out (it may only just have been opened).
+    const t = window.setTimeout(() => {
+      if (!rootRef.current) return;
+      rootRef.current.scrollIntoView?.({ block: "start", behavior: "smooth" });
+      scrolledFocus = nonce;
+    }, 80);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.nonce]);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [naming, setNaming] = useState<"new" | "rename" | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -297,7 +324,7 @@ const AssetsPanel = ({ library, design, designs, selectedIds, onPlace, onApplySw
 
   return (
     // `relative`: the hidden file inputs are placed inside the panel, where the dock's scrolling clips them, not out on the page.
-    <div className="relative flex flex-col gap-2.5 p-2.5">
+    <div ref={rootRef} className="relative flex flex-col gap-2.5 p-2.5">
       <input
         ref={importRef}
         type="file"
@@ -428,6 +455,11 @@ const AssetsPanel = ({ library, design, designs, selectedIds, onPlace, onApplySw
           {tr("assetsPanel.addColour")}
         </Button>
       </div>
+      {onMakePalette && (
+        <Button title={tr("assetsPanel.makePaletteTitle")} onClick={onMakePalette}>
+          {tr("assetsPanel.makePalette")}
+        </Button>
+      )}
 
       {/* ---------- browsing ---------- */}
       {inCollection.length > 0 && (

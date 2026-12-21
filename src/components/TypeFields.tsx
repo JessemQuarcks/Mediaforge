@@ -4,7 +4,10 @@
  * the controls for type on a path.
  */
 import type { ReactNode } from "react";
-import type { TextAlign, TextPath, Typography } from "../types";
+import type { TextAlign, TextPath, Typography, Warp, WarpStyle } from "../types";
+import { WARP_STYLES } from "../lib/transform";
+import type { WarpChange } from "../lib/warpText";
+import { warpSettings } from "../lib/warpText";
 import { FONT_WEIGHTS } from "../lib/fonts";
 import { splitStack } from "../lib/fontAvailability";
 import { TYPE_LIMITS } from "../lib/typography";
@@ -242,13 +245,21 @@ export const PathTypeFields = ({
   align,
   onChange,
   onRelease,
+  overflows,
 }: {
   textPath: TextPath;
   align: TextAlign;
   onChange: (patch: Partial<TextPath>) => void;
   onRelease: () => void;
+  /** The type is longer than the path has room for: the rest is not drawn. */
+  overflows?: boolean;
 }) => (
   <>
+    {overflows && (
+      <p role="status" data-testid="path-overflow" className="text-[11px] leading-snug text-[var(--danger)]">
+        {tr("typeFields.pathOverflow")}
+      </p>
+    )}
     <Slider
       label={tr("typeFields.positionOnPath")}
       suffix="%"
@@ -268,3 +279,61 @@ export const PathTypeFields = ({
     </Button>
   </>
 );
+
+/* -------------------------------------------------------------------------
+ * Warp
+ * ---------------------------------------------------------------------- */
+
+type PresetStyle = Exclude<WarpStyle, "custom">;
+
+/**
+ * Warp for a type layer: a style, the way it runs, how far it bends and how
+ * much it leans. Every change is drawn as it is made, and the type stays
+ * type — the words can be changed at any time and keep the warp.
+ */
+export const WarpTextFields = ({ warp, onChange }: { warp: Warp | undefined; onChange: (change: WarpChange) => void }) => {
+  const { style, bend, horizontal, vertical, axis } = warpSettings(warp);
+  const preset = style !== null && style !== "custom";
+  const percent = (label: string, value: number, key: "bend" | "horizontal" | "vertical") => (
+    <Slider label={label} suffix="%" min={-100} max={100} step={1} value={value} resetTo={0} onChange={(v) => onChange({ [key]: v })} />
+  );
+  return (
+    <div className="flex flex-col gap-3" data-testid="warp-text">
+      <Select
+        label={tr("typeFields.warpStyle")}
+        value={style ?? "none"}
+        options={[
+          { label: tr("common.none"), value: "none" },
+          // A warp shaped by hand in Free Transform is shown for what it is; choosing a style replaces it.
+          ...WARP_STYLES.filter((w) => w.value !== "custom" || style === "custom").map((w) => ({
+            label: w.value === "custom" ? tr("typeFields.warpCustom") : w.label,
+            value: w.value,
+          })),
+        ]}
+        onChange={(next) => {
+          if (next === "custom") return;
+          onChange({ style: next === "none" ? null : (next as PresetStyle) });
+        }}
+      />
+      {preset && (
+        <>
+          <SegmentedControl
+            label={tr("typeFields.warpDirection")}
+            value={axis}
+            options={[
+              { label: tr("typeFields.warpHorizontal"), value: "horizontal" as const, title: tr("typeFields.warpHorizontalTitle") },
+              { label: tr("typeFields.warpVertical"), value: "vertical" as const, title: tr("typeFields.warpVerticalTitle") },
+            ]}
+            onChange={(next) => onChange({ axis: next })}
+          />
+          {percent(tr("typeFields.warpBend"), bend, "bend")}
+          {percent(tr("typeFields.warpHorizontalDistortion"), horizontal, "horizontal")}
+          {percent(tr("typeFields.warpVerticalDistortion"), vertical, "vertical")}
+        </>
+      )}
+      <p className="text-[11px] leading-snug text-[var(--text-faint)]">
+        {style === "custom" ? tr("typeFields.warpCustomHint") : tr("typeFields.warpHint")}
+      </p>
+    </div>
+  );
+};

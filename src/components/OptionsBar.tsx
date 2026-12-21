@@ -137,6 +137,8 @@ export interface OptionsBarProps {
   onShowBrushPanel: () => void;
   /** Open the Character panel (character and paragraph settings). */
   onShowCharacterPanel: () => void;
+  /** Show the selected type layer's Warp controls. */
+  onWarpText?: () => void;
   select: {
     hasSelection: boolean;
     busy: string | null;
@@ -334,6 +336,7 @@ const OptionsBar = ({
   transform,
   onShowBrushPanel,
   onShowCharacterPanel,
+  onWarpText,
   select,
   paths,
   slices,
@@ -575,6 +578,11 @@ const OptionsBar = ({
               title={tr("optionsBar.openTheCharacterPanelSpacingStyles")}
               onClick={onShowCharacterPanel}
             />
+            {el && !el.textPath && onWarpText && (
+              <Button variant="ghost" onClick={onWarpText} title={tr("optionsBar.warpTextTitle")}>
+                <Icon name="warpText" size={12} /> {tr("optionsBar.warpText")}
+              </Button>
+            )}
           </>
         );
       }

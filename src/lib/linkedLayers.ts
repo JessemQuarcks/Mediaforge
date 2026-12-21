@@ -21,7 +21,8 @@
  */
 import { useSyncExternalStore } from "react";
 import type { LabelDesign, LabelElement } from "../types";
-import { fitPointText, isPointText } from "./textLayout";
+import { isPointText } from "./textLayout";
+import { settleDesign } from "./settle";
 import { newId } from "./units";
 
 /* ---------------------------------------------------------------------
@@ -425,8 +426,8 @@ export const syncLinkedLayers = (before: LabelDesign[], after: LabelDesign[], op
     });
     if (!changed) return d;
     any = true;
-    // Point text on the other designs sizes its box to its new words, as it does on this one.
-    return { ...fitPointText(d, { ...d, elements }), updatedAt: at };
+    // Point text on the other designs sizes its box to its new words, and frames there make room, as on this one.
+    return { ...settleDesign(d, { ...d, elements }), updatedAt: at };
   });
   return any ? out : after;
 };

@@ -33,7 +33,7 @@ import { borderSelection, contractSelection, expandSelection as growSelection, f
 import { fillEllipse, fillPolygon, fillRect, simplifyPath } from "../selection/shapes";
 import { convertToSmartObject, isSmartObject, pruneSources } from "../smartObjects";
 import { MAX_ELEMENTS } from "../storage";
-import { fitPointText } from "../textLayout";
+import { settleDesign } from "../settle";
 import { newId } from "../units";
 import { tr } from "../../i18n";
 
@@ -368,8 +368,8 @@ export const playAction = async (doc: BatchDoc, action: ActionDef, opts: PlayOpt
         result = e instanceof Error && e.message ? e.message : tr("batch.player.somethingWentWrong");
       }
       if (typeof result === "string") throw new PlayError(tr("batch.player.stepIndexLabelResult", { index: index + 1, label: step.label, result: result.replace(/\.$/, "") }));
-      // Point text and its box stay in step, as after any edit in the editor.
-      current = result.design === current.design ? result : { ...result, design: fitPointText(current.design, result.design) };
+      // Point text and its box stay in step, and frames lay out again, as after any edit in the editor.
+      current = result.design === current.design ? result : { ...result, design: settleDesign(current.design, result.design) };
     }
   }
   return current;

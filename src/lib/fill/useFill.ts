@@ -6,19 +6,23 @@
  */
 import type { ActionCommand } from "../actions/model";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { LabelDesign, RasterElement, VectorPath } from "../../types";
+import type { LabelDesign, LabelElement, RasterElement, VectorPath } from "../../types";
 import { DEFAULT_PATTERN } from "../gradients";
 import type { PaintTarget } from "../../components/Canvas";
 import type { SelectionApi } from "../selection/useSelection";
 import { selectionBounds, boundsToMm } from "../selection/mask";
 import { composeRgba } from "../selection/compose";
-import { decodeToRgba, encodeRgbaPng } from "../selection/pixels";
+import { decodeToRgba, encodePhoto, encodeRgbaPng, rgbaToCanvas } from "../selection/pixels";
+import { outlineOf } from "../transform";
+import { isAdjustmentLayer } from "../adjustments";
+import type { PatternSource } from "./patternMaker";
+import { resizeWrap } from "./patternMaker";
 import type { Pt } from "../paths/bezier";
 import type { Rgba } from "./blend";
 import type { FillSettings, PatternTiling } from "./settings";
-import { solidColorOf } from "./settings";
+import { DEFAULT_FILL, solidColorOf, tilingOf } from "./settings";
 import type { CustomPattern, PatternTile } from "./patterns";
-import { applyAffine, CUSTOM_TILE_MAX_PX, MAX_CUSTOM_PATTERNS, presetTile } from "./patterns";
+import { applyAffine, CUSTOM_TILE_MAX_PX, MAX_CUSTOM_PATTERNS, PATTERN_SRC_MAX, presetTile } from "./patterns";
 import { addPreset, deletePresets, nameKey, patternIdOf, patternPresetId, presetsOf, renamePreset, uniqueName, updatePatternData, useLibrary } from "../presets/library";
 import {
   applyFill,
@@ -66,6 +70,31 @@ export interface FillDeps {
 export type FillArea = { kind: "selection" } | { kind: "path"; path: VectorPath; featherMm: number; antiAlias: boolean };
 
 const blank = (w: number, h: number): Rgba => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+
+/** The Pattern Maker reads its picture at most this many pixels along the longer side. */
+const MAKER_CAPTURE_PX = 768;
+/** A made pattern is kept in at most about this much browser storage (the library shares it with the designs). */
+export const PATTERN_BUDGET = 900_000;
+
+/**
+ * A made tile as compact a picture as keeps it: WebP where the browser
+ * writes it (it keeps transparency), else PNG — whichever is smaller —
+ * shrunk (repeating, so still without a seam) until it fits the budget.
+ * Null if even a small one doesn't.
+ */
+const compactTile = (img: Rgba): string | null => {
+  let tile = img;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const canvas = rgbaToCanvas(tile);
+    const webp = canvas ? encodePhoto(canvas) : "";
+    const png = encodeRgbaPng(tile);
+    const best = webp.startsWith("data:image/webp") && webp.length < png.length ? webp : png;
+    if (best.length <= Math.min(PATTERN_BUDGET, PATTERN_SRC_MAX)) return best;
+    if (Math.max(tile.width, tile.height) < 48) return null;
+    tile = resizeWrap(tile, Math.max(8, Math.round(tile.width * 0.8)), Math.max(8, Math.round(tile.height * 0.8)));
+  }
+  return null;
+};
 
 export const useFill = (deps: FillDeps) => {
   const latest = useRef(deps);
@@ -363,22 +392,20 @@ export const useFill = (deps: FillDeps) => {
   }, []);
 
   /**
-   * Edit ▸ Define Pattern…: what is visible inside the selection (or the
-   * whole label) becomes a tile, its shape kept as transparency.
+   * What is visible inside the selection (or the whole label, without one)
+   * as a picture, its shape kept as transparency, at most `maxPx` along its
+   * longer side.
    */
-  const definePattern = useCallback(
-    async (name: string): Promise<CustomPattern | null> => {
+  const captureVisible = useCallback(
+    async (maxPx: number): Promise<PatternSource | null> => {
       const d = latest.current;
       const sel = d.sel.hasSelection ? d.sel.selection : null;
       const b = sel ? selectionBounds(sel, 4) : null;
       const rect = sel && b ? boundsToMm(sel, b) : { x: 0, y: 0, width: d.design.width, height: d.design.height };
       if (rect.width <= 0 || rect.height <= 0) return null;
-      const perMm = Math.min(300 / 25.4, CUSTOM_TILE_MAX_PX / Math.max(rect.width, rect.height));
+      const perMm = Math.min(300 / 25.4, maxPx / Math.max(rect.width, rect.height));
       const rgba = await renderLabel(rect, perMm);
-      if (!rgba) {
-        d.notify("error", tr("fill.useFill.thisBrowserCantReadTheLabels"));
-        return null;
-      }
+      if (!rgba) return null;
       if (sel) {
         // Keep the selection's shape: outside it the tile is transparent.
         for (let y = 0; y < rgba.height; y += 1) {
@@ -392,6 +419,34 @@ export const useFill = (deps: FillDeps) => {
           }
         }
       }
+      return { img: rgba, widthMm: rect.width, heightMm: rect.height };
+    },
+    [renderLabel]
+  );
+
+  /** One layer as it is seen — turned, masked, with its effects — over the box it covers, on transparency. */
+  const captureLayer = useCallback(async (el: LabelElement, maxPx: number): Promise<PatternSource | null> => {
+    const { design, previewNumber } = latest.current;
+    const pts = outlineOf(el);
+    const x0 = Math.max(0, Math.min(...pts.map((p) => p.x)));
+    const y0 = Math.max(0, Math.min(...pts.map((p) => p.y)));
+    const x1 = Math.min(design.width, Math.max(...pts.map((p) => p.x)));
+    const y1 = Math.min(design.height, Math.max(...pts.map((p) => p.y)));
+    const rect = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const perMm = Math.min(300 / 25.4, maxPx / Math.max(rect.width, rect.height));
+    const img = await composeRgba(design, { rect, pxPerMm: perMm, include: (e) => e.id === el.id, background: false, number: previewNumber });
+    return img ? { img, widthMm: rect.width, heightMm: rect.height } : null;
+  }, []);
+
+  /**
+   * Store a tile in the library under a name no other pattern has, and make
+   * it the pattern Edit ▸ Fill and the Paint Bucket use. `tiling`, when
+   * given, is kept with it and comes back each time it is picked.
+   */
+  const storePattern = useCallback(
+    (name: string, src: string, widthMm: number, heightMm: number, tiling?: PatternTiling): CustomPattern | null => {
+      const d = latest.current;
       if (patternsRef.current.length >= MAX_CUSTOM_PATTERNS) {
         d.notify("error", tr("fill.useFill.theLibraryHoldsAtMostMaxcustompatterns", { maxCustomPatterns: MAX_CUSTOM_PATTERNS }));
         return null;
@@ -399,18 +454,84 @@ export const useFill = (deps: FillDeps) => {
       // Two patterns never share a name: the second "Dots" is "Dots (2)".
       const taken = new Set(patternsRef.current.map((p) => nameKey(p.name)));
       const result = addPreset("pattern", uniqueName(name.trim() || tr("fill.useFill.patternCount", { count: patternsRef.current.length + 1 }), taken), {
-        src: encodeRgbaPng(rgba),
-        widthMm: rect.width,
-        heightMm: rect.height,
+        src,
+        widthMm,
+        heightMm,
+        ...(tiling ? { tiling } : {}),
       });
       if (!settled(result) || !result.ok) return null;
       const pattern: CustomPattern = { id: patternIdOf(result.preset), name: result.preset.name, ...result.preset.data };
-      // The new pattern is ready to use.
-      d.setSettings({ pattern: { ...d.settings.pattern, pattern: { type: "custom", id: pattern.id } } });
-      d.notify("info", tr("fill.useFill.patternNameDefinedPickInEdit", { name: pattern.name }));
+      // The new pattern is ready to use — laid out as it was made to be.
+      d.setSettings({ pattern: { ...d.settings.pattern, ...(tiling ?? {}), pattern: { type: "custom", id: pattern.id } } });
       return pattern;
     },
-    [renderLabel, settled]
+    [settled]
+  );
+
+  /**
+   * Edit ▸ Define Pattern…: what is visible inside the selection (or the
+   * whole label) becomes a tile, its shape kept as transparency.
+   */
+  const definePattern = useCallback(
+    async (name: string): Promise<CustomPattern | null> => {
+      const d = latest.current;
+      const captured = await captureVisible(CUSTOM_TILE_MAX_PX);
+      if (!captured) {
+        d.notify("error", tr("fill.useFill.thisBrowserCantReadTheLabels"));
+        return null;
+      }
+      const pattern = storePattern(name, encodeRgbaPng(captured.img), captured.widthMm, captured.heightMm);
+      if (pattern) d.notify("info", tr("fill.useFill.patternNameDefinedPickInEdit", { name: pattern.name }));
+      return pattern;
+    },
+    [captureVisible, storePattern]
+  );
+
+  /**
+   * Edit ▸ Pattern Maker…: the picture a pattern is made from — the
+   * selection's, a layer's, or the whole label's — at a resolution the
+   * pattern can use. Null where it can't be read (or there is nothing).
+   */
+  const patternSource = useCallback(
+    async (from: { kind: "selection" | "label" } | { kind: "layer"; id: string }): Promise<PatternSource | null> => {
+      const d = latest.current;
+      if (from.kind === "layer") {
+        const el = d.design.elements.find((e) => e.id === from.id);
+        return el && !isAdjustmentLayer(el) ? captureLayer(el, MAKER_CAPTURE_PX) : null;
+      }
+      if (from.kind === "selection" && !d.sel.hasSelection) return null;
+      if (from.kind === "label" && d.sel.hasSelection) {
+        // The whole label, whatever is selected.
+        const { design, previewNumber } = d;
+        const perMm = Math.min(300 / 25.4, MAKER_CAPTURE_PX / Math.max(design.width, design.height));
+        const img = await composeRgba(design, { pxPerMm: perMm, background: true, number: previewNumber });
+        return img ? { img, widthMm: design.width, heightMm: design.height } : null;
+      }
+      return captureVisible(MAKER_CAPTURE_PX);
+    },
+    [captureVisible, captureLayer]
+  );
+
+  /**
+   * Save a pattern the Pattern Maker made. Its repeat is baked into the
+   * tile and its edges already meet, so it is kept with a plain tiling —
+   * no layout, no seamless edges — which picking it puts back: laid out
+   * again or blended again, it would no longer be what was made.
+   */
+  const savePattern = useCallback(
+    (name: string, made: { img: Rgba; widthMm: number; heightMm: number }): CustomPattern | null => {
+      const d = latest.current;
+      const src = compactTile(made.img);
+      if (!src) {
+        d.notify("error", tr("fill.useFill.patternTooLargeToKeep"));
+        return null;
+      }
+      const tiling: PatternTiling = { ...tilingOf(DEFAULT_FILL.pattern), scale: 100, angle: 0, offsetX: 0, offsetY: 0, script: "none", seamless: 0 };
+      const pattern = storePattern(name, src, made.widthMm, made.heightMm, tiling);
+      if (pattern) d.notify("info", tr("fill.useFill.patternMadeSaved", { name: pattern.name }));
+      return pattern;
+    },
+    [storePattern]
   );
 
   const deletePattern = useCallback(
@@ -442,7 +563,7 @@ export const useFill = (deps: FillDeps) => {
     [settled]
   );
 
-  return { busy, patterns, run, fill, quickFill, bucket, definePattern, deletePattern, renamePattern, savePatternTiling };
+  return { busy, patterns, run, fill, quickFill, bucket, definePattern, patternSource, savePattern, deletePattern, renamePattern, savePatternTiling };
 };
 
 export type FillApi = ReturnType<typeof useFill>;

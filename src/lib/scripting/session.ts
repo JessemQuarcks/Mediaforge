@@ -24,6 +24,9 @@ import { playAction } from "../batch/player";
 import { createBlankDesign, createElement } from "../defaults";
 import { MAX_DESIGNS, MAX_ELEMENTS, MAX_GROUPS, normalizeDesign, normalizePrint } from "../storage";
 import { fitPointText, isPointText, measurePointText } from "../textLayout";
+import { reflowFrames } from "../autoLayout/engine";
+import { refitWarps } from "../warpText";
+import { domMeasurer } from "../autoLayout/measure";
 import { newId } from "../units";
 import type { ElementType, LabelDesign, LabelElement, PrintSettings } from "../../types";
 import { tr } from "../../i18n";
@@ -174,7 +177,8 @@ const fitType = (before: LabelDesign | undefined, design: LabelDesign): LabelDes
     changed = true;
     return { ...el, width: size.width, height: size.height };
   });
-  return changed ? { ...fitted, elements } : fitted;
+  // Frames then make room for whatever the script changed, as after an edit by hand.
+  return reflowFrames(before ?? null, refitWarps(before ?? null, changed ? { ...fitted, elements } : fitted), domMeasurer);
 };
 
 /** What a new document is measured against: the one it was copied from, its layers under the copy's ids. */

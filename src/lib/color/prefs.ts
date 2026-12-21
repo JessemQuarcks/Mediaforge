@@ -1,8 +1,10 @@
 /**
- * Colour management as the workspace remembers it: View ▸ Proof Colors and
- * Gamut Warning, and what View ▸ Proof Setup… chooses.
+ * Colour management as the workspace remembers it: View ▸ Proof Colors,
+ * Gamut Warning and Color Vision, and what View ▸ Proof Setup… chooses.
  */
 import type { Intent } from "./condition";
+import type { Vision } from "./cvd";
+import { isVision } from "./cvd";
 import { DEFAULT_CONDITION_ID } from "./press";
 
 export interface ColorPrefs {
@@ -19,6 +21,10 @@ export interface ColorPrefs {
   paper: boolean;
   /** What the gamut warning paints with, "#rrggbb". */
   warningColor: string;
+  /** View ▸ Color Vision: the canvas shows the design as a viewer with this colour vision sees it. */
+  vision: Vision;
+  /** How strong the deficiency is, 10–100 %: below 100 the milder, anomalous forms (deuteranomaly…). The check uses it too. */
+  visionSeverity: number;
 }
 
 export const DEFAULT_COLOR_PREFS: ColorPrefs = {
@@ -29,7 +35,11 @@ export const DEFAULT_COLOR_PREFS: ColorPrefs = {
   blackPoint: true,
   paper: false,
   warningColor: "#808080",
+  vision: "normal",
+  visionSeverity: 100,
 };
+
+export const SEVERITY_MIN = 10;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -44,5 +54,10 @@ export const normalizeColorPrefs = (value: unknown): ColorPrefs => {
     blackPoint: flag("blackPoint"),
     paper: flag("paper"),
     warningColor: typeof v.warningColor === "string" && /^#[0-9a-f]{6}$/i.test(v.warningColor) ? v.warningColor.toLowerCase() : DEFAULT_COLOR_PREFS.warningColor,
+    vision: isVision(v.vision) ? v.vision : DEFAULT_COLOR_PREFS.vision,
+    visionSeverity:
+      typeof v.visionSeverity === "number" && Number.isFinite(v.visionSeverity)
+        ? Math.round(Math.min(100, Math.max(SEVERITY_MIN, v.visionSeverity)))
+        : DEFAULT_COLOR_PREFS.visionSeverity,
   };
 };

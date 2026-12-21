@@ -174,10 +174,10 @@ describe("warp", () => {
   });
 
   it("passes a preset exactly through its sample points", () => {
-    const grid = presetGrid("arch", 100);
-    // Arch lifts the middle of the top edge by 0.35 of the height.
+    const grid = presetGrid("bulge", 100);
+    // Bulge pushes the middle of the top edge up by half the height, and leaves the ends.
     close(warpPoint(grid, 0, 0), { x: 0, y: 0 }, 4);
-    close(warpPoint(grid, 1 / 3, 0), { x: 1 / 3, y: -0.35 * (1 - (2 / 3 - 1) ** 2) }, 4);
+    close(warpPoint(grid, 1 / 3, 0), { x: 1 / 3, y: -0.5 * (1 - (2 / 3 - 1) ** 2) }, 4);
   });
 
   it("builds a displacement map that pulls each pixel from its source", () => {

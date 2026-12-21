@@ -168,6 +168,54 @@ export const addAsset = (input: NewAsset): Asset | null => {
   return asset;
 };
 
+export interface SwatchesAdded {
+  collection: AssetCollection;
+  added: Asset[];
+  /** Colours the collection already had, left as they were. */
+  skipped: number;
+}
+
+/**
+ * A set of colours — a palette — into a collection: an existing one, or a
+ * new one made for it (`{ newName }`). One write, all or nothing: a library
+ * without room for every colour takes none of them. Colours the collection
+ * already has a swatch of are not added twice. Each is named `name` and its
+ * place in the set ("Ocean 1", "Ocean 2"…), clear of the names already there.
+ */
+export const addSwatches = (into: { collectionId: string } | { newName: string }, name: string, colors: readonly string[]): SwatchesAdded => {
+  const existing = "collectionId" in into ? state.collections.find((c) => c.id === into.collectionId) : undefined;
+  const has = new Set(existing ? state.assets.filter((a) => a.collectionId === existing.id && a.kind === "swatch").map((a) => a.color) : []);
+  const fresh: string[] = [];
+  for (const color of colors) {
+    const c = color.toLowerCase();
+    if (isSwatchColor(c) && !has.has(c) && !fresh.includes(c)) fresh.push(c);
+  }
+  const skipped = colors.length - fresh.length;
+  assertRoom(fresh.length, existing ? 0 : 1);
+  const now = stampNow();
+  const collection: AssetCollection = existing ?? {
+    id: newId(),
+    name: freeName(cleanName("newName" in into ? into.newName : "") || tr("assets.model.collection"), state.collections.map((c) => c.name)),
+    createdAt: now,
+  };
+  const base = cleanName(name) || tr("assets.model.swatch");
+  const taken = existing ? namesIn(existing.id) : [];
+  const added: Asset[] = fresh.map((color, i) => {
+    const assetName = freeName(`${base} ${i + 1}`, taken);
+    taken.push(assetName);
+    // A millisecond apart, so they keep their order in the library.
+    return { id: newId(), collectionId: collection.id, kind: "swatch", name: assetName, color, createdAt: now + 1 + i, revision: now + 1 + i };
+  });
+  if (added.length || !existing) {
+    commit(
+      { collections: existing ? state.collections : [...state.collections, collection], assets: [...state.assets, ...added] },
+      { ...(existing ? {} : { collections: [collection] }), assets: added },
+      false
+    );
+  }
+  return { collection, added, skipped };
+};
+
 const change = (id: string, fn: (asset: Asset) => Asset | null, content: boolean): Asset | null => {
   const old = state.assets.find((a) => a.id === id);
   const next = old ? fn(old) : null;

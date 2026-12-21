@@ -24,7 +24,10 @@ import {
   saveState,
 } from "./storage";
 import { newId } from "./units";
-import { fitPointText } from "./textLayout";
+import { settleDesign } from "./settle";
+import { addAutoLayout, addBackground, patchItem, pinItem, removeAutoLayout } from "./autoLayout/commands";
+import { MAX_SPACING, MIN_SIZE } from "./autoLayout/model";
+import type { AutoLayout, LayoutPin } from "../types";
 import type { DropPosition, LayerState } from "./layers";
 import {
   ancestorChain,
@@ -733,7 +736,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
         if (sameDesign(d, next)) return d;
         changed = true;
         // Stamped on every change, for "last edited" on the Home screen.
-        return { ...fitPointText(d, next), updatedAt: at };
+        return { ...settleDesign(d, next), updatedAt: at };
       });
       if (!changed) return;
       const active = designs.find((d) => d.id === targetId);
@@ -769,7 +772,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
         const next = updater(d);
         if (next === d || sameDesign(d, next)) return d;
         touched.push(d.id);
-        return { ...fitPointText(d, next), updatedAt: at };
+        return { ...settleDesign(d, next), updatedAt: at };
       });
       if (touched.length === 0) return false;
       // Smart object contents open in a tab flow back into their document, as any edit there does.
@@ -994,6 +997,84 @@ export const useDesigns = (scratch?: ScratchStore) => {
       );
     },
     [updateActive]
+  );
+
+  /**
+   * Auto layout for the selection: a selected group becomes a frame; layers
+   * are put in a new one. The frame keeps the arrangement they had. Returns
+   * the frame's id.
+   */
+  const addAutoLayoutTo = useCallback(
+    (ids: string[]): string | null => {
+      const layers = liveLayers();
+      const group: LayerGroup = { id: newId(), name: tr("useDesigns.frameN", { n: layers.groups.length + 1 }), visible: true, collapsed: false };
+      const made = addAutoLayout(layers, ids, group);
+      if (!made) return null;
+      updateLayers((current) => addAutoLayout(current, ids, group)?.state ?? current, `auto-layout:${made.frameId}`, tr("useDesigns.addAutoLayout"));
+      setSelectedIds([made.frameId]);
+      return made.frameId;
+    },
+    [updateLayers, liveLayers, setSelectedIds]
+  );
+
+  /** A frame made an ordinary group again; its layers stay where they are. */
+  const removeAutoLayoutFrom = useCallback(
+    (id: string) => updateLayers((layers) => removeAutoLayout(layers, id), `auto-layout-off:${id}`, tr("useDesigns.removeAutoLayout")),
+    [updateLayers]
+  );
+
+  /** Change a frame's layout: direction, gap, padding, alignment, size. */
+  const patchLayout = useCallback(
+    (id: string, patch: Partial<AutoLayout>, key?: string) => {
+      const clamp = (v: number, lo: number, hi: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo);
+      updateActive(
+        (design) => ({
+          ...design,
+          groups: (design.groups ?? []).map((g) => {
+            if (g.id !== id || !g.layout) return g;
+            const layout = { ...g.layout, ...patch };
+            layout.gap = clamp(layout.gap, 0, MAX_SPACING);
+            layout.padding = {
+              top: clamp(layout.padding.top, 0, MAX_SPACING),
+              right: clamp(layout.padding.right, 0, MAX_SPACING),
+              bottom: clamp(layout.padding.bottom, 0, MAX_SPACING),
+              left: clamp(layout.padding.left, 0, MAX_SPACING),
+            };
+            layout.width = clamp(layout.width, MIN_SIZE, 100000);
+            layout.height = clamp(layout.height, MIN_SIZE, 100000);
+            return { ...g, layout };
+          }),
+        }),
+        key ?? `layout:${id}:${Object.keys(patch).sort().join()}`,
+        tr("useDesigns.autoLayout")
+      );
+    },
+    [updateActive]
+  );
+
+  /** How a frame's child takes part: its width and height, or back into the flow. */
+  const patchLayoutItem = useCallback(
+    (id: string, patch: Parameters<typeof patchItem>[2]) =>
+      updateLayers((layers) => patchItem(layers, id, patch), `layout-item:${id}:${Object.keys(patch).sort().join()}`, tr("useDesigns.autoLayout")),
+    [updateLayers]
+  );
+
+  /** Pin a frame's child to the frame's edges, where it is now. */
+  const pinLayoutItem = useCallback(
+    (id: string, h: LayoutPin["h"], v: LayoutPin["v"]) => updateLayers((layers) => pinItem(layers, id, h, v), `layout-pin:${id}`, tr("useDesigns.autoLayout")),
+    [updateLayers]
+  );
+
+  /** A rectangle behind a frame's content, pinned to its edges. Returns its id. */
+  const addFrameBackground = useCallback(
+    (id: string): string | null => {
+      const design = liveActive();
+      if (!design || design.elements.length >= MAX_ELEMENTS) return null;
+      const element = { ...createElement("shape", design), id: newId(), name: tr("useDesigns.background") } as LabelElement;
+      updateLayers((layers) => addBackground(layers, id, element), `layout-background:${element.id}`, tr("useDesigns.addBackground"));
+      return element.id;
+    },
+    [liveActive, updateLayers]
   );
 
   /** Drag-and-drop in the Layers panel. */
@@ -1510,6 +1591,12 @@ export const useDesigns = (scratch?: ScratchStore) => {
     groupSelection,
     ungroupSelection,
     patchGroup,
+    addAutoLayoutTo,
+    removeAutoLayoutFrom,
+    patchLayout,
+    patchLayoutItem,
+    pinLayoutItem,
+    addFrameBackground,
     moveLayers,
     updateEffects,
     convertSelectionToSmartObject,

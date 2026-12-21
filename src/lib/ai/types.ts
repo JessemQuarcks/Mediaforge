@@ -17,7 +17,8 @@ export type Capability =
   | "inpaint"
   | "generate"
   | "variations"
-  | "edit";
+  | "edit"
+  | "stylize";
 
 export const CAPABILITIES: { id: Capability; label: string; hint: string }[] = [
   { id: "segment", get label() { return tr("common.objectSelection"); }, get hint() { return tr("ai.types.clickToSelectObjectSelectionAi"); } },
@@ -29,6 +30,7 @@ export const CAPABILITIES: { id: Capability; label: string; hint: string }[] = [
   { id: "generate", get label() { return tr("ai.types.textToImage"); }, get hint() { return tr("common.generateImage"); } },
   { id: "variations", get label() { return tr("common.generateSimilar"); }, get hint() { return tr("ai.types.variationsOfAPicture"); } },
   { id: "edit", get label() { return tr("ai.types.editWithInstructions"); }, get hint() { return tr("ai.types.instructionBasedEditing"); } },
+  { id: "stylize", get label() { return tr("common.styleTransfer"); }, get hint() { return tr("ai.types.filterStyleTransferRestyleAfter"); } },
 ];
 
 export interface Point {
@@ -85,6 +87,8 @@ export interface CapabilityParams {
   };
   variations: { image: string; prompt?: string; strength?: number; count?: number; seed?: number };
   edit: { image: string; instruction: string; count?: number; seed?: number; steps?: number; guidance?: number };
+  /** `style` is the reference image; `strength` 0–1; `scale` the size of its marks relative to the picture (1 = as they are). */
+  stylize: { image: string; style: string; strength?: number; scale?: number; prompt?: string; seed?: number; steps?: number };
 }
 
 export interface CapabilityResults {
@@ -97,6 +101,7 @@ export interface CapabilityResults {
   generate: ImagesResult;
   variations: ImagesResult;
   edit: ImagesResult;
+  stylize: ImagesResult;
 }
 
 /** Quality ladder; "basic" = classical tools that need no AI model. */
@@ -292,4 +297,4 @@ export class AiError extends Error {
 }
 
 /** Capabilities that are slow enough to deserve progress and a Cancel button. */
-export const HEAVY: Capability[] = ["remove", "inpaint", "generate", "variations", "edit", "matte"];
+export const HEAVY: Capability[] = ["remove", "inpaint", "generate", "variations", "edit", "matte", "stylize"];

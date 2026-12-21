@@ -41,6 +41,7 @@ inpaint = "sd15-inpaint"
 generate = "lcm-dreamshaper"
 variations = "lcm-dreamshaper"
 edit = "instruct-pix2pix"
+stylize = "neural-style"
 
 [profiles.standard.defaults]      # a mid-range GPU (8-16 GB VRAM)
 segment = "sam-vit-base"
@@ -52,6 +53,7 @@ inpaint = "sdxl-inpaint"
 generate = "sdxl"
 variations = "sdxl"
 edit = "instruct-pix2pix"
+stylize = "neural-style-hd"
 
 [profiles.quality.defaults]       # a big GPU (24 GB+; Qwen-Image-Edit wants far more or offload)
 segment = "sam2.1-hiera-small"
@@ -63,6 +65,7 @@ inpaint = "flux-schnell-inpaint"
 generate = "flux-schnell"
 variations = "flux-schnell"
 edit = "qwen-image-edit"
+stylize = "sdxl-style"
 
 # --------------------------------------------------------------------------- segment (click / box)
 
@@ -403,6 +406,69 @@ guidance = 7.5
 image_guidance = 1.5
 min_vram_gb = 5
 model_offload_min_vram_gb = 3
+
+# --------------------------------------------------------------------------- stylize (restyle after a reference image)
+# Without any of these the editor's own built-in engine does the job (colour, tone, palette
+# and texture matching in the browser), so Style Transfer always works.
+
+[models."sdxl-style"]
+adapter = "diffusion_style"
+family = "sdxl"
+name = "SDXL + IP-Adapter (style)"
+description = "Re-imagines the picture in the reference's look: SDXL img2img steered by the reference through an IP-Adapter on the style block only (InstantStyle). Richest results; fine detail such as small type is redrawn and can change."
+license = "CreativeML-OpenRAIL++-M (SDXL) + Apache-2.0 (IP-Adapter)"
+tier = "quality"
+ram_gb = 16
+cpu_speed = "impractical"
+size = "7.1 GB + 3.2 GB"
+repo = "stabilityai/stable-diffusion-xl-base-1.0"
+variant = "fp16"
+vae = "madebyollin/sdxl-vae-fp16-fix"
+ip_repo = "h94/IP-Adapter"
+ip_subfolder = "sdxl_models"
+ip_weight = "ip-adapter_sdxl_vit-h.safetensors"
+ip_image_encoder = "models/image_encoder"
+style_only = true
+steps = 30
+guidance = 5.0
+min_vram_gb = 14
+model_offload_min_vram_gb = 7
+
+[models."neural-style-hd"]
+adapter = "neural_style"
+name = "Neural style HD (VGG-19)"
+description = "Redraws the picture with the reference's brush marks, textures and colours, keeping its shapes (Gatys et al.). Worked out at 1024 px: for a graphics card."
+license = "BSD-3-Clause"
+tier = "standard"
+ram_gb = 6
+vram_gb = 4
+cpu_speed = "impractical"
+size = "575 MB"
+repo = "timm/vgg19.tv_in1k"
+filename = "model.safetensors"
+dtype = "float32"
+mps_dtype = "float32"
+max_side = 1024
+levels = 3
+iterations = 60
+
+[models."neural-style"]
+adapter = "neural_style"
+name = "Neural style (VGG-19)"
+description = "Redraws the picture with the reference's brush marks, textures and colours, keeping its shapes (Gatys et al.). Worked out at 512 px, so it runs without a graphics card (a minute or two per picture on a laptop CPU); the same weights as Neural style HD."
+license = "BSD-3-Clause"
+tier = "lite"
+ram_gb = 3
+vram_gb = 2
+cpu_speed = "slow"
+size = "575 MB"
+repo = "timm/vgg19.tv_in1k"
+filename = "model.safetensors"
+dtype = "float32"
+mps_dtype = "float32"
+max_side = 512
+levels = 2
+iterations = 40
 
 # --------------------------------------------------------------------------- classical CPU fallbacks (no torch)
 

@@ -9,14 +9,19 @@ import {
   MM_PER_PT,
   normalizeTextPath,
   offsetAlong,
+  outward,
   pathTextContent,
   pathTextLayout,
+  reseam,
+  subpathLength,
   textBlocks,
   typographyToCss,
 } from "./textLayout";
 import { normalizeTypography, patchTypography } from "./typography";
 import { elementPatch, readTarget } from "./paths/targets";
 import { releaseFromPath, typeOnPathPatch, typePathAt } from "./paths/usePaths";
+import { cubicAt, segment, segmentCount } from "./paths/bezier";
+import type { Subpath } from "../types";
 
 const type = (patch: Partial<Typography> = {}): Typography => ({ ...DEFAULT_TYPOGRAPHY, ...patch });
 
@@ -206,3 +211,99 @@ describe("type on a path", () => {
     expect(plain.textMode).toBe("point");
   });
 });
+
+describe("type round a closed path", () => {
+  /** A 40 × 20 mm rectangle from (10, 10), drawn the way given. */
+  const rect = (clockwise: boolean): Subpath => {
+    const points = [{ x: 10, y: 10 }, { x: 50, y: 10 }, { x: 50, y: 30 }, { x: 10, y: 30 }];
+    return { points: clockwise ? points : [points[0], points[3], points[2], points[1]], closed: true, op: "combine" };
+  };
+  /** A circle of radius 10 about (20, 20), as four curves, anticlockwise as it is seen — the way shapes are traced. */
+  const circle = (): Subpath => {
+    const k = 5.5228;
+    return {
+      closed: true,
+      op: "combine",
+      points: [
+        { x: 30, y: 20, in: { x: 30, y: 20 + k }, out: { x: 30, y: 20 - k }, smooth: true },
+        { x: 20, y: 10, in: { x: 20 + k, y: 10 }, out: { x: 20 - k, y: 10 }, smooth: true },
+        { x: 10, y: 20, in: { x: 10, y: 20 - k }, out: { x: 10, y: 20 + k }, smooth: true },
+        { x: 20, y: 30, in: { x: 20 - k, y: 30 }, out: { x: 20 + k, y: 30 }, smooth: true },
+      ],
+    };
+  };
+  const layoutOf = (el: TextElement) => pathTextLayout(el as TextElement & { textPath: NonNullable<TextElement["textPath"]> });
+  /** Points along a component, to compare shapes by. */
+  const trace = (sp: Subpath) =>
+    Array.from({ length: segmentCount(sp) }, (_, i) => [0, 0.25, 0.5, 0.75].map((t) => cubicAt(segment(sp, i), t))).flat();
+
+  it("moves a closed path's seam without changing its shape or its length", () => {
+    const sp = circle();
+    const moved = reseam(sp, 30);
+    expect(moved.closed).toBe(true);
+    expect(subpathLength(moved)).toBeCloseTo(subpathLength(sp), 2);
+    // It starts 30% of the way round: 108° on from 3 o'clock, anticlockwise.
+    const start = moved.points[0];
+    expect(Math.hypot(start.x - 20, start.y - 20)).toBeCloseTo(10, 1);
+    expect((Math.atan2(20 - start.y, start.x - 20) * 180) / Math.PI).toBeCloseTo(108, 0);
+    // Every point of the new one lies on the old circle.
+    for (const p of trace(moved)) expect(Math.hypot(p.x - 20, p.y - 20)).toBeCloseTo(10, 1);
+    // On an anchor it only turns the list; nowhere, or on an open path, nothing.
+    expect(reseam(sp, 25).points).toHaveLength(4);
+    expect(reseam(sp, 25).points[0]).toMatchObject({ x: 20, y: 10 });
+    expect(reseam(sp, 0)).toBe(sp);
+    const open = line(0, 0, 10, 0).subpaths[0];
+    expect(reseam(open, 40)).toBe(open);
+  });
+
+  it("turns a closed path clockwise, so type stands outside it; an open path keeps its direction", () => {
+    expect(outward(rect(true))).toEqual(rect(true));
+    const turned = outward(rect(false));
+    expect(turned.points.map((p) => [p.x, p.y])).toEqual([[50, 10], [50, 30], [10, 30], [10, 10]]);
+    const open = line(10, 0, 0, 0).subpaths[0];
+    expect(outward(open)).toBe(open);
+  });
+
+  it("a click on a shape's outline sets the type on its outside, anchored where it was clicked", () => {
+    const hit = typePathAt({ subpaths: [circle()] }, { x: 20, y: 10.2 }, 1)!;
+    // Turned clockwise; the click was at the top.
+    const sp = hit.path.subpaths[0];
+    const where = cubicAt(segment(sp, 0), 0.01);
+    expect(where.y).toBeLessThan(sp.points[0].y + 0.01);
+    const el = { ...text(), ...typeOnPathPatch(text({ typography: type({ align: "center" }) }), hit.path, hit.offset) } as TextElement;
+    expect(el).toMatchObject({ x: 10, y: 10, width: 20, height: 20 });
+    const layout = layoutOf({ ...el, typography: type({ align: "center" }) })!;
+    // Centred on the click: the seam is at the bottom, half the circle away.
+    expect(layout).toMatchObject({ anchor: "middle", startOffset: 50 });
+    const start = /^M([\d.]+) ([\d.]+)/.exec(layout.d)!;
+    expect(Number(start[1])).toBeCloseTo(10, 0);
+    expect(Number(start[2])).toBeCloseTo(20, 0);
+    // The same path given straight to the layer (Set Type on Path) is turned too.
+    const direct = typeOnPathPatch(text(), { subpaths: [circle()] });
+    expect(outward(direct.textPath!.path.subpaths[0])).toEqual(direct.textPath!.path.subpaths[0]);
+  });
+
+  it("runs on past where the path began: left from its anchor all the way round, right up to it", () => {
+    const box = { x: 10, y: 10, width: 40, height: 20 };
+    const path = { subpaths: [{ ...rect(true), points: rect(true).points.map((p) => ({ x: (p.x - 10) / 40, y: (p.y - 10) / 20 })) }] };
+    // A quarter of the way round a 120 mm rectangle is 30 mm: on the top edge.
+    const left = layoutOf(text({ ...box, textPath: { path, offset: 25 } }))!;
+    expect(left).toMatchObject({ anchor: "start", startOffset: 0 });
+    expect(left.d.startsWith("M30 0 ")).toBe(true);
+    const right = layoutOf(text({ ...box, typography: type({ align: "right" }), textPath: { path, offset: 25 } }))!;
+    expect(right).toMatchObject({ anchor: "end", startOffset: 100 });
+    expect(right.d.startsWith("M30 0 ")).toBe(true);
+    // With no position chosen the path is as it was drawn.
+    expect(layoutOf(text({ ...box, textPath: { path } }))!.d).toBe("M0 0 L40 0 L40 20 L0 20 L0 0 Z");
+  });
+
+  it("flipped to the other side the type keeps its place on a closed path", () => {
+    const box = { x: 10, y: 10, width: 40, height: 20 };
+    const path = { subpaths: [{ ...rect(true), points: rect(true).points.map((p) => ({ x: (p.x - 10) / 40, y: (p.y - 10) / 20 })) }] };
+    const flipped = layoutOf(text({ ...box, textPath: { path, offset: 25, flip: true } }))!;
+    // Still from the point 30 mm along the top edge, now running back towards the corner.
+    expect(flipped.d.startsWith("M30 0 L0 0 ")).toBe(true);
+    expect(flipped).toMatchObject({ anchor: "start", startOffset: 0 });
+  });
+});
+

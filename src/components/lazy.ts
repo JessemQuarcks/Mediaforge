@@ -9,6 +9,7 @@ export const CameraRaw = lazyComponent(() => import("./CameraRaw").then((m) => m
 export const FilterGallery = lazyComponent(() => import("./FilterGallery").then((m) => m.FilterGallery));
 export const Liquify = lazyComponent(() => import("./Liquify").then((m) => m.Liquify));
 export const VanishingPoint = lazyComponent(() => import("./VanishingPoint").then((m) => m.VanishingPoint));
+export const StyleTransfer = lazyComponent(() => import("./StyleTransfer").then((m) => m.StyleTransfer));
 export const PuppetWarp = lazyComponent(() => import("./PuppetWarp").then((m) => m.PuppetWarp));
 export const PerspectiveWarp = lazyComponent(() => import("./PerspectiveWarp").then((m) => m.PerspectiveWarp));
 export const FilterDialog = lazyComponent(() => import("./FilterDialogs").then((m) => m.FilterDialog));
@@ -25,6 +26,9 @@ export const AdjustmentEditor = lazyComponent(() => import("./AdjustmentEditor")
 export const DataMergeDialog = lazyComponent(() => import("./DataMergeDialog").then((m) => m.default));
 export const PanoramaDialog = lazyComponent(() => import("./PanoramaDialog").then((m) => m.default));
 export const FocusStackDialog = lazyComponent(() => import("./FocusStackDialog").then((m) => m.default));
+export const PatternMakerDialog = lazyComponent(() => import("./PatternMakerDialog").then((m) => m.default));
+export const PaletteDialog = lazyComponent(() => import("./PaletteDialog").then((m) => m.default));
+export const SkyReplacementDialog = lazyComponent(() => import("./SkyReplacementDialog").then((m) => m.default));
 export const ExtensionsDialog = lazyComponent(() => import("./ExtensionsDialog").then((m) => m.default));
 export const ImageSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.ImageSizeDialog));
 export const CanvasSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.CanvasSizeDialog));

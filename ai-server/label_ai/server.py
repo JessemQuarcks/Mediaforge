@@ -33,7 +33,7 @@ DEFAULT_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 DEFAULT_ALLOWED_HOSTS = ("localhost", "127.0.0.1", "[::1]", "::1")
 
 MASK_CAPS = {"segment", "subject", "segment_text", "matte"}
-IMAGE_CAPS = {"remove", "inpaint", "generate", "variations", "edit"}
+IMAGE_CAPS = {"remove", "inpaint", "generate", "variations", "edit", "stylize"}
 
 
 # --------------------------------------------------------------------------- results

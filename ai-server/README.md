@@ -100,6 +100,7 @@ models become the defaults.
 | generate | lcm-dreamshaper | sdxl | flux-schnell |
 | variations | lcm-dreamshaper | sdxl | flux-schnell |
 | edit | instruct-pix2pix | instruct-pix2pix | qwen-image-edit |
+| stylize | neural-style | neural-style-hd | sdxl-style |
 
 ### `auto` (default): recommendations from the hardware
 
@@ -158,6 +159,9 @@ deliberately **not** included.
 | bk-sdm-small | generate, variations | nota-ai/bk-sdm-small | CreativeML OpenRAIL-M ⚠ | 1.4 GB | distilled SD, runs in ~4 GB of memory |
 | qwen-image-edit | edit | Qwen/Qwen-Image-Edit | Apache-2.0 | 58 GB | ~64 GB VRAM, or CPU offload (needs lots of system RAM; slow) |
 | instruct-pix2pix | edit | timbrooks/instruct-pix2pix | MIT ⚠ | 2.1 GB | SD 1.5 derived |
+| neural-style | stylize | timm/vgg19.tv_in1k (`model.safetensors`) | BSD-3-Clause | 575 MB | Gatys et al. optimisation at 512 px; only the convolutions (80 MB) are read. Runs on CPU: ~70 s for a 1200 × 800 picture on 4 cores, ~1.1 GB of memory |
+| neural-style-hd | stylize | timm/vgg19.tv_in1k | BSD-3-Clause | 575 MB | the same weights at 1024 px, three levels: ~2.6 GB; for a GPU |
+| sdxl-style | stylize | stabilityai/stable-diffusion-xl-base-1.0 + h94/IP-Adapter | CreativeML OpenRAIL++-M ⚠ + Apache-2.0 | 7.1 GB + 3.2 GB | img2img with the reference as an image prompt on the style block only (InstantStyle); shares the SDXL weights with `sdxl` |
 | grabcut | segment | – (OpenCV) | Apache-2.0 | – | classical, no torch |
 | grabcut-center | subject | – (OpenCV) | Apache-2.0 | – | classical "basic" subject |
 | guided-filter | matte | – (numpy) | MIT | – | classical |
@@ -351,9 +355,19 @@ minutes; at most 16 jobs may be pending.
 | `generate` | `prompt`, `negative_prompt?`, `width`, `height` (64–2048), `count?`, `seed?`, `steps?`, `guidance?` | `{"images","seeds"}` |
 | `variations` | `image`, `prompt?`, `strength?` (default 0.55), `count?`, `seed?`, `steps?`, `guidance?` | `{"images","seeds"}` |
 | `edit` | `image`, `instruction`, `count?`, `seed?`, `steps?`, `guidance?` | `{"images","seeds"}` |
+| `stylize` | `image`, `style` (the reference image), `strength?` (0–1, default 0.6), `scale?` (0.25–4, default 1), `prompt?`, `seed?`, `steps?` | `{"images":[url],"seeds"}` |
 
 Details:
 
+* `stylize`: the picture restyled after `style`, at the picture's own size. `strength` 0
+  returns the picture; `scale` is the size of the reference's marks relative to the
+  picture (the reference is resized to `scale` × the picture's longer side). One picture
+  per request. `neural_style` optimises for every request (no trained decoder), reports
+  progress per step and can be cancelled between steps; it is deterministic, so `seed`
+  matters only to `diffusion_style`. Both work at their model's size and bring the result
+  back to the request's with the original's own fine detail laid over it. There is no
+  classical model for this capability: without torch the editor's built-in engine
+  (in the browser) does the job.
 * `segment`: at least one point or box. Several boxes → union of their masks (points are
   applied to every box). `multimask` omitted → on for a single click without a box (SAM
   picks the best of 3 candidates). Image embeddings are cached (LRU, 4 images), so repeated

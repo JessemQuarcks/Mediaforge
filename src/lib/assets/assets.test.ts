@@ -7,8 +7,10 @@ import { convertToSmartObject, applyContentEdit, openContentsDesign } from "../s
 import { normalizeDesign } from "../storage";
 import { ImportError, applyImport, collectionFileName, parseCollection, planImport, serializeCollection } from "./exchange";
 import {
+  LibraryFullError,
   addAsset,
   addCollection,
+  addSwatches,
   applyLibraryChange,
   deleteAsset,
   deleteCollection,
@@ -24,6 +26,7 @@ import {
   updateAssetContent,
 } from "./library";
 import type { Asset } from "./model";
+import { MAX_ASSETS } from "./model";
 import {
   assetLayers,
   assetUseCounts,
@@ -394,3 +397,64 @@ describe("a collection as a file", () => {
     expect(() => parseCollection(JSON.stringify({ ...damaged, assets: [] }))).toThrow(/no assets/);
   });
 });
+
+describe("a palette into the library", () => {
+  const swatches = (collectionId: string) => getLibrary().assets.filter((a) => a.collectionId === collectionId);
+
+  it("goes into a new collection of its own, named for it, its swatches named in order", async () => {
+    addCollection("My library");
+    const { collection, added, skipped } = addSwatches({ newName: "Sea glass" }, "Sea glass", ["#2E8B57", "#8fbc8f", "#f0fff0"]);
+    expect(collection.name).toBe("Sea glass");
+    expect(skipped).toBe(0);
+    expect(added.map((a) => [a.kind, a.name, a.color])).toEqual([
+      ["swatch", "Sea glass 1", "#2e8b57"],
+      ["swatch", "Sea glass 2", "#8fbc8f"],
+      ["swatch", "Sea glass 3", "#f0fff0"],
+    ]);
+    // In that order in the library, and kept: read back from storage the same.
+    expect(swatches(collection.id).map((a) => a.name)).toEqual(["Sea glass 1", "Sea glass 2", "Sea glass 3"]);
+    await settle();
+    const stored = await loadStored();
+    expect(stored.collections.map((c) => c.name)).toEqual(["My library", "Sea glass"]);
+    expect(stored.assets.filter((a) => a.collectionId === collection.id).map((a) => a.color)).toEqual(["#2e8b57", "#8fbc8f", "#f0fff0"]);
+  });
+
+  it("a new collection whose name is taken gets a name of its own", () => {
+    addCollection("Brand");
+    expect(addSwatches({ newName: "Brand" }, "Brand", ["#111111"]).collection.name).toBe("Brand 2");
+  });
+
+  it("goes into an existing collection — a brand kit — without adding colours it already has, and clear of its names", () => {
+    const brand = addCollection("Krauter brand");
+    addAsset({ collectionId: brand.id, color: "#2e8b57", name: "Leaf" });
+    addAsset({ collectionId: brand.id, color: "#ffffff", name: "Spring 1" });
+    const { collection, added, skipped } = addSwatches({ collectionId: brand.id }, "Spring", ["#2E8B57", "#f4d03f", "#f4d03f", "#c0392b"]);
+    expect(collection.id).toBe(brand.id);
+    // The leaf green was there already, and the yellow came twice.
+    expect(skipped).toBe(2);
+    expect(added.map((a) => [a.name, a.color])).toEqual([
+      ["Spring 1 2", "#f4d03f"],
+      ["Spring 2", "#c0392b"],
+    ]);
+    expect(swatches(brand.id)).toHaveLength(4);
+    expect(getLibrary().collections).toHaveLength(1);
+  });
+
+  it("adds nothing when the collection has every colour already", () => {
+    const brand = addCollection("Brand");
+    addAsset({ collectionId: brand.id, color: "#123456" });
+    const before = getLibrary().assets;
+    expect(addSwatches({ collectionId: brand.id }, "Again", ["#123456"])).toMatchObject({ added: [], skipped: 1 });
+    expect(getLibrary().assets).toBe(before);
+  });
+
+  it("all or nothing: a library without room for every colour takes none", () => {
+    addCollection("Full");
+    const many = Array.from({ length: MAX_ASSETS - 1 }, (_, i) => ({ id: `s${i}`, collectionId: getLibrary().collections[0].id, kind: "swatch" as const, name: `S${i}`, color: "#000000", createdAt: i + 1, revision: i + 1 }));
+    applyLibraryChange([], many);
+    expect(() => addSwatches({ newName: "Two" }, "Two", ["#ff0000", "#00ff00"])).toThrow(LibraryFullError);
+    expect(getLibrary().assets).toHaveLength(MAX_ASSETS - 1);
+    expect(getLibrary().collections).toHaveLength(1);
+  });
+});
+

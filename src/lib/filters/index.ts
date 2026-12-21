@@ -11,6 +11,7 @@ import { cameraRawLabel, defaultCameraRaw } from "./cameraRaw";
 import { defaultFilterGallery, filterGalleryLabel } from "./filterGallery";
 import { defaultLiquify, liquifyLabel } from "./liquify";
 import { defaultVanishingPoint, vanishingPointLabel } from "./vanishingPoint";
+import { defaultStyleTransfer, styleTransferLabel } from "../stylize/settings";
 import { defaultPuppetWarp, puppetLabel, puppetOutset } from "./puppetWarp";
 import { defaultPerspectiveWarp, perspectiveLabel, perspectiveOutset } from "./perspectiveWarp";
 import { filterAvailable } from "../extensions/available";
@@ -24,11 +25,12 @@ export type { Pixels } from "./noise";
  * "filterGallery" is Filter ▸ Filter Gallery…, likewise; its 47 filters are
  * listed by folder (Artistic, Brush Strokes, …) from GALLERY_FILTERS.
  * "liquify" and "vanishingPoint" are Filter ▸ Liquify… and Filter ▸ Vanishing Point…, items of their own too.
+ * "styleTransfer" is Filter ▸ Style Transfer…, likewise (see lib/stylize).
  * "distort" shares Filter ▸ Distort with the Filter Gallery's folder of that name.
  * "puppetWarp" and "perspectiveWarp" are in the Edit menu, as in Photoshop: on a smart object they are smart filters all the same.
  * "extension" is every filter an extension provides (Filter ▸ Extensions lists them): one kind for them all, so adding one changes nothing here.
  */
-export type FilterGroup = "blur" | "blurGallery" | "cameraRaw" | "filterGallery" | "liquify" | "vanishingPoint" | "puppetWarp" | "perspectiveWarp" | "noise" | "sharpen" | "other" | "distort" | "extension";
+export type FilterGroup = "blur" | "blurGallery" | "cameraRaw" | "filterGallery" | "liquify" | "vanishingPoint" | "styleTransfer" | "puppetWarp" | "perspectiveWarp" | "noise" | "sharpen" | "other" | "distort" | "extension";
 
 export const FILTER_GROUPS: { group: FilterGroup; label: string }[] = [
   { group: "blur", get label() { return tr("filters.index.groupBlur"); } },
@@ -162,6 +164,13 @@ export const FILTER_DEFS: FilterDef[] = [
     hasDialog: true,
     group: "vanishingPoint",
     get description() { return tr("filters.index.drawThePerspectivePlanesOfA"); },
+  },
+  {
+    kind: "styleTransfer",
+    get label() { return tr("common.styleTransfer"); },
+    hasDialog: true,
+    group: "styleTransfer",
+    get description() { return tr("filters.index.restyleTheLayerAfterAReference"); },
   },
   {
     kind: "puppetWarp",
@@ -568,6 +577,8 @@ export const defaultSettings = (kind: FilterKind): FilterSettings => {
       return defaultLiquify();
     case "vanishingPoint":
       return defaultVanishingPoint();
+    case "styleTransfer":
+      return defaultStyleTransfer(newSeed());
     case "puppetWarp":
       return defaultPuppetWarp();
     case "perspectiveWarp":
@@ -676,6 +687,8 @@ export const settingsSummary = (s: FilterSettings): string => {
       return liquifyLabel(s);
     case "vanishingPoint":
       return vanishingPointLabel(s);
+    case "styleTransfer":
+      return styleTransferLabel(s);
     case "puppetWarp":
       return puppetLabel(s);
     case "perspectiveWarp":

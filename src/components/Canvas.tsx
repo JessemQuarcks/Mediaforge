@@ -23,6 +23,7 @@ import {
 import type { LayerState } from "../lib/layers";
 import { expandSelection, isEffectivelyVisible, outermostGroupOf } from "../lib/layers";
 import { boundsOf } from "../lib/align";
+import { isFrame } from "../lib/autoLayout/model";
 import type { BrushSettings } from "../lib/brush";
 import { BrushStroke } from "../lib/brush";
 import { decodeRaster, designResolution, pxPerMm, rasterHit } from "../lib/raster";
@@ -159,6 +160,10 @@ interface CanvasProps {
   onSetSelection: (ids: string[]) => void;
   /** Patch layers; calls sharing `key` within a gesture form one undo step. */
   onPatch: (patches: Record<string, Partial<LabelElement>>, key: string) => void;
+  /** Whether a Type tool click at this point (label mm) would set type along the path on show. */
+  typePathHit?: (at: { x: number; y: number }) => boolean;
+  /** Resize an auto layout frame from its selection box: the box, and which of its sides were dragged. */
+  onFrameResize?: (id: string, box: { x: number; y: number; width: number; height: number }, axes: { width: boolean; height: boolean }, key: string) => void;
   /** A draw tool finished: `rect` is the drawn box, or null for a plain click. */
   onCreate: (type: CreatableType, rect: Rect | null, at: { x: number; y: number }) => void;
   /** The layer a draw tool would make in `rect`, shown live while it is dragged out. */
@@ -197,7 +202,7 @@ interface CanvasProps {
   viewFilter?: string;
   /** Channels panel: the alpha channels shown over the label. */
   channelOverlays?: ChannelOverlay[];
-  /** View ▸ Proof Colors / Gamut Warning: the label shown as it prints. Unset: working colours. */
+  /** View ▸ Proof Colors / Gamut Warning / Color Vision: the label shown as it prints, or as a viewer sees it. Unset: working colours. */
   proof?: CanvasProof | null;
   /** View ▸ Compare: the label as it was, over (part of) the label as it is. */
   compare?: CanvasCompare | null;
@@ -305,6 +310,13 @@ const ROUND_CURSOR: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", .
 const CLOSE_PX = 8;
 const DOUBLE_CLICK_MS = 350;
 
+/** The Type tool's pointer over a path: an I-beam standing on a curve. */
+const TYPE_ON_PATH_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round">' +
+    '<path d="M9 3h6M12 3v13M9 16h6M3 21c4-5 14-5 18 0" stroke="#fff" stroke-width="3.2"/>' +
+    '<path d="M9 3h6M12 3v13M9 16h6M3 21c4-5 14-5 18 0" stroke="#111" stroke-width="1.4"/></svg>'
+)}") 12 16, text`;
+
 const TOOL_CURSOR: Partial<Record<ToolId, string>> = {
   comment: "crosshair",
   brush: "none",
@@ -382,6 +394,8 @@ const Canvas = ({
   onSelect,
   onSetSelection,
   onPatch,
+  onFrameResize,
+  typePathHit,
   onCreate,
   makeDraft,
   drawLine = false,
@@ -527,6 +541,13 @@ const Canvas = ({
   );
   /** Every element the selection covers; a selected group means its members. */
   const expandedIds = useMemo(() => expandSelection(selectedIds, layerState), [selectedIds, layerState]);
+  /** The Type tool is over the path on show (see `typePathHit`). */
+  const [typePathHover, setTypePathHover] = useState(false);
+  /** The auto layout frame that is the whole selection, if it is one. */
+  const selectedFrame = useMemo(() => {
+    const g = selectedIds.length === 1 ? (design.groups ?? []).find((c) => c.id === selectedIds[0]) : undefined;
+    return isFrame(g) ? g : null;
+  }, [selectedIds, design.groups]);
 
   // Latest props for window-level handlers that outlive a render.
   const latest = useRef({ design, selectedIds, snap, crop, expandedIds, transform, onTransformChange, guides, scale, canvasCrop, drawLine });
@@ -921,10 +942,29 @@ const Canvas = ({
     event.stopPropagation();
     event.preventDefault();
     const members = design.elements.filter((e) => expandedIds.includes(e.id));
-    const box = boundsOf(members);
-    if (!box || box.width <= 0 || box.height <= 0) return;
     const start = pointToMm(event.clientX, event.clientY);
     const key = `scale:${Date.now()}`;
+    // An auto layout frame is resized, not scaled: its layers keep their sizes and are laid out again in the new box.
+    if (selectedFrame && onFrameResize) {
+      const frame = selectedFrame;
+      const from = { x: frame.layout.x, y: frame.layout.y, width: frame.layout.width, height: frame.layout.height };
+      track(
+        (e) => {
+          const point = pointToMm(e.clientX, e.clientY);
+          const next = resizeBox(from, handle.hx, handle.hy, point.x - start.x, point.y - start.y, { keepAspect: false, fromCenter: e.altKey });
+          onFrameResize(
+            frame.id,
+            { x: round(next.x, 3), y: round(next.y, 3), width: round(next.width, 3), height: round(next.height, 3) },
+            { width: handle.hx !== 0, height: handle.hy !== 0 },
+            key
+          );
+        },
+        () => {}
+      );
+      return;
+    }
+    const box = boundsOf(members);
+    if (!box || box.width <= 0 || box.height <= 0) return;
     const corner = handle.hx !== 0 && handle.hy !== 0;
     track(
       (e) => {
@@ -1643,21 +1683,31 @@ const Canvas = ({
 
   const px = (mm: number) => mm * PX_PER_MM * scale;
   // Proofing happens on the finished label: not while the canvas is being cropped or fonts are still loading.
-  const proofing = !!proof && (proof.proof || proof.gamut) && !canvasCrop && fontsReady;
+  const proofing = !!proof && (proof.proof || proof.gamut || !!proof.vision) && !canvasCrop && fontsReady;
   // The label alone, except while the canvas is being cropped.
   const stage = canvasCrop?.stage ?? { x: 0, y: 0, width: design.width, height: design.height };
   const gridPx = PX_PER_MM * 5 * scale; // a 5mm grid
   // One plain layer gets its own handles; a group or several layers get one
   // selection box that scales them together.
   const single = expandedIds.length === 1 && selectedIds.length === 1 ? expandedIds[0] : null;
-  const selectionBox =
-    !single && expandedIds.length > 0
+  const selectionBox = selectedFrame
+    ? { x: selectedFrame.layout.x, y: selectedFrame.layout.y, width: selectedFrame.layout.width, height: selectedFrame.layout.height }
+    : !single && expandedIds.length > 0
       ? boundsOf(design.elements.filter((e) => expandedIds.includes(e.id) && isEffectivelyVisible(e, design.groups)))
       : null;
+  // The frames the selected layers and groups sit in, outlined so it shows what is laying them out.
+  const parentFrames = (design.groups ?? []).filter(
+    (g) =>
+      isFrame(g) &&
+      g.id !== selectedFrame?.id &&
+      (design.elements.some((e) => e.groupId === g.id && selectedIds.includes(e.id)) || (design.groups ?? []).some((c) => c.parentId === g.id && selectedIds.includes(c.id)))
+  );
   const paintElement = paint ? design.elements.find((e) => e.id === paint.id) : undefined;
   const cropElement =
     crop && (design.elements.find((e) => e.id === crop.id && e.type === "image") as ImageElement | undefined);
 
+  // The Type tool over the path on show: a click here sets type along it, and the pointer says so.
+  const overTypePath = tool === "text" && !transform && !canvasCrop && typePathHover;
   const viewportCursor = panning
     ? "grabbing"
     : colorRange && tool !== "hand" && tool !== "zoom"
@@ -1676,7 +1726,9 @@ const Canvas = ({
         ? "progress"
         : isPathTool(tool)
           ? pathTools.cursor
-          : TOOL_CURSOR[tool] ?? "default";
+          : overTypePath
+            ? TYPE_ON_PATH_CURSOR
+            : TOOL_CURSOR[tool] ?? "default";
 
   // Selection chrome: hidden while painting, cropping or transforming, or when switched off.
   const showChrome = moveOptions.showTransformControls && !transform && !PIXEL_TOOLS.includes(tool) && !canvasCrop;
@@ -1726,6 +1778,10 @@ const Canvas = ({
       onPointerMove={(e) => {
         const at = pointToMm(e.clientX, e.clientY);
         setPointerMm(at);
+        if (tool === "text" && typePathHit) {
+          const over = typePathHit(at);
+          if (over !== typePathHover) setTypePathHover(over);
+        }
         if (ROUND_CURSOR.includes(tool)) moveBrushCursor(e);
         retouchTools.onPointerMove(e);
         const p = poly.current;
@@ -1819,7 +1875,7 @@ const Canvas = ({
             )}
           </div>
 
-          {/* The label as it prints (View ▸ Proof Colors, Gamut Warning), over the live one. */}
+          {/* The label as it prints, or as a viewer sees it (View ▸ Proof Colors, Gamut Warning, Color Vision), over the live one. */}
           {proofing && proof && (
             <ProofOverlay
               design={renderDesign}
@@ -2034,6 +2090,18 @@ const Canvas = ({
                 })()}
               </svg>
             )}
+
+            {tool === "move" && !crop && showChrome &&
+              parentFrames.map((g) =>
+                g.layout ? (
+                  <div
+                    key={g.id}
+                    data-testid="frame-outline"
+                    className="pointer-events-none absolute outline-dashed outline-1 outline-[var(--accent)] opacity-70"
+                    style={{ left: px(g.layout.x), top: px(g.layout.y), width: px(g.layout.width), height: px(g.layout.height) }}
+                  />
+                ) : null
+              )}
 
             {selectionBox && tool === "move" && !crop && showChrome && (
               <div

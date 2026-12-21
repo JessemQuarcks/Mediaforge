@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignPath, LabelDesign, LabelElement, ShapeElement, TextElement, VectorPath } from "../../types";
 import { newId } from "../units";
 import { clonePath, EMPTY_PATH, hitSegment, pathBounds } from "./bezier";
-import { offsetAlong } from "../textLayout";
+import { offsetAlong, outward, typeSubpath } from "../textLayout";
 import type { AnchorKey } from "./edit";
 import type { PathEntry, PathTarget } from "./targets";
 import {
@@ -368,16 +368,22 @@ export const releaseFromPath = (e: LabelElement): LabelElement => {
 
 /** The component of `path` (label mm) under `at`, and how far along it, for the Type tool. */
 export const typePathAt = (path: VectorPath, at: { x: number; y: number }, tolerance: number): { path: VectorPath; offset: number } | null => {
-  const hit = hitSegment(path, at, tolerance);
-  if (!hit) return null;
-  const sp = path.subpaths[hit.sub];
-  return { path: clonePath({ subpaths: [{ ...sp, op: "combine" }] }), offset: offsetAlong(sp, hit.seg, hit.t) };
+  const found = hitSegment(path, at, tolerance);
+  if (!found) return null;
+  // A closed component is taken clockwise, so the type stands outside it; where it was clicked is then found on that.
+  const sp = outward(path.subpaths[found.sub]);
+  const own: VectorPath = { subpaths: [{ ...sp, op: "combine" }] };
+  const hit = sp === path.subpaths[found.sub] ? found : hitSegment(own, at, tolerance * 2) ?? found;
+  return { path: clonePath(own), offset: offsetAlong(sp, hit.seg, hit.t) };
 };
 
 /** A text layer's overrides for running along `path` (label mm). */
 export const typeOnPathPatch = (base: TextElement, path: VectorPath, offset?: number): Partial<TextElement> => {
   const { textMode: _m, ...plain } = base;
   void _m;
-  const patch = typePatch({ ...plain, rotation: 0 } as TextElement, path);
+  // Round a closed shape the type goes on the outside (Flip to the other side puts it in).
+  const along = typeSubpath(path);
+  const outside: VectorPath = along ? { subpaths: path.subpaths.map((sp, i) => (i === along.sub ? outward(sp) : sp)) } : path;
+  const patch = typePatch({ ...plain, rotation: 0 } as TextElement, outside);
   return { ...patch, rotation: 0, textPath: { path: patch.textPath!.path, ...(offset === undefined ? {} : { offset }) } };
 };

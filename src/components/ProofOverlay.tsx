@@ -1,19 +1,22 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { LabelDesign } from "../types";
 import type { ProofTable } from "../lib/color/proof";
+import type { VisionSim } from "../lib/color/cvd";
 import { proofPixels } from "../lib/color/proof";
 import { parseHex } from "../lib/color/spaces";
 import { ensureSmartRenders, rasterizeDesign } from "../lib/smartRender";
 import { PX_PER_MM } from "../lib/units";
 
-/** What the canvas is asked to show of the print: View ▸ Proof Colors and Gamut Warning. */
+/** What the canvas is asked to show of the print, and to whom: View ▸ Proof Colors, Gamut Warning and Color Vision. */
 export interface CanvasProof {
-  /** The lookup table for the print condition; null while it is being built. */
+  /** The lookup table for the print condition; null while it is being built, or when only a colour vision is shown. */
   table: ProofTable | null;
   proof: boolean;
   gamut: boolean;
   /** The gamut warning's colour, "#rrggbb". */
   warning: string;
+  /** View ▸ Color Vision: as this viewer sees it; null for normal vision. */
+  vision?: VisionSim | null;
 }
 
 /** The most pixels a proof is drawn at: a large label zoomed far in is proofed a little soft rather than slowly. */
@@ -26,7 +29,8 @@ const canRaster = () => typeof document !== "undefined" && !/jsdom/i.test(naviga
 interface Shown {
   design: LabelDesign;
   number: number;
-  table: ProofTable;
+  table: ProofTable | null;
+  vision: VisionSim | null;
   proof: boolean;
   gamut: boolean;
   warning: string;
@@ -34,7 +38,8 @@ interface Shown {
 
 /**
  * The label as it prints, drawn over the live label: the design rasterised
- * as the canvas shows it, with every pixel put through the print condition.
+ * as the canvas shows it, with every pixel put through the print condition
+ * and/or the colour vision being simulated.
  * The live label is HTML and can't be proofed in place, so the proof follows
  * it: an edit shows at once in working colours and is proofed again as soon
  * as the design holds still. `onCurrent` says whether the proof on show is
@@ -63,9 +68,12 @@ const ProofOverlay = ({
   const ref = useRef<HTMLCanvasElement>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const { table, proof, gamut, warning } = view;
+  const vision = view.vision ?? null;
+  // The print condition's table is needed for the print; a colour vision alone needs none.
+  const needsTable = proof || gamut;
 
   useEffect(() => {
-    if (paused || !table || !canRaster()) return;
+    if (paused || (needsTable && !table) || (!needsTable && !vision) || !canRaster()) return;
     let gone = false;
     const timer = window.setTimeout(async () => {
       const dpr = window.devicePixelRatio || 1;
@@ -81,11 +89,11 @@ const ProofOverlay = ({
         if (gone || !px || !canvas) return;
         const rgb = parseHex(warning) ?? [0.5, 0.5, 0.5];
         const data = new Uint8ClampedArray(px.data);
-        proofPixels(data, table, { proof, gamut, warning: [Math.round(rgb[0] * 255), Math.round(rgb[1] * 255), Math.round(rgb[2] * 255)] });
+        proofPixels(data, needsTable ? table : null, { proof, gamut, vision, warning: [Math.round(rgb[0] * 255), Math.round(rgb[1] * 255), Math.round(rgb[2] * 255)] });
         canvas.width = width;
         canvas.height = height;
         canvas.getContext("2d")?.putImageData(new ImageData(data, width, height), 0, 0);
-        setShown({ design, number, table, proof, gamut, warning });
+        setShown({ design, number, table, vision, proof, gamut, warning });
       } catch {
         // A design that can't be drawn as a picture stays in working colours.
       }
@@ -94,11 +102,19 @@ const ProofOverlay = ({
       gone = true;
       window.clearTimeout(timer);
     };
-  }, [design, number, scale, table, proof, gamut, warning, paused]);
+  }, [design, number, scale, table, vision, needsTable, proof, gamut, warning, paused]);
 
   // Zooming keeps the proof on show (stretched) until the sharper one is drawn; anything else changing retires it.
   const current =
-    !paused && !!shown && shown.design === design && shown.number === number && shown.table === table && shown.proof === proof && shown.gamut === gamut && shown.warning === warning;
+    !paused &&
+    !!shown &&
+    shown.design === design &&
+    shown.number === number &&
+    shown.table === table &&
+    shown.vision === vision &&
+    shown.proof === proof &&
+    shown.gamut === gamut &&
+    shown.warning === warning;
   useEffect(() => onCurrent(current), [current, onCurrent]);
   useEffect(() => () => onCurrent(false), [onCurrent]);
 
