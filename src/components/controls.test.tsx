@@ -4,221 +4,136 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NumberInput } from "./controls";
 
-describe("non-positive size validation", () => {
-  it("rejects zero and does not report it upstream", async () => {
+/**
+ * The guarantees NumberInput has always made — a size is never zero or
+ * less, a count never fractional or out of range, nothing that isn't a
+ * number ever reaches the design — under its rules since: typing is
+ * filtered, committed on Enter or blur, and clamped (see
+ * NumberInput.test.tsx for the keys and the notes it shows).
+ */
+
+const type = async (label: RegExp, text: string) => {
+  const input = screen.getByLabelText(label) as HTMLInputElement;
+  await userEvent.clear(input);
+  await userEvent.type(input, text);
+  return input;
+};
+
+describe("sizes", () => {
+  it("never commits zero: Enter sets the smallest size there is", async () => {
     const onChange = vi.fn();
     render(<NumberInput label="Width" value={120} onChange={onChange} suffix="mm" />);
-
-    const input = screen.getByLabelText(/Width/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "0");
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Must be greater than 0");
-    expect(input).toHaveAttribute("aria-invalid", "true");
+    await type(/Width/, "0");
     expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("The least is 0.1: Enter sets that.");
+    await userEvent.keyboard("{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(0.1);
   });
 
-  it("rejects a negative size", async () => {
+  it("doesn't take a minus at all", async () => {
     const onChange = vi.fn();
     render(<NumberInput label="Width" value={120} onChange={onChange} />);
-
-    const input = screen.getByLabelText(/Width/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "-15");
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Must be greater than 0");
-    expect(onChange).not.toHaveBeenCalled();
+    const input = await type(/Width/, "-15");
+    expect(input).toHaveValue("15");
+    await userEvent.tab();
+    expect(onChange).toHaveBeenLastCalledWith(15);
   });
 
-  it("rejects an empty value", async () => {
+  it("puts the value back when the field is left empty", async () => {
     const onChange = vi.fn();
     render(<NumberInput label="Width" value={120} onChange={onChange} />);
-
-    await userEvent.clear(screen.getByLabelText(/Width/));
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Required");
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("restores the last valid value when a rejected entry loses focus", async () => {
-    const onChange = vi.fn();
-    render(<NumberInput label="Width" value={120} onChange={onChange} />);
-
     const input = screen.getByLabelText(/Width/) as HTMLInputElement;
     await userEvent.clear(input);
-    await userEvent.type(input, "-15");
     await userEvent.tab();
-
     expect(input.value).toBe("120");
-    expect(screen.queryByRole("alert")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("accepts a positive size", async () => {
+  it("accepts a positive size, and a fraction", async () => {
     const onChange = vi.fn();
     render(<NumberInput label="Width" value={120} onChange={onChange} />);
-
-    const input = screen.getByLabelText(/Width/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "150");
-
-    expect(screen.queryByRole("alert")).toBeNull();
+    await type(/Width/, "150{Enter}");
     expect(onChange).toHaveBeenLastCalledWith(150);
-  });
-
-  it("accepts a positive fraction", async () => {
-    const onChange = vi.fn();
-    render(<NumberInput label="Thickness" value={1} onChange={onChange} />);
-
-    const input = screen.getByLabelText(/Thickness/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "0.5");
-
-    expect(screen.queryByRole("alert")).toBeNull();
+    await type(/Width/, "0.5{Enter}");
     expect(onChange).toHaveBeenLastCalledWith(0.5);
   });
 
   it("allows zero for offsets, where allowMin is set", async () => {
     const onChange = vi.fn();
     render(<NumberInput label="X" value={10} onChange={onChange} min={0} allowMin />);
-
-    const input = screen.getByLabelText(/X/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "0");
-
-    expect(screen.queryByRole("alert")).toBeNull();
+    await type(/X/, "0{Enter}");
     expect(onChange).toHaveBeenLastCalledWith(0);
   });
+});
 
-  it("rejects a count below one", async () => {
-    const onChange = vi.fn();
-    render(
+describe("counts", () => {
+  const Count = ({ onChange, start = 10 }: { onChange: (v: number) => void; start?: number }) => {
+    const [value, setValue] = useState(start);
+    return (
       <NumberInput
-        label="How many labels"
-        value={10}
-        onChange={onChange}
+        label="Count"
+        value={value}
         min={1}
         max={5000}
         integer
         allowMin
+        onChange={(next) => {
+          onChange(next);
+          setValue(next);
+        }}
       />
     );
+  };
 
-    const input = screen.getByLabelText(/How many labels/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "0");
+  it("sets one for a count below one", async () => {
+    const onChange = vi.fn();
+    render(<Count onChange={onChange} />);
+    await type(/Count/, "0{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(1);
+  });
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Must be 1 or more");
+  it("never commits a fraction: the point can't be typed", async () => {
+    const onChange = vi.fn();
+    render(<Count onChange={onChange} />);
+    const input = await type(/Count/, "2.5");
+    expect(input).toHaveValue("25");
+    await userEvent.keyboard("{Enter}");
+    for (const [committed] of onChange.mock.calls) expect(Number.isInteger(committed)).toBe(true);
+  });
+
+  it("commits nothing on the way to a number, and clamps the number to the maximum", async () => {
+    // The old trap: typing "9000" committed 9, 90 and 900 on the way. Now nothing goes in until the field is left.
+    const onChange = vi.fn();
+    render(<Count onChange={onChange} />);
+    const input = await type(/Count/, "9000");
     expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("rejects a fractional count and never commits the fraction", async () => {
-    const onChange = vi.fn();
-    render(
-      <NumberInput label="Count" value={10} onChange={onChange} min={1} integer allowMin />
-    );
-
-    const input = screen.getByLabelText(/Count/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "2.5");
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Whole numbers only");
-    // Typing passes through the valid prefix "2", so the field does report
-    // values — but never a fractional one.
-    for (const [committed] of onChange.mock.calls) {
-      expect(Number.isInteger(committed)).toBe(true);
-    }
-    expect(onChange).not.toHaveBeenCalledWith(2.5);
-  });
-
-  it("rejects a value above the maximum and never commits one", async () => {
-    const onChange = vi.fn();
-    render(
-      <NumberInput label="Count" value={10} onChange={onChange} min={1} max={5000} integer allowMin />
-    );
-
-    const input = screen.getByLabelText(/Count/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "9000");
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Must be 5000 or less");
-    for (const [committed] of onChange.mock.calls) {
-      expect(committed).toBeLessThanOrEqual(5000);
-    }
-  });
-
-  it("reverts to the value it started from, not to a digit typed en route", async () => {
-    // Guards a real trap: typing "9000" into a field capped at 5000 commits
-    // 9, 90 and 900 on the way. Blur must restore 10, not leave 900 behind.
-    const onChange = vi.fn();
-    const Harness = () => {
-      const [value, setValue] = useState(10);
-      return (
-        <NumberInput
-          label="Count"
-          value={value}
-          min={1}
-          max={5000}
-          integer
-          allowMin
-          onChange={(next) => {
-            onChange(next);
-            setValue(next);
-          }}
-        />
-      );
-    };
-    render(<Harness />);
-
-    const input = screen.getByLabelText(/Count/) as HTMLInputElement;
-    await userEvent.clear(input);
-    await userEvent.type(input, "9000");
     await userEvent.tab();
-
-    expect(input.value).toBe("10");
-    expect(onChange).toHaveBeenLastCalledWith(10);
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(5000);
+    expect(input.value).toBe("5000");
   });
+});
 
+describe("scrubbing", () => {
   it("never scrubs a size down to zero or below", () => {
-    // Scrubbing commits values without going through validate(), so the clamp
-    // is the only thing standing between a hard drag and a zero-width label.
     const onChange = vi.fn();
     render(<NumberInput label="Width" value={5} onChange={onChange} step={0.1} />);
-
     const handle = screen.getByText("Width");
     fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
-    // Drag far enough left to drive the value well below zero if unclamped.
     fireEvent.pointerMove(window, { clientX: 0, pointerId: 1 });
     fireEvent.pointerUp(window, { clientX: 0, pointerId: 1 });
-
     expect(onChange).toHaveBeenCalled();
-    for (const [committed] of onChange.mock.calls) {
-      expect(committed).toBeGreaterThan(0);
-    }
+    for (const [committed] of onChange.mock.calls) expect(committed).toBeGreaterThan(0);
   });
 
   it("never scrubs a count below its minimum or above its maximum", () => {
     const onChange = vi.fn();
-    render(
-      <NumberInput
-        label="Count"
-        value={50}
-        onChange={onChange}
-        min={1}
-        max={5000}
-        step={1}
-        integer
-        allowMin
-      />
-    );
-
+    render(<NumberInput label="Count" value={50} onChange={onChange} min={1} max={5000} step={1} integer allowMin />);
     const handle = screen.getByText("Count");
     fireEvent.pointerDown(handle, { clientX: 300, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: -9000, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 90000, pointerId: 1 });
     fireEvent.pointerUp(window, { clientX: 90000, pointerId: 1 });
-
     for (const [committed] of onChange.mock.calls) {
       expect(committed).toBeGreaterThanOrEqual(1);
       expect(committed).toBeLessThanOrEqual(5000);
@@ -229,26 +144,22 @@ describe("non-positive size validation", () => {
   it("does not scrub when scrubbing is disabled", () => {
     const onChange = vi.fn();
     render(<NumberInput label="Width" value={5} onChange={onChange} noScrub />);
-
     const handle = screen.getByText("Width");
     fireEvent.pointerDown(handle, { clientX: 500, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 700, pointerId: 1 });
     fireEvent.pointerUp(window, { clientX: 700, pointerId: 1 });
-
     expect(onChange).not.toHaveBeenCalled();
   });
+});
 
-  it("rejects text that is not a number", async () => {
+describe("text that is not a number", () => {
+  it("is never taken", async () => {
     const onChange = vi.fn();
     render(<NumberInput label="Width" value={120} onChange={onChange} />);
-
-    const input = screen.getByLabelText(/Width/) as HTMLInputElement;
-    // A number input drops non-numeric keystrokes, leaving the field empty;
-    // either way the value must not reach the design.
-    await userEvent.clear(input);
-    await userEvent.type(input, "abc");
-
-    expect(screen.getByRole("alert")).toBeInTheDocument();
+    const input = await type(/Width/, "abc");
+    expect(input).toHaveValue("");
+    await userEvent.tab();
+    expect(input).toHaveValue("120");
     expect(onChange).not.toHaveBeenCalled();
   });
 });

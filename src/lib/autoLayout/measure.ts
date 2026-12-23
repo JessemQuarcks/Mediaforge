@@ -9,7 +9,7 @@
  */
 import type { Typography } from "../../types";
 import { PX_PER_MM } from "../units";
-import { measurePointText, textBlocks, typographyToCss } from "../textLayout";
+import { appendTextBlocks, measurePointText, textBlocks, typographyToCss } from "../textLayout";
 import type { Measurer } from "./engine";
 
 const CACHE_MAX = 2000;
@@ -58,12 +58,7 @@ export const measureTextHeight = (text: string, typography: Typography, width: n
     justifyContent: "flex-start",
   });
   // An empty layer still stands one line tall.
-  for (const block of textBlocks(text || " ", typography)) {
-    const span = document.createElement("span");
-    span.textContent = block.text;
-    if (block.style) Object.assign(span.style, block.style);
-    node.appendChild(span);
-  }
+  appendTextBlocks(node, textBlocks(text || " ", typography));
   document.body.appendChild(node);
   const rect = node.getBoundingClientRect();
   node.remove();

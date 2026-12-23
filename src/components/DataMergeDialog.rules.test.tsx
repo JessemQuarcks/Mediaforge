@@ -222,7 +222,7 @@ describe("stepping through the records", () => {
     const own = within(record()).getByLabelText("Colour for this record");
     expect(own).toHaveValue("#c62828");
     await userEvent.clear(own);
-    await userEvent.type(own, "#2e7d32");
+    await userEvent.type(own, "#2e7d32{Enter}");
     expect(colourOf(labels()[2], "19.90")).toBe("rgb(46, 125, 50)");
     expect(colourOf(labels()[1], "12.00")).toBe("rgb(198, 40, 40)");
   });

@@ -57,7 +57,7 @@ describe("labels from a CSV", () => {
       ["Name here", "B000", "GH011"],
     ]);
     expect(screen.getByRole("button", { name: "Print 2" })).toBeInTheDocument();
-    expect(screen.getByLabelText("How many")).toHaveValue(2);
+    expect(screen.getByLabelText("How many")).toHaveValue("2");
   });
 
   it("changes nothing until the preview is accepted, then prints a label per row", async () => {
@@ -107,7 +107,7 @@ describe("labels from a CSV", () => {
     await userEvent.click(screen.getByRole("button", { name: "Remove data" }));
     await waitFor(() => expect(printed()).toHaveLength(2));
     expect(texts(printed()[1])).toEqual(["Name here", "B000", "GH011"]);
-    expect(screen.getByLabelText("How many")).toHaveValue(2);
+    expect(screen.getByLabelText("How many")).toHaveValue("2");
     await waitFor(() => expect(saved()?.print.data).toBeUndefined());
   });
 

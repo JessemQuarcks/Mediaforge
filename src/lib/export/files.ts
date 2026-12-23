@@ -317,6 +317,12 @@ export type PdfPage = PdfPageSize &
          */
         devicen: Part;
         inks: PdfInk[];
+        /**
+         * Which of C M Y K the rows hold (0 is cyan … 3 black), in order, when
+         * not all four: a duotone in black and one spot ink is rows of two
+         * bytes, and the file names those two inks and no others.
+         */
+        process?: number[];
       }
     | {
         /** One plate of a separated export: a byte a pixel (255 is full ink), as a zlib stream, in the ink `plate` names. */
@@ -367,7 +373,8 @@ const separationSpace = (ink: PdfInk, cmyk: string) => {
  * The stack starts as c m y k s1 … sn; the four results are worked out on
  * top of it, rolled beneath, and the inputs popped.
  */
-export const devicenTransform = (inks: readonly PdfInk[]): string => {
+export const devicenTransform = (inks: readonly PdfInk[], process?: readonly number[]): string => {
+  if (process && process.length < 4) return mixTransform([...process.map(processAlternate), ...inks.map((ink) => ink.alternate)]);
   const n = 4 + inks.length;
   const ops: string[] = [];
   for (let j = 0; j < 4; j += 1) {
@@ -380,6 +387,39 @@ export const devicenTransform = (inks: readonly PdfInk[]): string => {
       // The partial sum sits above the j results: one more place down.
       // i18n-ignore
       ops.push(`${n - 1 - (4 + i) + j + 1} index ${num(share)} mul add`);
+    });
+    ops.push("dup 1 gt { pop 1 } if");
+  }
+  // i18n-ignore
+  ops.push(`${n + 4} 4 roll`);
+  for (let i = 0; i < n; i += 1) ops.push("pop");
+  return `{ ${ops.join(" ")} }`;
+};
+
+/** A process ink's own share of C M Y K: all of itself. */
+const processAlternate = (channel: number): [number, number, number, number] => {
+  const out: [number, number, number, number] = [0, 0, 0, 0];
+  out[channel] = 1;
+  return out;
+};
+
+/**
+ * The tint transform of any set of inks, each given by the process colour
+ * that stands in for it (C M Y K, 0–1): every process ink is the sum of the
+ * inks' shares of it, capped at full. The stack starts as t1 … tn; the four
+ * results are worked out on top of it, rolled beneath, and the inputs popped.
+ */
+export const mixTransform = (alternates: readonly (readonly number[])[]): string => {
+  const n = alternates.length;
+  const ops: string[] = [];
+  for (let j = 0; j < 4; j += 1) {
+    ops.push("0");
+    alternates.forEach((alternate, i) => {
+      const share = alternate[j];
+      if (!share) return;
+      // Above input i sit the inputs after it, the j results so far and the partial sum.
+      // i18n-ignore
+      ops.push(`${n - 1 - i + j + 1} index ${num(share)} mul add`);
     });
     ops.push("dup 1 gt { pop 1 } if");
   }
@@ -432,11 +472,12 @@ export const pdfParts = (pages: PdfPage[], color: PdfColor = {}): Part[] => {
   const cmykSpace = profileId && process ? `[/ICCBased ${profileId} 0 R]` : "/DeviceCMYK";
 
   // One tint transform for each set of inks the pages use.
-  const transforms = new Map<string, { id: number; inks: PdfInk[] }>();
-  const inkSet = (inks: PdfInk[]) => inks.map((i) => `${i.name}\u0000${i.alternate.join(",")}`).join("\u0001");
+  const transforms = new Map<string, { id: number; inks: PdfInk[]; process: number[] }>();
+  const channelsOf = (page: { process?: number[] }) => page.process ?? [0, 1, 2, 3];
+  const inkSet = (page: { inks: PdfInk[]; process?: number[] }) => `${channelsOf(page).join("")}\u0002${page.inks.map((i) => `${i.name}\u0000${i.alternate.join(",")}`).join("\u0001")}`;
   for (const page of pages) {
-    if (!("devicen" in page) || transforms.has(inkSet(page.inks))) continue;
-    transforms.set(inkSet(page.inks), { id: nextId, inks: page.inks });
+    if (!("devicen" in page) || transforms.has(inkSet(page))) continue;
+    transforms.set(inkSet(page), { id: nextId, inks: page.inks, process: channelsOf(page) });
     nextId += 1;
   }
 
@@ -468,10 +509,13 @@ export const pdfParts = (pages: PdfPage[], color: PdfColor = {}): Part[] => {
     let space: string;
     if ("devicen" in page) {
       data = page.devicen;
-      const names = [...PROCESS.map(pdfName), ...page.inks.map((ink) => pdfName(ink.name))].join(" ");
+      const channels = channelsOf(page);
+      const names = [...channels.map((c) => pdfName(PROCESS[c])), ...page.inks.map((ink) => pdfName(ink.name))].join(" ");
       const colorants = page.inks.map((ink) => `${pdfName(ink.name)} ${separationSpace(ink, cmykSpace)}`).join(" ");
-      const attributes = `<< /Subtype /NChannel /Colorants << ${colorants} >> /Process << /ColorSpace ${cmykSpace} /Components [${PROCESS.map(pdfName).join(" ")}] >> >>`;
-      space = `[/DeviceN [${names}] ${cmykSpace} ${transforms.get(inkSet(page.inks))!.id} 0 R ${attributes}]`;
+      // The process space is named whole, whichever of its inks the picture holds; with none of them there is nothing to name.
+      const processSpace = channels.length ? ` /Process << /ColorSpace ${cmykSpace} /Components [${PROCESS.map(pdfName).join(" ")}] >>` : "";
+      const attributes = `<< /Subtype /NChannel /Colorants << ${colorants} >>${processSpace} >>`;
+      space = `[/DeviceN [${names}] ${cmykSpace} ${transforms.get(inkSet(page))!.id} 0 R ${attributes}]`;
     } else if ("separation" in page) {
       data = page.separation;
       space = separationSpace(page.plate, cmykSpace);
@@ -489,9 +533,9 @@ export const pdfParts = (pages: PdfPage[], color: PdfColor = {}): Part[] => {
     );
   });
   if (color.profile) object(profileId, `<< /N ${process ? 4 : 3} /Alternate ${process ? "/DeviceCMYK" : "/DeviceRGB"} /Length ${color.profile.length} >>`, color.profile);
-  for (const { id, inks } of transforms.values()) {
-    const code = ascii(devicenTransform(inks));
-    const n = 4 + inks.length;
+  for (const { id, inks, process: channels } of transforms.values()) {
+    const code = ascii(devicenTransform(inks, channels));
+    const n = channels.length + inks.length;
     object(id, `<< /FunctionType 4 /Domain [${Array(n).fill("0 1").join(" ")}] /Range [0 1 0 1 0 1 0 1] /Length ${code.length} >>`, code);
   }
   const count = nextId;

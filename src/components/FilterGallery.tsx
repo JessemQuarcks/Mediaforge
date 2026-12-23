@@ -31,6 +31,8 @@ import { newSeed } from "../lib/filters";
 import { Button, ColorInput, Select, Slider } from "./controls";
 import { Icon } from "./icons";
 import { perLocale, tr, useLocale } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 /** The draft preview, rendered while settings change: small enough for a frame or two. */
 const DRAFT_MAX = 420;
@@ -691,15 +693,15 @@ export const FilterGallery = ({ settings: initial, target, sample, sampleScale =
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
+                  <ResetToDefaults
+                    // The selected filter's own settings; a setting never touched counts as its default.
+                    atDefaults={sameSettings({ ...defaultParams(sel.filter), ...sel.params }, defaultParams(sel.filter))}
+                    onReset={() => {
                       lastParams.current.delete(sel.filter);
                       patchEffect(sel.id, { params: defaultParams(sel.filter) }, false);
                     }}
-                  >
-                    {tr("filterGallery.resetLabel", { label: def.label })}
-                  </Button>
+                    hint={tr("filterGallery.resetLabel", { label: def.label })}
+                  />
                   <Button variant="ghost" onClick={() => update({ ...sRef.current, seed: newSeed() }, false)} title={tr("filterGallery.layTheGrainStrokesCellsAnd")}>
                     {tr("filterGallery.newPattern")}
                   </Button>

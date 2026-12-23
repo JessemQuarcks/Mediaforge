@@ -10,14 +10,16 @@ import { DEFAULT_DIELINE, addDieline } from "../dieline/model";
 import { DEFAULT_EXPORT, exportsPdfX, sanitizeSettings } from "../export/plan";
 import type { PdfDoc, PdfPress, PressPicture } from "../vector/pdf";
 import { pdfBytes, scenesToPdfDoc } from "../vector/pdf";
-import type { Scene, SceneCaps, SceneGroup, SceneNode, ScenePath } from "../vector/scene";
+import type { Scene, SceneCaps, SceneGroup, SceneNode, ScenePath, SceneText } from "../vector/scene";
 import { buildScene, rectPath } from "../vector/scene";
 import { pressConverter } from "./color";
 import { checkPdfX, outputProfileProblem } from "./conformance";
 import { pdfDate, pdfTextString, toUnicodeMap, widthsArray, xmpDate } from "./embed";
 import type { FontBook, LocalFont } from "./fonts";
 import { __resetFontBook, buildFontBook, facesUsed, styleOf } from "./fonts";
-import { REGISTRATION, pressPage, printersMarks } from "./page";
+import { REGISTRATION, duotoneBar, pressPage, printersMarks } from "./page";
+import { DUOTONE_PRESETS, applyDuotonePreset, duotoneInks, enterDuotone, toneColor, toneTable } from "../duotone/model";
+import { sceneToSvg } from "../vector/svg";
 import { hasErrors, preflight, shortOfBleed } from "./preflight";
 import { DEFAULT_PDFX, bleedAmount, normalizePdfx, pressGeometry } from "./settings";
 import { FontError, covers, parseFont, simpleScript, woffToSfnt } from "./sfnt";
@@ -560,7 +562,7 @@ describe("a PDF/X-4 document", () => {
 
   it("writes pictures in process colour, in grey, or as one ink's amount", async () => {
     const asked: string[] = [];
-    const picture = async (_href: string, as: "cmyk" | "gray" | "ink"): Promise<PressPicture> => {
+    const picture = async (_href: string, as: "cmyk" | "gray" | "ink" | "inks"): Promise<PressPicture> => {
       asked.push(as);
       return { width: 2, height: 1, data: new Uint8Array([1, 2, 3]), ...(as === "cmyk" ? { alpha: new Uint8Array([4]) } : {}) };
     };
@@ -582,6 +584,143 @@ describe("a PDF/X-4 document", () => {
     expect(bodies(grey.doc)).toMatch(/\/ColorSpace \/DeviceGray \/Filter \/FlateDecode \/Length 3/);
     expect(content(grey.doc)).toContain("0.502 g");
     expect(checkPdfX(grey.doc, grey.press.intent.profile)).toEqual([]);
+  });
+});
+
+describe("paragraph settings in a PDF/X-4 document", () => {
+  const lines = (count: number) => (() => Array.from({ length: count }, (_, i) => ({ text: "a b c", x: 0, width: 50, baseline: 4 + i * 5, last: i === count - 1 }))) as never;
+
+  it("spreads the last line too when every line is justified", async () => {
+    const justified = await write(label([text({ textMode: undefined, text: "a b c\na b c" }, { align: "justify" })]), DEFAULT_PDFX, {}, { lines: lines(2) });
+    expect(content(justified.doc).match(/> -[\d.]+ </g)).toHaveLength(2);
+    const all = await write(label([text({ textMode: undefined, text: "a b c\na b c" }, { align: "justify", alignLast: "justify" })]), DEFAULT_PDFX, {}, { lines: lines(2) });
+    expect(content(all.doc).match(/> -[\d.]+ </g)).toHaveLength(4);
+    expect(checkPdfX(all.doc, all.press.intent.profile)).toEqual([]);
+  });
+
+  it("gives word spacing to every space, as the browser does", async () => {
+    const { doc, scene } = await write(label([text({ textMode: undefined, text: "a b c" }, { wordSpacing: 150 })]), DEFAULT_PDFX, {}, { lines: (() => [{ text: "a b c", x: 0, width: 0, baseline: 4, last: true }]) as never });
+    const font = allNodes(scene.root).find((n) => n.type === "text") as SceneText;
+    expect(font.font.wordSpacing).toBeGreaterThan(0);
+    // Room after each of the two spaces, in thousandths of an em, against the run.
+    expect(content(doc).match(/> -[\d.]+ </g)).toHaveLength(2);
+  });
+});
+
+describe("a duotone in a PDF/X-4 document", () => {
+  const image = (patch: Record<string, unknown> = {}) => ({ ...geometry, id: "i", name: "Photo", type: "image", src: "data:image/png;base64,AAAA", fit: "fill", x: 0, y: 0, width: 20, height: 10, ...patch }) as unknown as LabelElement;
+  /** Black and a warm red, in Duotone mode. */
+  const duotoned = (elements: LabelElement[], extra: Partial<LabelDesign> = {}): LabelDesign => {
+    const design = applyDuotonePreset(label(elements, extra), DUOTONE_PRESETS.find((p) => p.id === "warm-red")!);
+    return { ...design, ...enterDuotone(design) };
+  };
+
+  it("paints shapes and type in its inks by name, and in no other ink", async () => {
+    const design = duotoned([rect({ fill: "#808080", border: { style: "solid", width: 0.5, color: "#000000", radius: 0 } }), text()]);
+    const { doc, press, scene } = await write(design);
+    const [black, red] = duotoneInks(design);
+    // The scene's layers are in their own colours; the root says what they print in.
+    const root = (scene.root as SceneGroup).duotone!;
+    expect(root.map((i) => i.name)).toEqual(["Black", "Warm Red"]);
+    expect(scene.report.raster).toEqual([]);
+
+    const ops = content(doc);
+    const tint = (v: number) => String(Math.round((v / 255) * 1e4) / 1e4);
+    // Mid grey: that much of each ink, through its curve. Black type and a black stroke: both inks at the end of theirs.
+    expect(ops).toContain(`/CT1 cs ${tint(black.lut[127])} ${tint(red.lut[127])} scn`);
+    expect(ops).toContain(`/CT1 CS 1 ${tint(red.lut[255])} SCN 0.5 w`);
+    expect(ops).toMatch(new RegExp(`/CT1 cs 1 ${tint(red.lut[255]).replace(".", "\\.")} scn\nBT`));
+    // White paper is no ink.
+    expect(ops).toContain("/CT1 cs 0 0 scn");
+    // Nothing is painted in process colour, grey or RGB.
+    expect(ops).not.toMatch(/(^|\s)(k|K|g|G|rg|RG)(\s|$)/);
+
+    const all = bodies(doc);
+    expect(all).toMatch(
+      /\/CT1 \[\/DeviceN \[\/Black \/Warm#20Red\] \/DeviceCMYK \d+ 0 R << \/Subtype \/NChannel \/Colorants << \/Warm#20Red \[\/Separation \/Warm#20Red \/DeviceCMYK <<[^>]*>>\] >> \/Process << \/ColorSpace \/DeviceCMYK \/Components \[\/Cyan \/Magenta \/Yellow \/Black\] >> >>\]/
+    );
+    expect(all).toMatch(/\/FunctionType 4 \/Domain \[0 1 0 1\] \/Range \[0 1 0 1 0 1 0 1\]/);
+    expect(checkPdfX(doc, press.intent.profile)).toEqual([]);
+  });
+
+  it("writes pictures as its inks' amounts, each through its curve", async () => {
+    const asked: { as: string; curves: number }[] = [];
+    const picture: PdfPress["picture"] = async (_href, as, curves) => {
+      asked.push({ as, curves: curves?.length ?? 0 });
+      return { width: 2, height: 1, data: new Uint8Array([1, 2, 3, 4]) };
+    };
+    const design = duotoned([image()]);
+    const { doc, press } = await write(design, DEFAULT_PDFX, { picture });
+    expect(asked).toEqual([{ as: "inks", curves: 2 }]);
+    expect(bodies(doc)).toMatch(/\/Subtype \/Image \/Width 2 \/Height 1 \/BitsPerComponent 8 \/ColorSpace \[\/DeviceN \[\/Black \/Warm#20Red\] \/DeviceCMYK \d+ 0 R <<.*>>\] \/Filter \/FlateDecode \/Length 4/);
+    expect(checkPdfX(doc, press.intent.profile)).toEqual([]);
+  });
+
+  it("leaves layers in a spot ink of their own in that ink", async () => {
+    const base = duotoned([rect({ fill: "#808080" })]);
+    const gloss = { id: "gloss", name: "Gloss", color: "#e9e3c8", kind: "varnish" as const };
+    const red = base.spotInks![0];
+    const design: LabelDesign = {
+      ...base,
+      spotInks: [...base.spotInks!, gloss],
+      elements: [...base.elements, rect({ id: "logo", x: 50, spots: [{ inkId: red.id, part: "layer" }] }), rect({ id: "coat", x: 60, spots: [{ inkId: "gloss", part: "layer" }] })],
+    };
+    const { doc, press } = await write(design);
+    const ops = content(doc);
+    // The logo is solid red on the red plate — the same separation the duotone names — and the varnish its own, overprinting.
+    expect(ops).toMatch(/\/CS\d+ cs 1 scn/);
+    const all = bodies(doc);
+    expect(all).toMatch(/\/CS\d+ \[\/Separation \/Warm#20Red \/DeviceCMYK/);
+    expect(all).toMatch(/\/CS\d+ \[\/Separation \/Gloss \/DeviceCMYK/);
+    expect(checkPdfX(doc, press.intent.profile)).toEqual([]);
+  });
+
+  it("has a colour bar of its own inks, so the bar adds no plate", async () => {
+    const design = duotoned([rect()]);
+    const bar = duotoneBar(duotoneInks(design));
+    expect(bar).toHaveLength(4);
+    expect(bar[0]).toMatchObject({ kind: "solid", cmyk: [0, 0, 0, 1] });
+    expect(bar[1]).toMatchObject({ kind: "solid", ink: { name: "Warm Red", tint: 1 } });
+    expect(bar[2]).toMatchObject({ cmyk: [0, 0, 0, 0.5] });
+    expect(bar[3]).toMatchObject({ ink: { name: "Warm Red", tint: 0.5 } });
+    const page = pressGeometry(design, DEFAULT_PDFX, true);
+    const marks = printersMarks({ x: 10, y: 10, width: 100, height: 50 }, { x: 7, y: 7, width: 106, height: 56 }, { crop: false, bleed: false, registration: false, colorBars: true }, 2, bar);
+    expect(marks.map((m) => (m as ScenePath).fill)).toEqual(bar);
+    // On the page: black and the red, never cyan, magenta or yellow.
+    const book = await buildFontBook([design]);
+    const scene = await buildScene(design, { number: 1, caps: capsFor(book), region: page.bleed });
+    const pdfx = { ...DEFAULT_PDFX, marks: { ...DEFAULT_PDFX.marks, colorBars: true } };
+    const press = pressFor(book);
+    const doc = await scenesToPdfDoc([pressPage(scene, pressGeometry(design, pdfx, true), pdfx.marks, pdfx.markOffset, bar)], { decode: async () => null, press });
+    const ops = content(doc);
+    expect(ops).toContain("0 0 0 1 k");
+    expect(ops).toContain("0 0 0 0.5 k");
+    expect(ops).not.toMatch(/(^|\n)(1|0\.5) 0 0 0 k/);
+    expect(checkPdfX(doc, press.intent.profile)).toEqual([]);
+  });
+
+  it("shows as its inks' look where a file has no inks: an RGB PDF and an SVG", async () => {
+    const design = duotoned([rect({ fill: "#808080" }), image({ x: 50 })]);
+    const book = await buildFontBook([design]);
+    const scene = await buildScene(design, { number: 1, caps: capsFor(book) });
+    const tones: (Uint8Array | undefined)[] = [];
+    const doc = await scenesToPdfDoc([scene], {
+      decode: async (_href, _gray, table) => {
+        tones.push(table);
+        return { width: 1, height: 1, rgb: new Uint8Array([9]) };
+      },
+    });
+    const [r, g, b] = toneColor(duotoneInks(design), 127);
+    const f = (v: number) => String(Math.round(v * 1e4) / 1e4);
+    expect(content(doc)).toContain(`${f(r)} ${f(g)} ${f(b)} rg`);
+    // The picture is read through the same tones: a table of R G B for every grey.
+    expect(tones).toHaveLength(1);
+    expect(tones[0]).toEqual(toneTable(duotoneInks(design)));
+    const svg = sceneToSvg(scene);
+    expect(svg).toMatch(/<filter id="duotone\d+"[^>]*><feColorMatrix type="matrix"/);
+    expect(svg).toMatch(/<g[^>]* filter="url\(#duotone\d+\)"/);
+    // The layers inside are in their own colours: the filter gives the look once.
+    expect(svg).toContain('fill="#808080"');
   });
 });
 

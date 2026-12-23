@@ -13,6 +13,18 @@ export default defineConfig({
       '@dictionaries': fileURLToPath(new URL('./node_modules', import.meta.url)),
     },
   },
+  // Hyphenation patterns (lib/type/hyphenate.ts) are CommonJS, fetched by language when first used: pre-bundled so the dev server can serve them as modules.
+  optimizeDeps: {
+    include: [
+      'hyphen/hyphen.js',
+      'hyphen/patterns/en-us.js',
+      'hyphen/patterns/en-gb.js',
+      'hyphen/patterns/de-1996.js',
+      'hyphen/patterns/fr.js',
+      'hyphen/patterns/es.js',
+      'hyphen/patterns/nl.js',
+    ],
+  },
   // The message catalogues are large flat JSON: shipped as a string to parse, which a browser does faster than it reads an object literal.
   json: { stringify: true },
   build: {

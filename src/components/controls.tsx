@@ -1,9 +1,15 @@
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { useContext, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { GamutContext } from "../lib/color/gamutContext";
 import { formatValue } from "../lib/units";
-import { decimalMark, numberText, parseNumber } from "../i18n/format";
-import { tr, useLocale } from "../i18n";
+import { numberText } from "../i18n/format";
+import { tr } from "../i18n";
+import type { NumberRules } from "../lib/numberEntry";
+import { fit as fitNumber } from "../lib/numberEntry";
+import type { EntryNote } from "./useNumberEntry";
+import { RGB_EXAMPLE, useColorEntry } from "./useColorEntry";
+import { useNumberEntry } from "./useNumberEntry";
+import { ContrastReadout } from "./ContrastReadout";
 
 /**
  * Labels a single control. The control is rendered through a function so it can
@@ -69,50 +75,15 @@ export interface NumberInputProps {
 }
 
 /**
- * A numeric input that keeps the user's raw keystrokes while they type but only
- * commits valid values upstream. Invalid entries show an inline error and leave
- * the last good value in place, so a design can never hold a non-positive size.
+ * A labelled number field. Typing only ever takes what could make a number;
+ * the value changes on Enter or leaving the field, clamped into range, and
+ * the arrow keys step it (Shift ×10, Alt ×0.1) — see lib/numberEntry.ts.
+ * When what is committed isn't what was typed (over the maximum, say), the
+ * field says so under itself, before Enter and just after.
  *
  * The label doubles as a scrub handle: dragging it sideways sweeps the value,
  * which is far quicker than typing when nudging an element into place.
  */
-/**
- * How a number field writes and reads numbers in the language on screen.
- * Where that language writes a decimal point, the field is the browser's own
- * number field, as it always was. Where it writes a comma, the browser's
- * field would not take one (or would, depending on the browser's own
- * language rather than the editor's), so the field is a text field that
- * shows 12,5 and reads 12,5 or 12.5 — still a spin button to a screen
- * reader, still stepped by the arrow keys.
- */
-const useNumberField = () => {
-  useLocale();
-  const mark = decimalMark();
-  const native = mark === ".";
-  return {
-    native,
-    mark,
-    show: (n: number) => (native ? formatValue(n) : formatValue(n).replace(".", mark)),
-    read: (raw: string) => (native ? Number(raw.trim()) : parseNumber(raw)),
-  };
-};
-
-/** What makes a text field behave as the number field it stands in for: its role, its value, and the arrow keys. */
-const spinButton = (value: number, step: number, lowest: number, highest: number, integer: boolean, onStep: (next: number) => void) => ({
-  type: "text" as const,
-  inputMode: (integer ? "numeric" : "decimal") as "numeric" | "decimal",
-  role: "spinbutton",
-  "aria-valuenow": value,
-  autoComplete: "off",
-  onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-    event.preventDefault();
-    const by = (event.shiftKey ? step * 10 : step) * (event.key === "ArrowUp" ? 1 : -1);
-    const next = Math.min(highest, Math.max(lowest, integer ? Math.round(value + by) : Number((value + by).toFixed(6))));
-    if (next !== value) onStep(next);
-  },
-});
-
 export const NumberInput = ({
   label,
   value,
@@ -126,61 +97,10 @@ export const NumberInput = ({
   hint,
   noScrub = false,
 }: NumberInputProps) => {
-  const num = useNumberField();
-  const [draft, setDraft] = useState(() => num.show(value));
-  const [error, setError] = useState<string | null>(null);
+  const rules: NumberRules = { min, max, step, integer, minExclusive: !allowMin };
+  const entry = useNumberEntry({ value, onChange, rules });
   const [scrubbing, setScrubbing] = useState(false);
   const id = useId();
-  // The value as it stood when editing began. Typing "9000" into a field
-  // capped at 5000 commits 9, 90 and 900 on the way, so a rejected entry must
-  // revert to where the user started, not to the last digit prefix they typed.
-  const valueAtFocus = useRef(value);
-
-  // Re-sync when the value changes elsewhere (preset load, drag on canvas)
-  // but never stomp on what the user is actively typing.
-  useEffect(() => {
-    if (error) return;
-    if (num.read(draft) === value) return;
-    setDraft(num.show(value));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
-  // The language changed: the same value, written its way.
-  useEffect(() => {
-    setDraft(num.show(value));
-    setError(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [num.mark]);
-
-  const clampToRange = useCallback(
-    (n: number) => {
-      // When min is exclusive, the smallest legal value is one step above it,
-      // so a size can never be clamped to zero.
-      const lowest = allowMin ? min : min + (integer ? 1 : step);
-      if (!Number.isFinite(n)) return lowest;
-      return Math.min(Math.max(n, lowest), max);
-    },
-    [allowMin, min, max, step, integer]
-  );
-
-  const validate = (raw: string): string | null => {
-    const trimmed = raw.trim();
-    if (trimmed === "") return tr("controls.required");
-    const parsed = num.read(trimmed);
-    if (!Number.isFinite(parsed)) return tr("controls.enterANumber");
-    if (integer && !Number.isInteger(parsed)) return tr("controls.wholeNumbersOnly");
-    if (allowMin ? parsed < min : parsed <= min) {
-      return allowMin ? tr("controls.mustBeMinOrMore", { min }) : tr("controls.mustBeGreaterThanMin", { min });
-    }
-    if (parsed > max) return tr("controls.mustBeMaxOrLess", { max });
-    return null;
-  };
-
-  const handleChange = (raw: string) => {
-    setDraft(raw);
-    const problem = validate(raw);
-    setError(problem);
-    if (!problem) onChange(num.read(raw));
-  };
 
   /** Drag the label horizontally to sweep the value. */
   const startScrub = (event: React.PointerEvent) => {
@@ -191,19 +111,16 @@ export const NumberInput = ({
     const target = event.currentTarget as HTMLElement;
     target.setPointerCapture?.(event.pointerId);
     setScrubbing(true);
+    // A drag replaces whatever was being typed.
+    entry.discard();
 
     const move = (e: PointerEvent) => {
       // Fine control with Shift, coarse with Alt.
       const perPixel = e.shiftKey ? step / 10 : e.altKey ? step * 10 : step;
       const x = Number.isFinite(e.clientX) ? e.clientX : startX;
       const raw = startValue + (x - startX) * perPixel;
-      // A non-finite result would otherwise reach the design as NaN and
-      // render the label unusable, so fall back to the value we started from.
-      const next = clampToRange(
-        Number.isFinite(raw) ? (integer ? Math.round(raw) : Number(raw.toFixed(3))) : startValue
-      );
-      setDraft(num.show(next));
-      setError(null);
+      // A non-finite result would otherwise reach the design as NaN: the value it started from instead.
+      const next = fitNumber(Number.isFinite(raw) ? (integer ? raw : Number(raw.toFixed(3))) : startValue, rules);
       onChange(next);
     };
     const end = () => {
@@ -230,36 +147,10 @@ export const NumberInput = ({
         <span>{label}</span>
         {suffix ? <span className="text-[var(--text-faint)]">{suffix}</span> : null}
       </label>
-      <input
-        id={id}
-        {...(num.native
-          ? { type: "number", step }
-          : spinButton(value, step, clampToRange(Number.NEGATIVE_INFINITY), max, integer, (next) => {
-              setDraft(num.show(next));
-              setError(null);
-              onChange(next);
-            }))}
-        className={inputClass}
-        value={draft}
-        onChange={(e) => handleChange(e.target.value)}
-        onFocus={() => {
-          valueAtFocus.current = value;
-        }}
-        onBlur={() => {
-          // Snap a rejected entry back to where this edit started.
-          if (error) {
-            const restored = valueAtFocus.current;
-            setDraft(num.show(restored));
-            setError(null);
-            if (restored !== value) onChange(restored);
-          }
-        }}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-      />
-      {error ? (
-        <span id={`${id}-error`} role="alert" className="text-[11px] font-medium text-[var(--danger)]">
-          {error}
+      <input id={id} {...entry.inputProps} className={`${inputClass} tabular-nums ${entry.note?.when === "pending" ? "!border-[var(--warning)] focus:!ring-[color-mix(in_srgb,var(--warning)_25%,transparent)]" : ""}`} />
+      {entry.note ? (
+        <span id={entry.noteId} role="status" className={`text-[11px] leading-snug ${entry.note.when === "pending" ? "text-[var(--text-dim)]" : "text-[var(--text-faint)]"}`}>
+          {entryNoteText(entry.note)}
         </span>
       ) : hint ? (
         <span className="text-[11px] leading-snug text-[var(--text-faint)]">{hint}</span>
@@ -303,6 +194,8 @@ export const TextArea = ({
   hint,
   spellCheck,
   lang,
+  onKeyDown,
+  onCaret,
 }: {
   label: string;
   value: string;
@@ -312,6 +205,10 @@ export const TextArea = ({
   /** The browser's own spell check in the field. Unset: the browser decides. */
   spellCheck?: boolean;
   lang?: string;
+  /** Keys the field handles itself (a tab, say). */
+  onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+  /** Told whenever the cursor or selection may have moved: on focus, typing, clicking and selecting. */
+  onCaret?: (field: HTMLTextAreaElement) => void;
 }) => (
   <Field label={label} hint={hint}>
     {(props) => (
@@ -322,7 +219,20 @@ export const TextArea = ({
         className={`${inputClass} resize-y leading-relaxed`}
         rows={rows}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          onCaret?.(e.currentTarget);
+        }}
+        onKeyDown={onKeyDown}
+        {...(onCaret
+          ? {
+              onFocus: (e: React.FocusEvent<HTMLTextAreaElement>) => onCaret(e.currentTarget),
+              onSelect: (e: React.SyntheticEvent<HTMLTextAreaElement>) => onCaret(e.currentTarget),
+              onKeyUp: (e: React.KeyboardEvent<HTMLTextAreaElement>) => onCaret(e.currentTarget),
+              onMouseUp: (e: React.MouseEvent<HTMLTextAreaElement>) => onCaret(e.currentTarget),
+              onBlur: (e: React.FocusEvent<HTMLTextAreaElement>) => onCaret(e.currentTarget),
+            }
+          : {})}
       />
     )}
   </Field>
@@ -375,44 +285,55 @@ export const ColorInput = ({
 }: {
   label: string;
   value: string;
+  /** Only ever a plain "#rrggbb": what's typed is read, and set, on Enter or leaving the field (see useColorEntry). */
   onChange: (value: string) => void;
 }) => {
   // While proofing or with the gamut warning on: does this colour print?
   const gamut = useContext(GamutContext)?.(value);
+  const entry = useColorEntry({ value, onChange });
   return (
-    <Field label={label}>
+    <Field label={label} error={entry.message ?? undefined}>
       {(props) => (
-        <div
-          className="ui-field flex items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1.5 transition-colors hover:border-[var(--border-strong)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]"
-        >
-          <input
-            type="color"
-            aria-label={tr("controls.labelSwatch", { label })}
-            className="h-5 w-7 shrink-0"
-            value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"}
-            onChange={(e) => onChange(e.target.value)}
-          />
-          <input
-            {...props}
-            type="text"
-            spellCheck={false}
-            className="w-full bg-transparent font-mono text-xs uppercase text-[var(--text)] outline-none"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-          />
-          {gamut && !gamut.inGamut && (
-            <button
-              type="button"
-              aria-label={tr("controls.labelWontPrintAsShownUse", { label, nearest: gamut.nearest.toUpperCase() })}
-              title={tr("controls.outOfGamutThisColourWont", { nearest: gamut.nearest.toUpperCase() })}
-              onClick={() => onChange(gamut.nearest)}
-              className="flex shrink-0 items-center gap-1 rounded-[4px] px-0.5 text-[11px] leading-none text-[var(--danger)] hover:bg-[var(--surface-3)]"
-            >
-              <span aria-hidden="true">⚠</span>
-              <span aria-hidden="true" className="inline-block h-3 w-3 rounded-[2px] border border-[var(--border-strong)]" style={{ backgroundColor: gamut.nearest }} />
-            </button>
-          )}
-        </div>
+        <>
+          <div
+            className={`ui-field flex items-center gap-2 rounded-[var(--radius)] border bg-[var(--surface-2)] px-2 py-1.5 transition-colors hover:border-[var(--border-strong)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)] ${
+              // Turned away: red, even while focused, until it's put right.
+              entry.inputProps["aria-invalid"] ? "!border-[var(--danger)] !ring-2 !ring-[var(--danger-soft)]" : "border-[var(--border)]"
+            }`}
+          >
+            <input
+              type="color"
+              aria-label={tr("controls.labelSwatch", { label })}
+              className="h-5 w-7 shrink-0"
+              value={entry.swatch}
+              onChange={(e) => entry.pick(e.target.value)}
+            />
+            <input
+              {...props}
+              {...entry.inputProps}
+              type="text"
+              spellCheck={false}
+              autoComplete="off"
+              title={entry.pending ? tr("controls.enterSetsColour", { hex: entry.pending.toUpperCase() }) : tr("controls.colourFieldTakes", { rgb: RGB_EXAMPLE })}
+              // The colour reads in capitals; what's being typed shows as typed.
+              className={`w-full bg-transparent font-mono text-xs text-[var(--text)] outline-none ${entry.editing ? "" : "uppercase"}`}
+            />
+            {gamut && !gamut.inGamut && (
+              <button
+                type="button"
+                aria-label={tr("controls.labelWontPrintAsShownUse", { label, nearest: gamut.nearest.toUpperCase() })}
+                title={tr("controls.outOfGamutThisColourWont", { nearest: gamut.nearest.toUpperCase() })}
+                onClick={() => onChange(gamut.nearest)}
+                className="flex shrink-0 items-center gap-1 rounded-[4px] px-0.5 text-[11px] leading-none text-[var(--danger)] hover:bg-[var(--surface-3)]"
+              >
+                <span aria-hidden="true">⚠</span>
+                <span aria-hidden="true" className="inline-block h-3 w-3 rounded-[2px] border border-[var(--border-strong)]" style={{ backgroundColor: gamut.nearest }} />
+              </button>
+            )}
+          </div>
+          {/* Whether the colour works for text: its contrast on white and on black — previewing a colour being typed. */}
+          <ContrastReadout color={entry.pending ?? value} />
+        </>
       )}
     </Field>
   );
@@ -617,9 +538,13 @@ const inlineInputClass =
   "text-[var(--text)] transition-colors hover:border-[var(--border-strong)] " +
   "focus:border-[var(--accent)] focus:outline-none";
 
+/** What a number field says when it sets (or is about to set) something other than what was typed. */
+const entryNoteText = (note: EntryNote): string => tr("controls.entryNote", { when: note.when, why: note.why, value: note.shown });
+
 /**
- * A small numeric field. Commits only valid, in-range values and snaps back
- * to the last good one on blur — the same rules as NumberInput.
+ * A small labelled number field, for options bars: the same rules as
+ * NumberInput (see lib/numberEntry.ts), with what it adjusted said in its
+ * tooltip rather than under it.
  */
 export const InlineNumber = ({
   label,
@@ -642,67 +567,106 @@ export const InlineNumber = ({
   width?: string;
   integer?: boolean;
 }) => {
-  const num = useNumberField();
-  const [draft, setDraft] = useState(() => num.show(value));
-  const [invalid, setInvalid] = useState(false);
   const id = useId();
-
-  useEffect(() => {
-    if (invalid) return;
-    if (num.read(draft) === value) return;
-    setDraft(num.show(value));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
-  // The language changed: the same value, written its way.
-  useEffect(() => {
-    setDraft(num.show(value));
-    setInvalid(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [num.mark]);
-
-  const commit = (raw: string) => {
-    setDraft(raw);
-    const n = num.read(raw);
-    const ok =
-      raw.trim() !== "" && Number.isFinite(n) && n >= min && n <= max && (!integer || Number.isInteger(n));
-    setInvalid(!ok);
-    if (ok) onChange(n);
-  };
-
   return (
     <span className="flex items-center gap-1.5">
       <label htmlFor={id} className="text-[11px] text-[var(--text-faint)]">
         {label}
       </label>
-      <span className="relative flex items-center">
-        <input
-          id={id}
-          {...(num.native
-            ? { type: "number", step }
-            : spinButton(value, step, min, max, integer, (next) => {
-                setDraft(num.show(next));
-                setInvalid(false);
-                onChange(next);
-              }))}
-          value={draft}
-          onChange={(e) => commit(e.target.value)}
-          onBlur={() => {
-            if (invalid) {
-              setDraft(num.show(value));
-              setInvalid(false);
-            }
-          }}
-          aria-invalid={invalid || undefined}
-          className={`${inlineInputClass} ${suffix ? "pr-6" : ""} aria-[invalid=true]:border-[var(--danger)]`}
-          style={{ width }}
-        />
-        {suffix && (
-          <span className="pointer-events-none absolute right-1.5 text-[10px] text-[var(--text-faint)]">
-            {suffix}
-          </span>
-        )}
-      </span>
+      <NumberField
+        id={id}
+        value={value}
+        onChange={onChange}
+        min={min}
+        max={max}
+        step={step}
+        integer={integer}
+        suffix={suffix}
+        className={`${inlineInputClass} ${suffix ? "pr-6" : ""}`}
+        style={{ width }}
+      />
     </span>
+  );
+};
+
+/**
+ * A bare number field — no label of its own (give it `aria-label`, or an
+ * `id` a label points at) — for the places a field sits in a row: a layer's
+ * opacity, an artboard's copies, a slider's exact value. The same rules as
+ * every number field (lib/numberEntry.ts); what it adjusted is said in its
+ * tooltip, and with a `suffix` the unit sits inside it on the right.
+ */
+export const NumberField = ({
+  value,
+  onChange,
+  min = 0,
+  max = Number.MAX_SAFE_INTEGER,
+  step = 1,
+  integer = false,
+  minExclusive = false,
+  suffix,
+  format,
+  emptyValue,
+  className = "",
+  style,
+  onKeyDown,
+  title,
+  ...rest
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  integer?: boolean;
+  minExclusive?: boolean;
+  suffix?: string;
+  format?: (n: number) => string;
+  /** What the field left empty means, where empty is a value. Unset: empty puts the value back. */
+  emptyValue?: number;
+  className?: string;
+  style?: React.CSSProperties;
+  /** Run after the field's own keys (Enter, Esc, the arrows) are handled. */
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  title?: string;
+  id?: string;
+  disabled?: boolean;
+  "aria-label"?: string;
+  onClick?: (e: React.MouseEvent<HTMLInputElement>) => void;
+  onFocus?: (e: React.FocusEvent<HTMLInputElement>) => void;
+}) => {
+  const entry = useNumberEntry({ value, onChange, rules: { min, max, step, integer, minExclusive }, format, emptyValue });
+  const note = entry.note ? entryNoteText(entry.note) : null;
+  const field = (
+    <input
+      {...rest}
+      {...entry.inputProps}
+      title={note ?? title}
+      onKeyDown={(e) => {
+        entry.inputProps.onKeyDown(e);
+        onKeyDown?.(e);
+      }}
+      className={`${className} tabular-nums ${entry.note?.when === "pending" ? "!border-[var(--warning)]" : ""}`}
+      style={style}
+    />
+  );
+  return (
+    <>
+      {suffix ? (
+        <span className="relative flex items-center">
+          {field}
+          <span className="pointer-events-none absolute right-1.5 text-[10px] text-[var(--text-faint)]">{suffix}</span>
+        </span>
+      ) : (
+        field
+      )}
+      {/* Said to a screen reader as it happens; seen in the tooltip. */}
+      {note && (
+        <span id={entry.noteId} role="status" className="sr-only">
+          {note}
+        </span>
+      )}
+    </>
   );
 };
 

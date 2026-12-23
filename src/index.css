@@ -43,6 +43,8 @@
   /* Feedback */
   --danger: #f2555a;
   --danger-soft: rgba(242, 85, 90, 0.14);
+  /* A number field whose typing will be clamped or rounded on Enter (see useNumberEntry.ts). */
+  --warning: #d99a2b;
   --ok: #3fb97f;
 
   --radius: 7px;
@@ -82,6 +84,9 @@
   --accent-text: #ffffff;
   --danger: #d6323a;
   --danger-soft: rgba(214, 50, 58, 0.1);
+  /* A number field whose typing will be clamped or rounded on Enter (see useNumberEntry.ts). */
+  --warning: #b7791f;
+  --ok: #17804c;
 }
 
 /* High contrast: white on black, every edge drawn, nothing told apart by a faint grey. */
@@ -99,6 +104,8 @@
   --text-faint: #c2c2c2;
   --danger: #ff7a7f;
   --danger-soft: rgba(255, 122, 127, 0.28);
+  /* A number field whose typing will be clamped or rounded on Enter (see useNumberEntry.ts). */
+  --warning: #ffc23d;
   --ok: #5fe3a1;
 }
 
@@ -887,4 +894,50 @@ input[type="checkbox"]:indeterminate::before {
   text-decoration-style: wavy;
   text-decoration-color: rgb(225 29 72);
   text-decoration-thickness: 1.5px;
+}
+
+/* Home ▸ Recent projects, while the projects are read: placeholder cards that breathe (see HomeProjectStates.tsx). */
+.home-skeleton {
+  animation: home-skeleton 1.4s ease-in-out infinite;
+}
+@keyframes home-skeleton {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-skeleton {
+    animation: none;
+  }
+}
+
+/* Toasts (components/Toasts.tsx): each one rises into the stack. (Not ".toast": daisyUI has a class of that name.) */
+.app-toast {
+  animation: app-toast-in 160ms ease-out;
+}
+@keyframes app-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-toast {
+    animation: none;
+  }
+}
+
+/* Space held for the Hand (components/Canvas.tsx): a hand over everything on the canvas — layers, handles,
+   crop edges — since a press anywhere pans. */
+.canvas-viewport.canvas-hand,
+.canvas-viewport.canvas-hand * {
+  cursor: grab !important;
+}
+.canvas-viewport.canvas-hand-panning,
+.canvas-viewport.canvas-hand-panning * {
+  cursor: grabbing !important;
 }

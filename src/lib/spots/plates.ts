@@ -18,14 +18,21 @@
  *
  * A plate is one byte per pixel, 255 being solid ink — what a PDF's
  * Separation and DeviceN images hold.
+ *
+ * A design in Duotone mode (see `duotone/model.ts`) has no process picture
+ * to separate: what would be process colour is read as grey and put through
+ * each of the duotone's curves instead (`separateDuotone`), onto the plates
+ * of its inks — and only those plates are made.
  */
-import type { Dieline, LabelDesign, LabelElement, LayerStyle, ShapeElement, SpotInk, SpotInkKind } from "../../types";
+import type { Dieline, LabelDesign, LabelElement, LayerStyle, ProcessInkName, ShapeElement, SpotInk, SpotInkKind } from "../../types";
 import type { PrintCondition } from "../color/condition";
 import type { ProofSettings } from "../color/proof";
 import { proofColor } from "../color/proof";
 import { labToXyz, parseHex, xyzToSrgb } from "../color/spaces";
 import { isAdjustmentLayer } from "../adjustments";
 import { inkKey, inksOf, overprints, spotsOf, tintOf } from "./inks";
+import { COVER } from "./screen";
+import { activeDuotone, darknessOf, withoutDuotoneLook } from "../duotone/model";
 import { dielineAlternate, dielineKey, dielinesOf } from "../dieline/model";
 import { shapePatch } from "../paths/targets";
 import { NO_BORDER } from "../defaults";
@@ -35,12 +42,15 @@ import { tr } from "../../i18n";
  * Plates
  * ---------------------------------------------------------------------- */
 
-export type ProcessInk = "cyan" | "magenta" | "yellow" | "black";
+export type ProcessInk = ProcessInkName;
 export const PROCESS_INKS: ProcessInk[] = ["cyan", "magenta", "yellow", "black"];
 
 /** The separations' own names, as PDF and every RIP knows them. */
 // i18n-ignore
 const PROCESS_NAMES: Record<ProcessInk, string> = { cyan: "Cyan", magenta: "Magenta", yellow: "Yellow", black: "Black" };
+
+/** A process plate's name in a PDF and on the file of a separated export ("Black"). */
+export const processPlateName = (ink: ProcessInk): string => PROCESS_NAMES[ink];
 
 export const processLabel = (ink: ProcessInk): string =>
   ink === "cyan" ? tr("common.cyan") : ink === "magenta" ? tr("common.magenta") : ink === "yellow" ? tr("common.yellow") : tr("common.black");
@@ -77,11 +87,26 @@ const processScreen = (condition: PrintCondition, ink: ProcessInk): [number, num
   return [toByte(rgb[0]), toByte(rgb[1]), toByte(rgb[2])];
 };
 
-/** The four process plates, then one for each ink, in print order. */
-export const platesFor = (inks: readonly SpotInk[], condition: PrintCondition, settings: ProofSettings): Plate[] => {
-  const process: Plate[] = PROCESS_INKS.map((ink, i) => {
+/**
+ * The process inks these designs print in, in press order: all four, unless
+ * every one of them is a duotone — then only the process inks the duotones
+ * use (none, for a duotone of spot inks alone).
+ */
+export const processInksOf = (designs: readonly Pick<LabelDesign, "colorMode" | "duotone" | "spotInks">[]): ProcessInk[] => {
+  const used = new Set<ProcessInk>();
+  for (const design of designs) {
+    const duo = activeDuotone(design);
+    if (!duo) return PROCESS_INKS;
+    for (const ink of duo) if (ink.process) used.add(ink.process);
+  }
+  return designs.length ? PROCESS_INKS.filter((ink) => used.has(ink)) : PROCESS_INKS;
+};
+
+/** The process plates (all four, unless `process` says which), then one for each ink, in print order. */
+export const platesFor = (inks: readonly SpotInk[], condition: PrintCondition, settings: ProofSettings, only: readonly ProcessInk[] = PROCESS_INKS): Plate[] => {
+  const process: Plate[] = PROCESS_INKS.filter((ink) => only.includes(ink)).map((ink) => {
     const alternate: [number, number, number, number] = [0, 0, 0, 0];
-    alternate[i] = 1;
+    alternate[PROCESS_INKS.indexOf(ink)] = 1;
     return { id: ink, name: PROCESS_NAMES[ink], label: processLabel(ink), process: ink, kind: "process", screen: processScreen(condition, ink), alternate };
   });
   const spots: Plate[] = inks.map((ink) => {
@@ -186,7 +211,8 @@ export const processDesign = memo((design: LabelDesign): LabelDesign => {
     }
     return out;
   });
-  return changed ? { ...design, elements } : design;
+  // Drawn in its own colours: a duotone's inks are worked out from this picture's greys.
+  return withoutDuotoneLook(changed ? { ...design, elements } : design);
 });
 
 /**
@@ -248,13 +274,13 @@ export const spotDesign = (design: LabelDesign, key: string): LabelDesign => {
     }
     return whiteOut(el, false);
   });
-  return {
+  return withoutDuotoneLook({
     ...design,
     background: WHITE,
     // The label's own border is process colour: it knocks the ink out where it runs.
     border: { ...design.border, color: WHITE },
     elements,
-  };
+  });
 };
 
 /** The thinnest a dieline is drawn on a plate's picture, mm: a true hairline would be lost between the pixels. */
@@ -287,7 +313,7 @@ export const dielineDesign = (design: LabelDesign, key: string): LabelDesign => 
   const { groups: _groups, smartObjects: _smart, ...rest } = design;
   void _groups;
   void _smart;
-  return { ...rest, background: WHITE, border: { ...NO_BORDER }, elements };
+  return withoutDuotoneLook({ ...rest, background: WHITE, border: { ...NO_BORDER }, elements });
 };
 
 /* -------------------------------------------------------------------------
@@ -309,20 +335,81 @@ export const inkFromPixels = (data: Uint8ClampedArray): Uint8Array => {
   return out;
 };
 
-/** Interleaves C M Y K (4 to a pixel) and spot plates (1 each) into rows of 4 + n bytes, as a DeviceN image holds them. */
-export const interleave = (cmyk: Uint8Array, spots: readonly Uint8Array[]): Uint8Array => {
+/**
+ * Interleaves C M Y K (4 to a pixel) and spot plates (1 each) into rows of
+ * 4 + n bytes, as a DeviceN image holds them. `channels` keeps only those
+ * process inks (0 is cyan … 3 black), for a picture with fewer plates.
+ */
+export const interleave = (cmyk: Uint8Array, spots: readonly Uint8Array[], channels: readonly number[] = ALL_CHANNELS): Uint8Array => {
   const pixels = cmyk.length / 4;
-  const n = 4 + spots.length;
+  const kept = channels.length;
+  const n = kept + spots.length;
   const out = new Uint8Array(pixels * n);
   for (let p = 0; p < pixels; p += 1) {
     const o = p * n;
-    out[o] = cmyk[p * 4];
-    out[o + 1] = cmyk[p * 4 + 1];
-    out[o + 2] = cmyk[p * 4 + 2];
-    out[o + 3] = cmyk[p * 4 + 3];
-    for (let s = 0; s < spots.length; s += 1) out[o + 4 + s] = spots[s][p];
+    for (let c = 0; c < kept; c += 1) out[o + c] = cmyk[p * 4 + channels[c]];
+    for (let s = 0; s < spots.length; s += 1) out[o + kept + s] = spots[s][p];
   }
   return out;
+};
+
+const ALL_CHANNELS = [0, 1, 2, 3];
+
+/** Which of C M Y K (0–3) these plates include, in order. */
+export const processChannels = (plates: readonly Plate[]): number[] => plates.flatMap((p) => (p.process ? [PROCESS_INKS.indexOf(p.process)] : []));
+
+/* -------------------------------------------------------------------------
+ * Duotone
+ * ---------------------------------------------------------------------- */
+
+/** Where each ink of a duotone goes among a picture's plates, with its curve as a table (ink for each darkness). */
+export interface DuotonePlan {
+  /** Process inks: which of C M Y K (0–3). */
+  process: { channel: number; lut: Uint8Array }[];
+  /** Spot inks: which of the spot plates, counted as `PlatePixels.spots` is. */
+  spots: { plate: number; lut: Uint8Array }[];
+}
+
+/**
+ * How the design's duotone lands on these plates; null when the design is
+ * not a duotone. An ink the plates have no place for is left out (the
+ * plates are made from the designs' inks, so there is none).
+ */
+export const duotonePlan = (design: Pick<LabelDesign, "colorMode" | "duotone" | "spotInks">, plates: readonly Plate[]): DuotonePlan | null => {
+  const duo = activeDuotone(design);
+  if (!duo) return null;
+  const spotPlates = plates.filter((p) => !p.process);
+  const plan: DuotonePlan = { process: [], spots: [] };
+  for (const ink of duo) {
+    if (ink.process) {
+      if (plates.some((p) => p.process === ink.process)) plan.process.push({ channel: PROCESS_INKS.indexOf(ink.process), lut: ink.lut });
+    } else if (ink.ink) {
+      const plate = spotPlates.findIndex((p) => p.ink && inkKey(p.ink) === inkKey(ink.ink!));
+      if (plate >= 0) plan.spots.push({ plate, lut: ink.lut });
+    }
+  }
+  return plan;
+};
+
+/**
+ * A duotone's process picture as ink: each pixel's darkness through every
+ * ink's curve, written into `cmyk` (4 to a pixel; the process inks the
+ * duotone doesn't use stay empty) and onto the spot plates. A spot plate
+ * that already holds ink there — a layer put in the same ink — keeps
+ * whichever is more: one plate prints once.
+ */
+export const separateDuotone = (rgba: Uint8ClampedArray, plan: DuotonePlan, cmyk: Uint8Array, spots: readonly Uint8Array[]): void => {
+  const pixels = rgba.length / 4;
+  for (let p = 0, i = 0; p < pixels; p += 1, i += 4) {
+    const d = darknessOf(rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]);
+    if (!d) continue;
+    for (const ink of plan.process) cmyk[p * 4 + ink.channel] = ink.lut[d];
+    for (const ink of plan.spots) {
+      const plate = spots[ink.plate];
+      const v = ink.lut[d];
+      if (plate && v > plate[p]) plate[p] = v;
+    }
+  }
 };
 
 /** One process channel out of C M Y K bytes. */
@@ -344,9 +431,6 @@ export const plateToRgba = (plate: Uint8Array, out = new Uint8ClampedArray(plate
   return out;
 };
 
-/** How strongly white and varnish show on screen over what is beneath them (on white paper they would not show at all). */
-const COVER: Partial<Record<SpotInkKind, number>> = { white: 0.6, varnish: 0.35 };
-
 export interface PlatePixels {
   /** C M Y K bytes, 4 to a pixel. */
   cmyk: Uint8Array;
@@ -367,9 +451,9 @@ export const simulatePlates = (
   condition: PrintCondition | null,
   out = new Uint8ClampedArray((px.cmyk.length / 4) * 4)
 ): Uint8ClampedArray => {
-  const process = plates.filter((p) => p.process);
   const spots = plates.filter((p) => !p.process);
-  const on = process.map((p) => shown.has(p.id));
+  // By ink, not by place: a duotone's picture has only the process plates it prints in.
+  const on = PROCESS_INKS.map((ink) => plates.some((p) => p.process === ink && shown.has(p.id)));
   const spotOn = spots.map((p) => shown.has(p.id));
   const cache = new Map<number, [number, number, number]>();
   const paper = (c: number, m: number, y: number, k: number): [number, number, number] => {

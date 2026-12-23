@@ -8,6 +8,7 @@ import { useLinkPrefs } from "../lib/linkedLayers";
 import { Button, inputClass } from "./controls";
 import { Icon } from "./icons";
 import { tr } from "../i18n";
+import { parseColorText } from "../lib/color/colorText";
 
 export interface FindReplaceDialogProps {
   /** Every design of the project. */
@@ -30,7 +31,6 @@ type Scope = "design" | "all";
 /** Rows drawn at once; a search with more says so rather than building thousands of rows. */
 const MAX_ROWS = 400;
 const OTHER_FONT = "__other";
-const HEX = /^#[0-9a-f]{6}$/i;
 const FONT_NAME = /^[\w\- ]{1,80}$/;
 
 const small = `${inputClass} !py-1`;
@@ -106,14 +106,17 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
   const otherName = otherFont.trim().replace(/["']/g, "");
   const otherValid = FONT_NAME.test(otherName);
   const fontStack = fontChoice === OTHER_FONT ? (otherValid ? `"${otherName}", sans-serif` : null) : fontChoice;
-  const colorValid = HEX.test(color);
+  // Read as the colour fields read it (lib/color/colorText.ts): 3 or 6 digits, with or without "#", or rgb(…).
+  const colorRead = parseColorText(color);
+  const colorValid = colorRead.ok;
+  const colorHex = colorRead.ok ? colorRead.hex : null;
   const spec: ReplaceSpec = useMemo(
     () => ({
       text: textOn && query.text ? replaceText : null,
       font: fontOn ? fontStack : null,
-      color: colorOn && colorValid ? color.toLowerCase() : null,
+      color: colorOn ? colorHex : null,
     }),
-    [textOn, query.text, replaceText, fontOn, fontStack, colorOn, colorValid, color]
+    [textOn, query.text, replaceText, fontOn, fontStack, colorOn, colorHex]
   );
   const hasSpec = spec.text !== null || spec.font !== null || spec.color !== null;
 
@@ -449,7 +452,7 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                     <input type="checkbox" aria-label={tr("findReplaceDialog.changeTheColour")} checked={colorOn} onChange={(e) => setColorOn(e.target.checked)} />
                     {tr("findReplaceDialog.changeColourTo")}
                   </label>
-                  <input type="color" aria-label={tr("findReplaceDialog.newColourSwatch")} disabled={!colorOn} className="h-6 w-8 shrink-0 disabled:opacity-50" value={colorValid ? color : "#000000"} onChange={(e) => setColor(e.target.value)} />
+                  <input type="color" aria-label={tr("findReplaceDialog.newColourSwatch")} disabled={!colorOn} className="h-6 w-8 shrink-0 disabled:opacity-50" value={colorHex ?? "#000000"} onChange={(e) => setColor(e.target.value)} />
                   <input
                     type="text"
                     aria-label={tr("findReplaceDialog.newColour")}
@@ -458,7 +461,8 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
                     disabled={!colorOn}
                     className={`${small} font-mono uppercase disabled:opacity-50`}
                     value={color}
-                    onChange={(e) => setColor(e.target.value.trim())}
+                    // (Spaces are kept while typing — "29 78 216" needs them; the reading ignores the stray ones.)
+                    onChange={(e) => setColor(e.target.value)}
                   />
                 </div>
                 <p className="text-[10.5px] leading-snug text-[var(--text-faint)]">
@@ -594,7 +598,7 @@ const FindReplaceDialog = ({ designs, activeId, print, onJump, onHighlight, onAp
               ? fontOn && !fontStack
                 ? tr("findReplaceDialog.nameTheFontToChange")
                 : colorOn && !colorValid
-                  ? tr("findReplaceDialog.theColourNeedsToBeLike")
+                  ? tr("findReplaceDialog.theColourNeedsToBeLike", { rgb: "rgb(26, 43, 60)" /* i18n-ignore */ })
                   : tr("findReplaceDialog.tickWhatToChangeTheText")
               : allBlocked > 0
                 ? tr("findReplaceDialog.decideAllblockedPointAboveToReplace", { allBlocked })

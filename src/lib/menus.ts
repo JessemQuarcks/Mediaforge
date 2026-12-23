@@ -47,7 +47,7 @@ import type { Unit } from "../types";
 import type { AnnotationKind, AnnotationRef } from "./annotations/model";
 import { annotationsOf, hasAnnotations } from "./annotations/model";
 
-import { shortcutLabel as sc, toolShortcut } from "./shortcuts";
+import { formatBinding, shortcutLabel as sc, toolShortcut } from "./shortcuts";
 import { LOCALES, autoLocale, getLocaleChoice, tr } from "../i18n";
 import type { LocaleChoice } from "../i18n";
 
@@ -179,6 +179,12 @@ export interface MenuCommands {
   properties: (category?: CategoryId) => void;
   /** Open the Layer Style dialog on Blending Options. */
   blendingOptions: () => void;
+  /** Layer ▸ Layer Style: copy the selected layer's style; paste the copied one onto every selected layer; clear theirs. */
+  copyLayerStyle: () => void;
+  pasteLayerStyle: () => void;
+  clearLayerStyle: () => void;
+  /** Edit ▸ Paste: a picture on the clipboard as a new layer. */
+  pasteFromClipboard: () => void;
 
   zoomIn: () => void;
   zoomOut: () => void;
@@ -468,6 +474,13 @@ export interface MenuContext {
   lastFilter?: FilterKind | null;
   /** A path is active (shown in the Paths panel and on the canvas). */
   hasActivePath?: boolean;
+  /**
+   * Copy, Paste and Clear Layer Style (lib/styleClipboard.ts): whether the
+   * one selected layer has a style to copy, whether any selected layer has
+   * one to clear, and the layer the copied style came from (null with
+   * nothing copied yet).
+   */
+  layerStyles?: { canCopy: boolean; canClear: boolean; copiedFrom: string | null };
   /** Shape layers in the selection: how many can be combined, whether the one selected has components to merge, and how many there are at all. */
   shapeOps?: { combinable: number; mergeable: boolean; shapes: number };
   /** The design's dielines: how many, and whether their bleed runs off the label. */
@@ -1121,7 +1134,8 @@ const extensionFilterItems = (ctx: MenuContext, noLayer: boolean): MenuEntry[] =
 export const modeItems = (ctx: MenuContext): MenuEntry[] => {
   const mode = colorModeOf(ctx.activeDesign);
   return [
-    ...COLOR_MODELS.map((m) => ({ label: m.label, checked: mode.model === m.model, onSelect: () => ctx.cmd.setColorMode({ ...mode, model: m.model }) })),
+    // Duotone asks for its inks first (and again, to change them, when the design is one already).
+    ...COLOR_MODELS.map((m) => ({ label: m.model === "duotone" ? `${m.label}…` : m.label, checked: mode.model === m.model, onSelect: () => ctx.cmd.setColorMode({ ...mode, model: m.model }) })),
     sep,
     ...BIT_DEPTHS.map((b) => ({ label: b.label, checked: mode.depth === b.depth, onSelect: () => ctx.cmd.setColorMode({ ...mode, depth: b.depth }) })),
   ];
@@ -1369,6 +1383,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         { label: ctx.canUndo && ctx.undoLabel ? tr("menus.undoUndolabel", { undoLabel: ctx.undoLabel }) : tr("common.undo"), shortcut: sc("edit.undo"), onSelect: cmd.undo, disabled: !ctx.canUndo },
         { label: ctx.canRedo && ctx.redoLabel ? tr("menus.redoRedolabel", { redoLabel: ctx.redoLabel }) : tr("common.redo"), shortcut: sc("edit.redo"), onSelect: cmd.redo, disabled: !ctx.canRedo },
         sep,
+        { label: tr("menus.paste"), shortcut: formatBinding("Mod+V"), onSelect: cmd.pasteFromClipboard },
         { label: tr("common.duplicate"), shortcut: sc("edit.duplicate"), onSelect: cmd.duplicate, disabled: nothing },
         { label: tr("common.delete"), shortcut: sc("edit.delete"), onSelect: cmd.deleteSelection, disabled: nothing },
         sep,
@@ -1492,6 +1507,7 @@ const allMenus = (ctx: MenuContext): MenuDef[] => {
         sep,
         ...effectItems(ctx),
         { label: tr("menus.blendingOptions"), onSelect: () => cmd.blendingOptions(), disabled: selectedCount !== 1 },
+        { kind: "submenu", label: tr("common.layerStyle"), items: layerStyleItems(ctx) },
         { label: tr("menus.layerProperties"), onSelect: () => cmd.properties(), disabled: selectedCount !== 1 },
         {
           label: selected?.visible === false ? tr("menus.showLayer") : tr("menus.hideLayer"),
@@ -1671,6 +1687,21 @@ export const colorTagItems = (ctx: MenuContext): MenuEntry[] => {
   ];
 };
 
+/** Copy, Paste and Clear Layer Style: the right-click menu's, and Layer ▸ Layer Style's. */
+const layerStyleItems = (ctx: MenuContext): MenuEntry[] => {
+  const { cmd, layerStyles: ls } = ctx;
+  const layers = ctx.selectedCount > 0;
+  return [
+    { label: tr("menus.copyLayerStyle"), onSelect: cmd.copyLayerStyle, disabled: !ls?.canCopy },
+    {
+      label: ls?.copiedFrom ? tr("menus.pasteLayerStyleFrom", { name: ls.copiedFrom }) : tr("menus.pasteLayerStyle"),
+      onSelect: cmd.pasteLayerStyle,
+      disabled: !ls?.copiedFrom || !layers,
+    },
+    { label: tr("menus.clearLayerStyle"), onSelect: cmd.clearLayerStyle, disabled: !ls?.canClear },
+  ];
+};
+
 export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
   const { cmd, selected, selectedCount, groupSelected } = ctx;
   if (!selected && !groupSelected) return [];
@@ -1752,6 +1783,8 @@ export const buildLayerMenu = (ctx: MenuContext): MenuEntry[] => {
   return [
     ...(multi ? [{ kind: "heading" as const, label: tr("menus.selectedcountItems", { selectedCount }) }] : []),
     ...typeItems,
+    ...layerStyleItems(ctx),
+    sep,
     ...(!multi
       ? [
           {

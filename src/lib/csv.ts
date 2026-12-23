@@ -1,4 +1,5 @@
 import { tr } from "../i18n";
+import { checkTextFile } from "./fileKind";
 /**
  * Reading a spreadsheet saved as CSV: quoted cells (with the separator, line
  * breaks and doubled quotes inside them), any of the separators spreadsheets
@@ -136,6 +137,8 @@ export const readCsvFile = async (file: File, maxRows = Infinity): Promise<strin
     throw new Error(tr("csv.thatIsASpreadsheetWorkbookSave"));
   }
   if (file.size > MAX_CSV_BYTES) throw new Error(tr("csv.thatFileIsLargerThan5"));
+  // A picture, a PDF, a workbook saved under another name: not text, so no rows of garbage.
+  await checkTextFile(file);
   const rows = parseCsv(decodeText(await readBytes(file)), maxRows);
   if (!rows.length) throw new Error(tr("csv.thatFileHasNoRowsIn"));
   return rows;

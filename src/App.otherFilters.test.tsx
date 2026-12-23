@@ -114,12 +114,15 @@ describe("Filter ▸ Other", () => {
     await start();
     await menu("Filter", "Other", "Custom…");
     const dialog = await screen.findByRole("dialog", { name: "Custom" });
-    const cells = within(within(dialog).getByRole("group", { name: "Weights" })).getAllByRole("textbox");
+    const cells = within(within(dialog).getByRole("group", { name: "Weights" })).getAllByRole("spinbutton");
     expect(cells).toHaveLength(25);
     expect((cells[12] as HTMLInputElement).value).toBe("5");
     fireEvent.change(cells[12], { target: { value: "9" } });
+    fireEvent.blur(cells[12]);
     fireEvent.change(cells[0], { target: { value: "-2" } });
+    fireEvent.blur(cells[0]);
     fireEvent.change(cells[7], { target: { value: "" } });
+    fireEvent.blur(cells[7]);
     type(within(dialog).getByRole("spinbutton", { name: /Scale/ }), "3");
     type(within(dialog).getByRole("spinbutton", { name: /Offset/ }), "16");
     await ok(dialog);
@@ -140,6 +143,7 @@ describe("Filter ▸ Other", () => {
     await menu("Filter", "Other", "Convert to Alpha…");
     dialog = await screen.findByRole("dialog", { name: "Convert to Alpha" });
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Colour to remove" }), { target: { value: "#000000" } });
+    fireEvent.blur(within(dialog).getByRole("textbox", { name: "Colour to remove" }));
     await ok(dialog);
     await waitFor(() => expect(lastFilter()).toEqual({ kind: "convertToAlpha", color: "#000000", transparencyThreshold: 0, opacityThreshold: 100 }));
   });

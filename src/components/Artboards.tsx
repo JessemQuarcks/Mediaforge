@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { LabelDesign } from "../types";
 import { Modal } from "./Dialogs";
-import { Button, NumberInput, SegmentedControl, TextInput, Toggle } from "./controls";
+import { Button, NumberField, NumberInput, SegmentedControl, TextInput, Toggle } from "./controls";
 import { Icon } from "./icons";
 import Label from "./Label";
 import type { NewArtboard } from "../lib/artboards";
@@ -301,19 +301,16 @@ export const ArtboardRunList = ({
           {perRow(artboard) ? (
             <span className="shrink-0 text-[var(--text-faint)]">{tr("artboards.onePerRow")}</span>
           ) : (
-            <input
-              type="number"
+            <NumberField
               min={1}
               max={MAX_COPIES}
               step={1}
+              integer
               className="ui-field w-16 shrink-0 rounded-[5px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[11px] tabular-nums text-[var(--text)] disabled:opacity-40"
               aria-label={tr("artboards.printsOfName", { name })}
               disabled={!include}
               value={artboardCopies(artboard)}
-              onChange={(e) => {
-                const copies = Math.round(Number(e.target.value));
-                if (Number.isFinite(copies) && copies >= 1) onChange(artboard.id, { copies: Math.min(copies, MAX_COPIES) });
-              }}
+              onChange={(copies) => onChange(artboard.id, { copies })}
             />
           )}
         </li>

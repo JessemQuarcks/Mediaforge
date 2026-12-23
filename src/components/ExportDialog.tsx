@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "./Dialogs";
-import { Button, NumberInput, Select, Slider, Toggle } from "./controls";
+import { Button, NumberField, NumberInput, Select, Slider, Toggle } from "./controls";
 import { hasAnnotations } from "../lib/annotations/model";
 import { dielineSeparations } from "../lib/dieline/model";
 import { PAGE_MARGIN, PAPERS, activeData } from "../lib/printData";
 import { MAX_COPIES, artboardName } from "../lib/artboards";
 import { INTENT_LABELS } from "../lib/color/condition";
 import { WORKING_SPACE_NAME } from "../lib/color/srgbProfile";
+import type { ToastTone } from "../lib/toasts";
 import type { ArtboardChoice, ExportJob, ExportSettings, ExportSource } from "../lib/export/plan";
 import {
+  DEFAULT_EXPORT,
   artboardChoices,
   artboardExportNames,
   artboardParts,
@@ -46,12 +48,16 @@ import type { Estimate, ExportProgress } from "../lib/export/render";
 import { ExportError, clearSamples, estimateExport, isAbort, runArtboardExport, runExport, saveBlob, supportsWebp } from "../lib/export/render";
 import { tr, trRich } from "../i18n";
 import { usedInksOf } from "../lib/spots/inks";
+import { processInksOf, processPlateName } from "../lib/spots/plates";
+import { activeDuotone } from "../lib/duotone/model";
 import type { PrintCondition } from "../lib/color/condition";
 import type { ProofSettings } from "../lib/color/proof";
 import { requestLocalFonts } from "../lib/pdfx/fonts";
 import { hasErrors } from "../lib/pdfx/preflight";
 import type { PdfxMarks, PdfxSettings } from "../lib/pdfx/settings";
-import { MAX_MARK_OFFSET, MAX_PRESS_BLEED } from "../lib/pdfx/settings";
+import { DEFAULT_PDFX, MAX_MARK_OFFSET, MAX_PRESS_BLEED } from "../lib/pdfx/settings";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 /** The print conditions there are, the one in use, and how another is chosen or loaded: the dialog's own way into View ▸ Proof Setup. */
 export interface ExportColour {
@@ -180,7 +186,7 @@ const ExportDialog = ({
   /** An artboard was ticked, unticked or given another count: kept with the document, for next time and for printing. */
   onArtboardOutput?: (id: string, output: { include: boolean; copies: number }) => void;
   onClose: () => void;
-  notify: (tone: "info" | "error", message: string) => void;
+  notify: (tone: ToastTone, message: string) => void;
   /** What to export, when the dialog is opened for one thing (Export slices…); otherwise what was used last. */
   initialSource?: ExportSource;
 }) => {
@@ -188,17 +194,20 @@ const ExportDialog = ({
   const job = useMemo<ExportJob>(() => (colour ? { ...opened, color: { condition: colour.condition, settings: colour.settings } } : opened), [opened, colour?.condition, colour?.settings]); // eslint-disable-line react-hooks/exhaustive-deps -- only the condition and its settings matter
   const selected = selectionKind(job);
   const sliceCount = job.design.slices?.length ?? 0;
-  const [settings, setSettings] = useState<ExportSettings>(() => {
-    const stored = loadSettings();
-    const format = stored.format === "webp" && !supportsWebp() ? "png" : stored.format;
+  /** Settings as this export starts with them: `base` (what was used last, or the defaults), fitted to what is being exported. */
+  const forJob = (base: ExportSettings): ExportSettings => {
+    const format = base.format === "webp" && !supportsWebp() ? "png" : base.format;
     // A quick export is of its layer, whatever was exported last.
-    const wanted = job.only ? "selection" : initialSource ?? stored.source;
+    const wanted = job.only ? "selection" : initialSource ?? base.source;
     // What isn't there to export (no selection, no slices) falls back to the whole label.
     const source = (wanted === "selection" && !selected) || (wanted === "slices" && !hasSlices(job.design)) ? "composite" : wanted;
     // A design given a resolution (Image Size) exports at it to begin with: its pixel dimensions are what the dialog said.
-    const dpi = job.design.resolution ?? stored.dpi;
-    return { ...stored, format, source, dpi };
-  });
+    const dpi = job.design.resolution ?? base.dpi;
+    return { ...base, format, source, dpi };
+  };
+  const [settings, setSettings] = useState<ExportSettings>(() => forJob(loadSettings()));
+  /** What "Reset to defaults" goes back to: the export's own defaults, rather than what was used last. */
+  const defaults = forJob({ ...DEFAULT_EXPORT, pdfx: { ...DEFAULT_PDFX, marks: { ...DEFAULT_PDFX.marks } } });
   const patch = (next: Partial<ExportSettings>) => setSettings((prev) => ({ ...prev, ...next }));
   useEffect(() => {
     try {
@@ -257,8 +266,10 @@ const ExportDialog = ({
   /** Whether this export can carry the dielines, and whether it does. */
   const cutCapable = dielineCapable(job, settings);
   const cut = cutCapable && settings.dieline && cutNames.length > 0;
-  // i18n-ignore: the plates' own names, as the files and the PDF call them.
-  const plateNames = ["Cyan", "Magenta", "Yellow", "Black", ...spotInks.map((ink) => ink.name.trim()), ...(cut ? cutNames : [])];
+  // Duotones (Image ▸ Mode ▸ Duotone) print in their own inks: only the process plates they use are made.
+  const exported = useMemo(() => (multi ? parts.map((p) => p.artboard) : [job.design]), [multi, parts, job.design]);
+  const duotones = useMemo(() => exported.flatMap((d) => activeDuotone(d) ?? []).map((i) => i.label), [exported]);
+  const plateNames = [...processInksOf(exported).map(processPlateName), ...spotInks.map((ink) => ink.name.trim()), ...(cut ? cutNames : [])];
   const images = (multi ? partSizes.reduce((sum, s) => sum + (s?.pages ?? 1), 0) : (size?.pages ?? 1)) * (separated ? plateNames.length : 1);
   const names = multi
     ? artboardExportNames(job.design.name, parts, partSizes.map((s) => s?.pages ?? 1), format)
@@ -333,7 +344,7 @@ const ExportDialog = ({
         : await runExport(job, settings, { signal: abort.signal, onProgress: setExporting });
       if (abort.signal.aborted) return;
       saveBlob(result.blob, result.filename);
-      notify("info", tr("exportDialog.exportedFilenameSize", { filename: result.filename, size: formatBytes(result.blob.size) }));
+      notify("success", tr("exportDialog.exportedFilenameSize", { filename: result.filename, size: formatBytes(result.blob.size) }));
       onClose();
     } catch (e) {
       if (abort.signal.aborted || isAbort(e)) return;
@@ -485,19 +496,16 @@ const ExportDialog = ({
                           {perRow ? (
                             <span className="shrink-0 text-[var(--text-faint)]">{tr("exportDialog.onePerRow")}</span>
                           ) : (
-                            <input
-                              type="number"
+                            <NumberField
                               min={1}
                               max={MAX_COPIES}
                               step={1}
+                              integer
                               className="ui-field w-16 shrink-0 rounded-[5px] border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-right text-[11px] tabular-nums text-[var(--text)] disabled:opacity-40"
                               aria-label={sheet ? tr("exportDialog.printsOfName", { name }) : tr("exportDialog.copiesOfName", { name })}
                               disabled={!choice.include}
                               value={choice.copies}
-                              onChange={(e) => {
-                                const copies = Math.round(Number(e.target.value));
-                                if (Number.isFinite(copies) && copies >= 1) choose(artboard.id, { copies: Math.min(copies, MAX_COPIES) });
-                              }}
+                              onChange={(copies) => choose(artboard.id, { copies })}
                             />
                           )}
                         </li>
@@ -668,6 +676,13 @@ const ExportDialog = ({
                   ? tr("exportDialog.convertedToProcessInksForThis", { intentLabels: INTENT_LABELS[press.settings.intent].toLowerCase(), blackPoint: press.settings.blackPoint })
                   : tr("exportDialog.cmykConvertsThePagesToProcess")}
               </p>
+              {duotones.length > 0 && (
+                <p className={`text-[11px] leading-snug ${process || separated ? "text-[var(--text-faint)]" : "text-[var(--danger)]"}`}>
+                  {process || separated
+                    ? tr("exportDialog.duotonePrintsInItsInksOnly", { inks: [...new Set(duotones)].join(" + ") })
+                    : tr("exportDialog.aDuotoneNeedsCmyk")}
+                </p>
+              )}
               {spotInks.length > 0 && (
                 <p className={`text-[11px] leading-snug ${process ? "text-[var(--text-faint)]" : "text-[var(--danger)]"}`}>
                   {process || separated
@@ -890,6 +905,7 @@ const ExportDialog = ({
               : tr("exportDialog.drawing")}
           </span>
         )}
+        <ResetToDefaults atDefaults={!!exporting || sameSettings(settings, defaults)} onReset={() => setSettings(defaults)} hint={tr("exportDialog.backToTheExportsOwnDefaults")} />
         <Button onClick={cancel}>{tr("common.cancel")}</Button>
         <Button variant="primary" disabled={blocked || !!exporting || preflightStops || (estimate.status === "failed" && !problem)} onClick={() => void start()}>
           {exporting ? tr("exportDialog.exporting") : tr("common.export")}

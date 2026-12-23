@@ -133,6 +133,7 @@ describe("guide dialogs", () => {
     const dialog = screen.getByRole("dialog", { name: "New guide" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Horizontal" }));
     fireEvent.change(within(dialog).getByLabelText(/Position/), { target: { value: "2.5" } });
+    fireEvent.blur(within(dialog).getByLabelText(/Position/));
     // Previewed on the canvas before OK.
     expect(document.querySelector("[data-guide-preview]")).not.toBeNull();
     await ok();
@@ -145,6 +146,7 @@ describe("guide dialogs", () => {
     await menu("View", "Guides", "New guide layout…");
     const dialog = screen.getByRole("dialog", { name: "New guide layout" });
     fireEvent.change(within(dialog).getByLabelText("Preset"), { target: { value: "Centre lines" } });
+    fireEvent.blur(within(dialog).getByLabelText("Preset"));
     await userEvent.click(within(dialog).getByRole("switch", { name: "Clear existing guides" }));
     expect(within(dialog).getByText(/Makes 6 guides/)).toBeInTheDocument();
     await ok();
@@ -171,12 +173,14 @@ describe("guide dialogs", () => {
     fireEvent.doubleClick(screen.getByRole("separator", { name: "Vertical guide at 20 mm" }));
     const dialog = screen.getByRole("dialog", { name: "Edit guide" });
     fireEvent.change(within(dialog).getByLabelText(/Position/), { target: { value: "33" } });
+    fireEvent.blur(within(dialog).getByLabelText(/Position/));
     await ok();
     await waitFor(() => expect(guides()).toEqual([{ id: "g", orientation: "vertical", position: 33 }]));
 
     await menu("View", "Guides", "Guide options…");
     const opts = screen.getByRole("dialog", { name: "Guide options" });
     fireEvent.change(within(opts).getByLabelText("Color"), { target: { value: "#ff4f4f" } });
+    fireEvent.blur(within(opts).getByLabelText("Color"));
     await userEvent.click(within(opts).getByRole("button", { name: "Dashed lines" }));
     expect(savedWs().guides).toMatchObject({ color: "#ff4f4f", style: "dashed" });
     const line = screen.getByRole("separator", { name: /guide at 33/ }).firstElementChild as HTMLElement;

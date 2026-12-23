@@ -207,10 +207,10 @@ describe("Crop tool: ratios", () => {
     await setRatio("Custom…");
     const width = within(options()).getByRole("spinbutton", { name: "W" });
     await userEvent.clear(width);
-    await userEvent.type(width, "5");
+    await userEvent.type(width, "5{Enter}");
     const height = within(options()).getByRole("spinbutton", { name: "H" });
     await userEvent.clear(height);
-    await userEvent.type(height, "1");
+    await userEvent.type(height, "1{Enter}");
     [, , w, h] = boxMm();
     expect(w / h).toBeCloseTo(5);
   });
@@ -262,7 +262,7 @@ describe("Crop tool: straighten", () => {
     expect(boxMm()[2]).toBeLessThan(100);
 
     await userEvent.clear(angle);
-    await userEvent.type(angle, "0");
+    await userEvent.type(angle, "0{Enter}");
     expect(boxMm()).toEqual([0, 0, 100, 60]);
     expect(option(/Apply/)).toBeDisabled();
   });
@@ -271,7 +271,7 @@ describe("Crop tool: straighten", () => {
     await setup();
     const angle = within(options()).getByRole("spinbutton", { name: "Angle" });
     await userEvent.clear(angle);
-    await userEvent.type(angle, "8");
+    await userEvent.type(angle, "8{Enter}");
     const before = boxMm();
     dragHandle("e", 60);
     // Already as large as fits: it stays where it was.

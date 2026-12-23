@@ -1,4 +1,5 @@
 import type { CustomFont, LabelDesign } from "../types";
+import { ensureHyphenation } from "./type/hyphenate";
 
 /**
  * Font readiness for the label canvas and for printing.
@@ -123,9 +124,15 @@ export const waitForDesignFonts = async (
   design: LabelDesign,
   { timeoutMs = 5000 }: { timeoutMs?: number } = {}
 ): Promise<{ ok: boolean; timedOut: boolean }> => {
-  if (!hasFontApi()) return { ok: true, timedOut: false };
+  // Hyphenated type breaks where its language's patterns say: those are fetched before anything is drawn for keeps.
+  const hyphenation = ensureHyphenation(design);
+  if (!hasFontApi()) {
+    await hyphenation;
+    return { ok: true, timedOut: false };
+  }
 
   const work = (async () => {
+    await hyphenation;
     await registerCustomFonts(design.fonts ?? []);
     await Promise.all(
       facesUsedBy(design).map((face) =>

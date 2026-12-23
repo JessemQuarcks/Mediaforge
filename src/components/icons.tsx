@@ -151,6 +151,12 @@ export type IconName =
   | "textCenter"
   | "textRight"
   | "textJustify"
+  | "textJustifyCenter"
+  | "textJustifyRight"
+  | "textJustifyAll"
+  | "textStyles"
+  | "glyphs"
+  | "tabStop"
   | "typeOnPath"
   | "warpText"
   | "fillPath"
@@ -581,7 +587,13 @@ const PATHS: Record<IconName, ReactNode> = {
   textLeft: <path d="M2.5 3.5h11 M2.5 6.5h7 M2.5 9.5h11 M2.5 12.5h6" />,
   textCenter: <path d="M2.5 3.5h11 M4.5 6.5h7 M2.5 9.5h11 M5 12.5h6" />,
   textRight: <path d="M2.5 3.5h11 M6.5 6.5h7 M2.5 9.5h11 M7.5 12.5h6" />,
-  textJustify: <path d="M2.5 3.5h11 M2.5 6.5h11 M2.5 9.5h11 M2.5 12.5h11" />,
+  textJustify: <path d="M2.5 3.5h11 M2.5 6.5h11 M2.5 9.5h11 M2.5 12.5h6" />,
+  textJustifyCenter: <path d="M2.5 3.5h11 M2.5 6.5h11 M2.5 9.5h11 M5 12.5h6" />,
+  textJustifyRight: <path d="M2.5 3.5h11 M2.5 6.5h11 M2.5 9.5h11 M7.5 12.5h6" />,
+  textJustifyAll: <path d="M2.5 3.5h11 M2.5 6.5h11 M2.5 9.5h11 M2.5 12.5h11" />,
+  textStyles: <path d="M2.5 3.5h11 M2.5 3.5v3 M13.5 3.5v3 M8 3.5v9 M6 12.5h4 M2.5 9.5h2.5 M11 9.5h2.5" />,
+  glyphs: <path d="M3 12.5L6 3.5l3 9 M4.1 9.5h3.8 M11.5 6v6.5 M11.5 4.2v.1 M2.5 14.5h11" />,
+  tabStop: <path d="M3.5 3.5v6h-2 M3.5 9.5h2 M6.5 12.5h7 M8 6.5h5.5" />,
   /** Warp: a letter under an arch. */
   warpText: <path d="M2 6.5c2-3.4 10-3.4 12 0 M5.4 9h5.2 M8 9v4.5" />,
   typeOnPath: <path d="M1.5 12.5c2-6 4.5-8 6.5-8s4.5 2 6.5 8 M6.6 8.2h2.8 M8 8.2v3.6" />,

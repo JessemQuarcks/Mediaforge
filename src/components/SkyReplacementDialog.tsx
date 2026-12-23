@@ -12,9 +12,12 @@ import { composite, matchLighting } from "../lib/sky/match";
 import type { SkyFit, SkyReplacement } from "../lib/sky/place";
 import { DEFAULT_FIT, photoGeometry, placeSkyPixels } from "../lib/sky/place";
 import { context2d, encodeRgbaPng } from "../lib/selection/pixels";
-import { imageNameOf, isImageFile, readImageFile } from "../lib/imageFiles";
+import { imageNameOf, isImageFile } from "../lib/imageFiles";
+import { readPicture } from "../lib/pictureFiles";
 import { maskFrame } from "../lib/masks";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 const smallHeading = "text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]";
 const hint = "text-[11px] leading-snug text-[var(--text-faint)]";
@@ -152,7 +155,7 @@ const SkyReplacementDialog = ({
     setError(null);
     if (!isImageFile(file)) return setError(tr("sky.onlyPictures"));
     try {
-      const next: Extract<SkySource, { kind: "file" }> = { kind: "file", name: imageNameOf(file), src: await readImageFile(file) };
+      const next: Extract<SkySource, { kind: "file" }> = { kind: "file", name: imageNameOf(file), src: (await readPicture(file)).src };
       setOwn(next);
       setSource(next);
     } catch (e) {
@@ -307,6 +310,16 @@ const SkyReplacementDialog = ({
             {tr("sky.makingTheLayers")}
           </span>
         )}
+        <ResetToDefaults
+          // The edge, the fit and the lighting — not which sky is chosen.
+          atDefaults={phase === "building" || (sameSettings(edge, DEFAULT_EDGE) && sameSettings(fit, DEFAULT_FIT) && lighting === DEFAULT_LIGHTING && !keepMask)}
+          onReset={() => {
+            setEdge(DEFAULT_EDGE);
+            setFit(DEFAULT_FIT);
+            setLighting(DEFAULT_LIGHTING);
+            setKeepMask(false);
+          }}
+        />
         <Button onClick={onClose} disabled={phase === "building"}>
           {tr("common.cancel")}
         </Button>

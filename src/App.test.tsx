@@ -24,6 +24,8 @@ const setField = async (label: RegExp | string, value: string) => {
   const input = screen.getByLabelText(label);
   await userEvent.clear(input);
   await userEvent.type(input, value);
+  // Left, as a number field commits then.
+  await userEvent.tab();
   return input;
 };
 
@@ -45,35 +47,36 @@ const waitForSave = (predicate: (state: AppState) => boolean) =>
     expect(predicate(state as AppState)).toBe(true);
   });
 
-describe("validation in the running app", () => {
-  it("rejects a non-positive label width and leaves the design untouched", async () => {
+describe("number fields in the running app", () => {
+  it("never gives the label a width of zero: it is set to the smallest there is", async () => {
     render(<App />);
 
-    await setField(/^Width/, "0");
+    const input = (await setField(/^Width/, "0")) as HTMLInputElement;
 
-    expect(await screen.findByText(/Must be greater than 0/)).toBeInTheDocument();
-    // The rendered label keeps its last valid width.
+    expect(Number(input.value)).toBeGreaterThan(0);
     const label = sheet().firstElementChild as HTMLElement;
     expect(label.style.width).not.toBe("0mm");
+    expect(await screen.findByText(/Set to .*, the least it can be\./)).toBeInTheDocument();
   });
 
-  it("rejects a non-positive print count", async () => {
+  it("never prints fewer than one label", async () => {
     render(<App />);
 
-    await setField(/How many/, "0");
+    const input = (await setField(/How many/, "0")) as HTMLInputElement;
 
-    expect(await screen.findByText(/Must be 1 or more/)).toBeInTheDocument();
+    expect(input.value).toBe("1");
     expect(sheet().children.length).toBeGreaterThan(0);
   });
 
-  it("does not persist a rejected value across a reload", async () => {
+  it("never saves a value that wasn't in range", async () => {
     const ui = render(<App />);
+    // The minus can't be typed into a size: 20 goes in.
     await setField(/^Width/, "-20");
     await new Promise((r) => setTimeout(r, 500)); // let the save debounce settle
 
     const reloaded = await reload(ui);
     const width = within(reloaded.container).getByLabelText(/^Width/) as HTMLInputElement;
-    expect(Number(width.value)).toBeGreaterThan(0);
+    expect(Number(width.value)).toBe(20);
   });
 });
 
@@ -552,10 +555,10 @@ describe("flagging fonts this machine lacks", () => {
 
     await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
 
-    // The layer moved, on screen and on the print sheet…
+    // The layer moved — a document pixel (1/300 inch) a press — on screen and on the print sheet…
     const printed = document.querySelector(".print-sheet")?.firstElementChild?.firstElementChild as HTMLElement;
-    await waitFor(() => expect(printed.style.left).toBe("7mm"));
-    expect(printed.style.top).toBe("6mm");
+    await waitFor(() => expect(parseFloat(printed.style.left)).toBeCloseTo(5 + (2 * 25.4) / 300, 4));
+    expect(parseFloat(printed.style.top)).toBeCloseTo(5 + 25.4 / 300, 4);
     // …the warnings are still up, and nothing was measured to keep them there.
     expect(screen.getByText(/prints in a substitute with different widths/i)).toBeInTheDocument();
     expect(screen.getByText(/1 missing/)).toBeInTheDocument();

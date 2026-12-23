@@ -12,6 +12,9 @@
 import { dielineOps, dielineResources, pdfBox } from "../dieline/pdf";
 import { pdfPathOps } from "./pdfPath";
 import { pdfName } from "../export/pdfName";
+import { mixTransform } from "../export/files";
+import type { ToneInk } from "../duotone/model";
+import { toneColor, toneTable } from "../duotone/model";
 import type { PressMeta, UsedGlyphs } from "../pdfx/embed";
 import { embeddedFont, infoDictionary, pdfTextString, xmpPacket } from "../pdfx/embed";
 import type { PressFont } from "../pdfx/sfnt";
@@ -127,7 +130,7 @@ export interface PdfImageData {
 export interface PressPicture {
   width: number;
   height: number;
-  /** zlib-compressed samples: C M Y K, grey, or one ink's amount (255 is solid), by what was asked for. */
+  /** zlib-compressed samples: C M Y K, grey, one ink's amount (255 is solid), or several inks' amounts side by side, by what was asked for. */
   data: Uint8Array;
   /** Its transparency (one byte a pixel, zlib-compressed) when it has any. */
   alpha?: Uint8Array;
@@ -144,8 +147,13 @@ export interface PdfPress {
   cmyk: (r: number, g: number, b: number) => [number, number, number, number];
   /** The embedded font type is set in. Null: none (a scene built for the press never asks for one it hasn't). */
   font: (font: Pick<SceneFont, "family" | "weight" | "italic">) => PressFont | null;
-  /** Read a picture as process colour, as grey, or as the amount of one ink (its darkness). Null when it can't be read. */
-  picture: (href: string, as: "cmyk" | "gray" | "ink") => Promise<PressPicture | null>;
+  /**
+   * Read a picture as process colour, as grey, as the amount of one ink (its
+   * darkness), or — "inks", for a duotone — as the amount of each of several
+   * inks: its darkness through each of `curves` (ink for every darkness,
+   * 0–255), a byte per ink per pixel. Null when it can't be read.
+   */
+  picture: (href: string, as: "cmyk" | "gray" | "ink" | "inks", curves?: readonly Uint8Array[]) => Promise<PressPicture | null>;
   /** zlib, for the fonts and the profile. */
   compress: (bytes: Uint8Array) => Promise<Uint8Array>;
   /** The printing the file is made for, and its ICC profile (CMYK), which travels inside it. */
@@ -154,8 +162,12 @@ export interface PdfPress {
 }
 
 export interface VectorPdfOptions {
-  /** Read a picture (a data: URL). `gray`: without its colour. Null when it can't be read: the picture is left out. */
-  decode: (href: string, gray: boolean) => Promise<PdfImageData | null>;
+  /**
+   * Read a picture (a data: URL). `gray`: without its colour. `tones`: as a
+   * duotone shows it — R G B for each luma (0–255), 768 bytes. Null when it
+   * can't be read: the picture is left out.
+   */
+  decode: (href: string, gray: boolean, tones?: Uint8Array) => Promise<PdfImageData | null>;
   /** The working space's ICC profile (sRGB), so the file says what its colours are. */
   profile?: Uint8Array;
   title?: string;
@@ -232,7 +244,7 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
   const fonts = new Map<string, { name: string; id: number }>();
   const pressFonts = new Map<PressFont, { name: string; id: number; used: UsedGlyphs }>();
   const states = new Map<string, { name: string; body: string }>();
-  const inkSpaces = new Map<string, { name: string; body: string }>();
+  const inkSpaces = new Map<string, { name: string; body: string; alternate: number[] }>();
   const xobjects: { name: string; id: number }[] = [];
   const images = new Map<string, { name: string; width: number; height: number } | null>();
 
@@ -271,6 +283,7 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
       const c = parseColor(ink.color) ?? { r: 0, g: 0, b: 0, a: 1 };
       const alternate = all || !press ? [1, 1, 1, 1] : press.cmyk(c.r, c.g, c.b);
       hit = {
+        alternate,
         name: `CS${inkSpaces.size + 1}`,
         // i18n-ignore: PDF names.
         body: `[/Separation ${all ? "/All" : pdfName(ink.name)} /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [${alternate.map(f).join(" ")}] /N 1 >>]`,
@@ -280,10 +293,48 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
     return hit;
   };
 
-  const imageRef = async (href: string, gray: boolean) => {
-    const key = `${gray ? "g" : "c"}|${href}`;
+  /**
+   * A duotone's colour space, for a press: a DeviceN of its inks by name —
+   * the process inks it uses among them — shown through each ink's share of
+   * process colour where a reader has no such plates.
+   */
+  const toneSpaces = new Map<string, { name: string; body: string }>();
+  const toneSpace = (inks: readonly ToneInk[]) => {
+    const key = inks.map((i) => i.key).join("\u0001");
+    let hit = toneSpaces.get(key);
+    if (!hit) {
+      const spots = inks.filter((i) => !i.process);
+      const sceneInk = (i: ToneInk): SceneInk => ({ name: i.name, color: `#${i.screen.map((v) => v.toString(16).padStart(2, "0")).join("")}`, tint: 1, overprint: false });
+      const alternates = inks.map((i) => {
+        if (i.process) return [i.process === "cyan" ? 1 : 0, i.process === "magenta" ? 1 : 0, i.process === "yellow" ? 1 : 0, i.process === "black" ? 1 : 0];
+        return inkSpace(sceneInk(i)).alternate;
+      });
+      const code = ascii(mixTransform(alternates));
+      const fn = add(`<< /FunctionType 4 /Domain [${inks.map(() => "0 1").join(" ")}] /Range [0 1 0 1 0 1 0 1] /Length ${code.length} >>`, code);
+      // i18n-ignore: PDF names.
+      const colorants = spots.map((i) => `${pdfName(i.name)} ${inkSpace(sceneInk(i)).body}`).join(" ");
+      // i18n-ignore: PDF names. The process space is named whole, whichever of its inks the duotone prints in.
+      const process = inks.some((i) => i.process) ? " /Process << /ColorSpace /DeviceCMYK /Components [/Cyan /Magenta /Yellow /Black] >>" : "";
+      hit = {
+        name: `CT${toneSpaces.size + 1}`,
+        // i18n-ignore: PDF names.
+        body: `[/DeviceN [${inks.map((i) => pdfName(i.name)).join(" ")}] /DeviceCMYK ${fn} 0 R << /Subtype /NChannel /Colorants << ${colorants} >>${process} >>]`,
+      };
+      toneSpaces.set(key, hit);
+    }
+    return hit;
+  };
+  const toneTables = new Map<readonly ToneInk[], Uint8Array>();
+  const tonesOf = (inks: readonly ToneInk[]) => {
+    let hit = toneTables.get(inks);
+    if (!hit) toneTables.set(inks, (hit = toneTable(inks)));
+    return hit;
+  };
+
+  const imageRef = async (href: string, gray: boolean, duotone: readonly ToneInk[] | null) => {
+    const key = `${duotone ? `d${duotone.map((i) => i.key).join(",")}` : gray ? "g" : "c"}|${href}`;
     if (!images.has(key)) {
-      const data = await opts.decode(href, gray).catch(() => null);
+      const data = await (duotone ? opts.decode(href, true, tonesOf(duotone)) : opts.decode(href, gray)).catch(() => null);
       if (!data || !(data.jpeg || data.rgb)) images.set(key, null);
       else {
         const size = `/Width ${data.width} /Height ${data.height} /BitsPerComponent 8`;
@@ -301,18 +352,19 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
     return images.get(key) ?? null;
   };
 
-  /** A picture for the press: process colour, grey (a design in greyscale), or a monotone in a spot ink. */
-  const pressImageRef = async (p: PdfPress, href: string, gray: boolean, ink: SceneInk | undefined) => {
-    const as = ink ? "ink" : gray ? "gray" : "cmyk";
-    const key = `${as}|${ink ? `${ink.name.trim().toLowerCase()}@${ink.tint}` : ""}|${href}`;
+  /** A picture for the press: process colour, grey (a design in greyscale), a monotone in a spot ink, or a duotone in its inks. */
+  const pressImageRef = async (p: PdfPress, href: string, gray: boolean, ink: SceneInk | undefined, duotone: readonly ToneInk[] | null) => {
+    const tones = ink ? null : duotone;
+    const as = ink ? "ink" : tones ? "inks" : gray ? "gray" : "cmyk";
+    const key = `${as}|${ink ? `${ink.name.trim().toLowerCase()}@${ink.tint}` : tones ? tones.map((i) => i.key).join(",") : ""}|${href}`;
     if (!images.has(key)) {
-      const data = await p.picture(href, as).catch(() => null);
+      const data = await (tones ? p.picture(href, "inks", tones.map((i) => i.lut)) : p.picture(href, as)).catch(() => null);
       if (!data) images.set(key, null);
       else {
         const size = `/Width ${data.width} /Height ${data.height} /BitsPerComponent 8`;
         const mask = data.alpha ? add(`<< /Type /XObject /Subtype /Image ${size} /ColorSpace /DeviceGray /Filter /FlateDecode /Length ${data.alpha.length} >>`, data.alpha) : 0;
         // A tint of the ink scales the picture's samples: the darkest is that much ink.
-        const space = ink ? `${inkSpace(ink).body}${ink.tint < 1 ? ` /Decode [0 ${f(ink.tint)}]` : ""}` : gray ? "/DeviceGray" : "/DeviceCMYK";
+        const space = ink ? `${inkSpace(ink).body}${ink.tint < 1 ? ` /Decode [0 ${f(ink.tint)}]` : ""}` : tones ? toneSpace(tones).body : gray ? "/DeviceGray" : "/DeviceCMYK";
         const id = add(`<< /Type /XObject /Subtype /Image ${size} /ColorSpace ${space} /Filter /FlateDecode${mask ? ` /SMask ${mask} 0 R` : ""} /Length ${data.data.length} >>`, data.data);
         const name = `Im${xobjects.length + 1}`;
         xobjects.push({ name, id });
@@ -326,17 +378,28 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
    * How a colour is painted: in the working space (grey where the label
    * is), or — for a press — in its spot ink, in the process values given
    * for it, in grey, or converted to the output condition's process inks.
+   * Inside a duotone, a colour is its grey through each ink's curve: as the
+   * look of those inks in the working space, or — for a press — as that
+   * much of each ink by name, and of no other.
    */
-  const paint = (color: string, gray: boolean, ink?: SceneInk, cmyk?: readonly number[]): PaintOps => {
+  const paint = (color: string, st: Pick<State, "gray" | "duotone">, ink?: SceneInk, cmyk?: readonly number[]): PaintOps => {
+    const { gray, duotone } = st;
     const c = parseColor(color) ?? { r: 0, g: 0, b: 0, a: 1 };
     const y = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    const darkness = Math.round(255 * (1 - Math.min(Math.max(y, 0), 1)));
     if (!press) {
-      const ops = gray ? `${f(y)} ${f(y)} ${f(y)}` : `${f(c.r)} ${f(c.g)} ${f(c.b)}`;
+      const shown = duotone ? toneColor(duotone, darkness) : gray ? [y, y, y] : [c.r, c.g, c.b];
+      const ops = shown.map(f).join(" ");
       return { fill: `${ops} rg`, stroke: `${ops} RG`, a: c.a, overprint: false };
     }
     if (ink) {
       const space = inkSpace(ink).name;
       return { fill: `/${space} cs ${f(ink.tint)} scn`, stroke: `/${space} CS ${f(ink.tint)} SCN`, a: c.a, overprint: ink.overprint };
+    }
+    if (duotone && !cmyk) {
+      const space = toneSpace(duotone).name;
+      const tints = duotone.map((i) => f(i.lut[darkness] / 255)).join(" ");
+      return { fill: `/${space} cs ${tints} scn`, stroke: `/${space} CS ${tints} SCN`, a: c.a, overprint: false };
     }
     if (gray && !cmyk) return { fill: `${f(y)} g`, stroke: `${f(y)} G`, a: c.a, overprint: false };
     const ops = (cmyk ?? press.cmyk(c.r, c.g, c.b)).map(f).join(" ");
@@ -347,12 +410,14 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
     /** Millimetres here → millimetres on the page. */
     ctm: Mat;
     gray: boolean;
+    /** The inks everything here prints in, inside a duotone. */
+    duotone: readonly ToneInk[] | null;
     page: { width: number; height: number };
   }
 
   const drawPath = (node: ScenePath, st: State): string => {
-    const fill = node.fill?.kind === "solid" ? paint(node.fill.color, st.gray, node.fill.ink, node.fill.cmyk) : null;
-    const stroke = node.stroke ? paint(node.stroke.color, st.gray, node.stroke.ink) : null;
+    const fill = node.fill?.kind === "solid" ? paint(node.fill.color, st, node.fill.ink, node.fill.cmyk) : null;
+    const stroke = node.stroke ? paint(node.stroke.color, st, node.stroke.ink) : null;
     if (!fill && !stroke) return "";
     const ops: string[] = ["q"];
     if ((fill && fill.a < 1) || (stroke && stroke.a < 1)) ops.push(`/${stateRef(`<< /ca ${f(fill?.a ?? 1)} /CA ${f(stroke?.a ?? 1)} >>`)} gs`);
@@ -372,7 +437,7 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
   const lineStart = (anchor: SceneText["anchor"], at: number, width: number) => (anchor === "start" ? at : anchor === "middle" ? at - width / 2 : at - width);
 
   const drawText = (node: SceneText, st: State): string => {
-    const colour = paint(node.color, st.gray, node.ink);
+    const colour = paint(node.color, st, node.ink);
     const size = node.font.size;
     const ops: string[] = ["q"];
     if (colour.a < 1) ops.push(`/${stateRef(`<< /ca ${f(colour.a)} /CA ${f(colour.a)} >>`)} gs`);
@@ -399,15 +464,16 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
         });
         if (glyphs.length === 0) continue;
         const natural = (glyphs.reduce((sum, g) => sum + embedded.advanceOf(g), 0) / embedded.unitsPerEm) * size;
-        let width = natural + spacing * glyphs.length;
-        let tracking = spacing;
-        let gap = 0;
         const spaces = chars.filter((ch) => ch === " ").length;
+        // Word spacing (Paragraph ▸ Word spacing) is room after each space, as the browser gives it.
+        let gap = node.font.wordSpacing ?? 0;
+        let width = natural + spacing * glyphs.length + gap * spaces;
+        let tracking = spacing;
         if (line.width !== undefined && line.width > 0) {
-          if (line.justify && spaces > 0) gap = (line.width - width) / spaces;
+          if (line.justify && spaces > 0) gap = (line.width - natural - spacing * glyphs.length) / spaces;
           else {
             // The browser kerns, a little; spread over the line, the difference ends it exactly where it ended on screen.
-            const fitted = (line.width - natural) / glyphs.length;
+            const fitted = (line.width - natural - gap * spaces) / glyphs.length;
             if (Math.abs(fitted - spacing) <= size * 0.03) tracking = fitted;
           }
           width = line.width;
@@ -442,7 +508,7 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
   };
 
   const drawImage = async (node: SceneImage, st: State): Promise<string> => {
-    const picture = press ? await pressImageRef(press, node.href, st.gray, node.ink) : await imageRef(node.href, st.gray);
+    const picture = press ? await pressImageRef(press, node.href, st.gray, node.ink, st.duotone) : await imageRef(node.href, st.gray, st.duotone);
     if (!picture) return "";
     let { x, y, width, height } = node;
     let clip = "";
@@ -462,7 +528,7 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
   };
 
   const drawGroup = async (g: SceneGroup, st: State): Promise<string> => {
-    const inner: State = { ...st, ctm: g.matrix ? multiply(st.ctm, g.matrix) : st.ctm, gray: st.gray || !!g.gray };
+    const inner: State = { ...st, ctm: g.matrix ? multiply(st.ctm, g.matrix) : st.ctm, gray: st.gray || !!g.gray, duotone: g.duotone ?? st.duotone };
     const ops: string[] = ["q"];
     if (g.matrix) ops.push(`${g.matrix.map(f).join(" ")} cm`);
     if (g.clip) ops.push(`${pdfPathOps(g.clip.path)} ${g.clip.evenOdd ? "W*" : "W"} n`);
@@ -517,7 +583,7 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
   for (const scene of scenes) {
     const w = scene.width * PT_PER_MM;
     const h = scene.height * PT_PER_MM;
-    const body = await draw(scene.root, { ctm: IDENTITY, gray: false, page: { width: scene.width, height: scene.height } });
+    const body = await draw(scene.root, { ctm: IDENTITY, gray: false, duotone: null, page: { width: scene.width, height: scene.height } });
     // The dielines last, over everything and outside every group: each a stroke in its own separation.
     const cut = scene.dielines?.length ? dielineOps(scene.dielines, dielines) : "";
     const stream = ascii(`${f(PT_PER_MM)} 0 0 ${f(-PT_PER_MM)} 0 ${f(h)} cm\n${body}\n${cut ? `${cut}\n` : ""}`);
@@ -536,7 +602,7 @@ export const scenesToPdfDoc = async (scenes: Scene[], opts: VectorPdfOptions): P
   if (press) for (const [font, entry] of pressFonts) set(entry.id, await embeddedFont(font, entry.used, add, press.compress));
 
   const dict = (entries: string[]) => (entries.length ? `<< ${entries.join(" ")} >>` : "<< >>");
-  const spaces = [...dielines.colorSpaces, ...[...inkSpaces.values()].map((v) => `/${v.name} ${v.body}`)];
+  const spaces = [...dielines.colorSpaces, ...[...inkSpaces.values(), ...toneSpaces.values()].map((v) => `/${v.name} ${v.body}`)];
   set(
     resourcesId,
     `<< /Font ${dict([...[...fonts.values()], ...[...pressFonts.values()]].map((v) => `/${v.name} ${v.id} 0 R`))} /XObject ${dict(xobjects.map((v) => `/${v.name} ${v.id} 0 R`))} ` +

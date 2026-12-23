@@ -44,6 +44,8 @@ import type { Overlay } from "./cameraRaw/overlays";
 import type { BeforeAfter, Edit, Picker, S, Tool, View } from "./cameraRaw/util";
 import { bandWeights, clamp, GREEN_HUES, hexToRgb, hueToScale, isMac, luma, pixelAt, pixelExact, PURPLE_HUES, regionOf, rgbToHsl, toBox } from "./cameraRaw/util";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 /** The draft preview, used while dragging: small enough to render in a frame or two. */
 const DRAFT_MAX = 360;
@@ -935,6 +937,8 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
 
   /* ---------- keys ---------- */
 
+  /** Nothing has been changed from the defaults (the grain's seed is no setting): there is nothing to reset. */
+  const atDefaults = useMemo(() => sameSettings(s, defaultCameraRaw(), ["seed"]), [s]);
   const resetAll = () => {
     edit((c) => ({ ...defaultCameraRaw(c.seed) }), "step");
     selectMask(null);
@@ -1374,9 +1378,7 @@ export const CameraRaw = ({ settings: initial, target, sample, sampleScale = 1, 
         <Button variant="ghost" onClick={redo} disabled={!history.current.future.length} title={tr("cameraRaw.redoModShiftZ", { mod })}>
           {tr("common.redo")}
         </Button>
-        <Button variant="ghost" onClick={resetAll} title={tr("cameraRaw.setEverythingBackToTheDefaults")}>
-          {tr("cameraRaw.resetAll")}
-        </Button>
+        <ResetToDefaults atDefaults={atDefaults} onReset={resetAll} hint={tr("cameraRaw.setEverythingBackToTheDefaults")} />
         <Button onClick={alt ? resetAll : onCancel} title={alt ? tr("cameraRaw.resetEverythingReleaseAltToCancel") : tr("cameraRaw.closeWithoutApplyingEscHoldAlt")}>
           {alt ? tr("common.reset") : tr("common.cancel")}
         </Button>

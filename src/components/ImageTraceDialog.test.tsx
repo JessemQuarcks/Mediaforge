@@ -126,7 +126,7 @@ describe("the Image Trace dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Greys" }));
     fireEvent.change(slider("Greys"), { target: { value: "4" } });
     await waitFor(() => expect(JSON.parse(localStorage.getItem(TRACE_SETTINGS_KEY) ?? "{}").settings).toMatchObject({ mode: "grayscale", colors: 4 }));
-    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
     expect(screen.getByRole("button", { name: "Threshold" })).toHaveAttribute("aria-pressed", "true");
     expect(slider("Threshold")).toHaveValue("128");
   });

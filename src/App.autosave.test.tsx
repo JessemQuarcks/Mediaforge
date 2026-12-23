@@ -44,7 +44,8 @@ const start = (disk: MemoryDisk | null) => render(<App autosaveDisk={disk} />);
 const howMany = () => screen.getByLabelText("How many") as HTMLInputElement;
 const setHowMany = async (n: number) => {
   await userEvent.clear(howMany());
-  await userEvent.type(howMany(), String(n));
+  // Enter commits a number field.
+  await userEvent.type(howMany(), `${n}{Enter}`);
 };
 const versionKeys = (disk: MemoryDisk) => [...disk.records.keys()].filter((k) => k.startsWith("v-"));
 /** Wait for the autosave that follows a change (it waits a second for changes to settle). */
@@ -53,7 +54,8 @@ const autosaved = (disk: MemoryDisk, more = 0) => {
   return waitFor(() => expect(disk.writes.length).toBeGreaterThan(before), { timeout: 4000 });
 };
 const statusBar = () => screen.getByTestId("autosave-status");
-const notice = () => screen.queryByRole("status", { name: "" })?.textContent ?? "";
+/** What the newest toast says (an error is an alert, the rest a status). */
+const notice = () => [...document.querySelectorAll('.app-toast [role="status"], .app-toast [role="alert"]')].at(-1)?.textContent ?? "";
 const openDialog = async () => {
   await userEvent.click(statusBar());
   return screen.findByRole("dialog", { name: "Autosave & recovery" });
@@ -123,7 +125,7 @@ describe("autosave", () => {
     await setHowMany(7);
     await waitFor(() => expect(statusBar()).toHaveTextContent("Autosave failed"), { timeout: 4000 });
     expect(notice()).toMatch(/Autosave failed/);
-    expect(howMany()).toHaveValue(7);
+    expect(howMany()).toHaveValue("7");
     disk.failing = null;
     await setHowMany(8);
     await waitFor(() => expect(statusBar()).toHaveTextContent(/^Saved \d/), { timeout: 4000 });
@@ -147,7 +149,7 @@ describe("closing or reloading the page", () => {
     // Next start: the browser's small copy never got that change (as when it is full).
     seedLocal(project(2), 100);
     start(disk);
-    await waitFor(() => expect(howMany()).toHaveValue(64));
+    await waitFor(() => expect(howMany()).toHaveValue("64"));
   });
 
   it("flushes the browser's own small copy too", async () => {
@@ -198,7 +200,7 @@ describe("recovery at start-up", () => {
     seedLocal(project(2), 100);
     const disk = await diskWith(project(42), 200);
     start(disk);
-    await waitFor(() => expect(howMany()).toHaveValue(42));
+    await waitFor(() => expect(howMany()).toHaveValue("42"));
     expect(notice()).toMatch(/^Opened your project from the autosave of \d/);
     // It is where the history starts: there is nothing older to undo to.
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
@@ -211,7 +213,7 @@ describe("recovery at start-up", () => {
     localStorage.removeItem(STORAGE_KEY);
     const disk = await diskWith(project(42, "Honey"), 200);
     start(disk);
-    await waitFor(() => expect(howMany()).toHaveValue(42));
+    await waitFor(() => expect(howMany()).toHaveValue("42"));
     expect(screen.getByLabelText("Design name")).toHaveValue("Honey");
   });
 
@@ -220,7 +222,7 @@ describe("recovery at start-up", () => {
     const disk = await diskWith(project(42), 200);
     start(disk);
     await autosaved(disk); // the newer state it opened with is saved over the older autosave
-    expect(howMany()).toHaveValue(5);
+    expect(howMany()).toHaveValue("5");
     expect(notice()).toBe("");
     expect(disk.records.get(versionKeys(disk).at(-1)!)).toContain('"count":5');
   });
@@ -230,7 +232,7 @@ describe("recovery at start-up", () => {
     localStorage.setItem(SESSIONS_KEY, JSON.stringify({ dead: Date.now() - 10 * 60_000 }));
     const disk = await diskWith(project(42), 200);
     start(disk);
-    await waitFor(() => expect(howMany()).toHaveValue(42));
+    await waitFor(() => expect(howMany()).toHaveValue("42"));
     expect(notice()).toMatch(/^The editor did not close normally last time\. Recovered your work from the autosave of/);
   });
 
@@ -240,7 +242,7 @@ describe("recovery at start-up", () => {
     const disk = await diskWith(project(42, "Honey"), 200);
     start(disk);
     await waitFor(() => expect(notice()).toMatch(/An autosave from .* is newer than what opened/));
-    expect(howMany()).toHaveValue(2);
+    expect(howMany()).toHaveValue("2");
 
     const dialog = await openDialog();
     expect(within(dialog).getByRole("status")).toHaveTextContent(/is newer than what the editor opened with/);
@@ -250,7 +252,7 @@ describe("recovery at start-up", () => {
     const earlier = within(list).getAllByRole("listitem")[1];
     expect(earlier).toHaveTextContent("Honey · End of an earlier session · 1 design");
     await userEvent.click(within(earlier).getByRole("button", { name: "Go back to this" }));
-    await waitFor(() => expect(howMany()).toHaveValue(42));
+    await waitFor(() => expect(howMany()).toHaveValue("42"));
     expect(screen.getByLabelText("Design name")).toHaveValue("Honey");
     // What was open before going back is a version too.
     const index = JSON.parse(disk.records.get("index")!) as { versions: { note?: string }[] };
@@ -275,7 +277,7 @@ describe("recovery at start-up", () => {
     await setHowMany(3);
     release();
     await waitFor(() => expect(notice()).toMatch(/is newer than what opened/));
-    expect(howMany()).toHaveValue(3);
+    expect(howMany()).toHaveValue("3");
   });
 
   it("uses the version before when the newest is damaged", async () => {
@@ -285,7 +287,7 @@ describe("recovery at start-up", () => {
     const later = await new AutosaveStore(disk, "later", () => Date.now() + 60_000).save({ state: project(42), selections: {} }, { revision: 200 });
     disk.records.set(`v-${later.id}`, disk.records.get(`v-${later.id}`)!.slice(0, 200));
     start(disk);
-    await waitFor(() => expect(howMany()).toHaveValue(41));
+    await waitFor(() => expect(howMany()).toHaveValue("41"));
   });
 });
 
@@ -315,7 +317,7 @@ describe("the project file", () => {
     await autosaved(disk);
     const file = new File([serializeProject({ state: project(77, "Honey"), selections: {} })], "honey.labelproj", { type: "application/json" });
     await userEvent.upload(screen.getByLabelText("Open a project file"), file);
-    await waitFor(() => expect(howMany()).toHaveValue(77));
+    await waitFor(() => expect(howMany()).toHaveValue("77"));
     expect(confirm.mock.calls[0][0]).toMatch(/^Open "Honey"\? It replaces the 1 design open now\./);
     expect(screen.getByLabelText("Design name")).toHaveValue("Honey");
     expect(notice()).toBe('Opened "Honey".');
@@ -333,13 +335,13 @@ describe("the project file", () => {
     const input = screen.getByLabelText("Open a project file");
     await userEvent.upload(input, new File([serializeProject({ state: project(77), selections: {} })], "p.labelproj"));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
-    expect(howMany()).toHaveValue(2);
+    expect(howMany()).toHaveValue("2");
     await userEvent.upload(input, new File(['{"hello":1}'], "other.json", { type: "application/json" }));
-    await waitFor(() => expect(notice()).toBe("That is not a label project file."));
+    await waitFor(() => expect(notice()).toBe("Couldn't open “other.json”: it's a JSON file, not a label project. File ▸ Open project… opens the .labelproj files the editor saves. Nothing was changed."));
     const whole = serializeProject({ state: project(77), selections: {} });
     await userEvent.upload(input, new File([whole.slice(0, whole.length - 40)], "cut.labelproj"));
-    await waitFor(() => expect(notice()).toMatch(/damaged/));
-    expect(howMany()).toHaveValue(2);
+    await waitFor(() => expect(notice()).toMatch(/^Couldn't open “cut\.labelproj”: it ends early\./));
+    expect(howMany()).toHaveValue("2");
     confirm.mockRestore();
   });
 });

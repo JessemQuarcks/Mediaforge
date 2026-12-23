@@ -62,6 +62,13 @@ interface Deps {
     opts: { label: string; history: "reset" | "step" }
   ) => AppState;
   isUntouched: () => boolean;
+  /**
+   * Whether the editor opened with projects it read from this browser's own
+   * copy. Unset: whether there was such a copy at all. A copy that was there
+   * but could not be read counts as none, so the newest autosave is opened
+   * in its place.
+   */
+  hadLocal?: boolean;
   notify: (tone: "info" | "error", message: string) => void;
 }
 
@@ -97,12 +104,16 @@ export const formatWhen = (at: number, now = Date.now(), seconds = false): strin
  * ahead, it is loaded. Nothing is ever saved before that comparison is made,
  * so a start-up can never overwrite the version it should have recovered.
  */
-export const useAutosave = ({ disk, prefs, state, selections, revision, loadProject, isUntouched, notify }: Deps) => {
+export const useAutosave = ({ disk, prefs, state, selections, revision, loadProject, isUntouched, hadLocal: readLocal, notify }: Deps) => {
   const store = useMemo(() => (disk ? new AutosaveStore(disk, randomId()) : null), [disk]);
   const [ready, setReady] = useState(false);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [status, setStatus] = useState<AutosaveStatus>({ state: store ? "starting" : "unavailable", savedAt: null, error: null });
   const [location, setLocation] = useState<string | null>(null);
+  /** Why start-up could not read the autosave; null when it could (or hasn't finished). */
+  const [readError, setReadError] = useState<string | null>(null);
+  /** Start-up runs again each time this changes: reading the autosave failed, and is being tried again. */
+  const [attempt, setAttempt] = useState(0);
   // Re-render when the list of versions changes.
   const [, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => store?.subscribe(bump), [store]);
@@ -114,11 +125,11 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
   if (!boot.current) {
     let hadLocal = false;
     try {
-      hadLocal = localStorage.getItem(STORAGE_KEY) !== null;
+      hadLocal = readLocal ?? localStorage.getItem(STORAGE_KEY) !== null;
     } catch {
       hadLocal = false;
     }
-    boot.current = { hadLocal, revision: loadRevision() ?? 0 };
+    boot.current = { hadLocal, revision: hadLocal ? loadRevision() ?? 0 : 0 };
   }
   /** The document last written (or found already on the disk): the same objects mean nothing to save. */
   const saved = useRef<ProjectDoc | null>(null);
@@ -153,7 +164,9 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
         void store.disk.location().then((where) => !cancelled && setLocation(where), () => undefined);
       } catch (e) {
         if (cancelled) return;
-        setStatus({ state: "error", savedAt: null, error: e instanceof Error ? e.message : tr("autosave.useAutosave.theAutosaveCouldNotBeRead") });
+        const message = e instanceof Error && e.message ? e.message : tr("autosave.useAutosave.theAutosaveCouldNotBeRead");
+        setStatus({ state: "error", savedAt: null, error: message });
+        setReadError(message);
         setReady(true);
         return;
       }
@@ -214,7 +227,7 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
         void entry.session.then((s) => s.close(), () => undefined);
       }, 0);
     };
-  }, [store]);
+  }, [store, attempt]);
 
   // The page is closing or reloading: this session ended properly.
   useEffect(() => {
@@ -364,6 +377,19 @@ export const useAutosave = ({ disk, prefs, state, selections, revision, loadProj
 
   return {
     available: !!store,
+    /** Start-up has finished: what there was to recover has been read (or reading it failed: see `status`). True straight away with no store. */
+    ready: ready || !store,
+    readError,
+    /** The failed read has been seen: it is no longer reported. */
+    dismissReadError: () => setReadError(null),
+    /** Read the autosave again, after a start-up that could not. */
+    retry: () => {
+      if (!store) return;
+      setReady(false);
+      setReadError(null);
+      setStatus({ state: "starting", savedAt: null, error: null });
+      setAttempt((n) => n + 1);
+    },
     /** "browser" or "file". */
     kind: disk?.id ?? null,
     location,

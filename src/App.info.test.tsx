@@ -305,7 +305,7 @@ describe("document status, hints and the panel's options", () => {
 
     // Reset puts everything back.
     await userEvent.click(within(panel()).getByRole("button", { name: "Info panel options" }));
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Info panel options" })).getByRole("button", { name: "Reset" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Info panel options" })).getByRole("button", { name: "Reset to defaults" }));
     expect(savedWs().infoPanel).toMatchObject({ showLayer: true, showHints: true, unit: "document" });
   });
 });

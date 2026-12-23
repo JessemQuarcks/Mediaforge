@@ -13,6 +13,7 @@ import { pathD } from "../paths/bezier";
 import type { DielineStroke } from "../dieline/model";
 import type { Mat, Paint, Scene, SceneFont, SceneGroup, SceneImage, SceneNode, ScenePath, SceneText, SceneTextPath, Stroke } from "./scene";
 import { isIdentity } from "./scene";
+import { duotoneFilter } from "../duotone/model";
 
 export const SVG_MIME = "image/svg+xml";
 
@@ -96,6 +97,7 @@ const fontAttrs = (font: SceneFont, color: string, anchor: string): string => {
     (font.italic ? ' font-style="italic"' : "") +
     (font.smallCaps ? ' font-variant="small-caps"' : "") +
     (font.letterSpacing ? ` letter-spacing="${n(font.letterSpacing)}"` : "") +
+    (font.wordSpacing ? ` word-spacing="${n(font.wordSpacing)}"` : "") +
     (decoration ? ` text-decoration="${decoration}"` : "") +
     ` fill="${xml(color)}"` +
     (anchor !== "start" ? ` text-anchor="${anchor}"` : "")
@@ -160,6 +162,12 @@ const groupNode = (w: Writer, g: SceneGroup, depth: number): string => {
   if (g.gray) {
     const id = def(w, "gray");
     w.defs.push(`<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter>`);
+    attrs += ` filter="url(#${id})"`;
+  }
+  if (g.duotone) {
+    // SVG has no inks: the group is shown as they print, as the canvas shows it.
+    const id = def(w, "duotone");
+    w.defs.push(duotoneFilter(id, g.duotone));
     attrs += ` filter="url(#${id})"`;
   }
   const inner = g.children.map((c) => nodeMarkup(w, c, depth + 1)).join("\n");

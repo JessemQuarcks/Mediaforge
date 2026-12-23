@@ -29,6 +29,25 @@ export interface Border {
 }
 
 export type TextAlign = "left" | "center" | "right" | "justify";
+/** How the last line of a justified paragraph is set: aligned like the rest of a ragged line, or justified too ("justify all lines"). */
+export type TextAlignLast = "center" | "right" | "justify";
+
+/** Where the text after a tab lines up against its stop. */
+export type TabAlign = "left" | "center" | "right" | "decimal";
+
+/** A paragraph's tab stop, as InDesign and Photoshop keep them. */
+export interface TabStop {
+  /** pt from the left edge of the text box. */
+  position: number;
+  align: TabAlign;
+  /** Repeated to fill the space before the text ("." for dot leaders). Optional: unset means none. */
+  leader?: string;
+  /** The character a decimal tab lines up on. Optional: unset means ".". */
+  decimal?: string;
+}
+
+/** The languages type can be hyphenated in (BCP 47). */
+export type TypeLanguage = "en-US" | "en-GB" | "de" | "fr" | "es" | "nl";
 export type VerticalAlign = "top" | "middle" | "bottom";
 export type TextTransform = "none" | "uppercase" | "lowercase" | "capitalize";
 
@@ -63,6 +82,47 @@ export interface Typography {
   spaceBefore?: number;
   /** pt — space below each paragraph. */
   spaceAfter?: number;
+  /** With `align` "justify": how the last line of each paragraph is set. Optional: unset means aligned left. */
+  alignLast?: TextAlignLast;
+  /** Percent of the font's own word space (100 is as designed). Optional: unset means 100. */
+  wordSpacing?: number;
+  /** The language the words are in: what they are hyphenated by. Optional: unset means English (US). */
+  language?: TypeLanguage;
+  /** Break words at the end of a line, with a hyphen, where the language allows. Optional: unset means off. */
+  hyphenate?: boolean;
+  /** Only words of at least this many letters are hyphenated. Optional: unset means 6. */
+  hyphenMinWord?: number;
+  /** At least this many letters before a hyphen. Optional: unset means 2. */
+  hyphenBefore?: number;
+  /** At least this many letters after a hyphen. Optional: unset means 3. */
+  hyphenAfter?: number;
+  /** Words that start with a capital stay whole (names, often). Optional: unset means they are hyphenated too. */
+  hyphenSkipCaps?: boolean;
+  /** Tab stops, left to right. Optional: unset means the browser's own tabs. */
+  tabs?: TabStop[];
+}
+
+/**
+ * Character and paragraph styles (Window ▸ Styles): settings defined once,
+ * kept on the document and applied to type layers. A layer keeps its own
+ * typography — what it draws with — and the style it was given; changing a
+ * style rewrites the settings it defines on every layer that uses it, and
+ * leaves each layer's own changes (its overrides) in place.
+ */
+export interface TextStyle {
+  id: string;
+  name: string;
+  /** The settings this style defines; every other one is left to the layer (or, for a paragraph style, to the style it is based on). */
+  props: Partial<Typography>;
+  /** A paragraph style this one starts from: what it doesn't set, it takes from there. Paragraph styles only. */
+  basedOn?: string;
+}
+
+export interface TextStyles {
+  /** Paragraph styles: any typography setting, the paragraph's included. */
+  paragraph: TextStyle[];
+  /** Character styles: character settings only (font, size, colour, …), applied over the paragraph style. */
+  character: TextStyle[];
 }
 
 /** A colour label on a layer or group, as in Photoshop's Layers panel. */
@@ -241,6 +301,34 @@ export interface SpotInk {
 
 /** Which part of a layer prints in a spot ink. */
 export type SpotPart = "layer" | "fill" | "stroke";
+
+/** A process ink, by the plate it prints on. */
+export type ProcessInkName = "cyan" | "magenta" | "yellow" | "black";
+
+/**
+ * One ink of a duotone: which ink it is, and the curve that says how much
+ * of it prints for each grey of the picture.
+ */
+export interface DuotoneInk {
+  /** A spot ink of the design, by id. Unset for a process ink. */
+  inkId?: string;
+  /** A process ink (the classic duotone is black and one spot colour). Unset for a spot ink. */
+  process?: ProcessInkName;
+  /**
+   * Darkness in, ink out, both 0–255: [0, 0] is paper, [255, 255] the
+   * darkest grey printing as solid ink. A spline through the points, as
+   * Curves is. Paper always stays paper: the curve starts at no ink.
+   */
+  curve: CurvePoint[];
+}
+
+/**
+ * Image ▸ Mode ▸ Duotone: the design printed as a greyscale picture in one
+ * to four inks (monotone, duotone, tritone, quadtone), in print order.
+ */
+export interface Duotone {
+  inks: DuotoneInk[];
+}
 
 export interface SpotAssignment {
   inkId: string;
@@ -1104,7 +1192,13 @@ export interface LayerGroup {
   layoutItem?: LayoutItem;
 }
 
-export interface TextElement extends ElementBase {
+/** The styles a type layer is set in (see `TextStyles`). Optional: unset means none. */
+export interface StyledType {
+  paragraphStyle?: string;
+  characterStyle?: string;
+}
+
+export interface TextElement extends ElementBase, StyledType {
   type: "text";
   text: string;
   typography: Typography;
@@ -1141,7 +1235,7 @@ export interface TextPath {
 }
 
 /** The serial number that increments once per printed label. */
-export interface NumberElement extends ElementBase {
+export interface NumberElement extends ElementBase, StyledType {
   type: "number";
   prefix: string;
   suffix: string;
@@ -2653,7 +2747,7 @@ export interface FilterGallerySettings {
 /* ---------- Image ▸ Mode ---------- */
 
 /** Image ▸ Mode: the document's colour model. */
-export type ColorModel = "rgb" | "grayscale" | "cmyk" | "lab";
+export type ColorModel = "rgb" | "grayscale" | "duotone" | "cmyk" | "lab";
 
 export interface ColorMode {
   model: ColorModel;
@@ -2952,8 +3046,23 @@ export interface LabelDesign {
    * Gallery, need particular modes, as in Photoshop.
    */
   colorMode?: ColorMode;
+  /**
+   * Image ▸ Mode ▸ Duotone's inks and curves. Used while the mode is Duotone,
+   * and kept when it isn't, so switching back brings the same duotone back.
+   * Optional: unset means none has been set up.
+   */
+  duotone?: Duotone;
   /** Window ▸ Spot inks: the design's named inks, in print order. Optional: unset means process colour only. */
   spotInks?: SpotInk[];
+  /**
+   * The sample the editor opens with the first time, as long as nothing has
+   * been changed in it: not yet a project of the user's own, so Home doesn't
+   * list it among theirs (see `isStarter` in lib/home.ts). Optional: unset
+   * means an ordinary design.
+   */
+  starter?: true;
+  /** Window ▸ Styles: the document's character and paragraph styles. Optional: unset means none. */
+  textStyles?: TextStyles;
   /** View ▸ Guides. Optional: unset means none. */
   guides?: Guide[];
   /** Measurements, count markers and notes. Optional: unset means none. */

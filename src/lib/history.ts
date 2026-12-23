@@ -16,7 +16,8 @@ import { perLocale, tr } from "../i18n";
  * When steps merge: a continuous edit (a drag, a slider scrub, typing in a
  * field) makes many calls with the same key. They merge into one entry while
  * they belong to the same pointer gesture, and for keyboard edits, while they
- * keep arriving within COALESCE_MS. Two separate gestures never merge, even
+ * keep arriving within COALESCE_MS — or, in a run of arrow-key nudges, however
+ * far apart they arrive. Two separate gestures never merge, even
  * with the same key: two quick brush strokes are two steps. `batch` groups
  * several different edits into one step under one label.
  */
@@ -34,6 +35,8 @@ export interface EditMeta {
   gesture: number;
   /** A pointer is held down: a drag in progress merges however slow it is. */
   held: boolean;
+  /** A run of arrow-key presses (see gesture.ts): nudges merge however far apart they come. */
+  run?: boolean;
   at: number;
   /** The document the edit was made in, so undo can show it. */
   designId: string | null;
@@ -120,7 +123,7 @@ export class Timeline<S> {
         this.index === this.list.length - 1 &&
         last.key === meta.key &&
         last.gesture === meta.gesture &&
-        (meta.held || meta.at - last.at < COALESCE_MS);
+        (meta.held || meta.run || meta.at - last.at < COALESCE_MS);
     if (merge) {
       this.list[this.index] = { ...last, state, at: meta.at };
       return "merged";

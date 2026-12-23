@@ -104,7 +104,7 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
     layout: () =>
       fromSpec({
         left: [["layers", "paths"]],
-        right: ["properties", ["character", "fonts"], "print"],
+        right: ["properties", ["character", "styles", "fonts"], "print"],
         icons: { right: ["navigator", "history", "spelling"] },
       }),
   },
@@ -137,7 +137,7 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
     layout: () =>
       fromSpec({
         left: [["layers", "channels", "paths"]],
-        right: ["properties", ["character", "fonts"], "print"],
+        right: ["properties", ["character", "styles", "fonts"], "print"],
         icons: { right: ["navigator", "history"] },
       }),
   },
@@ -148,7 +148,7 @@ export const WORKSPACE_PRESETS: WorkspacePreset[] = [
     layout: () =>
       fromSpec({
         left: ["layers"],
-        right: [["character", "fonts"], "properties"],
+        right: [["character", "styles", "fonts"], "properties", "glyphs"],
         icons: { right: ["history", "navigator"] },
         dockWidth: { right: 320 },
       }),

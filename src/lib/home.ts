@@ -223,6 +223,33 @@ export const normalizeHomePrefs = (value: unknown): HomePrefs => {
   };
 };
 
+/* ---------------------------------------------------------------------
+ * What Home has to show
+ * ------------------------------------------------------------------ */
+
+/**
+ * Where reading the saved projects stands. They come from two places: this
+ * browser's own copy, read at once, and the autosave, read a moment later —
+ * which is the only copy of a project too big for the first.
+ *
+ * - "loading": the autosave is still being read, and there is nothing from
+ *   the browser's copy to show meanwhile.
+ * - "error": something could not be read. `reason` says what: the browser's
+ *   copy is "damaged", its storage is "blocked", or the "autosave" could not
+ *   be opened (`detail` is what the browser said).
+ */
+export type ProjectsLoad = { state: "loading" } | { state: "ready" } | { state: "error"; reason: "damaged" | "blocked" | "autosave"; detail?: string };
+
+/** The sample the editor opened with, never changed: not one of the user's projects yet. */
+export const isStarter = (design: Pick<LabelDesign, "starter" | "updatedAt">): boolean => !!design.starter && !design.updatedAt;
+
+/**
+ * The projects Home counts as the user's: everything, unless all there is
+ * is the untouched sample — then none, and Home says so instead of listing
+ * a project nobody made.
+ */
+export const ownProjects = (designs: LabelDesign[]): LabelDesign[] => (designs.length === 1 && isStarter(designs[0]) ? [] : designs);
+
 /** Most recently edited first; never-stamped designs keep their list order, newest added first. */
 const byRecent = (designs: LabelDesign[]) =>
   designs

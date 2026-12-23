@@ -93,6 +93,36 @@ describe("Smart objects", () => {
     expect(doc()!.smartObjects).toBeUndefined();
   });
 
+  it("resets a noise filter to its defaults but keeps the grain it already has", async () => {
+    seed();
+    render(<App />);
+    await userEvent.click(row("Box A"));
+    await menu("Layer", "Smart Objects", "Convert to Smart Object");
+    await waitFor(() => expect(el("Box A")?.type).toBe("smart"));
+
+    await menu("Filter", "Noise", "Add Noise…");
+    const dialog = await screen.findByRole("dialog", { name: "Add Noise" });
+    // A fresh filter is all defaults: nothing to reset.
+    expect(within(dialog).getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Gaussian" }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Monochromatic" }));
+    expect(within(dialog).getByRole("button", { name: "Reset to defaults" })).toBeEnabled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(smartEl("Box A")?.filters).toHaveLength(1));
+    const before = smartEl("Box A")!.filters![0].settings as { seed: number };
+    expect(before).toMatchObject({ distribution: "gaussian", monochromatic: true });
+
+    await userEvent.dblClick(within(layersList()).getByText("Add Noise"));
+    const again = await screen.findByRole("dialog", { name: "Add Noise" });
+    await userEvent.click(within(again).getByRole("button", { name: "Reset to defaults" }));
+    expect(within(again).getByRole("checkbox", { name: "Monochromatic" })).not.toBeChecked();
+    expect(within(again).getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
+    await userEvent.click(within(again).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(smartEl("Box A")!.filters![0].settings).toMatchObject({ amount: 12.5, distribution: "uniform", monochromatic: false }));
+    // The seed is the grain's pattern, not a setting: the same one as before.
+    expect((smartEl("Box A")!.filters![0].settings as { seed: number }).seed).toBe(before.seed);
+  });
+
   it("adds Add Noise as a smart filter that can be switched off, edited and deleted", async () => {
     seed();
     render(<App />);
@@ -449,7 +479,7 @@ describe("Filter ▸ Blur", () => {
     const again = await screen.findByRole("dialog", { name: "Gaussian Blur" });
     setNumber(again, /Radius/, "9");
     // Reset goes back to the factory radius; typing after it still counts.
-    await userEvent.click(within(again).getByRole("button", { name: "Reset" }));
+    await userEvent.click(within(again).getByRole("button", { name: "Reset to defaults" }));
     expect(within(again).getByRole<HTMLInputElement>("spinbutton", { name: /Radius/ }).value).toBe("2");
     setNumber(again, /Radius/, "11");
     await ok(again);

@@ -17,7 +17,8 @@ import type { LabelDesign, LabelElement } from "./types";
 vi.setConfig({ testTimeout: 900_000 });
 
 // (And a language is listed under its own name, whatever language the editor is in.)
-const USER_TEXT = ["Seeded", "Box A", "Title", "Hello", "Arial", ...LOCALES.map((l) => l.name)];
+// (So is an ink: the spot ink Image ▸ Mode ▸ Duotone… makes for its first preset is named when the dialog opens, and then the name is the ink's.)
+const USER_TEXT = ["Seeded", "Box A", "Title", "Hello", "Arial", "Warm Red", ...LOCALES.map((l) => l.name)];
 /** What is the user's own (their design's and layers' names, their text, a font), not the editor's. */
 const users = (text: string) => {
   // Layers the tour adds are named when they are made (in English, before the switch), and then the name is the design's.
@@ -53,7 +54,7 @@ const settle = (problems: string[]) => {
 };
 
 const MENUS = ["File", "Edit", "Image", "Layer", "Select", "Filter", "View", "Window", "Help"];
-const PANELS = ["Layers", "Properties", "Brush settings", "Fonts", "Print run", "Generative AI", "Paths", "History", "Character", "Navigator", "Actions", "Channels", "Timeline", "Spelling"];
+const PANELS = ["Layers", "Properties", "Brush settings", "Fonts", "Print run", "Generative AI", "Paths", "History", "Character", "Navigator", "Actions", "Channels", "Timeline", "Spelling", "Styles", "Glyphs"];
 
 const labelOf = (el: Element) => (el.querySelector(".flex-1")?.textContent ?? el.textContent ?? "").trim();
 const itemsOf = (menu: Element) => ([...menu.querySelectorAll('[role^="menuitem"]')] as HTMLElement[]).filter((el) => el.closest('[role="menu"]') === menu);

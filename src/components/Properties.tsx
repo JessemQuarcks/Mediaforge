@@ -32,7 +32,8 @@ import type { AlignControlsProps } from "./AlignControls";
 import { FONT_OPTIONS } from "../lib/fonts";
 import { fromMm, round, stepFor, toMm } from "../lib/units";
 import { isFamilyAvailable, splitStack } from "../lib/fontAvailability";
-import { isPathText, isPointText, pathTextFit } from "../lib/textLayout";
+import { MM_PER_PT, isPathText, isPointText, pathTextFit } from "../lib/textLayout";
+import { caretFor, insertAtCaret, restoreCaret, trackCaret } from "../lib/glyphs/caret";
 import { patchTypography as mergeTypography } from "../lib/typography";
 import { CharacterFields, ParagraphFields, PathTypeFields, WarpTextFields } from "./TypeFields";
 import { changeWarp } from "../lib/warpText";
@@ -586,6 +587,7 @@ const Properties = ({
             typography={selected.typography}
             mode={isPathText(selected) ? "path" : isPointText(selected) ? "point" : "paragraph"}
             onChange={patchTypography}
+            boxWidth={selected.width / MM_PER_PT}
           />
         );
       }
@@ -597,8 +599,19 @@ const Properties = ({
           <TextArea
             label={tr("properties.content")}
             value={selected.text}
-            hint={tr("properties.lineBreaksArePreserved")}
+            hint={selected.typography.tabs?.length ? tr("properties.lineBreaksAndTabs") : tr("properties.lineBreaksArePreserved")}
             onChange={(text) => onElementChange(selected.id, { text })}
+            onCaret={(field) => trackCaret(selected.id, field)}
+            onKeyDown={(e) => {
+              // With tab stops set, Tab types a tab, as in a layout program (Shift+Tab still leaves the field).
+              if (e.key !== "Tab" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || !selected.typography.tabs?.length) return;
+              e.preventDefault();
+              const field = e.currentTarget;
+              trackCaret(selected.id, field);
+              const { text, cursor } = insertAtCaret(selected.text, "\t", caretFor(selected.id));
+              onElementChange(selected.id, { text });
+              restoreCaret(selected.id, cursor);
+            }}
             spellCheck={spelling ? false : undefined}
             lang={spelling?.language}
           />

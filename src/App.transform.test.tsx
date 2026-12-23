@@ -249,6 +249,7 @@ describe("Free Transform", () => {
     await userEvent.click(hit("Badge"));
     await userEvent.keyboard("{Control>}t{/Control}");
     fireEvent.change(screen.getByLabelText("Angle"), { target: { value: "30" } });
+    fireEvent.blur(screen.getByLabelText("Angle"));
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(savedElement("Badge")?.rotation).toBeCloseTo(30));
   });

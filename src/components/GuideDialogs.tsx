@@ -13,6 +13,8 @@ import {
 } from "../lib/guides";
 import { fromMm, round, stepFor, toMm } from "../lib/units";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 const Actions = ({ children }: { children: ReactNode }) => (
   <div className="mt-4 flex justify-end gap-2">{children}</div>
@@ -267,6 +269,14 @@ export const GuideLayoutDialog = ({
           {tr("guideDialogs.thisLayoutMakesNoGuidesA", { count })}
         </p>
         <Actions>
+          <ResetToDefaults
+            atDefaults={sameSettings(layout, DEFAULT_GUIDE_LAYOUT) && showPreview}
+            onReset={() => {
+              setLayout(DEFAULT_GUIDE_LAYOUT);
+              setPreset(tr("common.default"));
+              setShowPreview(true);
+            }}
+          />
           <Button onClick={onClose}>{tr("common.cancel")}</Button>
           <Button type="submit" variant="primary" disabled={count === 0}>
             OK

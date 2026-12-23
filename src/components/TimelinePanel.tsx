@@ -10,7 +10,7 @@ import type { AnimationFrame, LabelDesign } from "../types";
 import { MAX_DELAY, MAX_LOOPS, MIN_DELAY, applyFrame, durationOf } from "../lib/animation/frames";
 import { PX_PER_MM } from "../lib/units";
 import Label from "./Label";
-import { Button } from "./controls";
+import { Button, NumberField } from "./controls";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { tr } from "../i18n";
@@ -69,34 +69,27 @@ const seconds = (ms: number) => String(Math.round(ms / 10) / 100);
 
 /** How long a frame shows, in seconds. Enter or leaving the field sets it; anything that isn't a time puts the old one back. */
 const DelayField = ({ label, delay, onChange }: { label: string; delay: number; onChange: (ms: number) => void }) => {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft === null) return;
-    const value = Number(draft.trim().replace(",", "."));
-    setDraft(null);
-    if (!draft.trim() || !Number.isFinite(value)) return;
-    const ms = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.round(value * 100) * 10));
-    if (ms !== delay) onChange(ms);
-  };
   return (
     <span className="flex items-center gap-0.5 text-[10.5px] text-[var(--text-faint)]">
-      <input
-        type="text"
-        inputMode="decimal"
+      <NumberField
         aria-label={label}
         title={tr("timelinePanel.howLongThisFrameShowsIn", { minDelay: MIN_DELAY / 1000, maxDelay: MAX_DELAY / 1000 })}
-        value={draft ?? seconds(delay)}
+        // Seconds, to the hundredth, as the delay is kept in tens of milliseconds.
+        min={MIN_DELAY / 1000}
+        max={MAX_DELAY / 1000}
+        step={0.1}
+        value={delay / 1000}
+        format={(s) => seconds(s * 1000)}
+        onChange={(s) => {
+          const ms = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.round(s * 100) * 10));
+          if (ms !== delay) onChange(ms);
+        }}
         onFocus={(e) => e.target.select()}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
+          // The frame's own keys stay out of it; Enter and Esc are done with the field.
           e.stopPropagation();
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") {
-            setDraft(null);
-            e.currentTarget.blur();
-          }
+          if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
         }}
         className="h-[18px] w-9 rounded-[4px] border border-[var(--border)] bg-[var(--surface-2)] px-1 text-center text-[10.5px] tabular-nums text-[var(--text)] outline-none focus:border-[var(--accent)]"
       />

@@ -217,7 +217,7 @@ describe("the Timeline panel", () => {
   it("sets each frame's delay in seconds, and one delay for every frame from the frame's menu", async () => {
     await setup();
     await blinker();
-    const field = () => within(panel()).getByRole("textbox", { name: "Frame 1 delay, seconds" });
+    const field = () => within(panel()).getByRole("spinbutton", { name: "Frame 1 delay, seconds" });
     expect(field()).toHaveValue("0.2");
     await userEvent.clear(field());
     await userEvent.type(field(), "1.5{Enter}");
@@ -300,7 +300,7 @@ describe("playing the animation on the canvas", () => {
   const quick = async () => {
     await blinker();
     for (const n of [1, 2]) {
-      const field = within(panel()).getByRole("textbox", { name: `Frame ${n} delay, seconds` });
+      const field = within(panel()).getByRole("spinbutton", { name: `Frame ${n} delay, seconds` });
       await userEvent.clear(field);
       await userEvent.type(field, "0.05{Enter}");
     }
@@ -392,7 +392,7 @@ describe("exporting the animation", () => {
     expect(within(dialog).getByTestId("gif-size")).toHaveTextContent("378 × 189 px");
     const scale = within(dialog).getByLabelText(/Scale/);
     await userEvent.clear(scale);
-    await userEvent.type(scale, "50");
+    await userEvent.type(scale, "50{Enter}");
     expect(within(dialog).getByTestId("gif-size")).toHaveTextContent("189 × 94 px");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Export animated GIF" })).toBeNull();
@@ -407,7 +407,7 @@ describe("exporting the animation", () => {
     const dialog = await screen.findByRole("dialog", { name: "Export animated GIF" });
     const scale = within(dialog).getByLabelText(/Scale/);
     await userEvent.clear(scale);
-    await userEvent.type(scale, "25");
+    await userEvent.type(scale, "25{Enter}");
     await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
     // The window closes at once; the work carries on behind the editor.
     expect(screen.queryByRole("dialog", { name: "Export animated GIF" })).toBeNull();
@@ -425,6 +425,9 @@ describe("exporting the animation", () => {
     let pictures = 0;
     for (let i = 0; i < bytes.length - 8; i += 1) if (bytes[i] === 0x21 && bytes[i + 1] === 0xf9 && bytes[i + 2] === 4 && bytes[i + 4] === 20 && bytes[i + 8] === 0x2c) pictures += 1;
     expect(pictures).toBe(2);
-    expect(await screen.findByText(/Exported Blinker\.gif: 2 frames, 94 × 47 px/)).toBeInTheDocument();
+    // Said as a success toast, so it is plain the export worked.
+    const toast = (await screen.findByText(/Exported Blinker\.gif: 2 frames, 94 × 47 px/)).closest<HTMLElement>(".app-toast");
+    expect(toast).toHaveAttribute("data-tone", "success");
+    expect(within(toast!).getByRole("status")).toHaveTextContent(/^Exported Blinker\.gif/);
   });
 });

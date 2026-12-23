@@ -6,7 +6,8 @@ import { Modal } from "./Dialogs";
 import { Button, Toggle } from "./controls";
 import type { SeparationPreview } from "../lib/export/render";
 import { ExportError, isAbort, previewSeparations } from "../lib/export/render";
-import { inksAt, maxTotalInk, plateArea, plateToRgba, processLabel, simulatePlates } from "../lib/spots/plates";
+import { PROCESS_INKS, inksAt, maxTotalInk, plateArea, plateToRgba, processLabel, simulatePlates } from "../lib/spots/plates";
+import { activeDuotone, duotoneTypeLabel, duotoneUsesInk } from "../lib/duotone/model";
 import { inkUses, kindLabel, overprints, partLabel } from "../lib/spots/inks";
 import { dielineOverprints } from "../lib/dieline/model";
 import { tr, trRich, useLocale } from "../i18n";
@@ -46,6 +47,7 @@ const SeparationsDialog = ({
   // A change of language redraws, so an error is said in the new one.
   const locale = useLocale();
   const cmyk = condition.space === "cmyk";
+  const duotone = activeDuotone(design);
 
   useEffect(() => {
     if (!cmyk) return;
@@ -78,7 +80,8 @@ const SeparationsDialog = ({
     const image = ctx.createImageData(preview.width, preview.height);
     const only = solo ? preview.plates.find((p) => p.id === solo) : null;
     if (only && asFilm) {
-      const index = preview.plates.indexOf(only);
+      // Which of C M Y K, not which place in the list: a duotone has only the process plates it prints in.
+      const index = only.process ? PROCESS_INKS.indexOf(only.process) : -1;
       const spotIndex = preview.plates.filter((p) => !p.process).indexOf(only);
       const plate = only.process
         ? Uint8Array.from({ length: preview.width * preview.height }, (_, i) => preview.px.cmyk[i * 4 + index])
@@ -93,9 +96,10 @@ const SeparationsDialog = ({
   const areas = useMemo(() => {
     if (!preview) return [];
     let s = 0;
-    return preview.plates.map((p, i) =>
-      plateArea(p.process ? Uint8Array.from({ length: preview.width * preview.height }, (_, k) => preview.px.cmyk[k * 4 + i]) : preview.px.spots[s++])
-    );
+    return preview.plates.map((p) => {
+      const channel = p.process ? PROCESS_INKS.indexOf(p.process) : -1;
+      return plateArea(p.process ? Uint8Array.from({ length: preview.width * preview.height }, (_, k) => preview.px.cmyk[k * 4 + channel]) : preview.px.spots[s++]);
+    });
   }, [preview]);
 
   const point = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -144,6 +148,11 @@ const SeparationsDialog = ({
           <p className="text-[11px] leading-snug text-[var(--text-faint)]">
             {tr("separationsDialog.separatedForNameUntickAPlate", { name: color.condition.name })}
           </p>
+          {duotone && (
+            <p className="text-[11px] leading-snug text-[var(--text-dim)]">
+              {tr("separationsDialog.duotonePlatesOnly", { type: duotoneTypeLabel(duotone.length), inks: duotone.map((i) => i.label).join(" + ") })}
+            </p>
+          )}
           <ul className="flex flex-col gap-0.5" aria-label={tr("separationsDialog.plates")}>
             {(preview?.plates ?? []).map((plate, i) => {
               const uses = plate.ink ? inkUses(design, plate.ink.id) : [];
@@ -199,7 +208,10 @@ const SeparationsDialog = ({
                       ))}
                     </div>
                   )}
-                  {plate.ink && uses.length === 0 && <div className="ml-6 text-[10px] text-[var(--text-faint)]">{tr("separationsDialog.noLayerUsesThisInkIts")}</div>}
+                  {plate.ink && duotoneUsesInk(design, plate.ink.id) && <div className="ml-6 text-[10px] text-[var(--text-faint)]">{tr("separationsDialog.theDuotonePrintsInThisInk")}</div>}
+                  {plate.ink && uses.length === 0 && !duotoneUsesInk(design, plate.ink.id) && (
+                    <div className="ml-6 text-[10px] text-[var(--text-faint)]">{tr("separationsDialog.noLayerUsesThisInkIts")}</div>
+                  )}
                 </li>
               );
             })}

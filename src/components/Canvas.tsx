@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { arrowsNudge, nudgeFor, nudged } from "../lib/nudge";
+import { spaceIsTheHand } from "../lib/spaceHand";
 import type { ReactNode } from "react";
 import type { DragOutApi } from "../lib/export/dragOut";
 import type { ImageCrop, ImageElement, LabelDesign, LabelElement, RasterElement } from "../types";
@@ -8,6 +10,7 @@ import { isPathText, isPointText, MM_PER_PT } from "../lib/textLayout";
 import type { ToolId } from "../lib/tools";
 import { lineBox } from "../lib/shapes";
 import { ASSET_DRAG_TYPE } from "../lib/assets/model";
+import { dragContents, dropVerdict, type DropVerdict } from "../lib/imageDrop";
 import type { SelectMode } from "../lib/useDesigns";
 import type { Rect } from "../lib/imageEdit";
 import { cropFromRect, cropRect, fullFrame, imageContentStyle } from "../lib/imageEdit";
@@ -42,6 +45,9 @@ import SelectionOverlay from "./SelectionOverlay";
 import type { SelectionDraft } from "./SelectionOverlay";
 import type { Selection, SelectionMode } from "../lib/selection/mask";
 import { modeFromModifiers } from "../lib/selection/mask";
+import { beginMarqueeDrag, onLabel, READOUT_ROOM, type MarqueeKeys } from "../lib/selection/marqueeKeys";
+import MarqueeSize, { type MarqueeReadout } from "./MarqueeSize";
+import { ppiOf } from "../lib/info/readouts";
 import type { Pt } from "../lib/selection/shapes";
 import { marqueeRect } from "../lib/selection/shapes";
 import type { Eyedropper, RefineView, SelectionGesture } from "../lib/selection/useSelection";
@@ -151,8 +157,15 @@ interface CanvasProps {
   snap: boolean;
   /** False while uploaded fonts are still decoding. */
   fontsReady: boolean;
-  /** The effective tool — Hand while Space is held. */
+  /** The tool in use. (Holding Space doesn't change it: see `handHeld`.) */
   tool: ToolId;
+  /**
+   * Space is held: the Hand for now. A press anywhere on the canvas pans,
+   * whatever is under it, and the tool's own work — a path half drawn, a
+   * polygon lasso, a crop, a transform — waits, untouched, for Space to be
+   * let go.
+   */
+  handHeld?: boolean;
   viewportRef: React.RefObject<HTMLDivElement>;
   crop: CropSession | null;
   onCropChange: (crop: ImageCrop) => void;
@@ -388,6 +401,7 @@ const Canvas = ({
   snap,
   fontsReady,
   tool,
+  handHeld = false,
   viewportRef,
   crop,
   onCropChange,
@@ -461,7 +475,12 @@ const Canvas = ({
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [drawing, setDrawing] = useState<{ type: CreatableType; rect: Rect } | null>(null);
   const [panning, setPanning] = useState(false);
-  const [dropActive, setDropActive] = useState(false);
+  /** Presses pan: the Hand tool, or Space held for it. */
+  const hand = tool === "hand" || handHeld;
+  /** A pan by the held hand just ended: the click its release makes is not the tool's. */
+  const swallowClick = useRef(false);
+  /** What is being dragged over the canvas from outside, as far as can be told before the drop (lib/imageDrop.ts); null with no drag. */
+  const [dropZone, setDropZone] = useState<DropVerdict | { kind: "asset" } | null>(null);
   const [paint, setPaint] = useState<PaintSession | null>(null);
   const paintCanvasRef = useRef<HTMLCanvasElement>(null);
   const plainChannelRef = useRef<string | null>(null);
@@ -473,9 +492,16 @@ const Canvas = ({
   /** Where the last stroke ended, per layer, for Shift-click straight lines. */
   const lastPaintPoint = useRef<{ id: string; x: number; y: number } | null>(null);
   const [selDraft, setSelDraft] = useState<SelectionDraft | null>(null);
+  /** The size shown beside the pointer while a marquee selection is dragged out. */
+  const [marqueeReadout, setMarqueeReadout] = useState<MarqueeReadout | null>(null);
 
   // The Info panel follows a box as it is dragged out: a new layer, a marquee, a selection.
-  const draggedBox = drawing?.rect ?? (selDraft && "rect" in selDraft ? selDraft.rect : null) ?? marquee;
+  // (A marquee selection ends at the label's edge: its size is of the part on the label, as beside the pointer.)
+  const selBox = useMemo(
+    () => (selDraft && "rect" in selDraft ? (selDraft.kind === "box" ? selDraft.rect : onLabel(selDraft.rect, { width: design.width, height: design.height })) : null),
+    [selDraft, design.width, design.height]
+  );
+  const draggedBox = drawing?.rect ?? selBox ?? marquee;
   useEffect(() => {
     setInfoGesture("canvas-box", draggedBox ? { kind: "box", x: draggedBox.x, y: draggedBox.y, width: draggedBox.width, height: draggedBox.height } : null);
   }, [draggedBox]);
@@ -692,39 +718,28 @@ const Canvas = ({
   }, [viewportRef, onZoomBy]);
 
   /* ---------- arrow keys nudge the selection ---------- */
+  // One document pixel a press, ten with Shift, the same at any zoom (see lib/nudge.ts).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const { expandedIds: ids, design: d } = latest.current;
       if (ids.length === 0 || latest.current.crop) return;
-      const target = event.target as HTMLElement | null;
-      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
-      if (target?.closest('[role="menu"]')) return;
-      const deltas: Record<string, [number, number]> = {
-        ArrowLeft: [-1, 0],
-        ArrowRight: [1, 0],
-        ArrowUp: [0, -1],
-        ArrowDown: [0, 1],
-      };
-      const delta = deltas[event.key];
-      if (!delta || event.ctrlKey || event.metaKey || event.altKey) return;
+      const by = nudgeFor(event, d);
+      // Not an arrow — or one that is someone else's: typing, a slider or list with focus, a dialog or menu open.
+      if (!by || !arrowsNudge(event)) return;
       event.preventDefault();
-      const step = event.shiftKey ? 0.1 : 1;
       // During Free Transform the arrows nudge the frame instead.
       const session = latest.current.transform;
       if (session) {
         latest.current.onTransformChange({
           ...session,
-          frame: session.frame.map((p) => ({ x: p.x + delta[0] * step, y: p.y + delta[1] * step })) as typeof session.frame,
+          frame: session.frame.map((p) => ({ x: nudged(p.x, by.dx), y: nudged(p.y, by.dy) })) as typeof session.frame,
         });
         return;
       }
       const patches: Record<string, Partial<LabelElement>> = {};
       for (const el of d.elements) {
         if (!ids.includes(el.id)) continue;
-        patches[el.id] = {
-          x: round(el.x + delta[0] * step, 2),
-          y: round(el.y + delta[1] * step, 2),
-        };
+        patches[el.id] = { x: nudged(el.x, by.dx), y: nudged(el.y, by.dy) };
       }
       onPatch(patches, "nudge");
     };
@@ -1105,24 +1120,62 @@ const Canvas = ({
 
   const startMarqueeSelect = (event: React.PointerEvent, kind: "rect" | "ellipse") => {
     event.preventDefault();
-    const mode = modeFromModifiers(event, selectOptions.mode);
+    // Shift and Alt: with a selection, held at the press they add to it or take from it; otherwise — and whenever
+    // they are pressed once the drag has begun — they keep the marquee square and draw it from its centre.
+    const hasSelection = !!selection.outline;
+    const keys = beginMarqueeDrag({ shift: event.shiftKey, alt: event.altKey }, hasSelection, selectOptions.mode);
     const start = pointToMm(event.clientX, event.clientY);
     const startClient = { x: event.clientX, y: event.clientY };
     let rect: Rect | null = null;
+    /** Where the pointer last was, so a key pressed or let go while it rests reshapes the marquee at once. */
+    let last: { clientX: number; clientY: number } | null = null;
+
+    const place = (at: { clientX: number; clientY: number }, held: MarqueeKeys) => {
+      last = { clientX: at.clientX, clientY: at.clientY };
+      const constraint = keys.constraint(held);
+      rect = marqueeRect(start, pointToMm(at.clientX, at.clientY), constraint);
+      setSelDraft({ kind, rect });
+      // The size, beside the pointer: of what will be selected — the part of the marquee on the label.
+      const area = wrapperRef.current?.getBoundingClientRect();
+      const x = at.clientX - (area?.left ?? 0);
+      const y = at.clientY - (area?.top ?? 0);
+      const shown = onLabel(rect, { width: latest.current.design.width, height: latest.current.design.height });
+      setMarqueeReadout({
+        x,
+        y,
+        flipX: !!area && x > area.width - READOUT_ROOM.width,
+        flipY: !!area && y > area.height - READOUT_ROOM.height,
+        width: shown.width,
+        height: shown.height,
+        shape: kind,
+        constraint,
+        mode: hasSelection ? keys.mode : null,
+      });
+    };
+    const onKey = (k: KeyboardEvent) => {
+      if (k.key !== "Shift" && k.key !== "Alt") return;
+      // Alt on its own would open the browser's menu (Windows, Linux) and take the keyboard away mid-drag.
+      if (k.key === "Alt") k.preventDefault();
+      if (k.repeat) return;
+      const held = { shift: k.shiftKey, alt: k.altKey };
+      // Before the drag has begun there is nothing to reshape, but a key let go is still let go.
+      if (last) place(last, held);
+      else keys.constraint(held);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+
     track(
       (e) => {
         if (!rect && Math.hypot(e.clientX - startClient.x, e.clientY - startClient.y) < DRAG_THRESHOLD_PX) return;
-        // Keys held at the press chose the mode; pressed mid-drag they
-        // constrain (Shift) or draw from the centre (Alt), as in Photoshop.
-        rect = marqueeRect(start, pointToMm(e.clientX, e.clientY), {
-          square: e.shiftKey && !event.shiftKey,
-          fromCenter: e.altKey && !event.altKey,
-        });
-        setSelDraft({ kind, rect });
+        place(e, { shift: e.shiftKey, alt: e.altKey });
       },
       () => {
+        window.removeEventListener("keydown", onKey);
+        window.removeEventListener("keyup", onKey);
         setSelDraft(null);
-        onSelectionGesture({ kind, rect, mode });
+        setMarqueeReadout(null);
+        onSelectionGesture({ kind, rect, mode: keys.mode });
       }
     );
   };
@@ -1435,7 +1488,7 @@ const Canvas = ({
   /** Presses that land on empty canvas (or fall through a layer). */
   const handleViewportPointerDown = (event: React.PointerEvent) => {
     if (event.button === 2) return; // right-click opens the context menu instead
-    if (event.button === 1 || tool === "hand") {
+    if (event.button === 1 || hand) {
       startPan(event);
       return;
     }
@@ -1518,7 +1571,7 @@ const Canvas = ({
   };
 
   const handleElementPointerDown = (event: React.PointerEvent, element: LabelElement) => {
-    if (event.button !== 0 || tool === "hand" || tool === "zoom" || PIXEL_TOOLS.includes(tool) || colorRange) return; // let the viewport handle it
+    if (event.button !== 0 || hand || tool === "zoom" || PIXEL_TOOLS.includes(tool) || colorRange) return; // let the viewport handle it
     if (canDragOut && event.altKey) {
       // Alt-drag takes the layer out of the window as a file: the browser's own drag, not a move.
       event.stopPropagation();
@@ -1577,25 +1630,37 @@ const Canvas = ({
     const types = Array.from(event.dataTransfer?.types ?? []);
     return types.includes("Files") || (!!onDropAsset && types.includes(ASSET_DRAG_TYPE));
   };
+  /** What this drag would do here: an asset, images (how many), files not yet told apart — or nothing, when none is an image. */
+  const zoneOf = (event: React.DragEvent): DropVerdict | { kind: "asset" } => {
+    const types = Array.from(event.dataTransfer?.types ?? []);
+    if (onDropAsset && types.includes(ASSET_DRAG_TYPE)) return { kind: "asset" };
+    return dropVerdict(dragContents(event.dataTransfer?.items));
+  };
+  /** Show the highlight for this drag (set only when it changes: dragover fires many times a second). */
+  const showZone = (event: React.DragEvent) => {
+    const zone = zoneOf(event);
+    setDropZone((was) => (was && JSON.stringify(was) === JSON.stringify(zone) ? was : zone));
+    return zone;
+  };
 
   const dropHandlers = {
     onDragEnter: (event: React.DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      setDropActive(true);
+      showZone(event);
     },
     onDragOver: (event: React.DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-      if (!dropActive) setDropActive(true);
+      // Nothing in it is an image: the pointer says so too, and the browser won't drop it.
+      event.dataTransfer.dropEffect = showZone(event).kind === "reject" ? "none" : "copy";
     },
     onDragLeave: (event: React.DragEvent) => {
       const next = event.relatedTarget as Node | null;
-      if (!next || !viewportRef.current?.contains(next)) setDropActive(false);
+      if (!next || !viewportRef.current?.contains(next)) setDropZone(null);
     },
     onDrop: (event: React.DragEvent) => {
-      setDropActive(false);
+      setDropZone(null);
       // Only a drag that says it carries an asset is asked for one.
       const assetId = onDropAsset && Array.from(event.dataTransfer?.types ?? []).includes(ASSET_DRAG_TYPE) ? event.dataTransfer.getData(ASSET_DRAG_TYPE) : "";
       if (assetId && onDropAsset) {
@@ -1608,6 +1673,7 @@ const Canvas = ({
       if (files.length === 0) return;
       event.preventDefault();
       const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-element-id]");
+      // (Files that turn out not to be images are told apart, and named, by whoever places them.)
       onDropFiles(files, pointToMm(event.clientX, event.clientY), target?.dataset.elementId ?? null);
     },
   };
@@ -1710,7 +1776,9 @@ const Canvas = ({
   const overTypePath = tool === "text" && !transform && !canvasCrop && typePathHover;
   const viewportCursor = panning
     ? "grabbing"
-    : colorRange && tool !== "hand" && tool !== "zoom"
+    : hand
+      ? "grab"
+    : colorRange && tool !== "zoom"
       ? EYEDROPPER_CURSORS[rangeKey ?? colorRange.eyedropper]
     : transform && tool === "move"
       ? frameHover === "outside" && rotatesOutside(transform)
@@ -1738,7 +1806,7 @@ const Canvas = ({
       )
     : [];
   // With auto-select off, hovering a layer means nothing, so it gets no highlight.
-  const hoverHighlight = !(tool === "move" && !moveOptions.autoSelect) && !transform;
+  const hoverHighlight = !handHeld && !(tool === "move" && !moveOptions.autoSelect) && !transform;
   const transformPreview =
     transform && transform.originals.length === 1
       ? design.elements.find((e) => e.id === transform.originals[0].id) ?? null
@@ -1750,8 +1818,16 @@ const Canvas = ({
     <div ref={wrapperRef} className="relative h-full w-full">
     <div
       ref={viewportRef}
-      className="canvas-viewport h-full w-full overflow-auto"
+      className={`canvas-viewport h-full w-full overflow-auto ${handHeld ? (panning ? "canvas-hand canvas-hand-panning" : "canvas-hand") : ""}`}
       onPointerDownCapture={(e) => {
+        swallowClick.current = false;
+        // Space held: the press pans, whatever it lands on — a layer, a handle, a crop edge, a guide.
+        if (handHeld && e.button === 0) {
+          e.stopPropagation();
+          swallowClick.current = true;
+          startPan(e);
+          return;
+        }
         // The motion is playing: a press on it stops it there, and does nothing else.
         if (playback && e.button === 0) {
           e.stopPropagation();
@@ -1761,7 +1837,7 @@ const Canvas = ({
         }
         // Showing the label as it was: a press on it brings back the label as it is rather than
         // editing what can't be seen. Panning and zooming carry on, to look round the before.
-        if (!compare?.before || compare.view !== "before" || e.button !== 0 || tool === "hand" || tool === "zoom") return;
+        if (!compare?.before || compare.view !== "before" || e.button !== 0 || hand || tool === "zoom") return;
         if ((e.target as HTMLElement).closest("[data-compare-ui]")) return;
         e.stopPropagation();
         e.preventDefault();
@@ -1775,9 +1851,24 @@ const Canvas = ({
           : {}),
       }}
       onPointerDown={handleViewportPointerDown}
+      onClickCapture={(e) => {
+        // The release of a pan isn't a click for whatever is under it.
+        if (!swallowClick.current) return;
+        swallowClick.current = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }}
+      onDoubleClickCapture={(e) => {
+        if (handHeld) e.stopPropagation();
+      }}
       onPointerMove={(e) => {
         const at = pointToMm(e.clientX, e.clientY);
         setPointerMm(at);
+        // The hand is held: the tool's hover (a brush outline, a pen's next segment) waits, where it was.
+        if (handHeld) {
+          if (brushCursorRef.current) brushCursorRef.current.style.display = "none";
+          return;
+        }
         if (tool === "text" && typePathHit) {
           const over = typePathHit(at);
           if (over !== typePathHover) setTypePathHover(over);
@@ -1952,7 +2043,7 @@ const Canvas = ({
               // so a full-label layer never blocks the layers beneath it.
               const passThrough =
                 !!colorRange ||
-                tool === "hand" ||
+                hand ||
                 tool === "zoom" ||
                 PIXEL_TOOLS.includes(tool) ||
                 isCropping ||
@@ -1994,7 +2085,8 @@ const Canvas = ({
                     onDoubleClick={() => tool === "move" && onEditElement(element.id)}
                     onContextMenu={(e) => handleElementContextMenu(e, element, isSelected)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
+                      // (Space is the hand's unless this layer was reached by keyboard: see lib/spaceHand.)
+                      if (e.key === "Enter" || (e.key === " " && !spaceIsTheHand(e.target))) {
                         e.preventDefault();
                         onSelect(element.id, e.shiftKey ? "add" : "replace");
                       }
@@ -2260,6 +2352,8 @@ const Canvas = ({
 
     </div>
 
+      {marqueeReadout && <MarqueeSize readout={marqueeReadout} unit={design.unit} ppi={ppiOf(design)} />}
+
       {guides && (
         <RulersAndGuides
           wrapperRef={wrapperRef}
@@ -2281,16 +2375,59 @@ const Canvas = ({
         />
       )}
 
-      {dropActive && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-[var(--radius)] border-2 border-dashed border-[var(--accent)] bg-[var(--accent-soft)]"
-        >
-          <span className="rounded-[var(--radius)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--text)] shadow-xl">
-            {tr("canvas.dropToPlaceImageOnThe")}
-          </span>
-        </div>
-      )}
+      {dropZone && <DropZone zone={dropZone} />}
+    </div>
+  );
+};
+
+/**
+ * The highlight over the canvas while something is dragged in from outside:
+ * a dashed frame round the whole work area, and what letting go would do —
+ * add the image (or how many), or nothing, when the drag holds no image.
+ */
+const DropZone = ({ zone }: { zone: DropVerdict | { kind: "asset" } }) => {
+  const reject = zone.kind === "reject";
+  const title =
+    zone.kind === "images"
+      ? tr("canvas.dropToAddImages", { count: zone.images })
+      : zone.kind === "reject"
+        ? tr("canvas.onlyImagesCanBeDropped")
+        : zone.kind === "asset"
+          ? tr("canvas.dropToPlaceImageOnThe")
+          : tr("canvas.dropToAddToTheLabel");
+  const detail =
+    zone.kind === "images" && zone.skipped > 0
+      ? tr("canvas.otherFilesWillBeSkipped", { count: zone.skipped })
+      : reject
+        ? tr("canvas.imageFormatsTaken")
+        : null;
+  return (
+    <div
+      aria-hidden="true"
+      data-drop-zone={zone.kind}
+      className={`drop-zone pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-[var(--radius)] border-2 border-dashed ${
+        reject ? "border-[var(--danger)] bg-[var(--danger-soft)]" : "border-[var(--accent)] bg-[var(--accent-soft)]"
+      }`}
+    >
+      <div className={`flex max-w-[80%] flex-col items-center gap-1 rounded-[var(--radius)] border bg-[var(--surface)] px-4 py-3 text-center shadow-xl ${reject ? "border-[var(--danger)]" : "border-[var(--accent)]"}`}>
+        <span className={`flex items-center gap-2 text-[13px] font-semibold ${reject ? "text-[var(--danger)]" : "text-[var(--text)]"}`}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            {reject ? (
+              <>
+                <circle cx="8" cy="8" r="6.25" />
+                <path d="M3.6 3.6l8.8 8.8" />
+              </>
+            ) : (
+              <>
+                <path d="M8 2v8M4.8 6.9L8 10.1l3.2-3.2" />
+                <path d="M2.5 11.5v2h11v-2" />
+              </>
+            )}
+          </svg>
+          {title}
+        </span>
+        {detail && <span className="text-[11px] text-[var(--text-dim)]">{detail}</span>}
+      </div>
     </div>
   );
 };

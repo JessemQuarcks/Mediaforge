@@ -1,12 +1,13 @@
 /** Rows shared by the Layer Style dialog's pages. */
-import { useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import type { ReactNode } from "react";
 import type { BlendMode, ContourKind } from "../types";
 import type { StyleKey, StyleOf } from "../lib/layerStyle";
 import { CONTOURS, contourValue, defaultStyle, EFFECT_BLEND_MODES } from "../lib/layerStyle";
 import { preferredStyle, saveStyleDefault } from "../lib/styleDefaults";
+import { sameSettings } from "../lib/sameSettings";
 import { PX_PER_MM } from "../lib/units";
-import { Button, inputClass } from "./controls";
+import { Button, inputClass, NumberField } from "./controls";
 import { perLocale, tr } from "../i18n";
 
 
@@ -40,7 +41,6 @@ export const Amount = ({
   onChange: (value: number) => void;
 }) => {
   const id = useId();
-  const [text, setText] = useState<string | null>(null);
   const set = (raw: number) => Number.isFinite(raw) && onChange(Math.round(Math.min(Math.max(raw, min), max)));
   return (
     <div className="flex items-center gap-2">
@@ -58,19 +58,14 @@ export const Amount = ({
         onChange={(e) => set(Number(e.target.value))}
         className="h-4 min-w-0 flex-1 basis-0 accent-[var(--accent)]"
       />
-      <input
-        type="number"
+      <NumberField
         aria-label={tr("styleControls.labelValue", { label })}
         min={min}
         max={max}
         step={1}
-        // While typing, show what was typed; otherwise the real value.
-        value={text ?? String(value)}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (e.target.value.trim() !== "") set(Number(e.target.value));
-        }}
-        onBlur={() => setText(null)}
+        integer
+        value={value}
+        onChange={set}
         className="w-14 shrink-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-right text-[11.5px] tabular-nums text-[var(--text)] outline-none focus:border-[var(--accent)]"
       />
       <span className="w-5 text-[11px] text-[var(--text-faint)]">{suffix}</span>
@@ -320,6 +315,8 @@ export const StyleDefaults = <K extends Exclude<StyleKey, "stroke">>({
       {tr("styleControls.makeDefault")}
     </Button>
     <Button
+      // Already as the default has them (whether the style is on is no setting of it): nothing to reset.
+      disabled={sameSettings(value, preferredStyle(styleKey), ["enabled"])}
       title={tr("styleControls.putTheseSettingsBackToThe")}
       onClick={() => {
         onChange({ ...preferredStyle(styleKey), enabled: value.enabled });

@@ -177,11 +177,14 @@ describe("Liquify workspace", () => {
       expect(within(face).getByRole("slider", { name })).toBeInTheDocument();
     }
     fireEvent.change(within(face).getByRole("slider", { name: "Smile" }), { target: { value: "60" } });
+    fireEvent.blur(within(face).getByRole("slider", { name: "Smile" }));
     fireEvent.change(within(face).getByRole("slider", { name: "Eye Size" }), { target: { value: "-30" } });
+    fireEvent.blur(within(face).getByRole("slider", { name: "Eye Size" }));
     expect(last().faces[0].adjust).toMatchObject({ smile: 60, eyeSizeL: -30, eyeSizeR: -30 });
     // Unlinked, each eye has its own slider.
     await userEvent.click(within(face).getByRole("checkbox", { name: "Link the two eyes" }));
     fireEvent.change(within(face).getByRole("slider", { name: "Eye Size (right)" }), { target: { value: "45" } });
+    fireEvent.blur(within(face).getByRole("slider", { name: "Eye Size (right)" }));
     expect(last().faces[0].adjust).toMatchObject({ eyeSizeL: -30, eyeSizeR: 45 });
     await userEvent.click(within(face).getByRole("button", { name: "Reset" }));
     expect(last().faces[0].adjust).toMatchObject({ smile: 0, eyeSizeL: 0, eyeSizeR: 0 });
@@ -224,6 +227,7 @@ describe("Liquify workspace", () => {
     const group = within(panel).getByRole("region", { name: "Brush Reconstruct Options" });
     await userEvent.click(within(group).getByRole("button", { name: "Reconstruct…" }));
     fireEvent.change(within(group).getByRole("slider", { name: "Amount" }), { target: { value: "50" } });
+    fireEvent.blur(within(group).getByRole("slider", { name: "Amount" }));
     await userEvent.click(within(group).getByRole("button", { name: "Apply" }));
     expect(centre(last())!.x).toBeCloseTo(full / 2, 3);
     await userEvent.click(within(group).getByRole("button", { name: "Restore All" }));
@@ -235,9 +239,13 @@ describe("Liquify workspace", () => {
     const { last, panel } = await setup();
     const group = within(panel).getByRole("region", { name: "Brush Tool Options" });
     fireEvent.change(within(group).getByRole("slider", { name: "Density" }), { target: { value: "80" } });
+    fireEvent.blur(within(group).getByRole("slider", { name: "Density" }));
     fireEvent.change(within(group).getByRole("slider", { name: "Pressure" }), { target: { value: "35" } });
+    fireEvent.blur(within(group).getByRole("slider", { name: "Pressure" }));
     fireEvent.change(within(group).getByRole("slider", { name: "Rate" }), { target: { value: "10" } });
+    fireEvent.blur(within(group).getByRole("slider", { name: "Rate" }));
     fireEvent.change(within(group).getByRole("spinbutton", { name: "Brush size in pixels" }), { target: { value: "9000" } });
+    fireEvent.blur(within(group).getByRole("spinbutton", { name: "Brush size in pixels" }));
     await userEvent.click(within(group).getByRole("checkbox", { name: "Stylus Pressure" }));
     await userEvent.click(within(group).getByRole("checkbox", { name: "Pin Edges" }));
     expect(last().brush).toEqual({ size: 9000, density: 80, pressure: 35, rate: 10, stylusPressure: true, pinEdges: false });

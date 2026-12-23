@@ -158,13 +158,17 @@ describe("layer rows", () => {
     seed();
     render(<App />);
     fireEvent.change(screen.getByLabelText("Opacity of Box A"), { target: { value: "40" } });
+    fireEvent.blur(screen.getByLabelText("Opacity of Box A"));
     await waitFor(() => expect(savedEl("Box A")?.opacity).toBe(40));
-    // Out-of-range input is not committed.
+    // Out-of-range input is brought into range.
     fireEvent.change(screen.getByLabelText("Opacity of Box A"), { target: { value: "400" } });
+    fireEvent.blur(screen.getByLabelText("Opacity of Box A"));
+    // Full opacity is stored as no opacity at all.
+    await waitFor(() => expect(savedEl("Box A")?.opacity ?? 100).toBe(100));
 
     await userEvent.selectOptions(screen.getByLabelText("Blend mode of Box A"), "multiply");
     await waitFor(() => expect(savedEl("Box A")?.layerStyle?.blendMode).toBe("multiply"));
-    expect(savedEl("Box A")?.opacity).toBe(40);
+    expect(savedEl("Box A")?.opacity ?? 100).toBe(100);
     expect(printed().innerHTML).toContain("mix-blend-mode: multiply");
 
     await userEvent.selectOptions(screen.getByLabelText("Blend mode of Box A"), "normal");
@@ -258,6 +262,7 @@ describe("layer rows", () => {
     expect(thumb("boxa")?.className).not.toContain("thumb-checker");
     await userEvent.click(within(dialog).getByRole("button", { name: "Colour" }));
     fireEvent.change(within(dialog).getByLabelText("Background colour"), { target: { value: "#336699" } });
+    fireEvent.blur(within(dialog).getByLabelText("Background colour"));
     expect(thumb("boxa")?.style.backgroundColor).toBe("rgb(51, 102, 153)");
 
     await userEvent.click(within(dialog).getByRole("button", { name: "None" }));

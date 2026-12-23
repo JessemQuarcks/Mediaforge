@@ -8,6 +8,8 @@ import {
   DOCK_MAX,
   DOCK_MIN,
   expandDock,
+  layoutOf,
+  normalizeLayout,
   MIN_CANVAS_WIDTH,
   normalizeWorkspace,
   panelDropAt,
@@ -35,10 +37,21 @@ describe("workspace preferences", () => {
     expect(ws.dockWidth).toEqual({ left: DOCK_MIN, right: DOCK_MAX });
   });
 
+  it("puts Styles beside Character in an arrangement saved before it", () => {
+    const old = layoutOf(defaultWorkspace());
+    const { styles: _s, ...panels } = old.panels;
+    void _s;
+    const floated = { ...panels, character: { ...panels.character, group: null, placement: "float" as const } };
+    const back = normalizeLayout({ ...old, panels: floated, panelOrder: old.panelOrder.filter((id) => id !== "styles") });
+    expect(back.panels.styles.group).toBe(back.panels.character.group);
+    expect(back.panels.styles.placement).toBe("float");
+    expect(back.panelOrder.indexOf("styles")).toBe(back.panelOrder.indexOf("character") + 1);
+  });
+
   it("keeps every panel in the order list, even if the stored one is partial", () => {
     const ws = normalizeWorkspace({ panelOrder: ["print", "bogus"] });
     expect(ws.panelOrder[0]).toBe("print");
-    expect([...ws.panelOrder].sort()).toEqual(["actions", "ai", "brush", "channels", "character", "fonts", "history", "layers", "navigator", "paths", "print", "properties", "spelling", "timeline"].concat("info", "collab", "spots", "assets").sort());
+    expect([...ws.panelOrder].sort()).toEqual(["actions", "ai", "brush", "channels", "character", "fonts", "history", "layers", "navigator", "paths", "print", "properties", "spelling", "timeline"].concat("info", "collab", "spots", "assets", "styles", "glyphs").sort());
   });
 
   it("rejects tool defaults that are not plain colours or sane sizes", () => {

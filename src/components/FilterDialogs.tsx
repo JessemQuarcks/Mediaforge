@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { BlendMode, DisplacePreset, DistortEdge, FilterSettings, ReduceNoiseChannel, ShapeBlurShape, SharpenTonalFade } from "../types";
 import { Modal } from "./Dialogs";
-import { Button, ColorInput, Disclosure, inputClass, NumberInput, SegmentedControl, Select, Slider } from "./controls";
+import { Button, ColorInput, Disclosure, inputClass, NumberField, NumberInput, SegmentedControl, Select, Slider } from "./controls";
 import type { Pixels } from "../lib/filters";
 import { runFilters } from "../lib/filters/runner";
 import {
@@ -26,7 +26,7 @@ import {
   ZIGZAG_STYLE_LABELS,
 } from "../lib/filters";
 import { DISPLACE_PRESETS, encodeDisplaceMap, SHEAR_MAX_POINTS, shearCurve, shearPoints } from "../lib/filters/distort";
-import { readImageFile } from "../lib/imageFiles";
+import { readPicture } from "../lib/pictureFiles";
 import { decodeToRgba } from "../lib/selection/pixels";
 import { KERNEL_SIZE } from "../lib/filters/other";
 import { BLUR_SHAPES, kernelCoverage } from "../lib/filters/blur";
@@ -35,6 +35,8 @@ import { context2d } from "../lib/selection/pixels";
 import { PREVIEW_SIZE } from "../lib/filterOps";
 import { offeredFilters, startSettings, withValues } from "../lib/extensions/manager";
 import { ExtensionOptions } from "./ExtensionOptions";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 import { tr, trRich } from "../i18n";
 
 const Actions = ({ children }: { children: ReactNode }) => <div className="mt-4 flex justify-end gap-2">{children}</div>;
@@ -563,31 +565,24 @@ const SmartSharpenControls = ({ s, set }: { s: Of<"smartSharpen">; set: (patch: 
   );
 };
 
-/** One weight of Custom's grid. Keeps what is typed ("-", "") until it is a number. */
-const KernelCell = ({ label, value, centre, onChange }: { label: string; value: number; centre: boolean; onChange: (v: number) => void }) => {
-  const [text, setText] = useState(value ? String(value) : "");
-  useEffect(() => {
-    setText((t) => ((parseInt(t, 10) || 0) === value ? t : value ? String(value) : ""));
-  }, [value]);
-  return (
-    <input
-      type="text"
-      inputMode="numeric"
-      aria-label={label}
-      title={centre ? tr("filterDialogs.thePixelItself") : undefined}
-      className={`${inputClass} text-center tabular-nums`}
-      style={{ paddingLeft: 4, paddingRight: 4, ...(centre ? { borderColor: "var(--accent)" } : {}) }}
-      value={text}
-      onChange={(e) => {
-        const t = e.target.value.replace(/[^0-9-]/g, "").slice(0, 4);
-        setText(t);
-        const { min, max } = OTHER_LIMITS.kernelWeight;
-        onChange(Math.min(max, Math.max(min, parseInt(t, 10) || 0)));
-      }}
-      onBlur={() => setText(value ? String(value) : "")}
-    />
-  );
-};
+/** One weight of Custom's grid: a whole number, blank for 0. */
+const KernelCell = ({ label, value, centre, onChange }: { label: string; value: number; centre: boolean; onChange: (v: number) => void }) => (
+  <NumberField
+    aria-label={label}
+    title={centre ? tr("filterDialogs.thePixelItself") : undefined}
+    className={`${inputClass} text-center`}
+    style={{ paddingLeft: 4, paddingRight: 4, ...(centre ? { borderColor: "var(--accent)" } : {}) }}
+    min={OTHER_LIMITS.kernelWeight.min}
+    max={OTHER_LIMITS.kernelWeight.max}
+    step={1}
+    integer
+    value={value}
+    format={(n) => (n ? String(n) : "")}
+    // A blank weight is 0, as it is shown.
+    emptyValue={0}
+    onChange={onChange}
+  />
+);
 
 const CustomControls = ({ s, set }: { s: Of<"custom">; set: (patch: Partial<Of<"custom">>) => void }) => {
   const sum = s.kernel.reduce((a, w) => a + w, 0);
@@ -785,7 +780,7 @@ const DisplaceControls = ({ s, set }: { s: Of<"displace">; set: (patch: Partial<
   const load = async (file: File) => {
     setError(null);
     try {
-      const px = await decodeToRgba(await readImageFile(file));
+      const px = await decodeToRgba((await readPicture(file)).src);
       if (!px) return setError("That picture could not be read.");
       latest.current({ map: "image", image: encodeDisplaceMap(px, file.name) });
     } catch (e) {
@@ -1433,6 +1428,10 @@ export const FilterDialog = ({
   const title = s.kind === "extension" ? filterLabel(s) : def.label;
   const about = s.kind === "extension" ? (offered ? tr("filterDialogs.descriptionFromExtension", { description: offered.description, extension: offered.extensionName }) : def.description) : def.description;
   const wide = s.kind === "lensBlur";
+  // What "Reset to defaults" goes back to: the filter's own defaults — for an extension's filter, those its options give.
+  // (Built once per kind: a noise filter's defaults carry a fresh random seed each time they are made.)
+  const builtIn = useMemo(() => (s.kind === "extension" ? null : defaultSettings(s.kind)), [s.kind]);
+  const defaults: FilterSettings = builtIn ?? (s.kind === "extension" && offered ? startSettings(offered) : withValues(s as Extract<FilterSettings, { kind: "extension" }>, {}));
 
   return (
     <Modal title={title} onClose={onCancel} width={wide ? "44rem" : s.kind === "reduceNoise" || s.kind === "smartSharpen" || s.kind === "custom" || s.kind === "wave" || s.kind === "displace" ? "34rem" : "30rem"}>
@@ -1463,18 +1462,13 @@ export const FilterDialog = ({
             {tr("common.preview")}
           </label>
           <div className="flex gap-2">
-            <Button
-              onClick={() => {
-                // An extension's filter goes back to the defaults its own options give.
-                if (s.kind === "extension") return update(offered ? startSettings(offered) : withValues(s, {}));
-                const fresh = defaultSettings(s.kind);
-                // Keep the grain: "Reset" restores settings, not the random pattern.
-                update("seed" in s && "seed" in fresh ? ({ ...fresh, seed: s.seed } as FilterSettings) : fresh);
-              }}
-              title={tr("filterDialogs.backToPhotoshopsDefaultSettings")}
-            >
-              {tr("common.reset")}
-            </Button>
+            <ResetToDefaults
+              // The grain of a noise filter is no setting: a filter that differs only in its seed is at its defaults.
+              atDefaults={sameSettings(s, defaults, ["seed"])}
+              // Keep the grain: a reset restores settings, not the random pattern.
+              onReset={() => update("seed" in s && "seed" in defaults ? ({ ...defaults, seed: s.seed } as FilterSettings) : defaults)}
+              hint={tr("filterDialogs.backToPhotoshopsDefaultSettings")}
+            />
             <Button onClick={onCancel}>{tr("common.cancel")}</Button>
             <Button type="submit" variant="primary">
               OK
@@ -1563,6 +1557,15 @@ export const SmartFilterBlendingDialog = ({
             {tr("common.preview")}
           </label>
           <div className="flex gap-2">
+            <ResetToDefaults
+              // A smart filter starts out Normal, at full strength.
+              atDefaults={mode === "normal" && opacity === 100}
+              onReset={() => {
+                setMode("normal");
+                setOpacity(100);
+                onChange("normal", 100);
+              }}
+            />
             <Button onClick={onCancel}>{tr("common.cancel")}</Button>
             <Button type="submit" variant="primary">
               OK

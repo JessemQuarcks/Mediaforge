@@ -24,6 +24,7 @@ import { PX_PER_MM } from "../lib/units";
 import { apply, boxToLabel } from "../lib/transform";
 import type { SpellIssue } from "../lib/spelling/text";
 import { isSpellLayer, issueId, layerTokens, tokenize } from "../lib/spelling/text";
+import { SHY } from "../lib/type/hyphenate";
 
 export const SPELLING_HIGHLIGHT = "label-spelling";
 export const SPELLING_CURRENT_HIGHLIGHT = "label-spelling-current";
@@ -54,10 +55,20 @@ const drawnWords = (node: Element): Range[] => {
   const out: Range[] = [];
   const walker = node.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   for (let t = walker.nextNode() as Text | null; t; t = walker.nextNode() as Text | null) {
-    for (const tok of tokenize(t.data)) {
+    // Hyphenation's soft hyphens are inside words: read the words without them, and map back to where they are drawn.
+    const at: number[] = [];
+    let plain = "";
+    for (let i = 0; i < t.data.length; i += 1) {
+      if (t.data[i] === SHY) continue;
+      at.push(i);
+      plain += t.data[i];
+    }
+    at.push(t.data.length);
+    for (const tok of tokenize(plain)) {
       const r = node.ownerDocument.createRange();
-      r.setStart(t, tok.start);
-      r.setEnd(t, tok.end);
+      r.setStart(t, at[tok.start]);
+      // The end is just past the word's last letter, wherever soft hyphens stood inside it.
+      r.setEnd(t, at[tok.end - 1] + 1);
       out.push(r);
     }
   }

@@ -416,3 +416,21 @@ describe("SVG import", () => {
     expect(saved.elements[4]).toMatchObject({ type: "adjustment", adjustment: { kind: "gradientFill" } });
   });
 });
+
+describe("importSvg: a drawing with more shapes than fit", () => {
+  it("stops reading at the limit, and still counts what didn't fit", () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">' + '<rect width="1" height="1"/>'.repeat(30) + '<g><rect width="1" height="1"/><circle r="1"/><g><path d="M0 0L1 1"/></g></g></svg>';
+    const out = importSvg(svg, { maxElements: 10 })!;
+    expect(out.elements).toHaveLength(10);
+    expect(out.report.overflow).toBe(23);
+  });
+
+  it("is quick about a drawing far over the limit", () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">' + '<rect width="1" height="1" style="fill:red;stroke:blue"/>'.repeat(40_000) + "</svg>";
+    const t = performance.now();
+    const out = importSvg(svg, { maxElements: 200 })!;
+    expect(out.elements).toHaveLength(200);
+    expect(out.report.overflow).toBe(39_800);
+    expect(performance.now() - t).toBeLessThan(3000);
+  });
+});

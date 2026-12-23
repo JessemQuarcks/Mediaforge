@@ -37,6 +37,21 @@ describe("Timeline", () => {
     expect(t.current).toBe("c");
   });
 
+  it("merges a run of arrow-key nudges however far apart they come — and not into another gesture's step", () => {
+    const t = new Timeline("s0");
+    t.record("a", meta({ key: "nudge:x", gesture: 4, run: true, at: 0 }));
+    t.record("b", meta({ key: "nudge:x", gesture: 4, run: true, at: COALESCE_MS * 40 }));
+    expect(t.undoCount).toBe(1);
+    expect(t.current).toBe("b");
+    // Other layers nudged in the same run are another step; so is a new run on the same ones.
+    t.record("c", meta({ key: "nudge:y", gesture: 4, run: true, at: COALESCE_MS * 41 }));
+    t.record("d", meta({ key: "nudge:y", gesture: 5, run: true, at: COALESCE_MS * 41 + 1 }));
+    expect(t.undoCount).toBe(3);
+    // Without a run, a slow second edit is a step of its own, as before.
+    t.record("e", meta({ key: "nudge:y", gesture: 5, at: COALESCE_MS * 80 }));
+    expect(t.undoCount).toBe(4);
+  });
+
   it("never merges two gestures, even with the same key in quick succession (two brush strokes)", () => {
     const t = new Timeline("s0");
     t.record("stroke1", meta({ key: "patch:L:src", gesture: 1, at: 0 }));

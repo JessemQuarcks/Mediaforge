@@ -43,7 +43,7 @@ import {
 import type { BrushAction, MaskOp, NodeRect } from "../lib/filters/liquifyEngine";
 import { applyDab, applyStroke, combineFreeze, composeFields, faceField, maskOnGrid, reconstructField, unionRect, warpPixels } from "../lib/filters/liquifyEngine";
 import { normalizeLiquifyMeshFile } from "../lib/liquifyStorage";
-import { Button, ColorInput, Select, Slider } from "./controls";
+import { Button, ColorInput, NumberField, Select, Slider } from "./controls";
 import { FaceOverlay } from "./liquify/FaceOverlay";
 import { tr, trRich } from "../i18n";
 
@@ -1128,13 +1128,14 @@ export const Liquify = ({ settings: initial, target, sample, sampleScale = 1, be
             <Slider label={tr("common.size")} value={brush.size} min={1} max={2000} suffix=" px" resetTo={100} onChange={(size) => setBrush({ size: Math.round(size) })} />
             <label className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-dim)]">
               {tr("liquify.exactSize115000Px")}
-              <input
-                type="number"
+              <NumberField
                 aria-label={tr("liquify.brushSizeInPixels")}
                 min={LIQUIFY_LIMITS.size.min}
                 max={LIQUIFY_LIMITS.size.max}
+                step={1}
+                integer
                 value={brush.size}
-                onChange={(e) => Number.isFinite(e.target.valueAsNumber) && setBrush({ size: Math.round(Math.min(LIQUIFY_LIMITS.size.max, Math.max(LIQUIFY_LIMITS.size.min, e.target.valueAsNumber))) })}
+                onChange={(size) => setBrush({ size })}
                 className="w-20 rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-1 text-right text-[11px] tabular-nums"
               />
             </label>

@@ -87,6 +87,22 @@ describe("Filter ▸ Sharpen ▸ Smart Sharpen", () => {
     expect(within(screen.getByRole("list", { name: "Layers" })).getByText("Smart Sharpen")).toBeInTheDocument();
   });
 
+  it("has nothing to reset on a fresh filter, until a control moves", async () => {
+    await start();
+    await menu("Filter", "Sharpen", "Smart Sharpen…");
+    const dialog = await screen.findByRole("dialog", { name: "Smart Sharpen" });
+    const reset = () => within(dialog).getByRole("button", { name: "Reset to defaults" });
+    expect(reset()).toBeDisabled();
+    slide(dialog, "Reduce Light Halos", "55");
+    await userEvent.click(within(dialog).getByRole("button", { name: /Shadows \/ Highlights/ }));
+    slide(within(dialog).getByRole("group", { name: "Highlights" }), "Fade Amount", "40");
+    expect(reset()).toBeEnabled();
+    await userEvent.click(reset());
+    expect(slider(dialog, "Reduce Light Halos").value).toBe("0");
+    expect(slider(within(dialog).getByRole("group", { name: "Highlights" }), "Fade Amount").value).toBe("0");
+    expect(reset()).toBeDisabled();
+  });
+
   it("re-opens with its settings, and Reset goes back to the factory ones with the halos off", async () => {
     await start();
     await menu("Filter", "Sharpen", "Smart Sharpen…");
@@ -97,8 +113,9 @@ describe("Filter ▸ Sharpen ▸ Smart Sharpen", () => {
     await userEvent.dblClick(within(screen.getByRole("list", { name: "Layers" })).getByText("Smart Sharpen"));
     dialog = await screen.findByRole("dialog", { name: "Smart Sharpen" });
     expect(slider(dialog, "Reduce Light Halos").value).toBe("55");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reset to defaults" }));
     expect(slider(dialog, "Reduce Light Halos").value).toBe("0");
+    expect(within(dialog).getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
     await ok(dialog);
     await waitFor(() => expect(lastFilter()).toMatchObject({ lightHalos: 0, amount: 200 }));
   });

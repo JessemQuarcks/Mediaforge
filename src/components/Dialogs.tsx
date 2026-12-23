@@ -4,6 +4,7 @@ import { allConflicts, useKeymap, useShortcutOverrides } from "../lib/shortcuts"
 import { Button } from "./controls";
 import { Icon } from "./icons";
 import { tr } from "../i18n";
+import { ENTRY_DIRTY_ATTR } from "./useNumberEntry";
 
 /** A centred modal. Esc or the backdrop closes it; focus moves inside. */
 export const Modal = ({
@@ -35,7 +36,9 @@ export const Modal = ({
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && escRef.current) {
+      // A number field holding typing not yet committed takes Esc for itself: it drops the typing, and the dialog stays.
+      const field = e.target instanceof Element ? e.target.closest(`[${ENTRY_DIRTY_ATTR}]`) : null;
+      if (e.key === "Escape" && escRef.current && !field) {
         e.stopPropagation();
         closeRef.current();
       }

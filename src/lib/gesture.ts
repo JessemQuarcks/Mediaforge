@@ -8,15 +8,32 @@
  * Not new gestures: a held key repeating (holding an arrow nudges as one
  * step), modifier keys (Shift pressed mid-drag to constrain it), any key while
  * a pointer is down, and typing in a field (keystrokes merge by time instead).
+ *
+ * Nor an arrow key pressed after an arrow key: a run of nudges — tap, tap,
+ * look, tap back — is one gesture, and so one undo step, however long it
+ * takes and whichever way it goes. The run ends with the next press of
+ * anything else: another key, a click, an undo.
+ *
+ * Nor the second of two digits typed quickly: "4", "5" is one number (45%
+ * opacity — see opacityKeys.ts), so one gesture and one undo step.
  */
+import { DIGIT_PAIR_MS, plainDigit } from "./opacityKeys";
 
 let seq = 0;
 let held = 0;
 let installed = false;
+/** The gesture in progress is a run of arrow-key presses. */
+let arrowRun = false;
+/** The last key pressed, when it was a digit: when, and the digit it paired with (if it was the second of two). */
+let digit: { key: string; at: number; first: string | null } | null = null;
+
+const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 const down = () => {
   seq++;
   held++;
+  arrowRun = false;
+  digit = null;
 };
 const up = () => {
   held = Math.max(0, held - 1);
@@ -32,9 +49,22 @@ const isTyping = (target: EventTarget | null) => {
   return !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? "") || !!el.isContentEditable);
 };
 
+const ARROWS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+
 const key = (e: KeyboardEvent) => {
-  if (e.repeat || held > 0 || MODIFIERS.has(e.key) || isTyping(e.target)) return;
+  if (e.repeat || MODIFIERS.has(e.key) || isTyping(e.target)) return;
+  // A digit straight after a digit, quickly: the two are one number. (A third starts over.)
+  const d = plainDigit(e);
+  const t = now();
+  const first = d !== null && digit && digit.first === null && t - digit.at < DIGIT_PAIR_MS ? digit.key : null;
+  digit = d === null ? null : { key: d, at: t, first };
+  if (held > 0) return;
+  if (first !== null) return;
+  // (With Ctrl, ⌘ or Alt an arrow is some other shortcut, and ends a run like any other key.)
+  const arrow = ARROWS.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey;
+  if (arrow && arrowRun) return;
   seq++;
+  arrowRun = arrow;
 };
 
 /** Listen for presses on the window, once. Capture phase, so nothing can stop it. */
@@ -49,10 +79,22 @@ export const installGestureTracking = () => {
   window.addEventListener("keydown", key, true);
 };
 
-/** The current gesture, and whether a pointer is still down in it. */
-export const currentGesture = (): { gesture: number; held: boolean } => ({ gesture: seq, held: held > 0 });
+/**
+ * The current gesture; whether a pointer is still down in it; and whether it
+ * is a run — of arrow-key presses, or a pair of digits — whose edits merge
+ * however far apart.
+ */
+export const currentGesture = (): { gesture: number; held: boolean; run: boolean } => ({ gesture: seq, held: held > 0, run: arrowRun || (digit?.first ?? null) !== null });
+
+/**
+ * When the key just pressed is the second of two digits typed quickly: the
+ * first of them. Null otherwise — a digit on its own, or no digit at all.
+ */
+export const digitPair = (): string | null => digit?.first ?? null;
 
 /** Start a new gesture without a press: undo and redo, keyboard commands that must not merge. */
 export const breakGesture = () => {
   seq++;
+  arrowRun = false;
+  digit = null;
 };

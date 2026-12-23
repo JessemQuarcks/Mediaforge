@@ -15,6 +15,7 @@ import { addUserWords, exportUserWords, removeUserWord, setIgnoreUppercase, spli
 import { Button } from "./controls";
 import { Icon } from "./icons";
 import { tr } from "../i18n";
+import { checkTextFile } from "../lib/fileKind";
 
 export interface SpellingPanelProps {
   design: LabelDesign;
@@ -75,6 +76,18 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
   const [changeTo, setChangeTo] = useState("");
   const [adding, setAdding] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  /** Add the words of a dictionary file (one checked to be text) to the custom dictionary. */
+  const readDictionary = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      // A Hunspell .dic starts with its word count and may carry flags after a slash.
+      const words = splitWords(String(reader.result ?? "").replace(/^\d+\s*$/m, "").replace(/\/\S*/g, ""));
+      const result = addUserWords(words);
+      if (!result.ok) notify("error", result.message);
+      else notify("info", tr("spellingPanel.addedCountWordToTheCustom", { count: result.added.length }));
+    };
+    reader.readAsText(file);
+  };
 
   // The change-to field starts on the best suggestion for each new word.
   const currentKey = current ? `${issueId(current)}:${current.word}` : "";
@@ -291,15 +304,11 @@ const SpellingPanel = ({ design, spelling, underlines, onSaveFile, notify }: Spe
             e.target.value = "";
             if (!file) return;
             if (file.size > 1_000_000) return notify("error", tr("spellingPanel.thatFileIsTooBigTo"));
-            const reader = new FileReader();
-            reader.onload = () => {
-              // A Hunspell .dic starts with its word count and may carry flags after a slash.
-              const words = splitWords(String(reader.result ?? "").replace(/^\d+\s*$/m, "").replace(/\/\S*/g, ""));
-              const result = addUserWords(words);
-              if (!result.ok) notify("error", result.message);
-              else notify("info", tr("spellingPanel.addedCountWordToTheCustom", { count: result.added.length }));
-            };
-            reader.readAsText(file);
+            // Not text (a picture, a PDF…): it would fill the dictionary with nonsense words.
+            void checkTextFile(file).then(
+              () => readDictionary(file),
+              (error: unknown) => notify("error", error instanceof Error ? error.message : tr("spellingPanel.thatFileIsTooBigTo"))
+            );
           }}
         />
         <label className="mt-1.5 flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text)]">

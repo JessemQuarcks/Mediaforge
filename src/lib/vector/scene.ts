@@ -13,7 +13,7 @@
  * reads the pixels beneath flatten what lies under them, and nothing else.
  * The scene's report says which layers went which way, and why.
  */
-import type { AdjustmentElement, BarcodeElement, CustomFont, ImageElement, LabelDesign, LabelElement, ShapeElement, SmartObjectElement, TextElement, VectorPath } from "../../types";
+import type { AdjustmentElement, BarcodeElement, CustomFont, ImageElement, LabelDesign, LabelElement, ShapeElement, SmartObjectElement, TextElement, Typography, VectorPath } from "../../types";
 import { NO_BORDER } from "../defaults";
 import { isAdjustmentLayer } from "../adjustments";
 import { barcodeValue, barcodeView, BARCODE_FONT } from "../barcode";
@@ -28,6 +28,8 @@ import { mergeComponents } from "../paths/boolean";
 import { isSimpleRegion } from "../paths/region";
 import { cropDesign } from "../crop/canvasCrop";
 import { findInk, overprints, spotsOf, tintOf } from "../spots/inks";
+import type { ToneInk } from "../duotone/model";
+import { activeDuotone, withoutDuotoneLook } from "../duotone/model";
 import type { Box, DielineStroke } from "../dieline/model";
 import { bleedBox, clipBox, dielineStrokes, trimBox } from "../dieline/model";
 import { dashFor, isOpenShape, isPathShape, shapePath } from "../shapes";
@@ -36,6 +38,8 @@ import { MM_PER_PT, isPathText, pathTextContent, pathTextLayout } from "../textL
 import { frameFlips, geometryMatrix, hasDistort, hasWarp, outlineOf } from "../transform";
 import type { TextLine } from "./textLines";
 import { layoutLines } from "./textLines";
+import { effective } from "../typography";
+import { spaceWidth } from "../type/measure";
 import { tr } from "../../i18n";
 
 /* -------------------------------------------------------------------------
@@ -126,6 +130,8 @@ export interface SceneFont {
   /** mm. */
   letterSpacing: number;
   smallCaps: boolean;
+  /** mm a word space takes beyond (or, negative, short of) the font's own: Paragraph ▸ Word spacing. Unset: none. */
+  wordSpacing?: number;
 }
 
 export interface SceneLine {
@@ -193,6 +199,13 @@ export interface SceneGroup {
   mask?: SceneImage;
   /** Shown without colour (Image ▸ Mode ▸ Grayscale). */
   gray?: boolean;
+  /**
+   * Printed as a duotone in these inks (Image ▸ Mode ▸ Duotone): everything
+   * inside that is not in a spot ink of its own is its grey, through each
+   * ink's curve. What is inside is in its own colours — the look is the
+   * group's to give, once.
+   */
+  duotone?: ToneInk[];
   children: SceneNode[];
 }
 
@@ -486,7 +499,21 @@ const fontOf = (el: TextElement | Extract<LabelElement, { type: "number" }>): Sc
     strike: !!t.strikethrough,
     letterSpacing: t.letterSpacing * MM_PER_PT,
     smallCaps: !!t.smallCaps,
+    ...(effective(t, "wordSpacing") !== 100 ? { wordSpacing: r4((effective(t, "wordSpacing") / 100 - 1) * spaceWidth(t) * MM_PER_PT) } : {}),
   };
+};
+
+/**
+ * The characters a type layer is set in, for asking whether a font can set
+ * them: its text, less the tabs that become space between its columns, and
+ * with what is drawn that isn't typed — the hyphen of a hyphenated line, the
+ * tab stops' leaders.
+ */
+const glyphsNeeded = (text: string, t: Typography): string => {
+  let out = t.tabs?.length ? text.replace(/\t/g, "") : text;
+  if (t.hyphenate) out += "-";
+  for (const stop of t.tabs ?? []) if (stop.leader) out += stop.leader;
+  return out;
 };
 
 const ANCHORS = { left: "start", center: "middle", right: "end", justify: "start" } as const;
@@ -505,6 +532,8 @@ const textNodes = (el: TextElement | Extract<LabelElement, { type: "number" }>, 
   const measured = (ctx.opts.lines ?? layoutLines)(el, text);
   const anchor = ANCHORS[el.typography.align];
   const justify = el.typography.align === "justify";
+  // "Justify all lines": the last line of each paragraph is spread as well.
+  const justifyAll = justify && el.typography.alignLast === "justify";
   const lines: SceneLine[] = measured
     .filter((line) => line.text.trim() !== "")
     .map((line) => ({
@@ -512,7 +541,7 @@ const textNodes = (el: TextElement | Extract<LabelElement, { type: "number" }>, 
       x: r4(anchor === "start" ? line.x : anchor === "middle" ? line.x + line.width / 2 : line.x + line.width),
       y: r4(line.baseline),
       ...(line.width > 0 ? { width: r4(line.width) } : {}),
-      ...(justify && !line.last && line.width > 0 ? { justify: true } : {}),
+      ...(justify && (!line.last || justifyAll) && line.width > 0 ? { justify: true } : {}),
     }));
   return lines.length ? [{ type: "text", font, color, ...(ink ? { ink } : {}), anchor, lines }] : [];
 };
@@ -645,7 +674,7 @@ const rasterReason = (el: LabelElement, ctx: Context): RasterReason | null => {
   }
   if (el.type === "text" || el.type === "number") {
     if (isPathText(el)) return ctx.caps.textOnPath ? null : "textOnPath";
-    if (ctx.caps.text && !ctx.caps.text(fontOf(el), pathTextContent(textOf(el, ctx.opts.number), el.typography), el.typography.align === "justify")) return "font";
+    if (ctx.caps.text && !ctx.caps.text(fontOf(el), glyphsNeeded(pathTextContent(textOf(el, ctx.opts.number), el.typography), el.typography), el.typography.align === "justify")) return "font";
   }
   return null;
 };
@@ -794,7 +823,10 @@ const stack = async (design: LabelDesign, ctx: Context): Promise<SceneNode[]> =>
  * The design as a vector scene. The label's paper, its layers in their
  * groups, and its border, in millimetres from its top-left corner.
  */
-export const buildScene = async (design: LabelDesign, opts: SceneOptions): Promise<Scene> => {
+export const buildScene = async (given: LabelDesign, opts: SceneOptions): Promise<Scene> => {
+  // A duotone's layers are built (and, where they must be, drawn as pictures) in their own colours: the root gives them the inks.
+  const duotone = activeDuotone(given);
+  const design = duotone ? withoutDuotoneLook(given) : given;
   const report: SceneReport = { vector: 0, raster: [], dropped: [] };
   const fonts = new Set<CustomFont>();
   const region = opts.region;
@@ -839,6 +871,7 @@ export const buildScene = async (design: LabelDesign, opts: SceneOptions): Promi
           ? { clip: { path: rectPath(0, 0, design.width, design.height, radius) } }
           : {}),
       ...(design.colorMode?.model === "grayscale" ? { gray: true } : {}),
+      ...(duotone ? { duotone } : {}),
       children,
     },
     fonts: [...fonts],

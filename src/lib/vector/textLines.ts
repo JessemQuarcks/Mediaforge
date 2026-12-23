@@ -9,7 +9,8 @@
  */
 import type { LabelElement, TextElement, Typography } from "../../types";
 import { PX_PER_MM } from "../units";
-import { MM_PER_PT, isPointText, textBlocks, typographyToCss } from "../textLayout";
+import { MM_PER_PT, appendTextBlocks, isPointText, textBlocks, typographyToCss } from "../textLayout";
+import { SHY } from "../type/hyphenate";
 
 export interface TextLine {
   text: string;
@@ -18,9 +19,17 @@ export interface TextLine {
   width: number;
   /** Its baseline, mm from the top of the box. */
   baseline: number;
-  /** The last line of its paragraph (never justified). */
+  /** The last line of its paragraph (never justified), or a run of a tabbed line. */
   last: boolean;
 }
+
+/** A line's text as written out: a soft hyphen it broke at becomes a hyphen; the others, where it didn't break, go. */
+export const lineText = (text: string): string => {
+  const trimmed = text.replace(/\s+$/, "");
+  const broke = trimmed.endsWith(SHY);
+  const plain = trimmed.split(SHY).join("");
+  return broke ? `${plain}-` : plain;
+};
 
 type TypeLayer = TextElement | Extract<LabelElement, { type: "number" }>;
 
@@ -80,58 +89,81 @@ export const measureLines = (el: TypeLayer, text: string): TextLine[] | null => 
   });
   // The letters as typed: capitalisation is applied to the words written out, not by the measuring.
   node.style.textTransform = t.textTransform;
-  const spans: HTMLSpanElement[] = [];
-  for (const block of textBlocks(text, t)) {
-    const span = document.createElement("span");
-    span.textContent = block.text;
-    if (block.style) Object.assign(span.style, block.style);
-    node.appendChild(span);
-    spans.push(span);
-  }
+  const spans = appendTextBlocks(node, textBlocks(text, t));
   document.body.appendChild(node);
   try {
     const box = node.getBoundingClientRect();
     if (!(box.width > 0)) return null;
     const share = ascentShare(t);
-    const lines: (TextLine & { top: number; right: number; bottom: number })[] = [];
+    type Run = TextLine & { top: number; right: number; bottom: number; owner: Element | null };
+    const runs: Run[] = [];
     const range = document.createRange();
     for (const span of spans) {
-      const textNode = span.firstChild;
-      if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue;
-      const content = textNode.textContent ?? "";
-      let line: (typeof lines)[number] | null = null;
-      for (let i = 0; i < content.length; i += 1) {
-        const ch = content[i];
-        if (ch === "\n") {
-          if (line) line.last = true;
-          line = null;
-          continue;
+      // A line of the paragraph, and the run of it being read: a tabbed line's columns and leaders are runs of their own.
+      let line: { top: number; bottom: number } | null = null;
+      let run: Run | null = null;
+      const lineRuns: Run[] = [];
+      const endLine = () => {
+        for (const r of lineRuns) r.last = false;
+        lineRuns.length = 0;
+      };
+      const walker = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+      for (let textNode = walker.nextNode() as Text | null; textNode; textNode = walker.nextNode() as Text | null) {
+        const content = textNode.data;
+        const owner = textNode.parentElement;
+        for (let i = 0; i < content.length; i += 1) {
+          const ch = content[i];
+          if (ch === "\n") {
+            lineRuns.length = 0;
+            line = null;
+            run = null;
+            continue;
+          }
+          range.setStart(textNode, i);
+          range.setEnd(textNode, i + 1);
+          // The last box: right after a soft hyphen a line broke at, the next letter's range also reports the
+          // hyphen the browser drew there, on the line before; its own box is the last.
+          const boxes = range.getClientRects();
+          const rect = boxes[boxes.length - 1];
+          if (!rect || rect.height === 0) {
+            // A soft hyphen where the line didn't break takes no room, but it is still part of the word.
+            if (run && ch === SHY) run.text += ch;
+            continue;
+          }
+          const newLine = !line || rect.top > line.top + (line.bottom - line.top) * 0.5;
+          if (newLine) {
+            // Every line but a paragraph's last can be justified.
+            endLine();
+            line = { top: rect.top, bottom: rect.bottom };
+            run = null;
+            // The hyphen of a break can be drawn at the start of the next line's box: it belongs to the line before.
+            if (ch === SHY && runs.length) {
+              runs[runs.length - 1].text += SHY;
+              continue;
+            }
+          }
+          if (!run || run.owner !== owner) {
+            run = { text: "", x: rect.left, right: rect.left, width: 0, top: rect.top, bottom: rect.bottom, baseline: rect.top + rect.height * share, last: true, owner };
+            runs.push(run);
+            lineRuns.push(run);
+          }
+          run.text += ch;
+          // Spaces at the end of a line take no room in its alignment; those inside it are spanned by what follows.
+          if (ch.trim() !== "") run.right = Math.max(run.right, rect.right);
+          run.x = Math.min(run.x, rect.left);
         }
-        range.setStart(textNode, i);
-        range.setEnd(textNode, i + 1);
-        const rect = range.getClientRects()[0];
-        if (!rect || rect.height === 0) continue;
-        if (!line || rect.top > line.top + (line.bottom - line.top) * 0.5) {
-          line = { text: "", x: rect.left, right: rect.left, width: 0, top: rect.top, bottom: rect.bottom, baseline: rect.top + rect.height * share, last: false };
-          lines.push(line);
-        }
-        line.text += ch;
-        // Spaces at the end of a line take no room in its alignment; those inside it are spanned by what follows.
-        if (ch.trim() !== "") line.right = Math.max(line.right, rect.right);
-        line.x = Math.min(line.x, rect.left);
       }
-      if (line) line.last = true;
+      // What is left is the paragraph's last line: it keeps `last`.
     }
-    return lines.map((l) => {
-      const trimmed = l.text.replace(/\s+$/, "");
-      return {
-        text: trimmed,
+    return runs
+      .map((l) => ({
+        text: lineText(l.text),
         x: (l.x - box.left) / PX_PER_MM,
         width: Math.max(0, l.right - l.x) / PX_PER_MM,
         baseline: (l.baseline - box.top) / PX_PER_MM,
         last: l.last,
-      };
-    });
+      }))
+      .filter((l) => l.text !== "");
   } finally {
     node.remove();
   }

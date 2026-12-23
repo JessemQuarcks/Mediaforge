@@ -123,8 +123,10 @@ describe("Vanishing Point workspace", () => {
     expect(child.length).toBeGreaterThan(10);
     // It is selected: Angle swings it.
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "Angle" }), { target: { value: "120" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "Angle" }));
     expect((last().planes[1] as VpChildPlane).angle).toBe(120);
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "Grid Size" }), { target: { value: "20" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "Grid Size" }));
     expect(last().gridSize).toBe(20);
     // One plane to an edge.
     fireEvent.keyDown(window, { key: "Backspace" });
@@ -135,8 +137,11 @@ describe("Vanishing Point workspace", () => {
     const { drag, last, tool, options, dialog } = await setup(withPlane());
     await userEvent.click(tool("Brush Tool"));
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "Diameter" }), { target: { value: "24" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "Diameter" }));
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "Hardness" }), { target: { value: "80" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "Hardness" }));
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "Opacity" }), { target: { value: "70" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "Opacity" }));
     await userEvent.selectOptions(within(options()).getByRole("combobox", { name: "Heal" }), "luminance");
     drag([60, 60], [120, 60]);
     expect(last().ops).toHaveLength(1);
@@ -177,6 +182,7 @@ describe("Vanishing Point workspace", () => {
     const { drag, last, tool, options, dialog } = await setup(withPlane());
     await userEvent.click(tool("Marquee Tool"));
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "Feather" }), { target: { value: "4" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "Feather" }));
     drag([40, 30], [80, 60]);
     expect(within(dialog).getByLabelText("Selection")).toBeInTheDocument();
     expect(last().ops).toHaveLength(0);
@@ -194,7 +200,9 @@ describe("Vanishing Point workspace", () => {
     await userEvent.click(within(options()).getByRole("checkbox", { name: "Flip" }));
     await userEvent.click(within(options()).getByRole("checkbox", { name: "Flop" }));
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "Rotate" }), { target: { value: "30" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "Rotate" }));
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "W" }), { target: { value: "150" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "W" }));
     expect(last().ops[0]).toMatchObject({ flip: true, flop: true, rotation: 30, scaleX: 1.5, scaleY: 1 });
     fireEvent.keyDown(window, { key: "Backspace" });
     expect(last().ops).toHaveLength(0);
@@ -270,9 +278,10 @@ describe("Vanishing Point workspace", () => {
     drag([40, 60], [120, 60]);
     expect(last().measures).toHaveLength(1);
     expect(last().measures[0]).toMatchObject({ group: "p" });
-    expect(within(options()).getByRole("spinbutton", { name: "Length" })).toHaveValue(80);
+    expect(within(options()).getByRole("spinbutton", { name: "Length" })).toHaveValue("80");
     expect(within(options()).getByText("Angle 0.0°")).toBeInTheDocument();
     fireEvent.change(within(options()).getByRole("spinbutton", { name: "Length" }), { target: { value: "2" } });
+    fireEvent.blur(within(options()).getByRole("spinbutton", { name: "Length" }));
     expect(last().measureScale).toBeCloseTo(0.025, 6);
     expect(within(dialog).getByText("2.0 · 0.0°")).toBeInTheDocument();
     // Drag one end: the measurement follows.

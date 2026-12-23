@@ -52,7 +52,8 @@ const field = (d: HTMLElement, label: string) =>
   within(d).getByLabelText(new RegExp(`^${label}\\s*(mm|cm|in|pt|px|%|ppi|px/cm)?$`)) as HTMLInputElement;
 const type = async (input: HTMLInputElement, value: string) => {
   await userEvent.clear(input);
-  await userEvent.type(input, value);
+  // Enter commits a number field (and, in a dialog, doesn't press OK).
+  await userEvent.type(input, `${value}{Enter}`);
 };
 const ok = (d: HTMLElement) => within(d).getByRole("button", { name: /^OK$|Resampling/ });
 

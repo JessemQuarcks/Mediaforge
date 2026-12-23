@@ -78,7 +78,7 @@ describe("the Slice tool", () => {
     await waitFor(() => expect(boxes(savedSlices())).toEqual([[10, 10, 30, 20]]));
     // The new slice is picked: its place and size are in the options bar.
     expect(within(optionsBar()).getByText("Slice 01")).toBeInTheDocument();
-    expect(within(optionsBar()).getByLabelText(/^W/)).toHaveValue(30);
+    expect(within(optionsBar()).getByLabelText(/^W/)).toHaveValue("30");
     expect(sliceButton("01")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -153,7 +153,9 @@ describe("the Slice tool's options", () => {
     const divide = within(optionsBar()).getByRole("group", { name: "Divide" });
     expect(divide).toHaveTextContent("Divide slice:");
     fireEvent.change(within(divide).getByLabelText(/^Across/), { target: { value: "1" } });
+    fireEvent.blur(within(divide).getByLabelText(/^Across/));
     fireEvent.change(within(divide).getByLabelText(/^Down/), { target: { value: "2" } });
+    fireEvent.blur(within(divide).getByLabelText(/^Down/));
     await userEvent.click(within(divide).getByRole("button", { name: "Divide" }));
     await waitFor(() => expect(boxes(savedSlices())).toEqual([[0, 0, 50, 50], [50, 0, 50, 50], [100, 0, 50, 25], [100, 25, 50, 25]]));
   });

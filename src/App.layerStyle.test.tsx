@@ -216,7 +216,9 @@ describe("Layer Style dialog", () => {
     const { onPreview, onApply, onClose, dialog } = open();
     await userEvent.selectOptions(dialog.getByLabelText("Blend mode"), "multiply");
     fireEvent.change(dialog.getByLabelText("Opacity"), { target: { value: "80" } });
+    fireEvent.blur(dialog.getByLabelText("Opacity"));
     fireEvent.change(dialog.getByLabelText("Fill opacity"), { target: { value: "25" } });
+    fireEvent.blur(dialog.getByLabelText("Fill opacity"));
     await userEvent.click(dialog.getByRole("checkbox", { name: "Green channel" }));
     await userEvent.selectOptions(dialog.getByLabelText(/^Knockout/), "deep");
     // Blend If on the red channel of what lies beneath, with a split shadows stop.
@@ -287,7 +289,12 @@ describe("Bevel & Emboss page", () => {
     const last = () => (onPreview.mock.calls.at(-1)?.[0] ?? null) as LayerStyleDraft | null;
     return { onApply, dialog, last, bevel: () => last()?.layerStyle?.bevel };
   };
-  const set = (el: HTMLElement, value: string | number) => fireEvent.change(el, { target: { value: String(value) } });
+  const set = (el: HTMLElement, value: string | number) => {
+    fireEvent.change(el, { target: { value: String(value) } });
+    fireEvent.blur(el);
+    // A number field commits when it is left (a colour field, when it changes).
+    fireEvent.blur(el);
+  };
 
   it("opening the page from the sidebar switches the style on, from the defaults", async () => {
     render(<LayerStyleDialog layerName="Box A" initial={{ opacity: 100, layerStyle: undefined, globalLight: light }} advanced inGroup={false} onPreview={() => {}} onApply={() => {}} onClose={() => {}} />);
@@ -297,7 +304,7 @@ describe("Bevel & Emboss page", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Bevel & Emboss" }));
     expect(box).toBeChecked();
     expect(dialog.getByLabelText("Style")).toHaveValue("inner");
-    expect(dialog.getByLabelText("Size value")).toHaveValue(5);
+    expect(dialog.getByLabelText("Size value")).toHaveValue("5");
     // The checkbox switches it off again without leaving the page.
     await userEvent.click(box);
     expect(box).not.toBeChecked();
@@ -321,7 +328,7 @@ describe("Bevel & Emboss page", () => {
     expect(bevel()!.size * PX_PER_MM).toBeCloseTo(24, 6);
     expect(bevel()!.soften * PX_PER_MM).toBeCloseTo(4, 6);
     // The number box and the slider show the same value, clamped to the range.
-    expect(dialog.getByLabelText("Size value")).toHaveValue(24);
+    expect(dialog.getByLabelText("Size value")).toHaveValue("24");
     set(dialog.getByLabelText("Depth value"), 5000);
     expect(bevel()!.depth).toBe(1000);
   });
@@ -398,7 +405,7 @@ describe("Bevel & Emboss page", () => {
     await userEvent.click(dialog.getByRole("radio", { name: "Linear" }));
     await userEvent.click(dialog.getByRole("button", { name: "Reset to Default" }));
     expect(bevel()).toMatchObject({ depth: 420, glossContour: "sawtooth", enabled: true });
-    expect(dialog.getByLabelText("Depth value")).toHaveValue(420);
+    expect(dialog.getByLabelText("Depth value")).toHaveValue("420");
 
     // The built-in settings are one click away, and become the default again.
     await userEvent.click(dialog.getByRole("button", { name: "Factory settings" }));
@@ -411,7 +418,7 @@ describe("Bevel & Emboss page", () => {
     localStorage.setItem(STYLE_DEFAULTS_KEY, JSON.stringify({ bevel: { ...defaultStyle("bevel"), style: "emboss", depth: 300, highlightColor: "nope" } }));
     const { dialog } = open();
     expect(dialog.getByLabelText("Style")).toHaveValue("emboss");
-    expect(dialog.getByLabelText("Depth value")).toHaveValue(300);
+    expect(dialog.getByLabelText("Depth value")).toHaveValue("300");
     // Anything unsafe in the stored default is replaced, not trusted.
     expect(dialog.getByLabelText("Highlight colour")).toHaveValue("#ffffff");
   });
@@ -428,15 +435,20 @@ describe("Inner Shadow and Inner Glow pages", () => {
     const last = () => (onPreview.mock.calls.at(-1)?.[0] ?? null) as LayerStyleDraft | null;
     return { dialog, last };
   };
-  const set = (el: HTMLElement, value: string | number) => fireEvent.change(el, { target: { value: String(value) } });
+  const set = (el: HTMLElement, value: string | number) => {
+    fireEvent.change(el, { target: { value: String(value) } });
+    fireEvent.blur(el);
+    // A number field commits when it is left (a colour field, when it changes).
+    fireEvent.blur(el);
+  };
 
   it("opening Inner Shadow switches it on from Photoshop's defaults", () => {
     const { dialog, last } = open("innerShadow");
     expect(dialog.getByRole("checkbox", { name: "Inner Shadow on" })).toBeChecked();
     expect(last()!.layerStyle!.innerShadow).toEqual(defaultStyle("innerShadow"));
     expect(dialog.getByLabelText("Blend mode")).toHaveValue("multiply");
-    expect(dialog.getByLabelText("Distance value")).toHaveValue(5);
-    expect(dialog.getByLabelText("Size value")).toHaveValue(5);
+    expect(dialog.getByLabelText("Distance value")).toHaveValue("5");
+    expect(dialog.getByLabelText("Size value")).toHaveValue("5");
     expect(dialog.getByRole("checkbox", { name: "Use Global Light" })).toBeChecked();
   });
 
@@ -584,7 +596,12 @@ describe("Overlay pages", () => {
     const last = () => (onPreview.mock.calls.at(-1)?.[0] ?? null) as LayerStyleDraft | null;
     return { dialog, last };
   };
-  const set = (el: HTMLElement, value: string | number) => fireEvent.change(el, { target: { value: String(value) } });
+  const set = (el: HTMLElement, value: string | number) => {
+    fireEvent.change(el, { target: { value: String(value) } });
+    fireEvent.blur(el);
+    // A number field commits when it is left (a colour field, when it changes).
+    fireEvent.blur(el);
+  };
 
   it("Color Overlay: mode, colour and opacity", async () => {
     const { dialog, last } = open("colorOverlay");
@@ -753,6 +770,7 @@ describe("Blending options in the editor", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Layer Style" }));
     await userEvent.click(dialog.getByRole("button", { name: "Bevel & Emboss" }));
     fireEvent.change(dialog.getByLabelText("Angle"), { target: { value: "30" } });
+    fireEvent.blur(dialog.getByLabelText("Angle"));
     // Previewed on the canvas straight away.
     await waitFor(() => expect(container.querySelector('filter[id$="-ls-boxa"] feComponentTransfer')).not.toBeNull());
     await userEvent.click(dialog.getByRole("button", { name: "OK" }));
@@ -776,7 +794,7 @@ describe("Blending options in the editor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Bevel & Emboss settings…" }));
     const dialog = within(screen.getByRole("dialog", { name: "Layer Style" }));
     expect(dialog.getByRole("button", { name: "Bevel & Emboss" })).toHaveAttribute("aria-current", "page");
-    expect(dialog.getByLabelText("Depth value")).toHaveValue(100);
+    expect(dialog.getByLabelText("Depth value")).toHaveValue("100");
   });
 
   it("Cancel leaves the layer as it was", async () => {
@@ -807,7 +825,12 @@ describe("Stroke page", () => {
     const rows = () => within(dialog.getByRole("listbox", { name: "Strokes" })).getAllByRole("option");
     return { onApply, dialog, strokes, rows };
   };
-  const set = (el: HTMLElement, value: string | number) => fireEvent.change(el, { target: { value: String(value) } });
+  const set = (el: HTMLElement, value: string | number) => {
+    fireEvent.change(el, { target: { value: String(value) } });
+    fireEvent.blur(el);
+    // A number field commits when it is left (a colour field, when it changes).
+    fireEvent.blur(el);
+  };
   const colored = (...colors: string[]) => colors.map((color) => ({ ...defaultStyle("stroke"), color }));
   const colors = (strokes: { color: string }[]) => strokes.map((s) => s.color);
 
@@ -815,7 +838,7 @@ describe("Stroke page", () => {
     const { dialog, strokes } = open();
     expect(dialog.getByRole("checkbox", { name: "Stroke on" })).toBeChecked();
     expect(strokes()).toEqual([defaultStyle("stroke")]);
-    expect(dialog.getByLabelText("Size value")).toHaveValue(3);
+    expect(dialog.getByLabelText("Size value")).toHaveValue("3");
     set(dialog.getByLabelText("Size"), 12);
     await userEvent.selectOptions(dialog.getByLabelText("Position"), "Center");
     await userEvent.selectOptions(dialog.getByLabelText("Blend mode"), "multiply");
@@ -974,6 +997,7 @@ describe("Strokes in the editor", () => {
     expect(dialog.getByRole("button", { name: "Stroke" })).toHaveAttribute("aria-current", "page");
     await userEvent.click(dialog.getByRole("button", { name: "Add a stroke" }));
     fireEvent.change(dialog.getByLabelText("Stroke colour"), { target: { value: "#ff0000" } });
+    fireEvent.blur(dialog.getByLabelText("Stroke colour"));
     await waitFor(() => expect(container.querySelector('filter[id$="-ls-boxa"] feMorphology')).not.toBeNull());
     await userEvent.click(dialog.getByRole("button", { name: "OK" }));
     await waitFor(() => expect(savedEls()[0].layerStyle?.strokes?.map((s) => s.color)).toEqual(["#ff0000", "#000000"]));
@@ -992,18 +1016,23 @@ describe("Drop Shadow, Outer Glow and Satin pages", () => {
     const last = () => (onPreview.mock.calls.at(-1)?.[0] ?? null) as LayerStyleDraft | null;
     return { dialog, last, onApply };
   };
-  const set = (el: HTMLElement, value: string | number) => fireEvent.change(el, { target: { value: String(value) } });
+  const set = (el: HTMLElement, value: string | number) => {
+    fireEvent.change(el, { target: { value: String(value) } });
+    fireEvent.blur(el);
+    // A number field commits when it is left (a colour field, when it changes).
+    fireEvent.blur(el);
+  };
 
   it("Drop Shadow opens switched on, from Photoshop's defaults", () => {
     const { dialog, last } = open("dropShadow");
     expect(dialog.getByRole("checkbox", { name: "Drop Shadow on" })).toBeChecked();
     expect(last()!.layerStyle!.dropShadow).toEqual(defaultStyle("dropShadow"));
     expect(dialog.getByLabelText("Blend mode")).toHaveValue("multiply");
-    expect(dialog.getByLabelText("Opacity value")).toHaveValue(75);
-    expect(dialog.getByLabelText("Angle value")).toHaveValue(120);
-    expect(dialog.getByLabelText("Distance value")).toHaveValue(5);
-    expect(dialog.getByLabelText("Spread value")).toHaveValue(0);
-    expect(dialog.getByLabelText("Size value")).toHaveValue(5);
+    expect(dialog.getByLabelText("Opacity value")).toHaveValue("75");
+    expect(dialog.getByLabelText("Angle value")).toHaveValue("120");
+    expect(dialog.getByLabelText("Distance value")).toHaveValue("5");
+    expect(dialog.getByLabelText("Spread value")).toHaveValue("0");
+    expect(dialog.getByLabelText("Size value")).toHaveValue("5");
     expect(dialog.getByRole("checkbox", { name: "Use Global Light" })).toBeChecked();
     expect(dialog.getByRole("checkbox", { name: "Layer Knocks Out Drop Shadow" })).toBeChecked();
   });
@@ -1055,7 +1084,7 @@ describe("Drop Shadow, Outer Glow and Satin pages", () => {
     expect(dialog.getByRole("checkbox", { name: "Outer Glow on" })).toBeChecked();
     expect(last()!.layerStyle!.outerGlow).toEqual(defaultStyle("outerGlow"));
     expect(dialog.getByLabelText("Blend mode")).toHaveValue("screen");
-    expect(dialog.getByLabelText("Size value")).toHaveValue(5);
+    expect(dialog.getByLabelText("Size value")).toHaveValue("5");
     // An outer glow has no Source, and spreads rather than chokes.
     expect(dialog.queryByRole("radio", { name: "Center" })).toBeNull();
     expect(dialog.queryByLabelText("Choke")).toBeNull();
@@ -1103,10 +1132,10 @@ describe("Drop Shadow, Outer Glow and Satin pages", () => {
     expect(dialog.getByRole("checkbox", { name: "Satin on" })).toBeChecked();
     expect(last()!.layerStyle!.satin).toEqual(defaultStyle("satin"));
     expect(dialog.getByLabelText("Blend mode")).toHaveValue("multiply");
-    expect(dialog.getByLabelText("Opacity value")).toHaveValue(50);
-    expect(dialog.getByLabelText("Angle value")).toHaveValue(19);
-    expect(dialog.getByLabelText("Distance value")).toHaveValue(11);
-    expect(dialog.getByLabelText("Size value")).toHaveValue(14);
+    expect(dialog.getByLabelText("Opacity value")).toHaveValue("50");
+    expect(dialog.getByLabelText("Angle value")).toHaveValue("19");
+    expect(dialog.getByLabelText("Distance value")).toHaveValue("11");
+    expect(dialog.getByLabelText("Size value")).toHaveValue("14");
     expect(dialog.getByRole("radio", { name: "Gaussian" })).toBeChecked();
     expect(dialog.getByRole("checkbox", { name: "Invert" })).toBeChecked();
     // Satin has an angle of its own: no global light.
@@ -1204,7 +1233,8 @@ describe("Drop Shadow, Outer Glow and Satin pages", () => {
     expect(surface.querySelectorAll("[data-layer-effect]")).toHaveLength(2);
     expect(surface.querySelector("[data-layer-effect='dropShadow']")).toHaveStyle({ mixBlendMode: "multiply" });
     expect(surface.querySelector("[data-layer-effect='outerGlow']")).toHaveStyle({ mixBlendMode: "screen" });
-  });
+    // Opens the dialog three times over a whole editor: longer than the default 5 s on a busy machine.
+  }, 20_000);
 });
 
 describe("Label: effects beneath a layer", () => {

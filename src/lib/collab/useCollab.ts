@@ -31,6 +31,7 @@ import { newId } from "../units";
 import { getPointerMm, subscribe as subscribePointer } from "../pointerStore";
 import { artboardsOf } from "../artboards";
 import { tr } from "../../i18n";
+import { useUnsavedWork } from "../../components/useUnsavedWork";
 
 /** What the hook needs of the editor. */
 export interface CollabEditor {
@@ -297,6 +298,9 @@ export const useCollab = ({ editor, state, activeDesign, selectedIds, tool, noti
   useEffect(() => {
     if (!account.token) sessionRef.current?.leave();
   }, [account.token]);
+
+  // Edits made while the connection is down live only here until it comes back: leaving now loses them.
+  useUnsavedWork(() => (sessionRef.current?.unsent() ? { what: tr("unsavedWork.sharedEditsNotSent"), document: null } : null));
 
   // Leaving the page: what was waiting to be sent goes first.
   useEffect(() => {

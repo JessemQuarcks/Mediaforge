@@ -116,16 +116,17 @@ describe("in German", () => {
     expect(gap).toHaveAttribute("inputmode", "decimal");
 
     fireEvent.change(gap, { target: { value: "2,25" } });
+    fireEvent.blur(gap);
     await waitFor(() => expect(saved()?.print.gap).toBe(2.25));
     fireEvent.change(gap, { target: { value: "3.5" } });
+    fireEvent.blur(gap);
     await waitFor(() => expect(saved()?.print.gap).toBe(3.5));
-    // What is no number is refused, in German, and the value is left alone.
+    // What is no number isn't even taken, and the value is left alone.
     fireEvent.focus(gap);
     fireEvent.change(gap, { target: { value: "abc" } });
-    expect(await screen.findByRole("alert")).toHaveTextContent(german["controls.enterANumber"]);
-    expect(saved()?.print.gap).toBe(3.5);
-    fireEvent.blur(gap);
     expect(gap).toHaveValue("3,5");
+    fireEvent.blur(gap);
+    expect(saved()?.print.gap).toBe(3.5);
     // The arrow keys still step it, as they do the browser's own number field.
     fireEvent.keyDown(gap, { key: "ArrowUp" });
     await waitFor(() => expect(saved()?.print.gap).toBe(4));
@@ -134,16 +135,16 @@ describe("in German", () => {
     await waitFor(() => expect(gap).toHaveValue("3,5"));
   });
 
-  it("in English the same field is the browser's own number field, as it always was", async () => {
+  it("in English the same field shows a decimal point", async () => {
     start();
     const gap = screen.getByRole("spinbutton", { name: /^Gap between labels/ });
-    expect(gap).toHaveAttribute("type", "number");
-    expect(gap).toHaveValue(4.5);
+    expect(gap).toHaveAttribute("inputmode", "decimal");
+    expect(gap).toHaveValue("4.5");
     // Switching language rewrites what the field shows, not what it holds.
     await act(() => setLocale("de", { remember: false }));
     expect(screen.getByRole("spinbutton", { name: /^Abstand zwischen Etiketten/ })).toHaveValue("4,5");
     await act(() => setLocale("en", { remember: false }));
-    expect(screen.getByRole("spinbutton", { name: /^Gap between labels/ })).toHaveValue(4.5);
+    expect(screen.getByRole("spinbutton", { name: /^Gap between labels/ })).toHaveValue("4.5");
     expect(saved()?.print.gap).toBe(4.5);
   });
 

@@ -80,6 +80,8 @@ const field = (label: string) => within(screen.getByRole("region", { name: "Prop
 const type = async (field: HTMLElement, value: string) => {
   await userEvent.clear(field);
   if (value) await userEvent.type(field, value);
+  // Left, as a number field commits then.
+  fireEvent.blur(field);
 };
 
 describe("Barcode tool", () => {
@@ -158,7 +160,7 @@ describe("Barcode properties", () => {
     const svg = () => surface().querySelector("svg[data-barcode]") as SVGElement;
     // 21 modules + 4 each side.
     expect(svg().getAttribute("viewBox")).toBe("0 0 29 29");
-    expect(screen.getByLabelText(/^Quiet zone/)).toHaveValue(4);
+    expect(screen.getByLabelText(/^Quiet zone/)).toHaveValue("4");
 
     await type(screen.getByLabelText(/^Quiet zone/), "8");
     await waitFor(() => expect(svg().getAttribute("viewBox")).toBe("0 0 37 37"));

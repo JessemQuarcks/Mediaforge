@@ -40,7 +40,11 @@ const chip = (name: string) => within(bar()).getByRole("button", { name: new Reg
 const tabs = () => within(screen.getByRole("tablist", { name: "Open designs" })).getAllByRole("tab").map((t) => t.textContent);
 const printed = () => Array.from(document.querySelector(".print-sheet")!.children) as HTMLElement[];
 const texts = (label: HTMLElement) => Array.from(label.querySelectorAll("span")).map((s) => s.textContent);
-const setNumber = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+/** Type into a number field and leave it, which is when it commits. */
+const setNumber = (field: HTMLElement, value: string) => {
+  fireEvent.change(field, { target: { value } });
+  fireEvent.blur(field);
+};
 
 describe("artboards", () => {
   it("shows no artboard bar for a design that stands alone, and offers one from the Image menu", async () => {
@@ -146,7 +150,7 @@ describe("artboards", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Artboard options…" }));
     const dialog = await screen.findByRole("dialog", { name: "Artboard options" });
     expect(within(dialog).getByLabelText("Artboard name")).toHaveValue("Back");
-    expect(within(dialog).getByLabelText(/^Height/)).toHaveValue(40);
+    expect(within(dialog).getByLabelText(/^Height/)).toHaveValue("40");
     await userEvent.clear(within(dialog).getByLabelText("Document name"));
     await userEvent.type(within(dialog).getByLabelText("Document name"), "Honey jar");
     await userEvent.clear(within(dialog).getByLabelText("Artboard name"));
@@ -209,7 +213,7 @@ describe("artboards", () => {
     setNumber(within(list).getByRole("spinbutton", { name: "Prints of Front" }), "3");
     await waitFor(() => expect(printed().map(texts)).toEqual([["Lemon peel", "GH001"], ["Lemon peel", "GH002"], ["Lemon peel", "GH003"], ["Ingredients"]]));
     expect(screen.getByRole("button", { name: "Print 4" })).toBeInTheDocument();
-    expect(screen.getByLabelText("How many")).toHaveValue(3);
+    expect(screen.getByLabelText("How many")).toHaveValue("3");
 
     await userEvent.click(within(list).getByRole("checkbox", { name: "Print Back" }));
     await waitFor(() => expect(printed()).toHaveLength(3));

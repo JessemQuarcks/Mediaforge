@@ -48,7 +48,7 @@ import { tr } from "../i18n";
  */
 export const WORKSPACE_KEY = "label-number-generator:workspace:v1";
 
-export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling" | "info" | "collab" | "spots" | "assets";
+export type PanelId = "layers" | "properties" | "brush" | "fonts" | "print" | "ai" | "paths" | "history" | "character" | "navigator" | "actions" | "channels" | "timeline" | "spelling" | "info" | "collab" | "spots" | "assets" | "styles" | "glyphs";
 export type DockSide = "left" | "right";
 
 export const PANEL_TITLES: Record<PanelId, string> = {
@@ -70,6 +70,8 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   get info() { return tr("workspace.info"); },
   get spots() { return tr("workspace.spotInks"); },
   get assets() { return tr("workspace.assets"); },
+  get styles() { return tr("workspace.styles"); },
+  get glyphs() { return tr("workspace.glyphs"); },
 };
 
 /**
@@ -452,7 +454,7 @@ export const DEFAULT_AI: AiPrefs = {
   negativePrompt: "",
 };
 
-export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling", "info", "collab", "spots", "assets"];
+export const PANEL_IDS: PanelId[] = ["layers", "properties", "brush", "fonts", "print", "ai", "paths", "history", "character", "navigator", "actions", "channels", "timeline", "spelling", "info", "collab", "spots", "assets", "styles", "glyphs"];
 
 /** Where a panel first floats: each a step down and right of the last, so none hides another. */
 const defaultFloat = (id: PanelId): FloatRect => {
@@ -473,6 +475,8 @@ const docked = (id: PanelId, dock: DockSide, visible = true, collapsed = false):
 const LAYERS_GROUP = "layers-channels";
 /** The tab group Navigator and Info start out in, as they did in Photoshop. */
 const NAVIGATOR_GROUP = "navigator-info";
+/** The tab group Character and Styles start out in: a style is picked beside the settings it holds. */
+const TYPE_GROUP = "character-styles";
 
 export const defaultWorkspace = (): WorkspacePrefs => ({
   panels: {
@@ -492,7 +496,11 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
     history: docked("history", "right", true, true),
     // Window ▸ Character: character and paragraph settings for type layers
     // (and, with none selected, for the next one the Type tool makes).
-    character: docked("character", "right", true, true),
+    character: { ...docked("character", "right", true, true), group: TYPE_GROUP },
+    // Window ▸ Styles: the document's paragraph and character styles, a tab beside Character.
+    styles: { ...docked("styles", "right", true, true), group: TYPE_GROUP },
+    // Window ▸ Glyphs: characters to put into the selected text layer.
+    glyphs: docked("glyphs", "right", false),
     // Window ▸ Navigator: the whole label in miniature, to pan and zoom from.
     navigator: { ...docked("navigator", "right"), group: NAVIGATOR_GROUP },
     // Window ▸ Info: the colour under the pointer, where it is, and the sizes of what is selected, measured or dragged.
@@ -510,7 +518,7 @@ export const defaultWorkspace = (): WorkspacePrefs => ({
     // Window ▸ Assets: the library of logos, pictures, shapes, colours and layer groups kept across projects.
     assets: docked("assets", "left", false),
   },
-  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "info", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling", "spots", "assets", "collab"],
+  panelOrder: ["layers", "channels", "paths", "fonts", "navigator", "info", "history", "properties", "character", "ai", "brush", "print", "actions", "timeline", "spelling", "spots", "assets", "collab", "styles", "glyphs"],
   activeTabs: {},
   flyout: null,
   layersPanel: { ...DEFAULT_LAYERS_PANEL },
@@ -616,6 +624,16 @@ export const normalizeLayout = (value: unknown, base: PanelLayout = layoutOf(def
     panels.channels = { ...panels.layers, float: { ...panels.layers.float } };
     const rest: PanelId[] = panelOrder.filter((id) => id !== "channels");
     rest.splice(rest.indexOf("layers") + 1, 0, "channels");
+    panelOrder = rest;
+  }
+
+  // An arrangement from before the Styles panel: it arrives as a tab behind Character, wherever that is, as open as Character is.
+  if (isRecord(v.panels) && isRecord(v.panels.character) && !isRecord(v.panels.styles)) {
+    const group = panels.character.group ?? TYPE_GROUP;
+    panels.character = { ...panels.character, group };
+    panels.styles = { ...panels.character, float: { ...panels.character.float } };
+    const rest: PanelId[] = panelOrder.filter((id) => id !== "styles");
+    rest.splice(rest.indexOf("character") + 1, 0, "styles");
     panelOrder = rest;
   }
 

@@ -75,6 +75,8 @@ import { normalizeSpelling } from "./spelling/text";
 import { normalizeColorVision } from "./color/visionCheck";
 import { normalizeLayout, normalizeLayoutItem } from "./autoLayout/model";
 import { normalizeSpotInks, normalizeSpots, pruneSpots } from "./spots/inks";
+import { normalizeDuotone } from "./duotone/model";
+import { normalizeStyleRefs, normalizeTextStyles, pruneStyleRefs } from "./type/styles";
 import { normalizeBarcodeFields } from "./barcode";
 import { normalizeDesignPaths, normalizeVectorMask, normalizeVectorPath } from "./paths/normalize";
 import { normalizeTypography } from "./typography";
@@ -784,7 +786,11 @@ export const normalizeSource = (value: unknown, depth: number): SmartObjectSourc
 
 export const normalizeElement = (value: unknown, depth = 0): LabelElement | null => {
   if (!isRecord(value)) return null;
-  const type = asEnum(value.type, ["text", "number", "image", "shape", "raster", "adjustment", "smart", "barcode"] as const, "text");
+  const TYPES = ["text", "number", "image", "shape", "raster", "adjustment", "smart", "barcode"] as const;
+  // A kind of layer this editor doesn't know (a newer version's, or nonsense) can't be shown: it's left out, not made an
+  // empty text layer. (A layer with no type at all is from before layers had types: those were all text.)
+  if (typeof value.type === "string" && !(TYPES as readonly string[]).includes(value.type)) return null;
+  const type = asEnum(value.type, TYPES, "text");
 
   const base = {
     id: asString(value.id, newId(), 100) || newId(),
@@ -839,6 +845,7 @@ export const normalizeElement = (value: unknown, depth = 0): LabelElement | null
         type: "text",
         text: asString(value.text, "", 5000),
         typography: normalizeTypography(value.typography),
+        ...normalizeStyleRefs(value),
         ...(() => {
           // Type on a path has no box mode of its own.
           const textPath = normalizeTextPath(value.textPath);
@@ -855,6 +862,7 @@ export const normalizeElement = (value: unknown, depth = 0): LabelElement | null
         suffix: asString(value.suffix, "", 40),
         padTo: Math.min(asInteger(value.padTo, 3, 0), 12),
         typography: normalizeTypography(value.typography),
+        ...normalizeStyleRefs(value),
       };
     case "image": {
       const crop = normalizeCrop(value.crop);
@@ -1011,7 +1019,15 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
   const repaired = canonicalize({ elements: layers.elements.filter(keep), groups: layers.groups });
   const sources = smartObjects.map((s) => (s.elements.every(keep) ? s : { ...s, elements: s.elements.filter(keep) }));
 
-  return pruneSpots(pruneSources({
+  const spotInks = normalizeSpotInks(value.spotInks);
+  const duotone = normalizeDuotone(value.duotone, spotInks);
+  // Duotone mode with no duotone left to print (its inks are gone) is Grayscale: the same picture, in black.
+  const savedMode = normalizeColorMode(value.colorMode);
+  const colorMode = savedMode?.model === "duotone" && !duotone ? { ...savedMode, model: "grayscale" as const } : savedMode;
+
+  const textStyles = normalizeTextStyles(value.textStyles);
+
+  return pruneStyleRefs(pruneSpots(pruneSources({
     id: asString(value.id, newId(), 100) || newId(),
     name: asString(value.name, tr("storage.importedLabel"), 120) || tr("storage.importedLabel"),
     width: Math.min(Math.max(asPositive(value.width, 120), MIN_SIZE_MM), MAX_SIZE_MM),
@@ -1026,8 +1042,12 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(repaired.groups.length ? { groups: repaired.groups } : {}),
     ...(sources.length ? { smartObjects: sources } : {}),
     ...(normalizeGlobalLight(value.globalLight) ? { globalLight: normalizeGlobalLight(value.globalLight) } : {}),
-    ...(normalizeColorMode(value.colorMode) ? { colorMode: normalizeColorMode(value.colorMode) } : {}),
-    ...(normalizeSpotInks(value.spotInks).length ? { spotInks: normalizeSpotInks(value.spotInks) } : {}),
+    ...(colorMode ? { colorMode } : {}),
+    ...(duotone ? { duotone } : {}),
+    ...(spotInks.length ? { spotInks } : {}),
+    ...(textStyles ? { textStyles } : {}),
+    // Still the untouched sample: an edit stamps it, and it is the user's from then on.
+    ...(value.starter === true && typeof value.updatedAt !== "number" ? { starter: true as const } : {}),
     ...(normalizeGuides(value.guides).length ? { guides: normalizeGuides(value.guides) } : {}),
     ...(normalizeAnnotations(value.annotations) ? { annotations: normalizeAnnotations(value.annotations)! } : {}),
     ...(normalizeDesignPaths(value.paths).length ? { paths: normalizeDesignPaths(value.paths) } : {}),
@@ -1041,7 +1061,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
     ...(typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) && value.updatedAt > 0
       ? { updatedAt: Math.round(value.updatedAt) }
       : {}),
-  }));
+  })));
 };
 
 /** Stored slices, kept on the label as it is read back (its size clamped as `normalizeDesign` clamps it). */
@@ -1185,16 +1205,72 @@ export const normalizeState = (value: unknown): AppState | null => {
   };
 };
 
-export const loadState = (): AppState | null => {
+/**
+ * Why the projects kept in this browser could not be read: the saved copy is
+ * there but damaged ("damaged"), or the browser won't let its storage be
+ * read at all ("blocked": private browsing in some browsers, site data
+ * switched off).
+ */
+export type LoadProblem = "damaged" | "blocked";
+
+export interface StoredState {
+  /** The saved projects; null when there are none, or they could not be read. */
+  state: AppState | null;
+  /** Set when there was something to read and it could not be. */
+  problem: LoadProblem | null;
+  /** The damaged copy as it was found, so it can be handed back rather than lost. */
+  raw?: string;
+}
+
+/** Where a copy that could not be read is put aside, before the editor's own state is saved over it. */
+export const DAMAGED_KEY = `${STORAGE_KEY}:unreadable`;
+
+const damagedCopy = (): string | null => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return normalizeState(JSON.parse(raw));
+    return localStorage.getItem(DAMAGED_KEY);
   } catch {
-    // Corrupt or unavailable storage: start fresh rather than crashing.
     return null;
   }
 };
+
+/** The damaged copy is no longer wanted: recovered from elsewhere, downloaded, or let go. */
+export const clearDamagedCopy = (): void => {
+  try {
+    localStorage.removeItem(DAMAGED_KEY);
+  } catch {
+    // Nothing to remove where storage can't be reached.
+  }
+};
+
+/** What is saved in this browser, and whether reading it went wrong. */
+export const readStoredState = (): StoredState => {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return { state: null, problem: "blocked" };
+  }
+  // A damaged copy put aside by an earlier start-up, and not dealt with since: still said, however often the page is reloaded.
+  const aside = damagedCopy();
+  const unresolved = aside !== null ? { problem: "damaged" as const, raw: aside } : { problem: null };
+  if (!raw) return { state: null, ...unresolved };
+  let state: AppState | null = null;
+  try {
+    state = normalizeState(JSON.parse(raw));
+  } catch {
+    state = null;
+  }
+  if (state) return { state, ...unresolved };
+  // Kept beside the live copy: the editor is about to save a fresh project where this one was.
+  try {
+    localStorage.setItem(DAMAGED_KEY, raw);
+  } catch {
+    // No room for a second copy: it is still held in memory for this session.
+  }
+  return { state: null, problem: "damaged", raw };
+};
+
+export const loadState = (): AppState | null => readStoredState().state;
 
 /**
  * Save to localStorage. Returns false when the browser refuses — usually the
@@ -1239,42 +1315,75 @@ export interface ImportResult {
   print?: PrintSettings;
 }
 
-/**
- * Accepts either a full exported state (`{ version, designs, ... }`), a bare
- * array of designs, or a single design object.
- */
-export const parseImport = (text: string): ImportResult => {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error(tr("storage.thatFileIsNotValidJson"));
+/** Why a file read for import gave nothing to import. */
+export class ImportProblem extends Error {
+  constructor(
+    message: string,
+    readonly reason: "not-json" | "no-designs" | "newer"
+  ) {
+    super(message);
+    this.name = "ImportProblem"; // i18n-ignore (a class name, never shown)
   }
+}
 
+/**
+ * Evidence that a value is a label design — it has layers, or a size — and
+ * not just any object. (Normalising would make a design of anything at all:
+ * an npm package.json, `{}`. Imports only take what was a design.)
+ */
+export const isDesignLike = (value: unknown): boolean =>
+  isRecord(value) &&
+  (Array.isArray(value.elements) ||
+    (typeof value.width === "number" && Number.isFinite(value.width) && typeof value.height === "number" && Number.isFinite(value.height)));
+
+const noDesigns = () => new ImportProblem(tr("storage.noUsableLabelDesignsFoundIn"), "no-designs");
+
+/**
+ * The designs in parsed JSON: a full exported state (`{ version, designs, ... }`),
+ * a saved project, a bare array of designs, or a single design object. Only
+ * what looks like a design counts; anything else throws `ImportProblem`.
+ */
+export const importFromParsed = (parsed: unknown): ImportResult => {
   if (Array.isArray(parsed)) {
     const designs = repairArtboards(
       parsed
-        .filter((d) => !isContentsTab(d))
+        .filter((d) => isDesignLike(d) && !isContentsTab(d))
         .slice(0, MAX_DESIGNS)
         .map(normalizeDesign)
         .filter((d): d is LabelDesign => d !== null)
     );
-    if (!designs.length) throw new Error(tr("storage.noUsableLabelDesignsFoundIn"));
+    if (!designs.length) throw noDesigns();
     return { designs };
   }
 
   // A saved project: its designs are imported alongside the ones open (File ▸ Open project replaces them).
-  if (isRecord(parsed) && parsed.format === PROJECT_FORMAT && isRecord(parsed.body)) parsed = parsed.body.project;
+  if (isRecord(parsed) && parsed.format === PROJECT_FORMAT) {
+    if (asNumber(parsed.formatVersion, 0) > 1) throw new ImportProblem(tr("project.format.thatProjectWasSavedByA"), "newer");
+    if (!isRecord(parsed.body) || !isRecord(parsed.body.project)) throw noDesigns();
+    parsed = parsed.body.project;
+  }
 
   if (isRecord(parsed) && Array.isArray(parsed.designs)) {
-    const state = normalizeState(parsed);
-    if (!state) throw new Error(tr("storage.noUsableLabelDesignsFoundIn"));
+    const state = normalizeState({ ...parsed, designs: parsed.designs.filter(isDesignLike) });
+    if (!state || !state.designs.length) throw noDesigns();
     return { designs: state.designs, print: state.print };
   }
 
+  if (!isDesignLike(parsed)) throw noDesigns();
   const single = normalizeDesign(parsed);
-  if (!single) throw new Error(tr("storage.noUsableLabelDesignsFoundIn"));
+  if (!single) throw noDesigns();
   return { designs: [single] };
+};
+
+/** `importFromParsed`, from the file's text. */
+export const parseImport = (text: string): ImportResult => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    throw new ImportProblem(tr("storage.thatFileIsNotValidJson"), "not-json");
+  }
+  return importFromParsed(parsed);
 };
 
 export const exportState = (designs: LabelDesign[], print: PrintSettings): string =>

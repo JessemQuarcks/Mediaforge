@@ -12,6 +12,8 @@ import { UnreadablePhoto, sourceFromFile } from "../lib/panorama/sources";
 import { isCancelled } from "../lib/jobs";
 import { isImageFile } from "../lib/imageFiles";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 const smallHeading = "text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]";
 
@@ -229,6 +231,14 @@ const FocusStackDialog = ({
           </div>
         )}
         {!running && frames.length < 2 && <span className="mr-auto text-[11px] text-[var(--text-dim)]">{tr("focusStack.addAtLeastTwo")}</span>}
+        <ResetToDefaults
+          // The stacking options — not the frames chosen.
+          atDefaults={!!running || (sameSettings(options, DEFAULT_STACK) && hideSources)}
+          onReset={() => {
+            setOptions(DEFAULT_STACK);
+            setHideSources(true);
+          }}
+        />
         <Button onClick={running ? cancel : onClose}>{tr("common.cancel")}</Button>
         <Button variant="primary" disabled={frames.length < 2 || !!running} onClick={() => void run()}>
           {tr("focusStack.stackCountFrames", { count: frames.length })}

@@ -80,6 +80,16 @@ const FontManager = ({ fonts, onAdd, onRemove, onError }: FontManagerProps) => {
           `data:${mime};base64,`
         );
 
+        // A file that only says it's a font (damaged, cut short, renamed) would never draw: check it loads first.
+        if (typeof FontFace !== "undefined") {
+          try {
+            await new FontFace(`font-check-${newId()}`, `url(${normalised})`).load();
+          } catch {
+            onError(tr("fontManager.nameCouldntBeReadAsAFont", { name: file.name }));
+            continue;
+          }
+        }
+
         onAdd({
           id: newId(),
           family: familyFromFile(file.name),

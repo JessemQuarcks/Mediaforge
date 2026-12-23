@@ -4,13 +4,16 @@
  * the controls for type on a path.
  */
 import type { ReactNode } from "react";
-import type { TextAlign, TextPath, Typography, Warp, WarpStyle } from "../types";
+import type { TextAlign, TextAlignLast, TextPath, TypeLanguage, Typography, Warp, WarpStyle } from "../types";
 import { WARP_STYLES } from "../lib/transform";
 import type { WarpChange } from "../lib/warpText";
 import { warpSettings } from "../lib/warpText";
 import { FONT_WEIGHTS } from "../lib/fonts";
 import { splitStack } from "../lib/fontAvailability";
-import { TYPE_LIMITS } from "../lib/typography";
+import { TYPE_LIMITS, effective } from "../lib/typography";
+import { StylePicker } from "./TypeStyles";
+import { languageOptions } from "../lib/type/labels";
+import TabStops from "./TabStops";
 import { Button, ColorInput, NumberInput, SegmentedControl, Select, Slider, Toggle } from "./controls";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
@@ -63,6 +66,7 @@ export const CharacterFields = ({
   onChange: Change;
 }) => (
   <>
+    <StylePicker kind="character" />
     <Select
       label={tr("typeFields.font")}
       value={t.fontFamily}
@@ -160,24 +164,40 @@ export const CharacterFields = ({
         onChange={(textTransform) => onChange({ textTransform })}
       />
     </div>
+    <Select
+      label={tr("typeFields.language")}
+      hint={tr("typeFields.languageHint")}
+      value={effective(t, "language") as TypeLanguage}
+      options={languageOptions()}
+      onChange={(language) => onChange({ language })}
+    />
   </>
 );
 
-const ALIGNS: { value: TextAlign; label: string; icon: IconName }[] = [
+/** Photoshop's and InDesign's seven: three ragged, four justified (by where the last line goes). */
+const ALIGNS: { value: TextAlign; last?: TextAlignLast; label: string; icon: IconName }[] = [
   { value: "left", get label() { return tr("typeFields.alignLeft"); }, icon: "textLeft" },
   { value: "center", get label() { return tr("typeFields.centre"); }, icon: "textCenter" },
   { value: "right", get label() { return tr("typeFields.alignRight"); }, icon: "textRight" },
   { value: "justify", get label() { return tr("typeFields.justify"); }, icon: "textJustify" },
+  { value: "justify", last: "center", get label() { return tr("typeFields.justifyLastCentred"); }, icon: "textJustifyCenter" },
+  { value: "justify", last: "right", get label() { return tr("typeFields.justifyLastRight"); }, icon: "textJustifyRight" },
+  { value: "justify", last: "justify", get label() { return tr("typeFields.justifyAll"); }, icon: "textJustifyAll" },
 ];
+
+const subhead = "mt-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]";
 
 export const ParagraphFields = ({
   typography: t,
   mode = "paragraph",
   onChange,
+  boxWidth,
 }: {
   typography: Typography;
   mode?: TypeMode;
   onChange: Change;
+  /** The text box's width, pt: how long the tab ruler is. Unset: a default length. */
+  boxWidth?: number;
 }) => {
   const amount = (label: string, key: "indentLeft" | "indentRight" | "indentFirst" | "spaceBefore" | "spaceAfter") => {
     const [min, max] = key.startsWith("indent") ? TYPE_LIMITS.indent : TYPE_LIMITS.space;
@@ -194,12 +214,22 @@ export const ParagraphFields = ({
       />
     );
   };
+  const whole = (key: "hyphenMinWord" | "hyphenBefore" | "hyphenAfter", label: string, limits: readonly [number, number]) => (
+    <NumberInput label={label} value={effective(t, key)} min={limits[0]} max={limits[1]} step={1} integer allowMin onChange={(value) => onChange({ [key]: value })} />
+  );
+  // Type on a path has nothing to justify against; point text has one line, so its "last line" is all of it.
+  const aligns = ALIGNS.filter((a) => (mode === "path" ? a.value !== "justify" : mode === "point" ? !a.last || a.last === "justify" : true));
   return (
     <>
+      <StylePicker kind="paragraph" />
       <ButtonRow label={tr("common.align")}>
-        {/* Type on a path has nothing to justify against. */}
-        {ALIGNS.filter((a) => mode !== "path" || a.value !== "justify").map((a) => (
-          <RowButton key={a.value} label={a.label} pressed={t.align === a.value} onClick={() => onChange({ align: a.value })}>
+        {aligns.map((a) => (
+          <RowButton
+            key={`${a.value}-${a.last ?? ""}`}
+            label={a.label}
+            pressed={t.align === a.value && (a.value !== "justify" || (t.alignLast ?? undefined) === a.last)}
+            onClick={() => onChange({ align: a.value, alignLast: a.last })}
+          >
             <Icon name={a.icon} />
           </RowButton>
         ))}
@@ -231,6 +261,42 @@ export const ParagraphFields = ({
             {amount(tr("typeFields.spaceBefore"), "spaceBefore")}
             {amount(tr("typeFields.spaceAfter"), "spaceAfter")}
           </div>
+
+          <span className={subhead}>{tr("typeFields.justification")}</span>
+          <NumberInput
+            label={tr("typeFields.wordSpacing")}
+            hint={tr("typeFields.wordSpacingHint")}
+            suffix="%"
+            value={effective(t, "wordSpacing")}
+            min={TYPE_LIMITS.wordSpacing[0]}
+            max={TYPE_LIMITS.wordSpacing[1]}
+            step={5}
+            integer
+            allowMin
+            onChange={(wordSpacing) => onChange({ wordSpacing })}
+          />
+
+          {mode === "paragraph" && (
+            <>
+              <span className={subhead}>{tr("typeFields.hyphenation")}</span>
+              <Toggle label={tr("typeFields.hyphenate")} checked={!!t.hyphenate} onChange={(hyphenate) => onChange({ hyphenate })} />
+              {t.hyphenate && (
+                <>
+                  {whole("hyphenMinWord", tr("typeFields.hyphenWordsLonger"), TYPE_LIMITS.hyphenMinWord)}
+                  <div className="grid grid-cols-2 gap-2">
+                    {whole("hyphenBefore", tr("typeFields.hyphenAfterFirst"), TYPE_LIMITS.hyphenEdge)}
+                    {whole("hyphenAfter", tr("typeFields.hyphenBeforeLast"), TYPE_LIMITS.hyphenEdge)}
+                  </div>
+                  <Toggle label={tr("typeFields.hyphenateCapitalised")} checked={!t.hyphenSkipCaps} onChange={(on) => onChange({ hyphenSkipCaps: !on })} />
+                  <p className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("typeFields.hyphenationHint", { language: languageOptions().find((l) => l.value === effective(t, "language"))?.label ?? "" })}</p>
+                </>
+              )}
+            </>
+          )}
+
+          <span className={subhead}>{tr("typeFields.tabStops")}</span>
+          <TabStops tabs={t.tabs ?? []} boxWidth={boxWidth} onChange={(tabs) => onChange({ tabs })} />
+          <p className="text-[11px] leading-snug text-[var(--text-faint)]">{tr("typeFields.tabStopsHint")}</p>
         </>
       )}
     </>

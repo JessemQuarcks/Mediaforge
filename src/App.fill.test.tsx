@@ -165,6 +165,7 @@ describe("Edit ▸ Fill…", () => {
     await userEvent.selectOptions(within(dialog()).getByLabelText("Contents"), "color");
     fireEvent.input(within(dialog()).getByLabelText("Fill colour"), { target: { value: "#ff0000" } });
     fireEvent.change(within(dialog()).getByLabelText("Opacity value"), { target: { value: "50" } });
+    fireEvent.blur(within(dialog()).getByLabelText("Opacity value"));
     await userEvent.click(within(dialog()).getByRole("button", { name: "OK" }));
     await waitFor(() => expect(lastFill()).toBeDefined());
     expect(pixel(30, 10)).toEqual([255, 0, 0, 128]);
@@ -252,7 +253,7 @@ describe("Paint Bucket", () => {
     // An empty layer is one colour (transparent): it all fills, at 40%.
     expect(pixel(39, 19)).toEqual([0, 0, 0, 102]);
     await userEvent.keyboard("{Shift>}{F5}{/Shift}");
-    expect(within(dialog()).getByLabelText("Opacity value")).toHaveValue(40);
+    expect(within(dialog()).getByLabelText("Opacity value")).toHaveValue("40");
   });
 
   it("stays inside the selection", async () => {
@@ -335,6 +336,7 @@ describe("Define Pattern", () => {
 const storedPatterns = () => JSON.parse(localStorage.getItem(FILL_PATTERNS_KEY) ?? "[]") as CustomPattern[];
 const setAmount = (label: string, value: number): void => {
   fireEvent.change(within(dialog()).getByLabelText(label), { target: { value: String(value) } });
+  fireEvent.blur(within(dialog()).getByLabelText(label));
 };
 /** The slider's value: the number box beside it shows what was typed until it loses the focus. */
 const amount = (label: string) => Number((within(dialog()).getByLabelText(label) as HTMLInputElement).value);

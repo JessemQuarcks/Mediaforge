@@ -15,6 +15,7 @@ import { isAdjustmentLayer } from "../adjustments";
 import { isEffectivelyVisible } from "../layers";
 import { needsBackdrop } from "../layerStyle";
 import { boxCorners, hasWarp } from "../transform";
+import { liftedInkLayers } from "../duotone/lift";
 import { tr } from "../../i18n";
 
 const bounds = (el: LabelElement) => {
@@ -82,6 +83,8 @@ export const pictureReason = (design: LabelDesign, el: BarcodeElement): string |
     if (needsBackdrop(above.layerStyle)) return tr("barcode.print.theBlendingOptionsOfNameAbove", { name: above.name });
   }
   if (design.colorMode?.model === "grayscale" && !liftedBarcodes(design).has(el.id)) return tr("barcode.print.grayscaleModeWithALayerOver");
+  // A duotone's look is a filter over the whole label. A code in a spot ink of its own, clear of the layers above, is drawn outside it.
+  if (design.colorMode?.model === "duotone" && !liftedInkLayers(design).has(el.id)) return tr("barcode.print.duotoneMode");
   return null;
 };
 

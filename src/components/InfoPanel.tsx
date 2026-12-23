@@ -44,6 +44,8 @@ import { Icon } from "./icons";
 import type { IconName } from "./icons";
 import { tr } from "../i18n";
 import { formatCount, formatNumber } from "../i18n/format";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 export interface InfoPanelProps {
   /** The label as the canvas shows it. */
@@ -350,7 +352,7 @@ const InfoPanelOptions = ({ prefs, onChange, onClose }: { prefs: InfoPanelPrefs;
         ))}
       </div>
       <div className="flex justify-between">
-        <Button onClick={() => onChange({ ...DEFAULT_INFO_PANEL, status: { ...DEFAULT_INFO_PANEL.status } })}>{tr("common.reset")}</Button>
+        <ResetToDefaults atDefaults={sameSettings(prefs, DEFAULT_INFO_PANEL)} onReset={() => onChange({ ...DEFAULT_INFO_PANEL, status: { ...DEFAULT_INFO_PANEL.status } })} />
         <Button variant="primary" onClick={onClose}>
           {tr("common.done")}
         </Button>

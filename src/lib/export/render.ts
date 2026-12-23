@@ -29,8 +29,25 @@ import { WORKING_SPACE_NAME, srgbProfile } from "../color/srgbProfile";
 import type { PdfColor, PdfInk, PdfPage } from "./files";
 import { pdfParts, withJpegDpi, withPngDpi, withProfile, zipParts } from "./files";
 import type { ArtboardPart, ExportJob, ExportSettings, ExportSize, Sample } from "./plan";
-import type { Plate, PlatePixels } from "../spots/plates";
-import { channelOf, dielineDesign, dielinePlates, inkFromPixels, interleave, plateToRgba, platesFor, processDesign, simulatePlates, spotDesign } from "../spots/plates";
+import type { DuotonePlan, Plate, PlatePixels } from "../spots/plates";
+import {
+  PROCESS_INKS,
+  channelOf,
+  dielineDesign,
+  dielinePlates,
+  duotonePlan,
+  inkFromPixels,
+  interleave,
+  plateToRgba,
+  platesFor,
+  processChannels,
+  processDesign,
+  processInksOf,
+  separateDuotone,
+  simulatePlates,
+  spotDesign,
+} from "../spots/plates";
+import { activeDuotone, isDuotone } from "../duotone/model";
 import type { Box, DielineStroke } from "../dieline/model";
 import { bleedBox, clipBox, dielineKey, dielineSeparations, dielineStrokes, trimBox } from "../dieline/model";
 import { translatePath } from "../paths/bezier";
@@ -48,7 +65,7 @@ import { pressConverter, zlib } from "../pdfx/color";
 import { checkPdfX } from "../pdfx/conformance";
 import type { FontBook, LocalAccess } from "../pdfx/fonts";
 import { buildFontBook } from "../pdfx/fonts";
-import { pressPage } from "../pdfx/page";
+import { duotoneBar, pressPage } from "../pdfx/page";
 import type { Finding, PictureResolution } from "../pdfx/preflight";
 import { hasErrors, preflight } from "../pdfx/preflight";
 import type { PressGeometry } from "../pdfx/settings";
@@ -341,12 +358,15 @@ const encodeCmyk = async (canvas: HTMLCanvasElement, table: ProofTable, signal?:
 /**
  * The plates of one picture — its process version and a picture for each
  * spot ink — as bytes, a band of rows at a time: `take` is given each band's
- * C M Y K (4 to a pixel) and spot inks (1 each).
+ * C M Y K (4 to a pixel) and spot inks (1 each). With `duo` the picture is
+ * a duotone's: its greys go through the duotone's curves onto its inks'
+ * plates, rather than through the print condition onto all four.
  */
 const plateBands = async (
   process: HTMLCanvasElement,
   spots: readonly HTMLCanvasElement[],
   table: ProofTable,
+  duo: DuotonePlan | null,
   take: (cmyk: Uint8Array, spots: Uint8Array[]) => Promise<void>,
   signal?: AbortSignal
 ) => {
@@ -356,8 +376,10 @@ const plateBands = async (
   for (let y = 0; y < process.height; y += rows) {
     check(signal);
     const h = Math.min(rows, process.height - y);
-    const cmyk = separatePixels(contexts[0]!.getImageData(0, y, process.width, h).data, table);
+    const picture = contexts[0]!.getImageData(0, y, process.width, h).data;
+    const cmyk = duo ? new Uint8Array(process.width * h * 4) : separatePixels(picture, table);
     const inks = contexts.slice(1).map((ctx) => inkFromPixels(ctx!.getImageData(0, y, process.width, h).data));
+    if (duo) separateDuotone(picture, duo, cmyk, inks);
     await take(cmyk, inks);
   }
 };
@@ -382,21 +404,31 @@ const deflaters = (count: number) => {
 };
 
 /**
- * A picture with spot inks, as a PDF's DeviceN image: rows of C M Y K and a
- * byte for each spot ink, compressed. With `separate`, one stream per plate
- * instead (the process inks first), for a separated PDF.
+ * A picture with spot inks, as a PDF's DeviceN image: rows of the process
+ * inks of `channels` (of C M Y K, 0–3) and a byte for each spot ink,
+ * compressed. With `separate`, one stream per plate instead (the process
+ * inks first), for a separated PDF.
  */
-const encodePlates = async (process: HTMLCanvasElement, spots: readonly HTMLCanvasElement[], table: ProofTable, separate: boolean, signal?: AbortSignal): Promise<Blob[]> => {
-  const out = deflaters(separate ? 4 + spots.length : 1);
+const encodePlates = async (
+  process: HTMLCanvasElement,
+  spots: readonly HTMLCanvasElement[],
+  table: ProofTable,
+  separate: boolean,
+  channels: readonly number[],
+  duo: DuotonePlan | null,
+  signal?: AbortSignal
+): Promise<Blob[]> => {
+  const out = deflaters(separate ? channels.length + spots.length : 1);
   try {
     await plateBands(
       process,
       spots,
       table,
+      duo,
       async (cmyk, inks) => {
-        if (!separate) return out.write(0, interleave(cmyk, inks));
-        for (let c = 0; c < 4; c += 1) await out.write(c, channelOf(cmyk, c));
-        for (let s = 0; s < inks.length; s += 1) await out.write(4 + s, inks[s]);
+        if (!separate) return out.write(0, interleave(cmyk, inks, channels));
+        for (let c = 0; c < channels.length; c += 1) await out.write(c, channelOf(cmyk, channels[c]));
+        for (let s = 0; s < inks.length; s += 1) await out.write(channels.length + s, inks[s]);
       },
       signal
     );
@@ -409,13 +441,14 @@ const encodePlates = async (process: HTMLCanvasElement, spots: readonly HTMLCanv
 };
 
 /** Every plate of a picture, whole: for the preview, and for separations written as pictures. */
-const platePixels = async (process: HTMLCanvasElement, spots: readonly HTMLCanvasElement[], table: ProofTable, signal?: AbortSignal): Promise<PlatePixels> => {
+const platePixels = async (process: HTMLCanvasElement, spots: readonly HTMLCanvasElement[], table: ProofTable, duo: DuotonePlan | null, signal?: AbortSignal): Promise<PlatePixels> => {
   const cmyk: Uint8Array[] = [];
   const inks: Uint8Array[][] = spots.map(() => []);
   await plateBands(
     process,
     spots,
     table,
+    duo,
     async (c, s) => {
       cmyk.push(c);
       s.forEach((band, i) => inks[i].push(band));
@@ -596,7 +629,7 @@ export const estimateExport = async (job: ExportJob, settings: ExportSettings, s
         return { drawn, blob, bytes: blob.size, plates: null };
       }
       const drawn = await drawPlates(job, settings, pxPerMm, 0, opts, plates);
-      const images = await encodeImage(drawn, settings, cmyk, plates, signal);
+      const images = await encodeImage(drawn, settings, cmyk, plates, duotonePlan(job.design, plates), signal);
       return { drawn: { canvas: drawn.process, labels: drawn.labels }, blob: null, bytes: images.reduce((n, i) => n + i.blob.size, 0), plates: drawn };
     };
     const first = await sample(k * scale);
@@ -604,7 +637,7 @@ export const estimateExport = async (job: ExportJob, settings: ExportSettings, s
     // The compressed inks are no picture a browser can show: the preview is the proof, with the spot inks over it.
     const shown =
       cmyk && first.plates && plates
-        ? await simulatedPreview(first.plates, plates, cmyk, signal)
+        ? await simulatedPreview(first.plates, plates, cmyk, duotonePlan(job.design, plates), signal)
         : cmyk
           ? await proofedPreview(big.canvas, cmyk)
           : first.blob;
@@ -672,6 +705,8 @@ interface Image {
   heightMm: number;
   /** Process colour and these spot inks, as a DeviceN image (`blob` is its compressed rows). */
   inks?: PdfInk[];
+  /** Which of C M Y K (0–3) the DeviceN image holds, when not all four: a duotone's picture has only its own inks. */
+  channels?: number[];
   /** One plate of a separated export. */
   plate?: Plate;
   /** A PDF page's dielines, over its picture, and the boxes they cut it down to (mm on the page). */
@@ -716,13 +751,18 @@ const pageCut = (job: ExportJob, settings: ExportSettings, page: number): PageCu
   return dielines.length ? { dielines } : null;
 };
 
-/** The spot plates of a CMYK export of these designs: the inks their layers use, one per name. */
+/**
+ * The plates of a CMYK export of these designs: the process inks, and the
+ * spot inks their layers and duotones use, one per name. Duotones alone
+ * print in their own inks only: no plate is made for a process ink none of
+ * them uses.
+ */
 const platesOf = (designs: readonly LabelDesign[], job: ExportJob, settings: ExportSettings): Plate[] | null => {
   if (!job.color || !exportsInks(job, settings)) return null;
   const inks = usedInksOf(designs);
-  // A full-colour CMYK picture without spot inks is the plain CMYK export.
-  if (!inks.length && !exportsSeparations(job, settings)) return null;
-  const plates = platesFor(inks, job.color.condition, job.color.settings);
+  // A full-colour CMYK picture without spot inks is the plain CMYK export. A duotone never is: even in black alone it is that one plate.
+  if (!inks.length && !exportsSeparations(job, settings) && !designs.some((d) => isDuotone(d))) return null;
+  const plates = platesFor(inks, job.color.condition, job.color.settings, processInksOf(designs));
   // Separated, the dielines are a plate each; in full colour they are paths over the picture (see `pageCut`).
   return settings.separations && settings.dieline && dielineCapableSource(settings) ? [...plates, ...dielinePlates(dielineSeparations(designs))] : plates;
 };
@@ -787,20 +827,27 @@ const dielineVariant = (key: string): Variant => {
  * An image drawn for its plates, written: one DeviceN picture, or — separated —
  * a picture per plate (zlib for a PDF, otherwise the format's own, in grey).
  */
-const encodeImage = async (drawn: DrawnPlates, settings: ExportSettings, table: ProofTable, plates: readonly Plate[], signal?: AbortSignal): Promise<{ blob: Blob; plate?: Plate }[]> => {
+const encodeImage = async (
+  drawn: DrawnPlates,
+  settings: ExportSettings,
+  table: ProofTable,
+  plates: readonly Plate[],
+  duo: DuotonePlan | null,
+  signal?: AbortSignal
+): Promise<{ blob: Blob; plate?: Plate }[]> => {
   const separate = settings.separations;
   if (settings.format === "pdf" || !separate) {
-    const blobs = await encodePlates(drawn.process, drawn.spots, table, separate, signal);
+    const blobs = await encodePlates(drawn.process, drawn.spots, table, separate, processChannels(plates), duo, signal);
     return separate ? blobs.map((blob, i) => ({ blob, plate: plates[i] })) : [{ blob: blobs[0] }];
   }
-  const px = await platePixels(drawn.process, drawn.spots, table, signal);
+  const px = await platePixels(drawn.process, drawn.spots, table, duo, signal);
   const { width, height } = drawn.process;
   const out: { blob: Blob; plate?: Plate }[] = [];
   let s = 0;
   for (let i = 0; i < plates.length; i += 1) {
     check(signal);
     const plate = plates[i];
-    const bytes = plate.process ? channelOf(px.cmyk, i) : px.spots[s++];
+    const bytes = plate.process ? channelOf(px.cmyk, PROCESS_INKS.indexOf(plate.process)) : px.spots[s++];
     const canvas = canvasOf(plateToRgba(bytes), width, height);
     out.push({ blob: await encode(canvas, settings, null, signal), plate });
     canvas.width = canvas.height = 0;
@@ -809,8 +856,8 @@ const encodeImage = async (drawn: DrawnPlates, settings: ExportSettings, table: 
 };
 
 /** What the export looks like printed, every plate over the others: the dialog's preview. */
-const simulatedPreview = async (drawn: DrawnPlates, plates: readonly Plate[], table: ProofTable, signal?: AbortSignal): Promise<Blob | null> => {
-  const px = await platePixels(drawn.process, drawn.spots, table, signal);
+const simulatedPreview = async (drawn: DrawnPlates, plates: readonly Plate[], table: ProofTable, duo: DuotonePlan | null, signal?: AbortSignal): Promise<Blob | null> => {
+  const px = await platePixels(drawn.process, drawn.spots, table, duo, signal);
   const shown = simulatePlates(px, plates, new Set(plates.map((p) => p.id)), table.condition);
   const canvas = canvasOf(shown, drawn.process.width, drawn.process.height);
   return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
@@ -857,8 +904,9 @@ const renderImages = async (
       const widthMm = sheet ? size.widthMm : width / k;
       const heightMm = sheet ? size.heightMm : height / k;
       const spotInks = plates.filter((p) => p.ink).map(asPdfInk);
-      for (const written of await encodeImage(drawn, settings, cmyk, plates, signal)) {
-        images.push({ blob: written.blob, width, height, widthMm, heightMm, ...(written.plate ? { plate: written.plate } : { inks: spotInks, ...(cut ? { cut } : {}) }) });
+      const channels = processChannels(plates);
+      for (const written of await encodeImage(drawn, settings, cmyk, plates, duotonePlan(job.design, plates), signal)) {
+        images.push({ blob: written.blob, width, height, widthMm, heightMm, ...(written.plate ? { plate: written.plate } : { inks: spotInks, ...(channels.length < 4 ? { channels } : {}), ...(cut ? { cut } : {}) }) });
       }
       if (sheet || sliced) for (const c of [drawn.process, ...drawn.spots]) c.width = c.height = 0;
       if (sliced) step();
@@ -896,7 +944,7 @@ const bundle = async (images: Image[], names: string[], settings: ExportSettings
           if (i > 0 && images[i - 1].plate && image.plate.id === images.find((x) => x.plate)!.plate!.id) set += 1;
           return { ...box, separation: image.blob, plate: asPdfInk(image.plate), label: plateSets > 1 ? `${set + 1} ${image.plate.name}` : image.plate.name };
         }
-        if (image.inks) return { ...box, devicen: image.blob, inks: image.inks };
+        if (image.inks) return { ...box, devicen: image.blob, inks: image.inks, ...(image.channels ? { process: image.channels } : {}) };
         return cmyk ? { ...box, cmyk: image.blob } : { ...box, jpeg: image.blob };
       }),
       pdfColor(settings, cmyk)
@@ -1158,7 +1206,7 @@ const deflated = async (bytes: Uint8Array): Promise<Uint8Array> => {
 };
 
 /** A picture as a PDF holds it: a JPEG as it is, anything else as its samples (and its transparency), compressed. */
-const pdfPicture = async (href: string, gray: boolean): Promise<PdfImageData | null> => {
+const pdfPicture = async (href: string, gray: boolean, tones?: Uint8Array): Promise<PdfImageData | null> => {
   const jpeg = !gray && /^data:image\/jpe?g;base64,/i.test(href) ? Uint8Array.from(atob(href.slice(href.indexOf(",") + 1)), (c) => c.charCodeAt(0)) : null;
   const info = jpeg ? jpegInfo(jpeg) : null;
   if (jpeg && info && info.components === 3 && info.width > 0 && info.height > 0) return { width: info.width, height: info.height, jpeg };
@@ -1183,7 +1231,12 @@ const pdfPicture = async (href: string, gray: boolean): Promise<PdfImageData | n
     if (a < 255) seeThrough = true;
     if (gray) {
       const y = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
-      rgb[p * 3] = rgb[p * 3 + 1] = rgb[p * 3 + 2] = y;
+      if (tones) {
+        // A duotone: each grey as its inks show it.
+        rgb[p * 3] = tones[y * 3];
+        rgb[p * 3 + 1] = tones[y * 3 + 1];
+        rgb[p * 3 + 2] = tones[y * 3 + 2];
+      } else rgb[p * 3] = rgb[p * 3 + 1] = rgb[p * 3 + 2] = y;
     } else {
       rgb[p * 3] = data[i];
       rgb[p * 3 + 1] = data[i + 1];
@@ -1264,10 +1317,10 @@ interface PressContext {
   profile: Uint8Array;
 }
 
-/** A picture as the press's inks: process colour through the print condition, grey, or its darkness as one ink. */
+/** A picture as the press's inks: process colour through the print condition, grey, its darkness as one ink, or — a duotone — through each ink's curve. */
 const pressPicture =
   (table: ProofTable): PdfPress["picture"] =>
-  async (href, as): Promise<PressPicture | null> => {
+  async (href, as, curves): Promise<PressPicture | null> => {
     const img = await loadImage(href);
     if (!img || !img.naturalWidth || !img.naturalHeight) return null;
     const shrink = Math.min(1, MAX_PICTURE_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
@@ -1291,6 +1344,18 @@ const pressPicture =
         opaque[i] = 255;
       }
       samples = separatePixels(opaque, table);
+    } else if (as === "inks") {
+      // A duotone: a byte for each ink, the pixel's darkness through that ink's curve. The transparency travels beside them.
+      const inks = curves ?? [];
+      const n = inks.length;
+      if (!n) return null;
+      samples = new Uint8Array(width * height * n);
+      for (let i = 0, p = 0; i < data.length; i += 4, p += 1) {
+        alpha[p] = data[i + 3];
+        if (data[i + 3] < 255) seeThrough = true;
+        const d = 255 - Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+        for (let k = 0; k < n; k += 1) samples[p * n + k] = inks[k][d];
+      }
     } else {
       samples = new Uint8Array(width * height);
       for (let i = 0, p = 0; i < data.length; i += 4, p += 1) {
@@ -1373,7 +1438,9 @@ const pressScenes = async (job: ExportJob, settings: ExportSettings, ctx: PressC
   const geometry = pressGeometry(job.design, settings.pdfx, settings.dieline);
   const scene = await buildScene(job.design, { ...sceneOptions(settings, job.number, dpi, signal, ctx.caps), region: geometry.bleed });
   step();
-  return [pressPage(scene, geometry, settings.pdfx.marks, settings.pdfx.markOffset)];
+  // A duotone's colour bar is its own inks: process patches would add plates the job doesn't print.
+  const duotone = activeDuotone(job.design);
+  return [pressPage(scene, geometry, settings.pdfx.marks, settings.pdfx.markOffset, duotone ? duotoneBar(duotone) : undefined)];
 };
 
 /** Each placed picture's resolution where it prints. Only where pictures can be read. */
@@ -1479,11 +1546,13 @@ export const previewSeparations = async (
   const seen = new Set<string>();
   const inks = (design.spotInks ?? []).filter((ink) => !seen.has(inkKey(ink)) && seen.add(inkKey(ink)));
   const cuts = dielineSeparations([design]);
-  const plates = [...platesFor(inks, color.condition, color.settings), ...dielinePlates(cuts)];
+  // A duotone shows the plates it prints in: its inks', not the four process inks'.
+  const plates = [...platesFor(inks, color.condition, color.settings, processInksOf([design])), ...dielinePlates(cuts)];
+  const duo = duotonePlan(design, plates);
   // Both read transparency as paper white.
   const process = (await pixels(design, number, width, height, processDesign)).data;
   check(signal);
-  const cmyk = separatePixels(process, table);
+  const cmyk = duo ? new Uint8Array(width * height * 4) : separatePixels(process, table);
   const spots: Uint8Array[] = [];
   for (const ink of inks) {
     spots.push(inkFromPixels((await pixels(design, number, width, height, spotVariant(inkKey(ink)))).data));
@@ -1493,6 +1562,8 @@ export const previewSeparations = async (
     spots.push(inkFromPixels((await pixels(design, number, width, height, dielineVariant(dielineKey(cut)))).data));
     check(signal);
   }
+  // After the spot plates are drawn: a layer in one of the duotone's inks shares its plate.
+  if (duo) separateDuotone(process, duo, cmyk, spots);
   return { plates, px: { cmyk, spots }, width, height };
 };
 

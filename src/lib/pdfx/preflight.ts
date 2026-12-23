@@ -15,6 +15,7 @@ import { dielineKey, dielineProblems, dielinesOf } from "../dieline/model";
 import { isEffectivelyVisible } from "../layers";
 import { isAdjustmentLayer } from "../adjustments";
 import { clashingNames, inksOf, usedInks } from "../spots/inks";
+import { activeDuotone, duotoneTypeLabel } from "../duotone/model";
 import { outlineOf } from "../transform";
 import type { SceneReport } from "../vector/scene";
 import type { FaceStatus, FontBook, FontMiss } from "./fonts";
@@ -141,6 +142,13 @@ export const preflight = (input: PreflightInput): Finding[] => {
     for (const name of clashingNames(design)) if (used.has(name)) clash.add(inksOf(design).find((i) => i.name.trim().toLowerCase() === name)?.name.trim() ?? name);
   }
   if (clash.size) add("error", "ink-names", tr("pdfx.preflight.inkNamesClash", { names: [...clash].join(", ") }));
+  // A duotone prints in its own inks and no others: said, so the plate count is no surprise at the press.
+  const tones = new Set<string>();
+  for (const design of designs) {
+    const duo = activeDuotone(design);
+    if (duo) tones.add(tr("pdfx.preflight.duotoneInks", { type: duotoneTypeLabel(duo.length), inks: duo.map((i) => i.name).join(" + ") }));
+  }
+  for (const line of tones) add("info", "duotone", line);
   if (input.withDieline) {
     const cutClash = new Set<string>();
     const others = new Set<string>();

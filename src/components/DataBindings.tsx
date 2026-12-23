@@ -20,7 +20,7 @@ import {
   unusableRecords,
   without,
 } from "../lib/dataRules";
-import { readImageFile } from "../lib/imageFiles";
+import { readPicture } from "../lib/pictureFiles";
 import { newId } from "../lib/units";
 import { tr } from "../i18n";
 
@@ -165,7 +165,7 @@ const BindingCard = ({
     setError(null);
     for (const file of files) {
       try {
-        const src = await readImageFile(file);
+        const { src } = await readPicture(file);
         onChange((b) => {
           const others = (b.images ?? []).filter((i) => imageKey(i.name) !== imageKey(file.name));
           return others.length >= MAX_BINDING_IMAGES ? b : { ...b, images: [...others, { name: file.name, src }] };

@@ -119,6 +119,7 @@ describe("extensions in the editor", () => {
     expect(within(dialog).getByText(/Turns every colour into its opposite\. From the extension “Invert kit”\./)).toBeInTheDocument();
     expect(within(dialog).getByRole("slider", { name: "Strength" })).toHaveValue("100");
     fireEvent.change(within(dialog).getByRole("slider", { name: "Strength" }), { target: { value: "40" } });
+    fireEvent.blur(within(dialog).getByRole("slider", { name: "Strength" }));
     await userEvent.click(within(dialog).getByRole("switch", { name: "Invert transparency too" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 
@@ -129,7 +130,7 @@ describe("extensions in the editor", () => {
     await menu("Filter", "Extensions", "Invert…");
     const again = await screen.findByRole("dialog", { name: "Invert" });
     expect(within(again).getByRole("slider", { name: "Strength" })).toHaveValue("40");
-    await userEvent.click(within(again).getByRole("button", { name: "Reset" }));
+    await userEvent.click(within(again).getByRole("button", { name: "Reset to defaults" }));
     expect(within(again).getByRole("slider", { name: "Strength" })).toHaveValue("100");
     await userEvent.click(within(again).getByRole("button", { name: "Cancel" }));
     expect(el<SmartObjectElement>("Box A")?.filters).toHaveLength(1);
@@ -153,6 +154,7 @@ describe("extensions in the editor", () => {
     await menu("Filter", "Extensions", "Glow…");
     const dialog = await screen.findByRole("dialog", { name: "Glow" });
     fireEvent.change(within(dialog).getByRole("spinbutton", { name: "Radius" }), { target: { value: "10" } });
+    fireEvent.blur(within(dialog).getByRole("spinbutton", { name: "Radius" }));
     // Its controls depend on its values: picking "hard" brings a colour.
     await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: "Mode" }), "hard");
     expect(await within(dialog).findByLabelText("Tint")).toHaveValue("#ff0000");

@@ -425,7 +425,8 @@ export const openContentsDesign = (parent: LabelDesign, source: SmartObjectSourc
   name: tr("smartObjects.nameContents", { name: source.name }),
   smartContentOf: { designId: parent.id, sourceId: source.id },
   // The contents open in the document's mode (Image ▸ Mode), as their smart filters run in it.
-  ...(parent.colorMode ? { colorMode: parent.colorMode } : {}),
+  // A duotone's inks are the document's: its contents open in grey, the picture those inks are made from.
+  ...(parent.colorMode ? { colorMode: parent.colorMode.model === "duotone" ? { ...parent.colorMode, model: "grayscale" as const } : parent.colorMode } : {}),
 });
 
 /**

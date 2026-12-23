@@ -70,8 +70,8 @@ describe("the export dialog", () => {
     open();
     expect(screen.getByRole("radio", { name: "Flattened composite" })).toBeChecked();
     expect(screen.getByLabelText("Format")).toHaveValue("png");
-    expect(screen.getByLabelText(/^Resolution/)).toHaveValue(300);
-    expect(screen.getByLabelText(/^Scale/)).toHaveValue(312.5);
+    expect(screen.getByLabelText(/^Resolution/)).toHaveValue("300");
+    expect(screen.getByLabelText(/^Scale/)).toHaveValue("312.5");
     expect(pixels()).toBe("709 × 354 px");
     expect(screen.getByTestId("export-file")).toHaveTextContent("Jar.png");
     expect(await screen.findByText("≈ 1.23 MB")).toBeInTheDocument();
@@ -81,17 +81,17 @@ describe("the export dialog", () => {
     open();
     const scale = screen.getByLabelText(/^Scale/);
     await userEvent.clear(scale);
-    await userEvent.type(scale, "100");
-    expect(screen.getByLabelText(/^Resolution/)).toHaveValue(96);
+    await userEvent.type(scale, "100{Enter}");
+    expect(screen.getByLabelText(/^Resolution/)).toHaveValue("96");
     expect(pixels()).toBe("227 × 113 px");
 
     const dpi = screen.getByLabelText(/^Resolution/);
     await userEvent.clear(dpi);
-    await userEvent.type(dpi, "144");
-    expect(screen.getByLabelText(/^Scale/)).toHaveValue(150);
+    await userEvent.type(dpi, "144{Enter}");
+    expect(screen.getByLabelText(/^Scale/)).toHaveValue("150");
 
     await userEvent.click(screen.getByRole("button", { name: "600 DPI" }));
-    expect(screen.getByLabelText(/^Scale/)).toHaveValue(625);
+    expect(screen.getByLabelText(/^Scale/)).toHaveValue("625");
     expect(pixels()).toBe("1417 × 709 px");
   });
 
@@ -107,6 +107,7 @@ describe("the export dialog", () => {
 
     // The estimate follows the slider.
     fireEvent.change(screen.getByLabelText("Quality"), { target: { value: "40" } });
+    fireEvent.blur(screen.getByLabelText("Quality"));
     expect(await screen.findByText("≈ 40.0 KB")).toBeInTheDocument();
     expect(lastSettings()).toMatchObject({ format: "jpeg", quality: 40 });
 
@@ -171,7 +172,7 @@ describe("the export dialog", () => {
     await choose("Print sheet");
     const dpi = screen.getByLabelText(/^Resolution/);
     await userEvent.clear(dpi);
-    await userEvent.type(dpi, "1200");
+    await userEvent.type(dpi, "1200{Enter}");
     expect(screen.getByRole("alert")).toHaveTextContent(/too many pixels.*The most it can draw is \d+ DPI/);
     expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
     expect(screen.getByTestId("export-estimate")).toHaveTextContent("—");
@@ -189,13 +190,14 @@ describe("the export dialog", () => {
     const { onClose, notify } = open();
     await userEvent.selectOptions(screen.getByLabelText("Format"), "jpeg");
     fireEvent.change(screen.getByLabelText("Quality"), { target: { value: "75" } });
+    fireEvent.blur(screen.getByLabelText("Quality"));
     await userEvent.click(screen.getByRole("button", { name: "150 DPI" }));
     await userEvent.click(screen.getByRole("button", { name: "Export" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(run.mock.calls[0][1]).toMatchObject({ format: "jpeg", source: "composite", dpi: 150, quality: 75 });
     expect(saveBlob).toHaveBeenCalledWith(blob, "Jar.jpg");
-    expect(notify).toHaveBeenCalledWith("info", "Exported Jar.jpg (2.05 KB).");
+    expect(notify).toHaveBeenCalledWith("success", "Exported Jar.jpg (2.05 KB).");
     // Next time the dialog opens as it was left.
     expect(JSON.parse(localStorage.getItem(EXPORT_SETTINGS_KEY)!)).toMatchObject({ format: "jpeg", dpi: 150, quality: 75 });
   });
@@ -216,7 +218,7 @@ describe("the export dialog", () => {
     open();
     expect(screen.getByRole("radio", { name: "Flattened composite" })).toBeChecked();
     expect(screen.getByLabelText("Format")).toHaveValue("jpeg");
-    expect(screen.getByLabelText(/^Resolution/)).toHaveValue(150);
+    expect(screen.getByLabelText(/^Resolution/)).toHaveValue("150");
   });
 
   it("opened for one layer, exports just that layer under its own name", async () => {
@@ -267,8 +269,8 @@ describe("exporting a document with several artboards", () => {
     expect(tick("Front")).toBeChecked();
     expect(tick("Back")).toBeChecked();
     expect(tick("Small")).not.toBeChecked();
-    expect(copies("Front")).toHaveValue(1);
-    expect(copies("Back")).toHaveValue(3);
+    expect(copies("Front")).toHaveValue("1");
+    expect(copies("Back")).toHaveValue("3");
     expect(copies("Small")).toBeDisabled();
     // One Front and three Backs: four pictures, zipped.
     expect(screen.getByTestId("export-file")).toHaveTextContent("Jar label-artboards-png.zip · 4 PNG files in one zip");
@@ -281,6 +283,7 @@ describe("exporting a document with several artboards", () => {
     const { onArtboardOutput, onClose } = openDoc();
     await userEvent.click(tick("Small"));
     fireEvent.change(copies("Small"), { target: { value: "2" } });
+    fireEvent.blur(copies("Small"));
     await userEvent.click(tick("Front"));
     expect(onArtboardOutput.mock.calls).toEqual([
       ["small", { include: true, copies: 1 }],
@@ -324,8 +327,9 @@ describe("exporting a document with several artboards", () => {
   it("counts prints on the sheet, an artboard's own sheets each", async () => {
     openDoc();
     await choose("Print sheet");
-    expect(screen.getByRole("spinbutton", { name: "Prints of Back" })).toHaveValue(3);
+    expect(screen.getByRole("spinbutton", { name: "Prints of Back" })).toHaveValue("3");
     fireEvent.change(screen.getByRole("spinbutton", { name: "Prints of Front" }), { target: { value: "40" } });
+    fireEvent.blur(screen.getByRole("spinbutton", { name: "Prints of Front" }));
     // 60 × 30 mm: 24 to an A4 sheet, so 40 Fronts are two sheets and 3 Backs one.
     expect(screen.getByTestId("export-file")).toHaveTextContent("3 PNG files in one zip");
     expect(screen.getByTestId("export-sheet")).toHaveTextContent(/^40 labels/);
@@ -389,7 +393,7 @@ describe("PDF/X-4", () => {
     expect(screen.queryByRole("group", { name: "PDF/X-4" })).toBeNull();
     await userEvent.click(screen.getByRole("switch", { name: "PDF/X-4 (for the press)" }));
     const panel = screen.getByRole("group", { name: "PDF/X-4" });
-    expect(within(panel).getByLabelText(/^Bleed/)).toHaveValue(3);
+    expect(within(panel).getByLabelText(/^Bleed/)).toHaveValue("3");
     expect(within(panel).getByRole("switch", { name: "Crop marks" })).toBeChecked();
     expect(within(panel).getByRole("switch", { name: "Registration marks" })).not.toBeChecked();
     expect(within(panel).getByRole("switch", { name: "Black as black ink only" })).toBeChecked();

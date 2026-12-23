@@ -26,6 +26,7 @@ import { maxChroma, oklabToLinear } from "../lib/color/oklch";
 import { toEncoded } from "../lib/color/spaces";
 import { context2d, decodeToRgba, loadImage } from "../lib/selection/pixels";
 import { tr } from "../i18n";
+import { readPicture } from "../lib/pictureFiles";
 
 const smallHeading = "text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]";
 const hint = "text-[11px] leading-snug text-[var(--text-faint)]";
@@ -303,7 +304,17 @@ const PaletteDialog = ({ initialColor, initialTab = "harmony", sources, capture,
     ctx.drawImage(full, 0, 0, c.width, c.height);
   }, [picture, fit]);
 
+  /** Why the last picture opened couldn't be used (the one before it stays). */
+  const [fileError, setFileError] = useState<string | null>(null);
   const openFile = async (f: File) => {
+    setFileError(null);
+    // Checked whole and readable first: a damaged or unsupported file is refused, and the picture already open stays.
+    try {
+      await readPicture(f);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : tr("palette.couldntReadThatPicture", { name: f.name }));
+      return;
+    }
     const url = URL.createObjectURL(f);
     try {
       const probe = await loadImage(url);
@@ -314,8 +325,7 @@ const PaletteDialog = ({ initialColor, initialTab = "harmony", sources, capture,
       setFile({ name: f.name.replace(/\.[^.]+$/, ""), img });
       setSourceKind("file");
     } catch {
-      setFile(null);
-      setPicture(null);
+      setFileError(tr("palette.couldntReadThatPicture", { name: f.name }));
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -474,6 +484,11 @@ const PaletteDialog = ({ initialColor, initialTab = "harmony", sources, capture,
               <Button onClick={() => fileInput.current?.click()} title={tr("palette.openPictureTitle")}>
                 {tr("palette.openPicture")}
               </Button>
+              {fileError && (
+                <p role="alert" className="text-[11px] leading-snug text-[var(--danger)]">
+                  {fileError}
+                </p>
+              )}
               <input
                 ref={fileInput}
                 type="file"

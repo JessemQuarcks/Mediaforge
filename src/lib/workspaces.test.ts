@@ -244,7 +244,7 @@ describe("workspace presets", () => {
   it("Layout stacks the type panels together", () => {
     const p = switchWorkspace(defaultWorkspace(), "layout");
     expect(column(p, "left")).toEqual([["layers", "channels", "paths"]]);
-    expect(column(p, "right")).toEqual(["properties", ["character", "fonts"], "print"]);
+    expect(column(p, "right")).toEqual(["properties", ["character", "styles", "fonts"], "print"]);
   });
 });
 

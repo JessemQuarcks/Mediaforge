@@ -228,7 +228,8 @@ export const toolActionId = (tool: ToolId): string => {
 export const FIXED_SHORTCUTS: [string, string][] = perLocale(() => ([
   ["Esc", tr("shortcuts.cancelDropThePixelSelectionThen")],
   ["Enter", tr("shortcuts.applyACropOrTransform")],
-  [tr("shortcuts.arrows"), tr("shortcuts.nudge1MmShift0")],
+  [tr("shortcuts.arrows"), tr("shortcuts.nudge1PixelShift10")],
+  ["0 – 9", tr("shortcuts.opacityOfTheSelectedLayers")],
   [tr("shortcuts.spaceHold"), tr("shortcuts.panWithAnyTool")],
   ["Tab", tr("shortcuts.moveBetweenFieldsAndButtons")],
   [`${isMac ? "⌘" : "Ctrl+"}C / ${isMac ? "⌘" : "Ctrl+"}V`, tr("shortcuts.copyPasteAnImageFromThe")],

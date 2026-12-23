@@ -44,7 +44,7 @@ export const unmarkedText = (root: ParentNode, allow: (text: string) => boolean 
       const parent = node.parentElement;
       // The label is the user's artwork, style and script are code, and what is typed into a field is the user's.
       // (So is a command to be typed; and a notice was said once, in the language of the moment.)
-      if (!parent || parent.closest("style, script, pre, code, kbd, [role=status], [data-label-surface], .print-sheet, textarea, [contenteditable]")) continue;
+      if (!parent || parent.closest("style, script, pre, code, kbd, [role=status], .app-toast, [data-label-surface], .print-sheet, textarea, [contenteditable]")) continue;
       note(node.nodeValue, `text in ${describe(parent)}`);
     } else {
       const el = node as Element;

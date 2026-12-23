@@ -11,7 +11,8 @@
 import type { VectorPath } from "../../types";
 import type { Box } from "../dieline/model";
 import { parsePathD, translatePath } from "../paths/bezier";
-import type { Mat, Scene, SceneInk, SceneNode, ScenePath } from "../vector/scene";
+import type { Mat, Paint, Scene, SceneInk, SceneNode, ScenePath } from "../vector/scene";
+import type { ToneInk } from "../duotone/model";
 import type { PdfxMarks, PressGeometry } from "./settings";
 import { MARK_LENGTH, MARK_WEIGHT, anyMarks } from "./settings";
 
@@ -50,12 +51,30 @@ const screenOf = ([c, m, y, k]: readonly number[]) => {
   return `#${v(c)}${v(m)}${v(y)}`;
 };
 
+/** The usual colour bar: patches of the process inks. */
+const PROCESS_BAR: Paint[] = PATCHES.map((cmyk) => ({ kind: "solid", color: screenOf(cmyk), cmyk }));
+
+/**
+ * The colour bar of a duotone: each of its inks solid, then each at half —
+ * and no other ink, so the bar adds no plate to a job that has two.
+ */
+export const duotoneBar = (inks: readonly ToneInk[]): Paint[] =>
+  [1, 0.5].flatMap((tint) =>
+    inks.map((ink): Paint => {
+      const color = `#${ink.screen.map((v) => Math.round(255 - (255 - v) * tint).toString(16).padStart(2, "0")).join("")}`;
+      if (!ink.process) return { kind: "solid", color, ink: { name: ink.name, color: `#${ink.screen.map((v) => v.toString(16).padStart(2, "0")).join("")}`, tint, overprint: false } };
+      const cmyk: [number, number, number, number] = [ink.process === "cyan" ? tint : 0, ink.process === "magenta" ? tint : 0, ink.process === "yellow" ? tint : 0, ink.process === "black" ? tint : 0];
+      return { kind: "solid", color, cmyk };
+    })
+  );
+
 /**
  * The printer's marks for a page, in the page's millimetres: `trim` and
  * `bleed` are where the label is cut and where its bleed ends on it, and
- * `offset` the gap kept between the bleed and any mark.
+ * `offset` the gap kept between the bleed and any mark. `bar` is the colour
+ * bar's patches, when they are not the process inks' (see `duotoneBar`).
  */
-export const printersMarks = (trim: Box, bleed: Box, marks: PdfxMarks, offset: number): SceneNode[] => {
+export const printersMarks = (trim: Box, bleed: Box, marks: PdfxMarks, offset: number, bar: readonly Paint[] = PROCESS_BAR): SceneNode[] => {
   const out: SceneNode[] = [];
   const left = bleed.x - offset;
   const right = bleed.x + bleed.width + offset;
@@ -92,13 +111,13 @@ export const printersMarks = (trim: Box, bleed: Box, marks: PdfxMarks, offset: n
     const from = trim.x + 3;
     const to = marks.registration ? trim.x + trim.width / 2 - MARK_LENGTH / 2 - 1 : trim.x + trim.width - 3;
     const y = top - MARK_LENGTH + (MARK_LENGTH - PATCH) / 2;
-    const fit = Math.min(PATCHES.length, Math.floor((to - from) / PATCH));
+    const fit = Math.min(bar.length, Math.floor((to - from) / PATCH));
     for (let i = 0; i < fit; i += 1) {
       const x = from + i * PATCH;
       out.push({
         type: "path",
         path: { subpaths: [{ closed: true, op: "combine", points: [{ x, y }, { x: x + PATCH, y }, { x: x + PATCH, y: y + PATCH }, { x, y: y + PATCH }] }] },
-        fill: { kind: "solid", color: screenOf(PATCHES[i]), cmyk: PATCHES[i] },
+        fill: bar[i],
       });
     }
   }
@@ -112,12 +131,12 @@ const shifted = (box: Box, dx: number, dy: number): Box => ({ x: box.x + dx, y: 
  * page: the band for the marks around it, the marks, and the boxes that say
  * where the page is trimmed and where its bleed ends.
  */
-export const pressPage = (scene: Scene, geometry: PressGeometry, marks: PdfxMarks, offset: number): Scene => {
+export const pressPage = (scene: Scene, geometry: PressGeometry, marks: PdfxMarks, offset: number, bar?: readonly Paint[]): Scene => {
   const m = geometry.margin;
   // The scene's origin is the bleed's corner; the page's is the margin's.
   const trim = shifted(geometry.trim, m - geometry.bleed.x, m - geometry.bleed.y);
   const bleed: Box = { x: m, y: m, width: geometry.bleed.width, height: geometry.bleed.height };
-  const drawn = anyMarks(marks) ? printersMarks(trim, bleed, marks, offset) : [];
+  const drawn = anyMarks(marks) ? printersMarks(trim, bleed, marks, offset, bar) : [];
   return {
     ...scene,
     width: scene.width + m * 2,

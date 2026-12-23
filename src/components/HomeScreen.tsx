@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { LabelDesign } from "../types";
-import type { HomePrefs, HomeSort, SavedPreset } from "../lib/home";
-import { COMMON_PRESETS, editedAgo, hideProject, homeProjects, moveProject, orderedProjects, sizeLabel } from "../lib/home";
+import type { HomePrefs, HomeSort, ProjectsLoad, SavedPreset } from "../lib/home";
+import { COMMON_PRESETS, editedAgo, hideProject, homeProjects, isStarter, moveProject, orderedProjects, ownProjects, sizeLabel } from "../lib/home";
+import type { ProblemActions } from "./HomeProjectStates";
+import { ProjectsAllHidden, ProjectsEmpty, ProjectsError, ProjectsLoading, ProjectsNotice } from "./HomeProjectStates";
 import { PX_PER_MM } from "../lib/units";
 import type { MenuEntry } from "./Menu";
 import type { PresetChoice } from "./NewProjectDialog";
@@ -25,7 +27,13 @@ interface HomeScreenProps {
   onContinue: () => void;
   /** Open a menu of actions at a screen point. */
   onMenu: (x: number, y: number, items: MenuEntry[], label: string) => void;
+  /** Where reading the saved projects stands. Unset: read. */
+  load?: ProjectsLoad;
+  /** What can be done when they could not be read. */
+  problem?: Pick<ProblemActions, "onRetry" | "onRecover" | "onSaveDamaged" | "onDismiss">;
 }
+
+const READY: ProjectsLoad = { state: "ready" };
 
 const THUMB_W = 216;
 const THUMB_H = 150;
@@ -71,15 +79,29 @@ const HomeScreen = ({
   onSettings,
   onContinue,
   onMenu,
+  load = READY,
+  problem,
 }: HomeScreenProps) => {
-  const shown = homeProjects(designs, prefs);
-  const total = orderedProjects(designs, prefs).length;
-  const hiddenCount = designs.filter((d) => prefs.hidden.includes(d.id)).length;
+  // The untouched sample the editor opens with is not a project of the user's: alone, it leaves Home empty.
+  const own = ownProjects(designs);
+  const shown = homeProjects(own, prefs);
+  const total = orderedProjects(own, prefs).length;
+  const hiddenCount = own.filter((d) => prefs.hidden.includes(d.id)).length;
+  const loading = load.state === "loading";
+  const failed = load.state === "error" ? load : null;
+  const problemActions: ProblemActions = {
+    onRetry: problem?.onRetry ?? (() => undefined),
+    onDismiss: problem?.onDismiss ?? (() => undefined),
+    onRecover: problem?.onRecover,
+    onSaveDamaged: problem?.onSaveDamaged,
+    onImport,
+    onNewProject: () => onNewProject(),
+  };
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const quick = COMMON_PRESETS.slice(0, 6);
 
-  const move = (id: string, to: number) => onPrefs(moveProject(designs, prefs, id, to));
+  const move = (id: string, to: number) => onPrefs(moveProject(own, prefs, id, to));
 
   const cardMenu = (design: LabelDesign, index: number): MenuEntry[] => [
     { label: tr("common.open"), onSelect: () => onOpen(design.id) },
@@ -185,27 +207,35 @@ const HomeScreen = ({
             <h2 id="home-recent" className="text-[15px] font-semibold">
               {tr("homeScreen.recentProjects")}
             </h2>
-            <span className="text-[11px] text-[var(--text-faint)]">
-              {tr("homeScreen.showingCountOfTotalHiddencountHidden", { count: shown.length < total ? shown.length : "", total, count2: shown.length < total, hiddenCount: hiddenCount > 0 ? hiddenCount : "", hasHiddenCount: hiddenCount > 0 })}
-            </span>
-            <div className="ml-auto">
-              <InlineSelect<HomeSort>
-                label={tr("homeScreen.sort")}
-                value={prefs.sort}
-                options={SORTS}
-                onChange={(sort) => onPrefs({ ...prefs, sort })}
-                width="7.5rem"
-              />
-            </div>
+            {/* A count of nothing, and a way to sort it, say nothing: they wait for projects. */}
+            {!loading && own.length > 0 && (
+              <span className="text-[11px] text-[var(--text-faint)]">
+                {tr("homeScreen.showingCountOfTotalHiddencountHidden", { count: shown.length < total ? shown.length : "", total, count2: shown.length < total, hiddenCount: hiddenCount > 0 ? hiddenCount : "", hasHiddenCount: hiddenCount > 0 })}
+              </span>
+            )}
+            {!loading && shown.length > 1 && (
+              <div className="ml-auto">
+                <InlineSelect<HomeSort>
+                  label={tr("homeScreen.sort")}
+                  value={prefs.sort}
+                  options={SORTS}
+                  onChange={(sort) => onPrefs({ ...prefs, sort })}
+                  width="7.5rem"
+                />
+              </div>
+            )}
           </div>
 
-          {shown.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-[calc(var(--radius)+2px)] border border-dashed border-[var(--border)] px-6 py-10 text-center">
-              <p className="text-[12px] text-[var(--text-dim)]">{tr("homeScreen.noProjectsToShowHere")}</p>
-              {hiddenCount > 0 && (
-                <Button onClick={() => onPrefs({ ...prefs, hidden: [] })}>{tr("homeScreen.showHiddencountHidden", { hiddenCount })}</Button>
-              )}
-            </div>
+          {failed && own.length > 0 && !loading && <ProjectsNotice problem={failed} actions={problemActions} />}
+
+          {loading ? (
+            <ProjectsLoading />
+          ) : failed && own.length === 0 ? (
+            <ProjectsError problem={failed} actions={problemActions} />
+          ) : own.length === 0 ? (
+            <ProjectsEmpty onNewProject={() => onNewProject()} onImport={onImport} onSample={designs.some(isStarter) ? onContinue : undefined} />
+          ) : shown.length === 0 ? (
+            <ProjectsAllHidden hiddenCount={hiddenCount} onShow={() => onPrefs({ ...prefs, hidden: [] })} />
           ) : (
             <ul
               aria-label={tr("homeScreen.projects")}
@@ -249,7 +279,8 @@ const HomeScreen = ({
                       type="button"
                       onClick={() => onOpen(design.id)}
                       aria-label={tr("homeScreen.openName", { name: design.name })}
-                      className="flex flex-col text-left"
+                      // A button lays its content out from the start edge unless told to: stretched, the picture fills the card.
+                      className="flex flex-col items-stretch text-left"
                     >
                       <Thumbnail design={design} number={previewNumber} />
                       <span className="flex flex-col gap-0.5 border-t border-[var(--border)] px-3 py-2">
@@ -283,7 +314,7 @@ const HomeScreen = ({
               })}
             </ul>
           )}
-          {shown.length < total && (
+          {!loading && shown.length > 0 && shown.length < total && (
             <p className="text-[11px] text-[var(--text-faint)]">
               {tr("homeScreen.totalMoreNotShown", { total: total - shown.length })}
               <button type="button" className="underline hover:text-[var(--text)]" onClick={onSettings}>

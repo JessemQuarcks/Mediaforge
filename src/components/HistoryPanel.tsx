@@ -62,14 +62,12 @@ const HistoryPanel = ({ items, cursor, activeId, designNames, canUndo, canRedo, 
         aria-label={tr("historyPanel.history")}
         className="flex max-h-72 min-h-[3.5rem] flex-col gap-px overflow-y-auto p-1.5"
         onKeyDown={(e) => {
-          // Up and Down step through history, as in Photoshop's panel.
-          if (e.key === "ArrowUp" && cursor > 0) {
-            e.preventDefault();
-            onJump(items[cursor - 1].id);
-          } else if (e.key === "ArrowDown" && cursor < items.length - 1) {
-            e.preventDefault();
-            onJump(items[cursor + 1].id);
-          }
+          // Up and Down step through history, as in Photoshop's panel — and stay the panel's at either end
+          // (where there is nowhere to step to), rather than nudging the layer instead.
+          if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+          e.preventDefault();
+          if (e.key === "ArrowUp" && cursor > 0) onJump(items[cursor - 1].id);
+          else if (e.key === "ArrowDown" && cursor < items.length - 1) onJump(items[cursor + 1].id);
         }}
       >
         {items.map((item, i) => {

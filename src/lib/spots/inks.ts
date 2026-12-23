@@ -203,6 +203,15 @@ export const removeInk = (design: LabelDesign, id: string): LabelDesign => {
   const out: LabelDesign = { ...design, elements };
   if (spotInks.length) out.spotInks = spotInks;
   else delete out.spotInks;
+  // A duotone printed in the ink goes on without it; one with no ink left is the same picture in grey.
+  if (design.duotone?.inks.some((i) => i.inkId === id)) {
+    const left = design.duotone.inks.filter((i) => i.inkId !== id);
+    if (left.length) out.duotone = { inks: left };
+    else {
+      delete out.duotone;
+      if (out.colorMode?.model === "duotone") out.colorMode = { ...out.colorMode, model: "grayscale" };
+    }
+  }
   return out;
 };
 
@@ -236,14 +245,17 @@ export const inkUses = (design: Pick<LabelDesign, "elements">, inkId: string): I
   return uses;
 };
 
-/** The inks some layer of the design prints in, in print order. */
-export const usedInks = (design: Pick<LabelDesign, "elements" | "spotInks">): SpotInk[] => {
+type InkUser = Pick<LabelDesign, "elements" | "spotInks"> & Partial<Pick<LabelDesign, "colorMode" | "duotone">>;
+
+/** The inks the design prints in — some layer's, or its duotone's (Image ▸ Mode ▸ Duotone) — in print order. */
+export const usedInks = (design: InkUser): SpotInk[] => {
   const used = new Set(design.elements.flatMap((el) => spotsOf(el).map((a) => a.inkId)));
+  if (design.colorMode?.model === "duotone") for (const ink of design.duotone?.inks ?? []) if (ink.inkId) used.add(ink.inkId);
   return inksOf(design).filter((i) => used.has(i.id));
 };
 
 /** The inks used by any of these designs, one per name (inks of one name share a plate), in the order first met. */
-export const usedInksOf = (designs: readonly Pick<LabelDesign, "elements" | "spotInks">[]): SpotInk[] => {
+export const usedInksOf = (designs: readonly InkUser[]): SpotInk[] => {
   const seen = new Map<string, SpotInk>();
   for (const d of designs) for (const ink of usedInks(d)) if (!seen.has(inkKey(ink))) seen.set(inkKey(ink), ink);
   return [...seen.values()];

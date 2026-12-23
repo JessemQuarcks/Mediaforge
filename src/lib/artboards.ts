@@ -134,6 +134,8 @@ export const makeArtboard = (source: LabelDesign, spec: NewArtboard, makeId: () 
     fonts: source.fonts ?? [],
     ...(source.colorMode ? { colorMode: source.colorMode } : {}),
     ...(source.globalLight ? { globalLight: source.globalLight } : {}),
+    // The document's character and paragraph styles are every artboard's.
+    ...(source.textStyles ? { textStyles: source.textStyles } : {}),
     artboard,
   };
 };

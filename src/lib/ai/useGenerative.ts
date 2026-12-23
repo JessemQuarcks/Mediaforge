@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { GenerativeInfo, GenerativeKind, ImageElement, LabelDesign, LabelElement } from "../../types";
 import type { Rect } from "../imageEdit";
+import type { ToastTone } from "../toasts";
 import type { AiPrefs } from "../workspace";
 import type { AiApi } from "./useAi";
 import { isCancel } from "./useAi";
@@ -60,7 +61,7 @@ interface Deps {
   patchElement: (id: string, patch: Partial<LabelElement>, label?: string) => void;
   /** Run `fn` as one undo step called `label`. */
   batch?: <T>(label: string, fn: () => T) => T;
-  notify: (tone: "info" | "error", message: string) => void;
+  notify: (tone: ToastTone, message: string) => void;
 }
 
 const KIND_NAMES: Record<GenerativeKind, string> = {
@@ -413,7 +414,7 @@ export const useGenerative = ({
         if (old) data = Uint8ClampedArray.from(data, (v, i) => Math.min(v, old[i]));
         patchElement(el.id, { mask: maskFromPixels(data, pxWidth, pxHeight) }, tr("ai.useGenerative.removeBackground"));
         notify(
-          "info",
+          "success",
           server
             ? tr("ai.useGenerative.removedTheBackgroundOfNameWith", { name: el.name })
             : tr("ai.useGenerative.removedTheBackgroundOfNameBuiltIn", { name: el.name })

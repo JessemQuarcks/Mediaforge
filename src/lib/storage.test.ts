@@ -370,3 +370,36 @@ describe("saving when storage is full", () => {
     spy.mockRestore();
   });
 });
+
+describe("importing only what is a design", () => {
+  it("knows a design by its layers or its size", async () => {
+    const { isDesignLike } = await import("./storage");
+    expect(isDesignLike({ elements: [] })).toBe(true);
+    expect(isDesignLike({ name: "Jar", width: 100, height: 50 })).toBe(true);
+    for (const v of [{}, { name: "my-app", version: "1.0.0" }, { width: "wide", height: 3 }, { elements: "none" }, [], null, 5, "x"]) expect(isDesignLike(v)).toBe(false);
+  });
+
+  it("takes nothing from JSON that isn't designs", async () => {
+    const { importFromParsed } = await import("./storage");
+    for (const v of [{}, [], { hello: "world" }, [{}, { a: 1 }], { designs: [{ title: "x" }] }, { designs: "x" }]) expect(() => importFromParsed(v)).toThrow(/no usable/i);
+    // …and from a mix, only the designs.
+    expect(importFromParsed([{ a: 1 }, { name: "Real", width: 50, height: 30 }]).designs.map((d) => d.name)).toEqual(["Real"]);
+  });
+
+  it("refuses a project saved by a newer version", async () => {
+    const { importFromParsed, ImportProblem } = await import("./storage");
+    let caught: unknown;
+    try {
+      importFromParsed({ format: "label-studio-project", formatVersion: 9, body: { project: { designs: [{ name: "X", width: 1, height: 1 }] } } });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(ImportProblem);
+    expect((caught as InstanceType<typeof ImportProblem>).reason).toBe("newer");
+  });
+
+  it("leaves out a layer of a kind this editor doesn't know, rather than making it an empty text layer", () => {
+    const [d] = parseImport(JSON.stringify({ name: "X", width: 50, height: 30, elements: [{ id: "a", type: "warpdrive", name: "Unknown" }, { id: "b", name: "Old text layer", text: "Hi" }] })).designs;
+    expect(d.elements.map((e) => [e.name, e.type])).toEqual([["Old text layer", "text"]]);
+  });
+});

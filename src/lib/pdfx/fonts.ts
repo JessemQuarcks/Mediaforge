@@ -117,6 +117,17 @@ const dataUrlBytes = (src: string): Uint8Array | null => {
   }
 };
 
+/** An uploaded font's file (a data: URL), read: null when it isn't one this can read. */
+export const readUploadedFont = async (src: string, inflate: (data: Uint8Array) => Promise<Uint8Array> = browserInflate): Promise<PressFont | null> => {
+  const bytes = dataUrlBytes(src);
+  if (!bytes) return null;
+  try {
+    return parseFont(isWoff(bytes) ? await woffToSfnt(bytes, inflate) : bytes);
+  } catch {
+    return null;
+  }
+};
+
 /** The weights an uploaded font says it supplies: one, or a range ("100 900"). */
 const weightRange = (weight: string): [number, number] => {
   const parts = weight

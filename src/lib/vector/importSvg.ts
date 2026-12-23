@@ -162,7 +162,7 @@ const declarations = (text: string): Style => {
 /** The file's style sheets, as far as drawing programs write them: tag, class and id selectors. */
 const rulesOf = (root: Element): Rule[] => {
   const rules: Rule[] = [];
-  for (const sheet of Array.from(root.getElementsByTagName("style"))) {
+  for (const sheet of Array.from(root.querySelectorAll("style"))) {
     const css = (sheet.textContent ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const decls = declarations(body);
@@ -179,6 +179,19 @@ const rulesOf = (root: Element): Rule[] => {
 };
 
 const tagOf = (el: Element) => (el.localName || el.nodeName).toLowerCase();
+
+/** An element's child elements, in order. (Walked, not copied from the live collection: linear in every DOM.) */
+const kids = (el: Element): Element[] => {
+  const out: Element[] = [];
+  for (let c = el.firstElementChild; c; c = c.nextElementSibling) out.push(c);
+  return out;
+};
+/** A node's child nodes, text included, in order. */
+const nodesOf = (node: Node): ChildNode[] => {
+  const out: ChildNode[] = [];
+  for (let c = node.firstChild; c; c = c.nextSibling) out.push(c);
+  return out;
+};
 
 const ownStyle = (el: Element, rules: Rule[]): Style => {
   const out: Style = {};
@@ -323,7 +336,7 @@ const readable = (id: string) =>
     .trim();
 
 const nameOf = (el: Element): string => {
-  const title = Array.from(el.children).find((c) => tagOf(c) === "title")?.textContent?.trim();
+  const title = kids(el).find((c) => tagOf(c) === "title")?.textContent?.trim();
   const given = el.getAttribute("data-name") ?? el.getAttribute("inkscape:label") ?? title;
   if (given?.trim()) return given.trim().slice(0, 120);
   const id = el.getAttribute("id");
@@ -395,7 +408,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
   /* ---------- paints ---------- */
 
   const byId = new Map<string, Element>();
-  for (const el of Array.from(root.getElementsByTagName("*"))) {
+  for (const el of Array.from(root.querySelectorAll("*"))) {
     const id = el.getAttribute("id");
     if (id && !byId.has(id)) byId.set(id, el);
   }
@@ -403,7 +416,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
 
   /** A gradient's colour at its middle: the one flat colour nearest the look of it. */
   const gradientColour = (el: Element, seen = 0): string | null => {
-    const stops = Array.from(el.children).filter((c) => tagOf(c) === "stop");
+    const stops = kids(el).filter((c) => tagOf(c) === "stop");
     if (stops.length === 0) {
       const next = byId.get(href(el).replace(/^#/, ""));
       return next && seen < 5 ? gradientColour(next, seen + 1) : null;
@@ -487,7 +500,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
 
   /** A gradient's stops, following `href` to the gradient that has them. */
   const stopsOf = (el: Element, seen = 0): GradientStop[] => {
-    const stops = Array.from(el.children).filter((c) => tagOf(c) === "stop");
+    const stops = kids(el).filter((c) => tagOf(c) === "stop");
     if (stops.length === 0) {
       const next = byId.get(href(el).replace(/^#/, ""));
       return next && seen < 5 ? stopsOf(next, seen + 1) : [];
@@ -653,7 +666,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
     let first: Style | null = null;
     let row: Row | null = null;
     const read = (node: Element, style: Style) => {
-      for (const child of Array.from(node.childNodes)) {
+      for (const child of nodesOf(node)) {
         if (child.nodeType === 3) {
           const s = clean(child.textContent ?? "");
           if (!s) continue;
@@ -767,9 +780,17 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
   let border: Border | undefined;
   const dielines: DesignPath[] = [];
 
+  /** Shapes that would become layers. */
+  const SHAPES = new Set(["rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "image"]);
   const visit = (el: Element, parent: Walk) => {
     const kind = tagOf(el);
     if (SKIP.has(kind) || parent.depth > 40) return;
+    // Full: the rest are only counted, not read (reading thousands more would freeze the page for nothing).
+    if (elements.length >= max) {
+      if (SHAPES.has(kind)) report.overflow += 1;
+      else for (const child of Array.from(el.querySelectorAll("*"))) if (SHAPES.has(tagOf(child))) report.overflow += 1;
+      return;
+    }
     const own = ownStyle(el, rules);
     if (own.display === "none" || (own.visibility ?? parent.style.visibility) === "hidden") return;
     for (const feature of ["clip-path", "mask", "filter"]) if (own[feature] && own[feature] !== "none") skip(feature === "clip-path" ? "clipPath" : feature);
@@ -790,7 +811,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
         // A dieline this editor wrote is where the label is cut, never artwork: it comes back as a path.
         if (el.getAttribute("data-dieline") === "true") {
           const spot = el.getAttribute("data-spot-color") ?? nameOf(el);
-          for (const child of Array.from(el.children)) {
+          for (const child of kids(el)) {
             const d = tagOf(child) === "path" ? child.getAttribute("d") : null;
             if (!d || dielines.length >= 20) continue;
             const settings = normalizeDieline({
@@ -807,13 +828,13 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
         }
         const part = el.getAttribute("data-label-part");
         if (part === "background") {
-          const rect = Array.from(el.children).find((c) => tagOf(c) === "rect");
+          const rect = kids(el).find((c) => tagOf(c) === "rect");
           const fill = rect ? paint(inherit(walk.style, ownStyle(rect, rules)).fill, "#000000", walk.style) : null;
           if (fill) background = fill.color;
           return;
         }
         if (part === "border") {
-          const rect = Array.from(el.children).find((c) => tagOf(c) === "rect");
+          const rect = kids(el).find((c) => tagOf(c) === "rect");
           const drawn = rect ? look({ ...walk, style: inherit(walk.style, ownStyle(rect, rules)) }) : null;
           // The border sits inside the label's edge: its corner is half its width further out than the line's.
           if (rect && drawn && drawn.strokeWidth > 0) border = { ...drawn.border, radius: round((length(rect.getAttribute("rx")) ?? 0) * scaleOf(walk.ctm) + drawn.strokeWidth / 2) };
@@ -825,7 +846,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
         const groupsBefore = groups.length;
         const group: LayerGroup | null = name && groups.length < 100 ? { id: makeId(), name, visible: true, collapsed: false, ...(parent.groupId ? { parentId: parent.groupId } : {}) } : null;
         if (group) groups.push(group);
-        const children = kind === "switch" ? Array.from(el.children).slice(0, 1) : Array.from(el.children);
+        const children = kind === "switch" ? kids(el).slice(0, 1) : kids(el);
         for (const child of children) visit(child, group ? { ...inner, groupId: group.id } : inner);
         if (group) {
           const added = elements.length - before;
@@ -846,7 +867,7 @@ export const importSvg = (source: string, opts: SvgImportOptions = {}): SvgImpor
         const target = byId.get(href(el).replace(/^#/, ""));
         if (!target) return;
         const moved: Walk = { ...walk, ctm: multiply(walk.ctm, [1, 0, 0, 1, num(el, "x"), num(el, "y")]) };
-        if (tagOf(target) === "symbol") for (const child of Array.from(target.children)) visit(child, moved);
+        if (tagOf(target) === "symbol") for (const child of kids(target)) visit(child, moved);
         else visit(target, moved);
         return;
       }

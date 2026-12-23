@@ -11,6 +11,7 @@ import { UnreadablePhoto, mergePhotos, sourceFromFile } from "../lib/panorama/so
 import { isCancelled } from "../lib/jobs";
 import { isImageFile } from "../lib/imageFiles";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
 
 const layoutLabel = (layout: Layout): string =>
   layout === "auto" ? tr("panorama.auto") : layout === "perspective" ? tr("panorama.perspective") : layout === "cylindrical" ? tr("panorama.cylindrical") : tr("panorama.reposition");
@@ -241,6 +242,17 @@ const PanoramaDialog = ({
           </div>
         )}
         {!running && photos.length < 2 && <span className="mr-auto text-[11px] text-[var(--text-dim)]">{tr("panorama.addAtLeastTwo")}</span>}
+        <ResetToDefaults
+          // How the photos are merged — not which photos.
+          atDefaults={!!running || (layout === "auto" && blend && tones && crop && hideSources)}
+          onReset={() => {
+            setLayout("auto");
+            setBlend(true);
+            setTones(true);
+            setCrop(true);
+            setHideSources(true);
+          }}
+        />
         <Button onClick={running ? cancel : onClose}>{tr("common.cancel")}</Button>
         <Button variant="primary" disabled={photos.length < 2 || !!running} onClick={() => void merge()}>
           {tr("panorama.mergeCountPhotos", { count: photos.length })}

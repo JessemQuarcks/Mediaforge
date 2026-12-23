@@ -49,6 +49,11 @@ export class SyncCore {
     return this.pending.size > 0;
   }
 
+  /** Whether `live` holds edits not yet taken to be sent (without taking them). */
+  differs(live: Doc): boolean {
+    return live !== this.synced && diffDocs(this.synced, live).length > 0;
+  }
+
   isPending(key: string): boolean {
     return this.pending.has(key);
   }

@@ -5,9 +5,58 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Label Studio</title>
+    <!--
+      What shows before the editor's own code has arrived: the page in the
+      colours of the theme chosen last time, its top bar, and a quiet sign
+      that it is starting — rather than a white page. The editor replaces
+      everything inside #root when it draws. Colours as in src/index.css.
+    -->
+    <style>
+      html { background: #0e1116; color-scheme: dark; }
+      html[data-boot="light"] { background: #f1f3f6; color-scheme: light; }
+      html[data-boot="contrast"] { background: #000; }
+      body { margin: 0; }
+      .boot { --b-surface: #151a21; --b-border: #2a323d; --b-text: #e6e9ef; --b-faint: #6b7686; --b-accent: #4f8ef7; position: fixed; inset: 0; display: flex; flex-direction: column; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--b-text); }
+      html[data-boot="light"] .boot { --b-surface: #fff; --b-border: #dde1e7; --b-text: #19202a; --b-faint: #8b95a2; }
+      html[data-boot="contrast"] .boot { --b-surface: #000; --b-border: #8c8c8c; --b-text: #fff; --b-faint: #c2c2c2; }
+      .boot-bar { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 20px; background: var(--b-surface); border-bottom: 1px solid var(--b-border); font-weight: 600; }
+      .boot-mark { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: var(--b-accent); color: #fff; font-size: 11px; font-weight: 700; }
+      .boot-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--b-faint); font-size: 12px; }
+      .boot-dots { display: flex; gap: 6px; }
+      .boot-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--b-accent); animation: boot-dot 1.1s ease-in-out infinite; }
+      .boot-dots i:nth-child(2) { animation-delay: 0.15s; }
+      .boot-dots i:nth-child(3) { animation-delay: 0.3s; }
+      /* Only after a moment: a start that takes no time shows no sign of waiting. */
+      .boot-body { opacity: 0; animation: boot-in 0.2s ease-out 0.35s forwards; }
+      @keyframes boot-in { to { opacity: 1; } }
+      @keyframes boot-dot { 0%, 100% { opacity: 0.25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+      @media (prefers-reduced-motion: reduce) { .boot-dots i { animation: none; opacity: 0.7; } }
+    </style>
+    <script>
+      // The theme chosen last time, before anything is painted (see src/lib/theme.ts).
+      try {
+        var mode = (JSON.parse(localStorage.getItem("label-number-generator:theme:v1") || "{}").appearance || {}).mode;
+        if (mode === "light" || mode === "contrast") document.documentElement.setAttribute("data-boot", mode);
+      } catch (e) {
+        /* Storage blocked or unreadable: the default theme. */
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status" aria-live="polite">
+        <div class="boot-bar"><span class="boot-mark" aria-hidden="true">#</span>Label Studio</div>
+        <div class="boot-body">
+          <span class="boot-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>Starting Label Studio…</span>
+        </div>
+      </div>
+    </div>
+    <noscript>
+      <p style="position: fixed; inset: 48px 0 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 24px; text-align: center; font: 14px/1.5 system-ui, sans-serif; color: #e6e9ef; background: #0e1116">
+        Label Studio needs JavaScript to run. Switch it on for this page and reload.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

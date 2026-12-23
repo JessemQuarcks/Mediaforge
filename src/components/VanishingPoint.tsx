@@ -29,7 +29,7 @@ import { buildScene, edgeMidpoints, hitPlane, imageToSurface, measureOf, moveCor
 import { applyVpOp, drawVpGrids, drawVpMeasures, placementCorners, prepareVanishingPoint, registerVpImage, vpTarget } from "../lib/filters/vanishingPointRender";
 import { export3ds, exportDxf } from "../lib/filters/vpExport";
 import { isImageFile } from "../lib/imageFiles";
-import { Button } from "./controls";
+import { Button, NumberField } from "./controls";
 import { Overlay } from "./vanishingPoint/Overlay";
 import { tr, trRich } from "../i18n";
 import { fixed } from "../i18n/format";
@@ -122,15 +122,15 @@ const Opt = ({ label, value, min, max, step = 1, suffix, onChange, disabled }: {
   <label className={`flex items-center gap-1.5 text-[11px] ${disabled ? "text-[var(--text-faint)]" : "text-[var(--text-dim)]"}`}>
     {label}
     <input type="range" aria-label={tr("vanishingPoint.labelSlider", { label })} min={min} max={max} step={step} value={Math.min(max, Math.max(min, value))} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} className="range-input w-20" />
-    <input
-      type="number"
+    <NumberField
       aria-label={label}
       min={min}
       max={max}
       step={step}
+      integer={Number.isInteger(step) && Number.isInteger(min)}
       value={Math.round(value * 100) / 100}
       disabled={disabled}
-      onChange={(e) => Number.isFinite(e.target.valueAsNumber) && onChange(Math.min(max, Math.max(min, e.target.valueAsNumber)))}
+      onChange={onChange}
       className="w-14 rounded border border-[var(--border)] bg-[var(--surface-2)] px-1 py-0.5 text-right text-[11px] tabular-nums"
     />
     {suffix}
@@ -1194,17 +1194,16 @@ export const VanishingPoint = ({ settings: initial, target, sample, sampleScale 
           <>
             <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-dim)]" title={tr("vanishingPoint.typeTheRealLengthOfSelected")}>
               {tr("vanishingPoint.length")}
-              <input
-                type="number"
+              <NumberField
                 aria-label={tr("vanishingPoint.length")}
                 min={0}
-                step="any"
+                minExclusive
+                step={1}
                 disabled={!measure}
-                value={measured ? Math.round(measured.length * 100) / 100 : ""}
-                onChange={(e) => {
-                  const v = e.target.valueAsNumber;
+                value={measured ? Math.round(measured.length * 100) / 100 : 0}
+                onChange={(v) => {
                   const raw = measure ? measureOf(measure).length : 0;
-                  if (measure && Number.isFinite(v) && v > 0 && raw > 0) put({ ...sRef.current, measureScale: v / raw });
+                  if (measure && v > 0 && raw > 0) put({ ...sRef.current, measureScale: v / raw });
                 }}
                 className="w-20 rounded border border-[var(--border)] bg-[var(--surface-2)] px-1 py-0.5 text-right text-[11px] tabular-nums"
               />

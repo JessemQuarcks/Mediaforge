@@ -11,7 +11,8 @@ import { imageContentStyle } from "../lib/imageEdit";
 import { effectsToCss } from "../lib/effects";
 import { maskStyle } from "../lib/masks";
 import { ancestorChain, isEffectivelyVisible } from "../lib/layers";
-import { isPathText, isPointText, pathTextLayout, textBlocks, typographyToCss } from "../lib/textLayout";
+import { isPathText, isPointText, pathTextLayout, tabSpaceStyle, textBlocks, typographyToCss } from "../lib/textLayout";
+import { useHyphenationVersion } from "../lib/type/hyphenate";
 import type { TextElement, TextPath } from "../types";
 import { dashFor, isOpenShape, isPathShape, shapePath } from "../lib/shapes";
 import { pathD } from "../lib/paths/bezier";
@@ -36,6 +37,8 @@ import { warpMesh } from "../lib/warpText";
 import type { ResolvedValue } from "../lib/barcode";
 import { BARCODE_FONT, barcodeValue, barcodeView, barsPath } from "../lib/barcode";
 import { liftedBarcodes } from "../lib/barcode/print";
+import { activeDuotone, duotoneFilter } from "../lib/duotone/model";
+import { liftedInkLayers } from "../lib/duotone/lift";
 import type { BarcodeElement } from "../types";
 
 const mm = (value: number): string => `${value}mm`;
@@ -485,6 +488,8 @@ const sameView = (a: ElementViewProps, b: ElementViewProps): boolean =>
   (a.chain === b.chain || a.chain.join("\u0000") === b.chain.join("\u0000"));
 
 const ElementView = memo(function ElementView({ element, number, hidePlaceholders, groups, styleFilter, warpFilterId, effect, design, chain, code }: ElementViewProps) {
+  // Type is set again when a language's hyphenation arrives.
+  useHyphenationVersion();
   // A hidden group hides everything inside it.
   if (!isEffectivelyVisible(element, groups)) return null;
   const frame = frameStyle(element, styleFilter, warpFilterId, effect);
@@ -518,7 +523,17 @@ const ElementView = memo(function ElementView({ element, number, hidePlaceholder
       };
       const blocks = textBlocks(text, element.typography).map((block, i) => (
         <span key={i} style={block.style}>
-          {block.text}
+          {block.parts
+            ? block.parts.map((part, k) =>
+                part.kind === "text" ? (
+                  <span key={k}>{part.text}</span>
+                ) : (
+                  <span key={k} data-tab="" style={tabSpaceStyle(part)}>
+                    {part.leader && part.count ? part.leader.repeat(part.count) : null}
+                  </span>
+                )
+              )
+            : block.text}
         </span>
       ));
       if (meshWarped(element)) {
@@ -870,23 +885,29 @@ const Label = memo(function Label({
   // Grayscale is a CSS filter, and a browser prints anything under a filter
   // as a picture. Barcodes are black on white — grey already — so the ones
   // that can are drawn over the greyed label instead, and stay vectors.
-  const lifted = useMemo(() => liftedBarcodes(design), [design]);
+  // Duotone is a filter too: layers in a spot ink of their own step out of it the same way, and show in their ink.
+  const lifted = useMemo(() => (design.colorMode?.model === "duotone" ? liftedInkLayers(design) : liftedBarcodes(design)), [design]);
   const stack = useMemo(
     () => (lifted.size ? { ...design, elements: design.elements.filter((e) => !lifted.has(e.id)) } : design),
     [design, lifted]
   );
   const { nodes, defs } = renderStack(stack, number, hidePlaceholders, uid);
+  // Image ▸ Mode ▸ Duotone: the label as its inks print it — grey, through each ink's curve (see lib/duotone).
+  const duotone = activeDuotone(design);
+  const duotoneId = `${uid}-duotone`;
+  const allDefs = duotone ? [...defs, duotoneFilter(duotoneId, duotone)] : defs;
+  const modeFilter = duotone ? `url(#${duotoneId})` : gray ? "grayscale(1)" : undefined;
 
   const content = (
     <>
-      {defs.length > 0 && (
+      {allDefs.length > 0 && (
         <svg
           aria-hidden="true"
           width="0"
           height="0"
           style={{ position: "absolute", width: 0, height: 0 }}
           // Built from validated numbers and colours only (see filterGraph).
-          dangerouslySetInnerHTML={{ __html: `<defs>${defs.join("")}</defs>` }}
+          dangerouslySetInnerHTML={{ __html: `<defs>${allDefs.join("")}</defs>` }}
         />
       )}
       {nodes}
@@ -920,18 +941,19 @@ const Label = memo(function Label({
         // Blend modes composite with this label's layers, never the page.
         isolation: "isolate",
         // Image ▸ Mode ▸ Grayscale: shown (and printed, and rasterised) in grey; the colours themselves are kept.
-        ...(gray && lifted.size === 0 ? { filter: "grayscale(1)" } : {}),
+        // Duotone: shown (and printed, and rasterised) as its inks lay over each other; the colours themselves are kept.
+        ...(modeFilter && lifted.size === 0 ? { filter: modeFilter } : {}),
       }}
     >
       {lifted.size === 0 ? (
         content
       ) : (
         <>
-          {/* Everything but the lifted barcodes, greyed as a whole (paper colour included)… */}
-          <div data-grayscale="" style={{ position: "absolute", inset: 0, backgroundColor: design.background, isolation: "isolate", filter: "grayscale(1)" }}>
+          {/* Everything but the lifted layers, greyed (or shown in the duotone's inks) as a whole, paper colour included… */}
+          <div {...(gray ? { "data-grayscale": "" } : { "data-duotone": "" })} style={{ position: "absolute", inset: 0, backgroundColor: design.background, isolation: "isolate", filter: modeFilter }}>
             {content}
           </div>
-          {/* …and the barcodes over it, outside the filter. */}
+          {/* …and the lifted ones over it, outside the filter: barcodes in grey, layers in a spot ink of their own beside a duotone. */}
           {design.elements
             .filter((e) => lifted.has(e.id))
             .map((e) => (

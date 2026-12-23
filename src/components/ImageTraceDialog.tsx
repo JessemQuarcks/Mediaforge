@@ -10,6 +10,8 @@ import type { TraceLayer, TraceMode, TraceResult, TraceSettings } from "../lib/t
 import { DEFAULT_TRACE, TRACE_LIMITS, TRACE_PRESETS, sanitizeTrace } from "../lib/trace/trace";
 import { formatCount } from "../i18n/format";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 export const TRACE_SETTINGS_KEY = "label-number-generator:trace:v1";
 
@@ -331,9 +333,7 @@ const ImageTraceDialog = ({ name, source, onApply, onClose }: ImageTraceDialogPr
 
       <div className="mt-4 flex items-center justify-end gap-2">
         <span className="mr-auto">
-          <Button variant="ghost" onClick={() => setSettings({ ...DEFAULT_TRACE })}>
-            {tr("imageTrace.reset")}
-          </Button>
+          <ResetToDefaults atDefaults={sameSettings(settings, DEFAULT_TRACE)} onReset={() => setSettings({ ...DEFAULT_TRACE })} />
         </span>
         <Button onClick={onClose}>{tr("common.cancel")}</Button>
         <Button variant="primary" disabled={!canApply} onClick={() => onApply(layers, { output, keepOriginal })}>

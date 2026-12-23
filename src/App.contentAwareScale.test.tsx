@@ -147,7 +147,7 @@ describe("starting Content-Aware Scale", () => {
     pick("Photo");
     await userEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
     await userEvent.click(screen.getByRole("menuitem", { name: /^Content-Aware Scale( |$)/ }));
-    expect(field("Amount")).toHaveValue(100);
+    expect(field("Amount")).toHaveValue("100");
     expect(screen.getByRole("combobox", { name: "Protect" })).toHaveValue("");
     expect(screen.getByRole("button", { name: "Protect skin tones" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("group", { name: "Free transform" })).toHaveAttribute("data-transform-mode", "scale");
@@ -216,7 +216,7 @@ describe("scaling", () => {
     fireEvent.pointerMove(window, { clientX: mm(46), clientY: mm(25) });
     fireEvent.pointerUp(window, { clientX: mm(46), clientY: mm(25) });
     await waitFor(() => expect(hoisted.encoded.slice(before).some((e) => e.width === 36 && e.height === 30)).toBe(true));
-    expect(field("W")).toHaveValue(60);
+    expect(field("W")).toHaveValue("60");
     const frame = hoisted.encoded.slice(before).find((e) => e.width === 36)!;
     expect(redPerRow(frame).slice(6, 24).every((n) => n === 12)).toBe(true);
   });

@@ -95,7 +95,7 @@ describe("stacking panels as tabs", () => {
     await fromPanelMenu("Character", "Float");
     const win = screen.getByRole("region", { name: "Character panel" });
     expect(win).toHaveAttribute("data-floating-panel");
-    expect(tabsIn(win)).toEqual(["Character", "Fonts"]);
+    expect(tabsIn(win)).toEqual(["Character", "Styles", "Fonts"]);
   });
 });
 
@@ -118,7 +118,7 @@ describe("workspaces", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Workspace" }));
     await userEvent.click(await entry("Typography"));
     expect(switcher()).toHaveAccessibleName("Workspace: Typography");
-    expect(tabsIn(within(dock("Right")!).getByRole("region", { name: "Character panel" }))).toEqual(["Character", "Fonts"]);
+    expect(tabsIn(within(dock("Right")!).getByRole("region", { name: "Character panel" }))).toEqual(["Character", "Styles", "Fonts"]);
   });
 
   it("marks a workspace whose panels have moved, and Reset puts them back", async () => {

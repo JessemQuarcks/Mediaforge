@@ -32,6 +32,8 @@ export const SkyReplacementDialog = lazyComponent(() => import("./SkyReplacement
 export const ExtensionsDialog = lazyComponent(() => import("./ExtensionsDialog").then((m) => m.default));
 export const ImageSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.ImageSizeDialog));
 export const CanvasSizeDialog = lazyComponent(() => import("./ImageSizeDialogs").then((m) => m.CanvasSizeDialog));
+export const TextStyleDialog = lazyComponent(() => import("./TextStyleDialog").then((m) => m.default));
+export const DuotoneDialog = lazyComponent(() => import("./DuotoneDialog").then((m) => m.default));
 export const SeparationsDialog = lazyComponent(() => import("./SeparationsDialog").then((m) => m.default));
 export const ScriptConsole = lazyComponent(() => import("./ScriptConsole").then((m) => m.default));
 export const CommandDialog = lazyComponent(() => import("./CommandDialog").then((m) => m.default));

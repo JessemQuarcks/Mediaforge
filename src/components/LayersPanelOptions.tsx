@@ -4,6 +4,8 @@ import { thumbBackdrop } from "../lib/layerPanel";
 import { Button, ColorInput, SegmentedControl, Toggle } from "./controls";
 import { Modal } from "./Dialogs";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 const SIZES: { label: string; value: ThumbSize }[] = [
   { get label() { return tr("common.none"); }, value: "none" },
@@ -78,7 +80,7 @@ const LayersPanelOptions = ({
           {tr("layersPanelOptions.toColourALayerOrGroup")}
         </p>
         <div className="flex justify-between">
-          <Button onClick={() => onChange({ ...DEFAULT_LAYERS_PANEL })}>{tr("common.reset")}</Button>
+          <ResetToDefaults atDefaults={sameSettings(options, DEFAULT_LAYERS_PANEL)} onReset={() => onChange({ ...DEFAULT_LAYERS_PANEL })} />
           <Button variant="primary" onClick={onClose}>
             {tr("common.done")}
           </Button>

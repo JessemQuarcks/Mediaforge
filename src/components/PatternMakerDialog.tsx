@@ -8,6 +8,8 @@ import { renderPattern } from "../lib/fill/patterns";
 import { DEFAULT_FILL } from "../lib/fill/settings";
 import { context2d } from "../lib/selection/pixels";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 const smallHeading = "text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]";
 const hint = "text-[11px] leading-snug text-[var(--text-faint)]";
@@ -232,6 +234,15 @@ const PatternMakerDialog = ({ sources, capture, count, onSave, onClose }: Patter
       </div>
 
       <div className="mt-4 flex items-center justify-end gap-2">
+        <ResetToDefaults
+          // How the tile repeats and blends, and how the preview shows it — not what it is made from.
+          atDefaults={sameSettings(settings, DEFAULT_MAKER) && repeats === 3 && outline}
+          onReset={() => {
+            setSettings(DEFAULT_MAKER);
+            setRepeats(3);
+            setOutline(true);
+          }}
+        />
         <Button onClick={onClose}>{tr("common.cancel")}</Button>
         <Button disabled={!made} onClick={() => save(true)} title={tr("patternMaker.saveAndFillHint")}>
           {tr("patternMaker.saveAndFill")}

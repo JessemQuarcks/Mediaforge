@@ -14,7 +14,9 @@ import { isCropped } from "../lib/imageEdit";
 import { standaloneBarcode } from "../lib/barcode";
 import { SHAPE_ICONS } from "../lib/shapes";
 import { Icon } from "./icons";
+import { NumberField } from "./controls";
 import { BLEND_MODE_GROUPS, blendModeLabel, enabledStyles, styleLabel } from "../lib/layerStyle";
+import { hasLayerStyle } from "../lib/styleClipboard";
 import type { IconName } from "./icons";
 import { perLocale, tr } from "../i18n";
 
@@ -75,6 +77,11 @@ export interface LayerListProps {
   onToggleCollapse: (groupId: string) => void;
   onRename: (id: string, name: string) => void;
   onMove: (ids: string[], targetId: string, position: DropPosition) => void;
+  /**
+   * A layer's style dragged onto another layer: from its fx badge (moved, or
+   * copied with Alt held), or from the row itself with Alt held (copied).
+   */
+  onStyleDrop?: (fromId: string, toId: string, copy: boolean) => void;
   onContextMenu: (event: React.MouseEvent, id: string) => void;
   /** Dragging rows out of the window exports their layers as a file (see lib/export/dragOut). */
   dragOut?: DragOutApi;
@@ -155,40 +162,27 @@ const Badge = ({ icon, title, label, accent, count }: { icon: IconName; title: s
 );
 
 /** Opacity on a row: commits whole percentages, snaps back from anything else. */
-const RowOpacity = ({ name, value, onChange }: { name: string; value: number; onChange: (value: number) => void }) => {
-  const [draft, setDraft] = useState(String(value));
-  const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    if (!editing) setDraft(String(value));
-  }, [value, editing]);
-  return (
-    <span className="relative flex shrink-0 items-center" title={tr("common.opacity")}>
-      <input
-        type="number"
-        min={0}
-        max={100}
-        step={1}
-        aria-label={tr("layerList.opacityOfName", { name })}
-        value={draft}
-        onFocus={() => setEditing(true)}
-        onBlur={() => setEditing(false)}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          const n = Number(e.target.value);
-          if (e.target.value.trim() !== "" && Number.isFinite(n) && n >= 0 && n <= 100) onChange(Math.round(n));
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur();
-          e.stopPropagation();
-        }}
-        className="layer-row-field h-[22px] w-[46px] rounded-[4px] border border-[var(--border)] bg-[var(--surface-2)] pl-1.5 pr-4 text-[11px] text-[var(--text)] outline-none focus:border-[var(--accent)]"
-      />
-      <span aria-hidden="true" className="pointer-events-none absolute right-1.5 text-[10px] text-[var(--text-faint)]">
-        %
-      </span>
-    </span>
-  );
-};
+const RowOpacity = ({ name, value, onChange }: { name: string; value: number; onChange: (value: number) => void }) => (
+  <span className="flex shrink-0 items-center" title={tr("common.opacity")}>
+    <NumberField
+      value={value}
+      min={0}
+      max={100}
+      step={1}
+      integer
+      suffix="%"
+      aria-label={tr("layerList.opacityOfName", { name })}
+      onChange={onChange}
+      onKeyDown={(e) => {
+        // Committed (or dropped, with Esc): done with the field, back to the list.
+        if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur();
+        // The row's own keys (arrows move through layers) stay out of it.
+        e.stopPropagation();
+      }}
+      className="layer-row-field h-[22px] w-[46px] rounded-[4px] border border-[var(--border)] bg-[var(--surface-2)] pl-1.5 pr-4 text-[11px] text-[var(--text)] outline-none focus:border-[var(--accent)]"
+    />
+  </span>
+);
 
 /** A footer or filter button: icon only, label in a hover tooltip. */
 const IconTip = ({
@@ -252,6 +246,7 @@ const LayerList = ({
   onToggleCollapse,
   onRename,
   onMove,
+  onStyleDrop,
   onContextMenu,
   dragOut,
   onGroup,
@@ -287,6 +282,12 @@ const LayerList = ({
   const [draggedIds, setDraggedIds] = useState<string[]>([]);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const dragging = useRef<string[] | null>(null);
+  /** The row a drag of rows began on: with Alt held, its style is what gets copied. */
+  const dragOrigin = useRef<string | null>(null);
+  /** A drag that began on a layer's fx badge: its style, on the way to another layer. */
+  const styleDrag = useRef<string | null>(null);
+  /** The layer a style would land on if dropped now, and whether it would be copied (Alt) or moved. */
+  const [styleDrop, setStyleDrop] = useState<{ id: string; copy: boolean } | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   /** The last press began on a field or menu in the row: it must not start a drag. */
   const noDrag = useRef(false);
@@ -348,7 +349,7 @@ const LayerList = ({
           }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [design?.id, wholeLabel && design?.width, wholeLabel && design?.height, design?.smartObjects, design?.fonts, design?.globalLight, design?.colorMode]
+    [design?.id, wholeLabel && design?.width, wholeLabel && design?.height, design?.smartObjects, design?.fonts, design?.globalLight, design?.colorMode, design?.duotone, design?.spotInks]
   );
 
   const cancelSpring = () => {
@@ -357,6 +358,9 @@ const LayerList = ({
   };
   const endDrag = () => {
     dragging.current = null;
+    dragOrigin.current = null;
+    styleDrag.current = null;
+    setStyleDrop(null);
     cancelSpring();
     setDrop(null);
     setDraggedIds([]);
@@ -398,9 +402,54 @@ const LayerList = ({
     }
   };
 
+  /**
+   * Where a style being dragged comes from, if this drag is one and `id` can
+   * take it: the fx badge's layer, or — with Alt held — the row the drag
+   * began on. Never the layer itself, nor a group.
+   */
+  const styleSource = (e: React.DragEvent, id: string): { from: string; copy: boolean } | null => {
+    if (!onStyleDrop || !byId.has(id)) return null;
+    if (styleDrag.current) return styleDrag.current === id ? null : { from: styleDrag.current, copy: e.altKey };
+    const origin = dragOrigin.current;
+    const from = origin ? byId.get(origin) : undefined;
+    if (!e.altKey || !dragging.current || !from || from.id === id || !hasLayerStyle(from)) return null;
+    return { from: from.id, copy: true };
+  };
+  /** Over a row: a style drag claims the drop (and the highlight) before anything else. Returns whether it did. */
+  const overForStyle = (e: React.DragEvent, id: string): boolean => {
+    const source = styleSource(e, id);
+    if (!source) {
+      if (styleDrop?.id === id) setStyleDrop(null);
+      // A badge drag over a row that can't take it: no drop here.
+      return !!styleDrag.current;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = source.copy ? "copy" : "move";
+    if (drop) setDrop(null);
+    if (styleDrop?.id !== id || styleDrop.copy !== source.copy) setStyleDrop({ id, copy: source.copy });
+    return true;
+  };
+  const dropForStyle = (e: React.DragEvent, id: string): boolean => {
+    const source = styleSource(e, id);
+    const claimed = !!source || !!styleDrag.current;
+    if (!claimed) return false;
+    e.preventDefault();
+    endDrag();
+    if (source) onStyleDrop?.(source.from, id, source.copy);
+    return true;
+  };
+  /** A filtered list reorders nothing, but still takes a style dragged from an fx badge. */
+  const styleOnlyProps = (id: string) => ({
+    onDragOver: (e: React.DragEvent) => void overForStyle(e, id),
+    onDrop: (e: React.DragEvent) => void dropForStyle(e, id),
+    onDragLeave: (e: React.DragEvent) => {
+      if (!listRef.current?.contains(e.relatedTarget as Node)) setStyleDrop(null);
+    },
+  });
+
   const dragProps = (id: string) =>
     filtering
-      ? {}
+      ? styleOnlyProps(id)
       : {
           draggable: renaming !== id,
           onPointerDownCapture: (e: React.PointerEvent) => {
@@ -416,14 +465,17 @@ const LayerList = ({
             }
             // Dragging a selected row carries the whole selection along.
             dragging.current = selectedIds.includes(id) ? selectedIds : [id];
+            dragOrigin.current = id;
             if (!selectedIds.includes(id)) onSelectIds([id]);
             setDraggedIds(dragging.current);
-            e.dataTransfer.effectAllowed = "move";
+            // Moved — or, with Alt held over another layer, its style copied there.
+            e.dataTransfer.effectAllowed = "copyMove";
             e.dataTransfer.setData("application/x-label-layers", dragging.current.join(","));
             // Dropped outside the window — on the desktop, in a folder — the same drag is the layer as a file.
             dragOut?.start(e, dragging.current);
           },
           onDragOver: (e: React.DragEvent) => {
+            if (overForStyle(e, id)) return;
             if (!dragging.current) return;
             const target = dropAt(e, id);
             showDrop(id, target);
@@ -435,10 +487,12 @@ const LayerList = ({
             // Leaving for the gap between rows keeps the line; leaving the list clears it.
             if (!listRef.current?.contains(e.relatedTarget as Node)) {
               setDrop((d) => (d?.id === id ? null : d));
+              setStyleDrop((d) => (d?.id === id ? null : d));
               if (springOpen.current?.id === id) cancelSpring();
             }
           },
           onDrop: (e: React.DragEvent) => {
+            if (dropForStyle(e, id)) return;
             e.preventDefault();
             const ids = dragging.current;
             const target = dropAt(e, id);
@@ -497,7 +551,7 @@ const LayerList = ({
   const rowClass = (id: string) => {
     const isSelected = selectedIds.includes(id);
     const isPrimary = selectedIds.at(-1) === id;
-    const inside = drop?.id === id && drop.position === "inside";
+    const inside = (drop?.id === id && drop.position === "inside") || styleDrop?.id === id;
     return `layer-row group relative flex items-stretch rounded-[6px] pr-1.5 transition-colors ${
       isSelected
         ? `bg-[var(--accent-soft)] text-[var(--text)] ${isPrimary ? "ring-1 ring-inset ring-[var(--accent)]" : ""}`
@@ -997,6 +1051,14 @@ const LayerList = ({
                     {...dragProps(el.id)}
                   >
                     {dropLine(el.id)}
+                    {styleDrop?.id === el.id && (
+                      <span
+                        data-style-drop={styleDrop.copy ? "copy" : "move"}
+                        className="pointer-events-none absolute right-1.5 top-1/2 z-10 -translate-y-1/2 rounded-[4px] bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold text-white shadow"
+                      >
+                        {styleDrop.copy ? tr("layerList.copyStyleHere") : tr("layerList.moveStyleHere")}
+                      </span>
+                    )}
                     {eye(el.id, el.name, el.visible, el.visible && !shown, tag)}
                     {indent}
                     <span
@@ -1114,13 +1176,31 @@ const LayerList = ({
                         )}
                         {el.vectorMask && <Badge icon="vectorMask" title={tr("layerList.hasAVectorMask")} label={tr("layerList.hasAVectorMask2")} />}
                         {styles.length > 0 && (
-                          <Badge
-                            icon="fx"
-                            accent
-                            count={styles.length}
-                            title={tr("layerList.layerStyles", { styles: styles.map(styleLabel).join(", ") })}
-                            label={tr("layerList.hasLayerStyles")}
-                          />
+                          <span
+                            data-style-badge={el.id}
+                            draggable={!!onStyleDrop}
+                            className={onStyleDrop ? "cursor-grab active:cursor-grabbing" : undefined}
+                            onDragStart={(e) => {
+                              // The style is what is dragged, not the row.
+                              e.stopPropagation();
+                              if (!onStyleDrop) return;
+                              styleDrag.current = el.id;
+                              e.dataTransfer.effectAllowed = "copyMove";
+                              e.dataTransfer.setData("application/x-label-style", el.id);
+                            }}
+                            onDragEnd={(e) => {
+                              e.stopPropagation();
+                              endDrag();
+                            }}
+                          >
+                            <Badge
+                              icon="fx"
+                              accent
+                              count={styles.length}
+                              title={`${tr("layerList.layerStyles", { styles: styles.map(styleLabel).join(", ") })}${onStyleDrop ? `\n${tr("layerList.dragTheStyleOntoAnotherLayer")}` : ""}`}
+                              label={tr("layerList.hasLayerStyles")}
+                            />
+                          </span>
                         )}
                         {el.type === "image" && el.generative && (
                           <Badge icon="sparkle" accent title={tr("layerList.generatedKind", { kind: el.generative.kind })} label={tr("layerList.generated")} />

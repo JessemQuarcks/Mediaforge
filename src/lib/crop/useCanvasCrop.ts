@@ -35,6 +35,8 @@ import {
 } from "./canvasCrop";
 import { deleteCroppedPixels } from "./pixels";
 import { tr } from "../../i18n";
+import { useUnsavedWork } from "../../components/useUnsavedWork";
+import { documentKey } from "../artboards";
 
 interface Deps {
   /** The Crop tool is on the canvas (no image layer is being cropped). */
@@ -87,6 +89,8 @@ export const useCanvasCropSession = ({ active, design, settings, setSettings, se
   // A draft belongs to one design, and to the stage it was drawn on.
   const draft = stored && stored.designId === design.id && boxInStage(stored.draft.box, stage, stored.draft.angle, stored.draft.pivot) ? stored.draft : fresh;
   const changed = draftChanges(draft, design);
+  // A crop box drawn but not committed: closing the design's tab, or leaving the page, drops it.
+  useUnsavedWork(() => (active && changed ? { what: tr("unsavedWork.cropOfTheLabel"), document: documentKey(design) } : null));
   /** Layers reach past the label's edges: Reveal All has something to show. */
   const hidden = !sameRect(stage, whole, 0.005);
 

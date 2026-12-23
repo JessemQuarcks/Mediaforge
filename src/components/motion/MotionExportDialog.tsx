@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { LabelDesign } from "../../types";
+import type { ToastTone } from "../../lib/toasts";
 import { gifSize } from "../../lib/animation/export";
 import { saveBlob } from "../../lib/export/render";
 import { formatBytes } from "../../lib/export/plan";
@@ -15,7 +16,7 @@ import { tr } from "../../i18n";
  * Motion ▸ Export…: the composition as a video file (recorded in the
  * browser, so it takes as long as the motion runs) or as an animated GIF.
  */
-const MotionExportDialog = ({ design, number, onClose, notify }: { design: LabelDesign; number: number; onClose: () => void; notify: (tone: "info" | "error", message: string) => void }) => {
+const MotionExportDialog = ({ design, number, onClose, notify }: { design: LabelDesign; number: number; onClose: () => void; notify: (tone: ToastTone, message: string) => void }) => {
   const canVideo = !!videoType();
   const [settings, setSettings] = useState<MotionExportSettings>({ ...DEFAULT_MOTION_EXPORT, format: canVideo ? "video" : "gif" });
   const [progress, setProgress] = useState<number | null>(null);
@@ -40,7 +41,7 @@ const MotionExportDialog = ({ design, number, onClose, notify }: { design: Label
       const out = await run(design, number, settings, { signal: stop.signal, onProgress: setProgress });
       if (stop.signal.aborted) return;
       saveBlob(out.blob, out.filename);
-      notify("info", tr("motion.export.exportedFilenameSize", { filename: out.filename, size: formatBytes(out.blob.size) }));
+      notify("success", tr("motion.export.exportedFilenameSize", { filename: out.filename, size: formatBytes(out.blob.size) }));
       onClose();
     } catch (e) {
       if (stop.signal.aborted || isCancelled(e)) return;

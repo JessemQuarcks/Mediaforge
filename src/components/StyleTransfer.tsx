@@ -27,7 +27,7 @@ import { context2d, encodeRgbaPng } from "../lib/selection/pixels";
 import { isImageFile } from "../lib/imageFiles";
 import { isCancel } from "../lib/ai/useAi";
 import type { StyleAi } from "../lib/stylize/ai";
-import { STYLE_PRESETS, presetReference } from "../lib/stylize/presets";
+import { STYLE_PRESETS, stylePreset, presetReference } from "../lib/stylize/presets";
 import { ReferenceTooLarge, loadReference } from "../lib/stylize/reference";
 import { styleModel } from "../lib/stylize/render";
 import { SAME_PICTURE, SCALE_MAX, SCALE_MIN, STRENGTH_DEFAULT, pictureSignature, renderFits, signatureDistance, styleName, withPreset } from "../lib/stylize/settings";
@@ -35,6 +35,8 @@ import { fitPixels } from "../lib/filters/blur";
 import { Modal } from "./Dialogs";
 import { Button, Disclosure, SegmentedControl, Slider, Toggle } from "./controls";
 import { tr } from "../i18n";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 
 const smallHeading = "text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]";
 const hint = "text-[11px] leading-snug text-[var(--text-faint)]";
@@ -104,6 +106,19 @@ export const StyleTransfer = ({ settings: initial, target, sample, sampleScale =
     setS(next);
     onChange(next);
   };
+
+  /** What "Reset to defaults" goes back to: where the sliders start for the chosen style (a built-in's own values; a reference's, as it measures). */
+  const lookDefaults = useMemo(() => {
+    const start = s.style.type === "preset" ? stylePreset(s.style.preset) : styleModel(s.style)?.suggest;
+    return {
+      strength: STRENGTH_DEFAULT,
+      // A reference that can't be measured here has no starting values of its own: those sliders stay as they are.
+      simplify: start?.simplify ?? s.simplify,
+      texture: start?.texture ?? s.texture,
+      scale: 100,
+      preserveColor: s.style.type === "preset" ? !!stylePreset(s.style.preset).preserveColor : false,
+    };
+  }, [s.style, s.simplify, s.texture]);
 
   const hasSelection = !!limits?.selection;
   const hasMask = !!limits?.mask;
@@ -451,6 +466,12 @@ export const StyleTransfer = ({ settings: initial, target, sample, sampleScale =
 
       <div className="mt-4 flex items-center justify-end gap-2">
         <span className="mr-auto text-[11px] text-[var(--text-dim)]">{styleName(s.style)}</span>
+        <ResetToDefaults
+          // The chosen style's own starting values: the style itself stays chosen.
+          atDefaults={rendering || sameSettings({ strength: s.strength, simplify: s.simplify, texture: s.texture, scale: s.scale, preserveColor: s.preserveColor }, lookDefaults)}
+          onReset={() => update(lookDefaults)}
+          hint={tr("stylize.backToTheStylesOwnSettings")}
+        />
         <Button onClick={onCancel} disabled={rendering}>
           {tr("common.cancel")}
         </Button>

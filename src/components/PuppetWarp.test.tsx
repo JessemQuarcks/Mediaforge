@@ -53,7 +53,7 @@ describe("Puppet Warp workspace", () => {
     expect(within(bar).getByLabelText("Mode")).toHaveValue("normal");
     expect(within(within(bar).getByLabelText("Mode")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Rigid", "Normal", "Distort"]);
     expect(within(within(bar).getByLabelText("Density")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Fewer Points", "Normal", "More Points"]);
-    expect(within(bar).getByLabelText("Expansion")).toHaveValue(2);
+    expect(within(bar).getByLabelText("Expansion")).toHaveValue("2");
     expect(within(bar).getByRole("checkbox", { name: "Show Mesh" })).toBeChecked();
     const depth = within(bar).getByRole("group", { name: "Pin Depth" });
     expect(within(depth).getByRole("button", { name: "Forward" })).toBeDisabled();
@@ -158,6 +158,7 @@ describe("Puppet Warp workspace", () => {
     await userEvent.selectOptions(within(bar).getByLabelText("Rotate"), "fixed");
     expect(last().pins[0].rotate).toBe("fixed");
     fireEvent.change(within(bar).getByLabelText("Angle"), { target: { value: "90" } });
+    fireEvent.blur(within(bar).getByLabelText("Angle"));
     expect(last().pins[0]).toMatchObject({ rotate: "fixed", angle: 90 });
     // No ring until Alt is held.
     expect(within(picture).queryByRole("slider", { name: "Rotate pin 1" })).toBeNull();
@@ -181,6 +182,7 @@ describe("Puppet Warp workspace", () => {
     click(0.5, 0.5);
     await userEvent.selectOptions(within(bar).getByLabelText("Mode"), "rigid");
     fireEvent.change(within(bar).getByLabelText("Angle"), { target: { value: "90" } });
+    fireEvent.blur(within(bar).getByLabelText("Angle"));
     await userEvent.click(within(dialog).getByRole("button", { name: "OK" }));
     const s = onOk.mock.calls[0][0] as PuppetWarpSettings;
     expect(s.mode).toBe("rigid");
@@ -223,6 +225,7 @@ describe("Puppet Warp workspace", () => {
     const reach = () => Math.max(...Array.from(unpackPuppetMesh(last().mesh)!.rest).filter((_, i) => i % 2 === 0));
     const near = reach();
     fireEvent.change(within(bar).getByLabelText("Expansion"), { target: { value: "20" } });
+    fireEvent.blur(within(bar).getByLabelText("Expansion"));
     expect(last().expansion).toBe(20);
     expect(reach()).toBeGreaterThan(near + 0.05);
   });

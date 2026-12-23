@@ -11,6 +11,7 @@ import type { LogEntry } from "../lib/scripting/runs";
 import { clearLog, useRuns } from "../lib/scripting/runs";
 import { deleteScript, saveScript, useScripts } from "../lib/scripting/store";
 import { tr } from "../i18n";
+import { checkTextFile } from "../lib/fileKind";
 
 /** What is in the editor: a saved script (by id), an example, or something new — and its text as it stands. */
 interface Draft {
@@ -330,9 +331,15 @@ const ScriptConsole = ({
                   e.target.value = "";
                   if (!file) return;
                   if (file.size > MAX_SCRIPT_CHARS) return setProblem(tr("scriptConsole.thatFileIsTooLargeTo"));
-                  const reader = new FileReader();
-                  reader.onload = () => openDraft({ id: null, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80), source: typeof reader.result === "string" ? reader.result : "" });
-                  reader.readAsText(file);
+                  // Not text (a picture, a PDF…): it isn't a script, and would open as a page of garbage.
+                  void checkTextFile(file).then(
+                    () => {
+                      const reader = new FileReader();
+                      reader.onload = () => openDraft({ id: null, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80), source: typeof reader.result === "string" ? reader.result : "" });
+                      reader.readAsText(file);
+                    },
+                    (error: unknown) => setProblem(error instanceof Error ? error.message : tr("scriptConsole.thatFileIsTooLargeTo"))
+                  );
                 }}
               />
             </div>

@@ -54,7 +54,12 @@ const shown = () => within(screen.getByRole("radiogroup", { name: "Palette colou
 const swatch = (n: number) => screen.getByRole("radio", { name: new RegExp(`^Colour ${n},`) });
 const marker = (i: number) => screen.getByTestId(`palette-marker-${i}`);
 const setSlider = (name: RegExp, value: number) => fireEvent.change(screen.getByRole("slider", { name }), { target: { value: String(value) } });
-const setColour = (label: string, hex: string) => fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value: hex } });
+/** Type a colour into a field and set it, as Enter does. */
+const setColour = (label: string, hex: string) => {
+  const field = screen.getByRole("textbox", { name: label });
+  fireEvent.change(field, { target: { value: hex } });
+  fireEvent.keyDown(field, { key: "Enter" });
+};
 
 describe("Color Palette: from a colour", () => {
   it("starts from the colour it is given, with five colours by the complementary rule on the painter's wheel", () => {

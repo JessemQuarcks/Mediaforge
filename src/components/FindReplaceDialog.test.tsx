@@ -180,6 +180,32 @@ describe("other things it asks about", () => {
     expect(last().designs[0].elements[0]).toMatchObject({ typography: { color: "#112233" }, layerStyle: { colorOverlay: { color: "#112233" } } });
   });
 
+  it("a new colour written any of the ways a colour field takes, and a wrong one refused", async () => {
+    const designs = project();
+    designs[0].elements[0] = text("a1", "Title", "Peels");
+    const { dialog, last } = open({ designs });
+    await find(dialog, "Peels");
+    await userEvent.click(dialog.getByRole("button", { name: "Whole words only" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Match case" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Replace the text" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Font and colour" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Change the colour" }));
+    const field = dialog.getByRole("textbox", { name: "New colour" });
+    // Half-typed: refused, and Replace stays off.
+    await userEvent.clear(field);
+    await userEvent.type(field, "#ff00");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(dialog.getByRole("button", { name: /^Replace all/ })).toBeDisabled();
+    // Spaces typed into rgb(…) stay put while it's typed.
+    await userEvent.clear(field);
+    await userEvent.type(field, "rgb(17, 34, 51)");
+    expect(field).toHaveValue("rgb(17, 34, 51)");
+    expect(field).toHaveAttribute("aria-invalid", "false");
+    expect(dialog.getByLabelText("New colour swatch")).toHaveValue("#112233");
+    await userEvent.click(dialog.getByRole("button", { name: "Replace all (2)" }));
+    expect(last().designs[0].elements[0]).toMatchObject({ typography: { color: "#112233" } });
+  });
+
   it("a layer that prints from a spreadsheet column", async () => {
     const print: PrintSettings = { ...DEFAULT_PRINT, data: { fileName: "batches.csv", designId: "a", columns: ["Title"], rows: [["Row"]], mapping: { a1: 0 } } };
     const { dialog, last } = open({ print });

@@ -56,12 +56,199 @@ and File ▸ Home bring it back):
 - **Recent projects** — live previews of your designs with size, layer count and when
   they were last edited. Sort by last edited, name or your own order; drag cards to
   rearrange them, or use each card's ⋯ menu (move, remove from Home, delete).
+  The section is never left empty or half drawn:
+  - **Starting up** — the page shows its top bar in your theme's colours, and a quiet
+    "Starting…" if that takes more than a moment, before the editor's own code has arrived
+    (`index.html`).
+  - **Reading your projects** — projects come from this browser's own copy, read at once,
+    and from the autosave, read a moment later (the only copy of a project too big for the
+    first). With projects from the first, they show straight away; with none, placeholder
+    cards stand in until the autosave has been read (for at most eight seconds).
+  - **No projects yet** — an invitation to start one (or open a file), instead of the
+    sample label the editor opens with. That sample only counts as a project once you
+    change it; until then *Look around the sample label* opens it.
+  - **Everything removed from Home** — says so, with *Show hidden*.
+  - **Couldn't be read** — says what went wrong and what to do: the saved copy is
+    **damaged** (it is put aside rather than overwritten, the newest autosave is opened in
+    its place if there is one, and otherwise you can download the damaged copy, restore an
+    autosaved version or open a file), the browser is **blocking storage** (nothing will be
+    kept when the tab closes; *Try again* once it is allowed), or the **autosave couldn't
+    be read** (*Try again*). With projects to show, the same is said in a line above them.
 - **Home settings** — whether Home opens at start-up, how many previews to show (1–60),
   the order (with up/down arrows), and the projects removed from Home, which can be
   shown again. Removing a preview never deletes the project.
 
 Home preferences and saved presets are stored separately from the workspace, so
 *Reset workspace* keeps them.
+
+## Number fields
+
+Every number field in the editor — sizes and positions in Properties, the Character and
+Paragraph settings, dialog options, a layer's opacity in the Layers panel, an artboard's
+copies, a Layer Style amount, the options bars — follows the same rules, so none can be
+talked into a bad value:
+
+- **Only what could become a number is taken.** Letters, a second decimal point, an `e`,
+  spaces, and a minus where the range doesn't go below zero are ignored as you type: the
+  field stays as it was. A whole-number field doesn't take a decimal point at all.
+  **Pasting** takes the first number in what is pasted ("Width: 64.5 mm" → 64.5), or
+  nothing.
+- **Nothing changes while you type.** The value is set when you press **Enter** (the field
+  keeps the focus) or leave the field (Tab, a click elsewhere). **Esc** puts back what was
+  there — and inside a dialog, Esc with nothing typed closes the dialog as before.
+- **What is set is always in range.** Over the maximum or under the minimum, it is set to
+  the nearest end; a whole-number field rounds; a size is never zero. While you type an
+  out-of-range number the field's border turns amber and it says what Enter will set;
+  after Enter it says what it set. A field left empty (or holding just "-") goes back to
+  its value.
+- **Arrow keys step**: ↑/↓ by the field's step, **Shift** for ten steps, **Alt** for a tenth
+  (not in whole-number fields), Page Up/Page Down for ten. A step starts from what is
+  typed, stops at the ends of the range, and is set at once (so the label follows as you
+  nudge). The mouse wheel doesn't change a field.
+- Dragging a field's label sideways still scrubs the value (Shift fine, Alt coarse).
+
+## Opacity from the number keys
+
+With one or more layers selected, the **number keys** set their opacity, as
+in Photoshop:
+
+- **One digit is tens of percent:** `5` is 50%, `1` is 10%, and `0` is 100%.
+- **Two digits typed quickly are the exact figure:** `4` then `5` is 45%,
+  `0` then `7` is 7%, `0` `0` is 0%. "Quickly" is within 0.8 seconds; slower
+  than that, they are two separate settings. A third digit starts over.
+- The first digit takes effect at once, and a pair is **one undo step**.
+- Every selected layer is set, and the number pad works too.
+- With the **Brush, Eraser, Clone Stamp or Spot Healing** tool in hand, the
+  digits set the brush's opacity instead (1% at the least), not the layer's.
+
+The digits keep their other meanings where they have one: typed in a field or
+a text layer they are just digits; with Ctrl/⌘ they are the view shortcuts;
+and with **nothing selected, `0` still fits the view on screen** (Ctrl+0
+always does). Nothing happens behind an open dialog, during Free Transform or
+a crop, or in Motion mode.
+
+The rule is in `src/lib/opacityKeys.ts`; digit pairs are kept together for
+undo in `src/lib/gesture.ts`.
+
+## Marquee: live size, square, from the centre
+
+While you drag a **rectangular or elliptical marquee**, its size is shown
+beside the pointer: **width and height** in the document's unit (mm or cm), the
+same in **pixels** at the document's resolution, and a word on what the keys
+are doing (*Square*, *From the centre*, *Adding to the selection*…).
+
+- The size is of **what will be selected**. A selection ends at the label's
+  edge, so a marquee dragged past it reads only the part on the label. The
+  Info panel shows the same numbers.
+- **Shift** keeps it **square** (a circle, for the elliptical marquee) and
+  **Alt** draws it **outward from where you pressed**. Hold them before you
+  press or press them part-way through: the marquee follows the keys the
+  moment they change, without waiting for the pointer to move.
+- **With a selection already there**, Shift and Alt held *as you press* keep
+  their usual meaning: Shift adds to it, Alt subtracts, both intersect. To
+  shape that marquee as well, press the key once the drag has begun, or let
+  go of it and press it again, as in Photoshop.
+
+The readout stays inside the canvas area (it moves to the pointer's other
+side near an edge) and is the same size at any zoom.
+
+The key rule is in `src/lib/selection/marqueeKeys.ts`; the readout is
+`src/components/MarqueeSize.tsx`.
+
+## Nudging with the arrow keys
+
+With one or more layers selected, the **arrow keys** move them **one pixel**
+a press, and **ten pixels with Shift** held.
+
+- **Real pixels, at any zoom.** A pixel is one of the document's own pixels,
+  at the resolution set in Image ▸ Image Size (300 per inch unless you change
+  it, so one press is about 0.085 mm). The distance on the label is the same
+  however far the view is zoomed; zoomed in, it just looks bigger. Layers
+  move by exactly that much from wherever they are, and nudging there and
+  back lands exactly where it started.
+- **One undo step for a run.** Tap the arrows as often as you like, in any
+  direction, with or without Shift, pausing as long as you like: it is one
+  step in the history, and one Undo takes all of it back. The run ends when
+  you do anything else (click, press another key, undo), and the next nudge
+  starts a new step.
+- **Not while the arrows are busy.** Nothing is nudged while you type in a
+  field or edit a text layer, while a menu or dialog is open, or while a
+  slider, list or number field has focus and is using the arrows itself.
+  After clicking a tool, a tab, a switch or a layer in the Layers panel the
+  arrows still nudge, so you don't have to click the canvas first.
+- During **Free Transform** the arrows move the transform's frame by the
+  same steps.
+
+Path anchors (0.1 mm, Shift 1 mm) and slices (0.5 mm) keep their own nudge
+steps. The rules live in `src/lib/nudge.ts`; runs of arrow presses are kept
+together for undo in `src/lib/gesture.ts`.
+
+## Hold Space to pan
+
+Hold **Space** with any tool to borrow the Hand: drag to move around the
+canvas, and let go to be straight back where you were — same tool, same
+zoom, same view. The pointer turns into a hand while Space is down, and a
+closed hand while you drag.
+
+- **From wherever focus is.** It works after clicking a tool, a switch, a
+  layer row or anything else in the panels, and Space doesn't press that
+  control too. It stays out of the way where Space means something else:
+  typing in a text field or on the canvas, an open dialog or menu, and
+  controls reached with Tab, where Space still presses the button for
+  keyboard users.
+- **Nothing in progress is lost.** The tool doesn't actually change, so a pen
+  path half drawn, a polygonal lasso, a selection, a crop or a running Free
+  Transform are all still there when you let go, ready to carry on.
+- **A press anywhere pans.** While Space is held, pressing on a layer, a
+  transform or crop handle, or a guide pans instead of moving it. Brushes
+  don't paint.
+- Let go of Space mid-drag and the pan finishes, then the tool comes back.
+  If the window loses focus while Space is held, the tool comes back too.
+
+The rule for when Space is the hand's is in `src/lib/spaceHand.ts`.
+
+## Colour fields: typing and pasting a colour
+
+The text box beside every colour swatch takes a colour however it's written,
+and never sets a half-typed or garbage one.
+
+- **Hex**, 3 or 6 digits, with or without the `#`, in any case, with stray
+  spaces anywhere: `#1D4ED8`, `1d4ed8`, `#fff`, ` FFF `, `# 1d 4e d8`. Also
+  `0xFF0000`, and 8-digit hex when it's fully opaque (`#1d4ed8ff`).
+- **RGB**: `rgb(29, 78, 216)`, `rgb(29 78 216)`, percentages, `rgba(…, 1)`,
+  or just the three numbers (`29, 78, 216` or `29 78 216`). Digits with a `#`
+  are hex: `#12 34 56` is `#123456`, while `12 34 56` is RGB.
+- Quotes and a trailing `;` from code are ignored: `"#FF0000";` works.
+
+**What you type sets nothing until you press Enter or leave the field.**
+While you type, the swatch and the contrast readout preview the colour as soon
+as the text makes one, and the tooltip says what Enter will set. A whole
+colour pasted in is set at once. Esc puts the text back, and inside a dialog
+it undoes the typing before it closes anything.
+
+Anything else is turned away, with the reason, and the colour stays as it
+was: not a colour (`#ff00`, `red`, `hsl(…)`), numbers out of range
+(`rgb(300, 0, 0)`), or a partly see-through colour (`rgba(0, 0, 0, 0.5)`,
+`#00000080`). A colour field holds a solid colour, and dropping the
+transparency would set a different colour from the one pasted. After Enter
+the text stays, outlined in red, for you to fix; after leaving the field it
+goes back to the colour. Every colour is stored as plain lowercase `#rrggbb`.
+Find & Replace's new-colour box reads colours the same way.
+
+The reading is `src/lib/color/colorText.ts`; the field's behaviour is
+`src/components/useColorEntry.ts`.
+
+## Colour fields: contrast for text
+
+Under every colour field is a quick readout of how usable the colour is for text: its
+WCAG 2 contrast ratio as text **on white** and **on black**, each with a small "Aa" sample
+and a **Pass** or **Fail** badge for normal-size text (AA: at least 4.5:1). Ratios are shown
+to two decimals, rounded down, so a colour just short of the mark reads as short of it
+(`#777777` on white is 4.47:1, Fail; `#767676` is 4.54:1, Pass) — the number and the badge
+never disagree. It follows the field as you type or pick, takes any colour the field
+does (`gold`, `#f80`, `rgb(…)`), and shows nothing while what is typed isn't a colour yet.
+It ignores transparency, and measures against pure white and black rather than the
+label's own background.
 
 ## Help: the tour, tooltips and the help index
 
@@ -1521,14 +1708,87 @@ serial-number layers at once, as one undo step; with none selected it sets how t
 tool styles the next text you place. The Properties panel's Character and Paragraph tabs
 show the same controls.
 
-- **Character**: font, weight, size, line height, tracking (letter spacing), bold, italic,
-  underline, strikethrough, all caps, small caps, colour, baseline shift, capitalisation.
-- **Paragraph**: align left / centre / right / justify, vertical align (box text), left and
-  right indent, first-line indent, space before and after. Once an indent or spacing is
-  set, every line break starts a paragraph of its own.
+- **Character**: character style, font, weight, size, line height, tracking (letter
+  spacing), bold, italic, underline, strikethrough, all caps, small caps, colour, baseline
+  shift, capitalisation, and language (what the words are hyphenated by).
+- **Paragraph**: paragraph style; alignment — left, centre, right, and justified with the
+  last line left, centred or right, or every line justified; vertical align (box text);
+  left and right indent, first-line indent (negative hangs it), space before and after.
+  Once an indent, spacing or tab stop is set, every line break starts a paragraph of its
+  own.
+- **Justification**: word spacing, as a percentage of the font's own word space (100 % is
+  as designed). Justified lines stretch from there.
+- **Hyphenation** (paragraph text): breaks words at the end of a line by the rules of the
+  layer's language — English (US or UK), German, French, Spanish or Dutch — for words of at
+  least *n* letters, with at least so many letters before and after the hyphen, and
+  capitalised words left whole if you like. The breaks are TeX's (the `hyphen` package's
+  patterns), worked out by the editor rather than the browser, so they fall in the same
+  places on the canvas, in pictures, in separations and in a vector or PDF/X-4 export,
+  where each broken line ends in a real hyphen. The words you typed are never changed. A
+  language's patterns are fetched the first time it is used; prints and exports wait for
+  them.
+- **Tab stops**: click the ruler to set a stop, drag it to move it; give it a position (pt
+  from the left of the box), what lines up on it — the text's start (left), middle
+  (centre), end (right) or decimal point (decimal, on any character you choose) — and a
+  leader to fill the space before it (dots, middle dots, hyphens, a rule, or any one or two
+  characters). *Repeat* copies a stop across the box at the same spacing. Past the last
+  stop, tabs fall every half inch. With tab stops set, **Tab** types a tab in the Content
+  field (Shift+Tab leaves it). A paragraph with tabs is set on one line. Leaders stand on a
+  grid from the box's edge, so they line up down a column; in a vector or PDF/X-4 export
+  each column and each leader is a run of type of its own, exactly where it was drawn.
+  (Without tab stops, tabs are the browser's own, as before.)
 
-Styles apply to the whole layer; there is no per-word styling. Settings a layer doesn't
+Settings apply to the whole layer; there is no per-word styling. Settings a layer doesn't
 use aren't saved with it, so layers from before the panel load and draw as they did.
+
+### Character and paragraph styles
+
+**Window ▸ Styles** — a tab beside Character — holds the document's **paragraph styles**
+and **character styles**: typography defined once and applied to any text or serial-number
+layer. Change a style and every layer in it changes.
+
+- **Making one**: select a type layer set as you like it and press **+** in the Styles
+  panel (or choose *New style from this layer…* in the Character or Paragraph style
+  menu). A paragraph style takes all of the layer's settings; a character style takes those
+  that differ from its paragraph style. Its options open to name it.
+- **Applying**: click a style in the panel, or pick it in the Character or Paragraph style
+  menu (Window ▸ Character, and Properties ▸ Character / Paragraph). The settings the
+  style defines replace the layer's own. *[None]* takes a layer out of a style and leaves
+  it looking as it is.
+- **A character style is laid over the paragraph style**: a "Body" paragraph style with an
+  "Allergen" character style (bold, brown) on the layers that need it.
+- **Changing a style** (double-click it, or the options button): a dialog with the
+  Character and Paragraph controls, a preview, and **Based on** for paragraph styles —
+  what a style doesn't set, it takes from the one it is based on, and changes when that
+  one does. A style defines only the settings listed under *Settings this style defines*;
+  take one out and the layer (or the parent style) decides it. **OK changes every layer in
+  the style** — on every artboard of the document — in one undo step.
+- **Overrides**: change a setting on a styled layer and the layer keeps it, even when the
+  style changes; a **+** beside the style's name says so. *Clear overrides* puts the
+  layer back to what its styles define; *Redefine style from layer* makes the style match
+  the layer instead (and so every other layer in it).
+- **Deleting** a style leaves its layers looking exactly as they did. Styles based on it
+  take what it defined and are based on what it was based on.
+- The count beside each style is how many layers use it (a paragraph style counts the
+  layers of styles based on it); click it to select them. The styles are saved with the
+  document, shared by its artboards, and copied to a new artboard. Style changes can't be
+  recorded into an action.
+
+### Glyphs
+
+**Window ▸ Glyphs** shows characters a keyboard doesn't type, in the selected layer's font:
+quotes, dashes and punctuation; spaces and breaks (no-break, thin, hair, en and em spaces,
+the discretionary hyphen, tab); symbols (℮, ©, ®, ™, °, ♻, ⚠, ❄, ✓ …); maths, fractions,
+superscript and subscript figures; currency; arrows; shapes; Latin accented letters; Latin
+Extended-A; Greek; and the ones you used last. Search by name ("em dash", "estimated"),
+by code (U+00BD) or by the character itself.
+
+- **Click a glyph to put it into the selected text layer** where the cursor was in its
+  Content field (replacing what was selected there), or at the end if the field wasn't
+  used; with no text layer selected the glyph is copied instead.
+- A font **uploaded to the design** adds an *Entire font* set — every character it has —
+  and greys out what it lacks: such a character is drawn in a fallback font, and a PDF/X-4
+  export has to embed that layer as a picture.
 
 **Warp** bends a text or serial-number layer and leaves it type. Select the layer and open
 *Properties ▸ Text ▸ Warp* (*Warp…* in the Type tool's options bar, or *Warp Text…* on the
@@ -2062,13 +2322,14 @@ A corner stops where its plane would fold over: a plane must stay one a perspect
 
 ### Image ▸ Mode
 
-**Image ▸ Mode** sets the design's colour mode — RGB Color, Grayscale, CMYK Color or Lab Color —
-and 8 or 16 bits/channel; the tab shows it when it isn't RGB/8 (e.g. "Gray/8").
+**Image ▸ Mode** sets the design's colour mode — RGB Color, Grayscale, Duotone, CMYK Color or Lab
+Color — and 8 or 16 bits/channel; the tab shows it when it isn't RGB/8 (e.g. "Gray/8").
 
 - **Grayscale** shows, prints and rasterises the design in grey. Nothing is thrown away: switching
   back to RGB brings the colour back. The Filter Gallery previews in grey and picks grey
   foreground and background colours.
-- As in Photoshop, the **Filter Gallery needs 8-bit RGB or Grayscale**. In CMYK, Lab or 16-bit its
+- **Duotone…** prints the design as a greyscale picture in one to four inks — see Duotone below.
+- As in Photoshop, the **Filter Gallery needs 8-bit RGB, Grayscale or Duotone**. In CMYK, Lab or 16-bit its
   menu items say "(needs RGB/8)" and offer to convert the design to RGB; changing a design to such
   a mode switches its Filter Gallery smart filters off (after asking), in smart object contents
   too, and they can't be switched back on until the mode allows them. Edit Contents opens in the
@@ -2076,6 +2337,46 @@ and 8 or 16 bits/channel; the tab shows it when it isn't RGB/8 (e.g. "Gray/8").
 - CMYK, Lab and 16-bit record the mode the design is meant for and restrict filters as Photoshop
   does. The design's colours stay sRGB (the working space); choosing CMYK Color switches on
   View ▸ Proof Colors, which shows them as they print — see Colour management.
+
+### Duotone: a greyscale picture in two, three or four inks
+
+**Image ▸ Mode ▸ Duotone…** prints the design as a monotone, duotone, tritone or quadtone: its
+greys carried by one to four inks, each on a curve of its own. The classic use is a photograph
+in black and one spot colour — richer than black alone, on a two-colour press.
+
+- **Inks.** Each is a process ink (Black, usually) or one of the design's spot inks
+  (Window ▸ Spot inks); "New spot ink…" makes one. Name it as the print shop knows it: the
+  name is the plate's. An ink prints once, so each can be chosen for one row only.
+- **Curves.** Each ink's curve says how much of it prints for every grey, from paper white (left)
+  to the darkest grey (right): drag points, click the line to add one, double-click to remove.
+  Typically black is held back to the shadows and the colour carries the midtones. The curve
+  always starts at no ink, so paper stays bare. The table beside it reads the ink at 25, 50, 75
+  and 100 % grey.
+- **Presets** to start from: black with a warm red, sepia, cool blue, green or metallic gold; two
+  spot colours with no black; a one-ink cyanotype; warm and cool tritones; a neutral quadtone.
+  Choosing one adds its spot inks to the design (or uses the design's own of that name). Their
+  names are plain ones — rename them to the inks actually run.
+- **What you see** is the plates laid over each other, the way View ▸ Separations preview lays
+  them. Nothing is thrown away: the layers keep their colours, the duotone is kept when the mode
+  is left, and RGB Color brings the colour back.
+- **What prints** is those inks and no others:
+  - **Separations** (View ▸ Separations preview, and Export ▸ Separations) make one plate per
+    ink of the duotone — Black and a spot ink are two plates, not six. A duotone of spot inks
+    alone has no process plate at all.
+  - **CMYK PDF** pages are DeviceN pictures of exactly those inks, by name.
+  - **PDF/X-4** keeps shapes and type as vectors, painted in the duotone's inks (a DeviceN
+    colour of them); pictures are written as the inks' amounts. The colour bar, if asked for,
+    is patches of the duotone's inks, and the preflight says which inks the job prints in.
+  - RGB exports, SVG and printing from the browser have no inks to name: they show the look.
+- **Layers in a spot ink of their own keep it.** A logo put in the duotone's red prints solid on
+  that same plate; a varnish stays a plate of its own. The duotone is what would otherwise have
+  been process colour. On the canvas such a layer is drawn over the duotone in its ink's own
+  colour, as long as no other layer lies over it; one that is covered (or that has only its
+  fill or stroke in an ink) is shown through the duotone with the rest — the Separations
+  preview always shows it as it prints.
+- A barcode in a duotone prints in the duotone's inks, one over the other. For a code that must
+  scan off a press, put it in one ink (Properties ▸ Spot ink): it then prints on that plate alone.
+- Edit Contents of a smart object opens in Grayscale: the picture the inks are made from.
 
 ### Filter ▸ Noise
 
@@ -2985,6 +3286,250 @@ design; one holds up to 48 nodes.
 - Adjustment nodes are drawn the way adjustment layers are, by the browser. Equalize is
   not offered: it is worked out from the layers beneath an adjustment layer.
 - A layer input ignores this layer's rotation: it is taken through the unrotated box.
+
+## Copy, paste and clear layer styles
+
+A layer's style can be copied whole and put on other layers. "Style" means
+everything the Layer Style dialog edits: the layer's **opacity**, its **blend
+mode**, **fill opacity**, channels, knockout and **Blend If**, and **every
+effect** — all its strokes, drop and inner shadows, outer and inner glows,
+bevel & emboss, satin, and the colour, gradient and pattern overlays, each
+switched on or off as it was. The layer's content, size, mask and the image
+adjustments listed under an image layer stay its own.
+
+- **Right-click a layer ▸ Copy Layer Style** (or **Layer ▸ Layer Style ▸ Copy
+  Layer Style**). It is greyed out when the layer has no style.
+- **Paste Layer Style** puts the copied style on every selected layer at once,
+  in place of their own styles, as one undo step. The menu says whose style it
+  is: *Paste Layer Style (from “Title”)*. The copied style lasts the session
+  and can be pasted on any open design. A selected group pastes onto every
+  layer in it.
+- **Clear Layer Style** strips the selected layers back to plain: no effects,
+  normal blending, 100% opacity. Greyed out when there's nothing to clear.
+- **Alt-drag a layer onto another** in the Layers panel to copy its style
+  there. The target row is outlined and tagged *Copy style here*, and nothing
+  moves in the stack. Without Alt, or from a layer with no style, the drag
+  reorders as usual.
+- **Drag a layer's fx badge onto another** to move its style there (the first
+  layer is left plain); hold **Alt** to copy it instead. This also works
+  while the Layers panel is filtered.
+
+Adjustment layers have no pixels of their own, so they take only the blend
+mode and opacity of a pasted style. Effects that use the global light follow
+the light of the design they are pasted on.
+
+The logic is in `src/lib/styleClipboard.ts`.
+
+## Files that can't be opened
+
+Every file that comes in — **File ▸ Open project…**, **File ▸ Import…**,
+**Place Embedded…**, **Replace image…**, a smart object's **Replace
+Contents…**, a file dropped on the canvas, a paste, and the pictures the photo
+tools and Data Merge take — is checked all the way through **before anything
+changes**. A file that can't be used is refused with a message that names it and
+says what's actually wrong, and the editor is left exactly as it was:
+
+- **What it really is**, from its first bytes, not its name: *"Couldn't open
+  “photo.png”: it's a PNG picture, not a label project. To put a picture on a
+  label, use File ▸ Place Embedded…"*. The same goes for PDFs, Photoshop files,
+  ZIP archives, fonts, text files and so on. HEIC, TIFF and Photoshop pictures
+  are named as kinds browsers can't show, with a suggestion to save them as JPG or PNG.
+- **Cut short or damaged.** A project or design file that *ends early* (an
+  unfinished save, download or copy) is told apart from one *damaged inside*.
+  Pictures are checked for being whole: a PNG must reach its end chunk with every
+  checksum right, and a JPEG, GIF, WebP or BMP its end marker or stated length.
+  Browsers happily draw the top half of a cut-off picture, so without this
+  check it would have come in half grey.
+- **Not what it claims.** JSON that isn't label designs (a `package.json`, `{}`)
+  is no longer imported as an empty "design". A project saved by a newer version
+  of the editor is refused rather than read wrong. Exported designs picked in
+  Open project point you to Import, and a layer of a type the editor doesn't
+  know is left out rather than turned into an empty text layer.
+- **Too big to handle.** Over 300 MB for a project or design file, 100 MB or 100
+  megapixels for a picture, or 8 MB or 50,000 parts for an SVG is refused up
+  front, rather than freezing the page while it's read or drawn.
+- **Forgiving where it can be.** Files saved with a byte-order mark or in UTF-16
+  open as normal, and a gzip-compressed project is unpacked and opened.
+- **Nothing left half-done.** No confirmation is asked for a file that can't be
+  opened, a bad picture never replaces a good one, and the Palette keeps the
+  picture it had. Fonts are checked to actually load before they're added, and
+  the dictionary, script and CSV pickers refuse files that aren't text.
+
+As a last safety net, if something that came in still can't be drawn, that
+step is undone at once, with a message, rather than leaving a blank page. Any
+other drawing failure shows a panel offering **Undo the last change**, **Try
+again** or **Reload**.
+
+A project whose fingerprint doesn't match (edited outside the editor, or
+partly damaged) still opens, as before, with a warning to check that
+everything is there: everything in it is checked and repaired on the way in.
+
+The checks live in `src/lib/fileKind.ts` (what a file is, size limits),
+`src/lib/pictureFiles.ts` (pictures) and `src/lib/documentFiles.ts` (projects
+and designs).
+
+## Pasting a picture
+
+Copy a picture — a screenshot, **Copy image** in a browser, an image file in
+your file manager — and press **Ctrl+V** (**⌘V** on a Mac), or choose
+**Edit ▸ Paste**. It goes in as a new layer:
+
+- **Where you're looking.** It's centred on the part of the label in view,
+  so zoomed in on one corner, it lands in that corner rather than off-screen.
+  It comes in at its natural size, scaled down to fit 80% of the label if it's
+  bigger, and always wholly on the label.
+- **Named, selected, one undo step.** A screenshot or copied picture is called
+  *Pasted image*; a file copied from your file manager keeps its own name. The
+  new layer is selected, and the paste is one step, *Paste image*, in the
+  history.
+- **Paste twice, see two.** Pasting the same picture again puts the copy a
+  step down and to the right, so it doesn't hide exactly on top of the first.
+- **From web pages too.** If what you copied is the page's markup for a
+  picture rather than the picture itself, the picture is fetched from its
+  address. Some sites don't allow that: you'll be told, and right-click ▸
+  **Copy image** on the page always works. Copied text that merely has a
+  picture in it (a paragraph with an icon) is left alone.
+
+Ctrl+V pastes into a text field when you're typing in one, and does nothing
+behind an open dialog or with only text on the clipboard. Safari sends no
+paste event for ⌘V when nothing editable has focus, so there the editor asks
+for the clipboard itself, and Safari may show a small **Paste** button to
+confirm. Edit ▸ Paste always asks: the first time, the browser may ask your
+permission to read the clipboard.
+
+The reading is in `src/lib/clipboardImages.ts`; placing is shared with
+drag-and-drop (`placeFiles` in `src/App.tsx`).
+
+## Dragging images in from the desktop
+
+Drag image files from a folder or the desktop onto the canvas and they become
+new layers, named after their files.
+
+- **While you drag over the canvas** a dashed frame lights up round the work
+  area and says what letting go will do: *Drop to add the image as a new
+  layer*, *Drop to add 3 images as new layers*, and — when other kinds of file
+  are in the drag — how many will be skipped. If nothing in the drag is an
+  image the frame turns red (*Only images can be dropped here*), the pointer
+  shows "no drop", and nothing happens if you let go.
+- **One image** lands centred where you dropped it, at its natural size, scaled
+  down to fit 80% of the label if it is larger. Dropped at the label's edge or
+  out on the dark area around it, it is nudged just far enough to lie wholly
+  on the label. Dropped on an empty image placeholder, it fills that instead.
+- **Several images** are all added, side by side in a tidy grid around the
+  drop point so none hides another, stacked in the order given, all selected,
+  and as one undo step.
+- **Anything that isn't an image is left out, by name**, in one message, and
+  the images in the same drop still go in. That includes a file that is an
+  image in name only (a renamed document, an empty or damaged file): it is
+  turned away rather than added as a blank layer. Folders are turned away too.
+- **Missing the canvas is harmless.** A file dropped on a panel, the toolbar
+  or Home does nothing, rather than the browser opening it in place of the
+  editor.
+
+Formats: JPG, PNG, GIF, WebP, AVIF, SVG (which comes in as editable shapes)
+and BMP. Exported designs (`.json`) and projects dropped on the canvas are
+imported, as before.
+
+Before a drop, a browser tells a page only how many files there are and their
+types, and some (Firefox) not even the types. So the highlight turns a drag
+away only when every file is plainly something else; anything it can't judge
+is let through and checked by its contents once dropped. The pieces:
+`src/lib/imageDrop.ts` (what a drag carries), `placementFor` / `placementsFor`
+and `inspectImage` in `src/lib/imageFiles.ts`, `src/lib/fileDropGuard.ts`, and
+`placeFiles` in `src/App.tsx` (shared with paste and File ▸ Place Embedded…).
+
+## Unsaved work: warned before it's lost, and only then
+
+The editor keeps your work by itself: every change is written to this browser
+within a moment, and closing a document tab never deletes the design (it
+stays on Home and under File ▸ Open design). So closing a tab, reloading or
+closing the window normally just happens, with no questions.
+
+It asks first only while something exists nowhere else:
+
+- **An edit in progress, not yet applied** on that document: a Free Transform
+  or Content-Aware Scale that has moved something, an image or label crop
+  you've drawn, or a filter dialog or workspace (Liquify, Puppet Warp,
+  Camera Raw, Vanishing Point, Blur Gallery…) whose settings you've changed.
+  Just opening one, or putting its settings back, doesn't count.
+- **Changes this browser refused to store** (it's full) that autosave hasn't
+  caught yet.
+- **Edits to a shared project made while the connection is down**, which wait
+  in memory until it comes back.
+
+Closing a tab over an edit in progress opens a small dialog listing what would
+be lost, with **Keep editing** (also Esc, or a click outside) and **Discard
+and close**. Closing a tab over anything else doesn't ask: the design and its
+changes are already kept. Reloading or closing the window while anything is at
+risk brings up the browser's own "Leave site?" prompt. Browsers don't let a
+page choose that prompt's wording, and only show it once you've clicked or
+typed in the page.
+
+For new code: report what would be lost with `useUnsavedWork(() => … ? { what, document } : null)`
+(`src/components/useUnsavedWork.ts`). The check runs only when a tab closes or
+the page is leaving, never on render. `document` is the design's
+`documentKey`, or `null` for something only leaving the page loses. The
+registry is `src/lib/unsavedWork.ts`.
+
+## Toasts: how something went
+
+Anything that takes a while and finishes out of sight — an export, a batch,
+an AI tool — says how it went with a toast at the foot of the window:
+
+- **Success** (green tick): it worked, e.g. *Exported Jar.png (48 KB).*
+- **Error** (red warning): it didn't, and why.
+- **Info** (blue "i"): something worth knowing, e.g. a tip or "select a layer first".
+
+A toast leaves on its own after about four seconds (seven for an error, a
+little longer for a long message). Resting the pointer on one keeps it there
+until the pointer leaves; the × sends it away at once. Several at once stack,
+newest lowest, up to four — past that the oldest make room, errors last. The
+same message sent again while it still shows is not stacked twice: its time
+starts over.
+
+Every message the editor already gave through `notify` in `App.tsx` is now a
+toast, so they all stack instead of replacing one another. Export (the Export
+dialog, GIF, motion and the JSON exports), a finished batch and Remove
+Background report as successes.
+
+To use it from new code, call `notify("success" | "error" | "info", message)`
+(hooks and dialogs receive it as a prop). The pieces: `src/lib/toasts.ts` (the
+list and the timings), `src/components/useToasts.ts`, and
+`src/components/Toasts.tsx` (the stack).
+
+## Reset to defaults
+
+The settings-heavy dialogs carry one shared **Reset to defaults** button. One
+click puts every control in the dialog back to its default value; while
+everything is already at its default the button is disabled (and its tooltip
+says so), so it is clear there is nothing to reset. Putting the controls back
+by hand turns it off again too.
+
+It is on: every filter dialog (including extension filters and a smart
+filter's blending options), every adjustment, each effect in the Filter
+Gallery, Camera Raw, Image Trace, Style Transfer, Sky Replacement, Focus
+Stack, Merge to Panorama, Pattern Maker, Export, New Guide Layout, and the
+Layers and Info panel options. On the Layer Style pages the existing *Reset to
+Default* (the partner of *Make Default*) is disabled the same way.
+
+What it leaves alone, on purpose:
+
+- **What you chose to work on** — which sky, which photos, which style or
+  pattern source. Only the settings are reset.
+- **A noise filter's seed.** The grain pattern is not a setting, so a reset
+  keeps the grain you have rather than rolling a new one.
+- **Equalize** has no settings of its own, so its button is always off.
+- **Export** goes back to the export's own defaults, not to what you used
+  last time.
+- Dialogs whose *Reset* means "back to how this opened" (Image Size, Layer
+  Style, Content-Aware Scale) keep that meaning, and the pin-and-mesh
+  workspaces (Liquify, Puppet Warp, Blur Gallery, Vanishing Point) keep their
+  own restore tools.
+
+For a new dialog: render `ResetToDefaults` (`src/components/ResetToDefaults.tsx`)
+with `atDefaults={sameSettings(current, defaults)}` — `sameSettings`
+(`src/lib/sameSettings.ts`) compares by value and takes a list of keys that are
+not settings (`["seed"]`, `["id"]`).
 
 ## Memory & scratch disks
 

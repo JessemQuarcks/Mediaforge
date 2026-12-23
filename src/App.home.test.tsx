@@ -80,7 +80,7 @@ describe("new project from Home", () => {
     await userEvent.click(screen.getByRole("button", { name: /New project…/ }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
     await userEvent.click(within(dialog).getByRole("button", { name: /Jar label/ }));
-    expect(within(dialog).getByLabelText(/^Width/)).toHaveValue(100);
+    expect(within(dialog).getByLabelText(/^Width/)).toHaveValue("100");
 
     const name = within(dialog).getByLabelText("Project name");
     await userEvent.clear(name);
@@ -104,7 +104,7 @@ describe("new project from Home", () => {
     await userEvent.click(within(screen.getByRole("list", { name: "Quick start" })).getByRole("button", { name: /Bottle label/ }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
     expect(within(dialog).getByRole("button", { name: /Bottle label/ })).toHaveAttribute("aria-pressed", "true");
-    expect(within(dialog).getByLabelText(/^Height/)).toHaveValue(120);
+    expect(within(dialog).getByLabelText(/^Height/)).toHaveValue("120");
   });
 
   it("starts from a template", async () => {
@@ -124,7 +124,7 @@ describe("new project from Home", () => {
     let dialog = screen.getByRole("dialog", { name: "New project" });
     const width = within(dialog).getByLabelText(/^Width/);
     await userEvent.clear(width);
-    await userEvent.type(width, "77");
+    await userEvent.type(width, "77{Enter}");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save as preset…" }));
     const presetName = within(dialog).getByLabelText("Preset name");
     await userEvent.clear(presetName);
@@ -139,7 +139,7 @@ describe("new project from Home", () => {
     const quick = screen.getByRole("list", { name: "Quick start" });
     await userEvent.click(within(quick).getByRole("button", { name: /Spice tin/ }));
     dialog = screen.getByRole("dialog", { name: "New project" });
-    expect(within(dialog).getByLabelText(/^Width/)).toHaveValue(77);
+    expect(within(dialog).getByLabelText(/^Width/)).toHaveValue("77");
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete preset Spice tin" }));
     expect(within(dialog).queryByRole("region", { name: "Saved presets" })).toBeNull();
@@ -162,7 +162,7 @@ describe("Home settings and arranging previews", () => {
     await userEvent.click(screen.getByRole("button", { name: /Home settings/ }));
     const count = screen.getByLabelText("Projects shown on Home");
     await userEvent.clear(count);
-    await userEvent.type(count, "1");
+    await userEvent.type(count, "1{Enter}");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(cards()).toEqual(["Newer"]);
     expect(screen.getByText("Showing 1 of 2")).toBeInTheDocument();

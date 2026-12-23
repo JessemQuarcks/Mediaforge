@@ -46,6 +46,8 @@ const PANEL_ICONS: Record<PanelId, IconName> = {
   assets: "folderOpen",
   info: "info",
   collab: "people",
+  styles: "textStyles",
+  glyphs: "glyphs",
 };
 
 const boxOf = (el: Element): Box => {

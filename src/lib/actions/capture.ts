@@ -174,6 +174,7 @@ export const captureOps = ({ before, after, selectedIds, pixelSelectionChanged, 
   if (before.animation !== after.animation && !same(before.animation ?? null, after.animation ?? null)) cannot.push("editing animation frames");
   if (!same(before.fonts ?? [], after.fonts ?? [])) cannot.push("uploading or removing fonts");
   if (before.colorMode !== after.colorMode && !same(before.colorMode, after.colorMode)) cannot.push("changing the colour mode (use Image ▸ Mode while recording)");
+  if (before.textStyles !== after.textStyles && !same(before.textStyles ?? null, after.textStyles ?? null)) cannot.push("making or changing character and paragraph styles");
 
   const beforeById = new Map(before.elements.map((e) => [e.id, e]));
   const afterById = new Map(after.elements.map((e) => [e.id, e]));

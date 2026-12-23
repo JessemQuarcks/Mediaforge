@@ -355,6 +355,19 @@ export class CollabSession {
     }, this.options.sendMs);
   }
 
+  /**
+   * Edits this editor made that the server may never get: made or sent while
+   * the connection is down (they wait for it to come back), as asked when the
+   * page is about to go. While connected, what is waiting is sent as the page
+   * goes (see useCollab), so that is not counted.
+   */
+  unsent(): boolean {
+    if (!this.sync || !canEdit(this.role)) return false;
+    const status = this.info.get().status;
+    if (status === "live" || status === "ended") return false;
+    return this.sync.waiting || this.sync.differs(this.hooks.live());
+  }
+
   /** Send what changed now. */
   flush() {
     if (this.sendTimer) {

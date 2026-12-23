@@ -59,7 +59,7 @@ import { defaultPuppetWarp, puppetActive } from "./lib/filters/puppetWarp";
 import { defaultPerspectiveWarp, perspectiveActive } from "./lib/filters/perspectiveWarp";
 import type { FaceBox } from "./lib/liquifyAi";
 import { isEmptySelection, selectionSize } from "./lib/selection/mask";
-import { colorModeOf, filterGalleryAvailability, grayHex } from "./lib/colorMode";
+import { colorModeOf, filterGalleryAvailability, grayHex, picksGrey } from "./lib/colorMode";
 import {
   contentDesign,
   convertLosses,
@@ -73,11 +73,14 @@ import { renderSize, smartContentPixels } from "./lib/smartRender";
 import { decodeToGray } from "./lib/selection/pixels";
 import { invertPixels, maskFromPixels, maskPixelsToSelection, solidMask } from "./lib/masks";
 import { isAdjustmentLayer } from "./lib/adjustments";
-import { measureImage, readImageFile } from "./lib/imageFiles";
+import { readPicture } from "./lib/pictureFiles";
 import { newId } from "./lib/units";
 import { buildSmartFilterMenu } from "./lib/menus";
 import type { SmartPanelActions } from "./components/SmartObjectPanel";
 import { tr } from "./i18n";
+import { useUnsavedWork } from "./components/useUnsavedWork";
+import { sameSettings } from "./lib/sameSettings";
+import { documentKey } from "./lib/artboards";
 
 type Designs = ReturnType<typeof useDesigns>;
 
@@ -213,7 +216,7 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     limit?: { sel: Selection | null };
   } | null>(null);
   const colorMode = colorModeOf(design);
-  const grayscale = colorMode.model === "grayscale";
+  const grayscale = picksGrey(colorMode);
   const [lastFilter, setLastFilter] = useState<FilterSettings | null>(null);
   /** Last settings per filter, as Photoshop reopens a dialog with them. */
   const lastSettings = useRef(new Map<FilterKind, FilterSettings>());
@@ -579,6 +582,18 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
 
   // The dialog's preview square: a patch of what the filter works on.
   const sessionKey = session ? `${session.id}:${session.filterId ?? "new"}` : null;
+
+  /** The open filter dialog's settings as it opened: work not yet applied is a draft that has moved off them. */
+  const sessionFrom = useRef<{ key: string; draft: FilterSettings } | null>(null);
+  if (!session || !sessionKey) sessionFrom.current = null;
+  else if (sessionFrom.current?.key !== sessionKey) sessionFrom.current = { key: sessionKey, draft: session.draft };
+  // A filter dialog or workspace (Liquify, Puppet Warp, Camera Raw…) changed but not OK'd: closing the tab or leaving the page drops it.
+  // A seed is not work; nor is Liquify's brush, a tool setting that is kept anyway.
+  useUnsavedWork(() => {
+    const from = sessionFrom.current;
+    if (!session || !from || sameSettings(session.draft, from.draft, isLiquify(session.draft) ? ["seed", "brush"] : ["seed"])) return null;
+    return { what: tr("unsavedWork.changesInFilter", { filter: filterLabel(session.draft) }), document: documentKey(design) };
+  });
   useEffect(() => {
     setSample(null);
     setStylePicture(null);
@@ -920,8 +935,8 @@ export const useSmartFilters = (deps: SmartFiltersDeps) => {
     const source = el ? findSource(design.smartObjects, el.sourceId) : null;
     if (!el || !source) return;
     try {
-      const src = await readImageFile(file);
-      const natural = await measureImage(src);
+      // Checked whole and readable first: a damaged file never replaces the contents.
+      const { src, natural } = await readPicture(file);
       const width = source.width;
       const height = natural && natural.width > 0 ? (source.width * natural.height) / natural.width : source.height;
       designs.replaceSmartSource(source.id, {

@@ -15,14 +15,17 @@ import { createElement, DEFAULT_PRINT, PRESETS } from "./defaults";
 import {
   exportState,
   loadRevision,
-  loadState,
+  clearDamagedCopy,
+  readStoredState,
   MAX_DESIGNS,
   MAX_ELEMENTS,
   MAX_FONTS,
   parseImport,
+  type ImportResult,
   saveRevision,
   saveState,
 } from "./storage";
+import type { LoadProblem } from "./storage";
 import { newId } from "./units";
 import { settleDesign } from "./settle";
 import { addAutoLayout, addBackground, patchItem, pinItem, removeAutoLayout } from "./autoLayout/commands";
@@ -71,16 +74,29 @@ import type { RecItem } from "./actions/recorder";
 import type { ActionCommand } from "./actions/model";
 import { tr } from "../i18n";
 
-const initialState = (): AppState => {
-  const restored = loadState();
-  if (restored) return restored;
-  const first = PRESETS[0].create();
+/** The sample the editor opens with when there is nothing saved: marked, so Home can tell it from the user's own projects. */
+const starterState = (): AppState => {
+  const first: LabelDesign = { ...PRESETS[0].create(), starter: true };
   return {
     version: 1,
     designs: [first],
     activeId: first.id,
     print: { ...DEFAULT_PRINT },
   };
+};
+
+/** How the editor's first state came about: read from this browser, or the sample because there was nothing (readable) there. */
+interface Boot {
+  state: AppState;
+  /** A saved copy was found and read. */
+  hadLocal: boolean;
+  problem: LoadProblem | null;
+  raw?: string;
+}
+
+const boot = (): Boot => {
+  const stored = readStoredState();
+  return { state: stored.state ?? starterState(), hadLocal: !!stored.state, problem: stored.problem, ...(stored.raw !== undefined ? { raw: stored.raw } : {}) };
 };
 
 /** The pixel selection of each open design (by design id). */
@@ -180,7 +196,12 @@ const packAll = (selections: Record<string, StoredSelection | null>): Record<str
  * images moved out of memory onto the scratch disks (see scratch/pager.ts).
  */
 export const useDesigns = (scratch?: ScratchStore) => {
-  const [state, setState] = useState<AppState>(initialState);
+  const [booted] = useState(boot);
+  const [state, setState] = useState<AppState>(booted.state);
+  /** What went wrong reading this browser's saved projects at start-up; null once it is put right (or nothing did). */
+  const [loadProblem, setLoadProblem] = useState<{ reason: LoadProblem; raw?: string } | null>(() =>
+    booted.problem ? { reason: booted.problem, ...(booted.raw !== undefined ? { raw: booted.raw } : {}) } : null
+  );
   const [selections, setSelections] = useState<Selections>({});
   /**
    * When each state was last changed. The state the editor opened with keeps
@@ -518,6 +539,9 @@ export const useDesigns = (scratch?: ScratchStore) => {
       }
       breakGesture();
       setSelectedIds([]);
+      // Whatever went wrong reading the saved copy, there is a project now.
+      setLoadProblem(null);
+      clearDamagedCopy();
       return app;
     },
     [commit, timeline, bump, setSelectedIds]
@@ -554,6 +578,22 @@ export const useDesigns = (scratch?: ScratchStore) => {
     },
     [timeline, bump, setSelectedIds]
   );
+
+  /**
+   * Read this browser's saved projects again, after a start-up that could
+   * not (storage was blocked and has been allowed since). True when they
+   * were read and opened; work begun meanwhile becomes an undo step.
+   */
+  const retryLoad = useCallback((): boolean => {
+    const stored = readStoredState();
+    if (stored.state && !stored.problem) {
+      const untouched = live.current.app === opened.current && !timeline.canUndo && !timeline.canRedo;
+      loadProject({ state: stored.state, selections: {}, revision: loadRevision() ?? undefined }, { label: tr("common.open"), history: untouched ? "reset" : "step" });
+      return true;
+    }
+    setLoadProblem(stored.problem ? { reason: stored.problem, ...(stored.raw !== undefined ? { raw: stored.raw } : {}) } : null);
+    return false;
+  }, [loadProject, timeline]);
 
   /** Ask `guard` before every change from now on (null: no more asking). */
   const setEditGuard = useCallback((guard: ((prev: AppState, next: AppState) => boolean) | null) => {
@@ -897,13 +937,14 @@ export const useDesigns = (scratch?: ScratchStore) => {
    * the selected group, if a group is selected.
    */
   const addElement = useCallback(
-    (type: ElementType, overrides: Partial<LabelElement> = {}): string | null => {
+    (type: ElementType, overrides: Partial<LabelElement> = {}, opts: { above?: string } = {}): string | null => {
       const design = liveActive();
       if (!design || design.elements.length >= MAX_ELEMENTS) return null;
       const element = { ...createElement(type, design), ...overrides } as LabelElement;
       element.id = newId();
       delete element.groupId;
-      const anchor = primaryId;
+      // Above the selected layer — or above `opts.above`: the layer added just before, when several go in at once, so they stack in the order given.
+      const anchor = opts.above ?? primaryId;
       updateLayers((layers) => {
         const appended = { ...layers, elements: [...layers.elements, element] };
         if (!anchor) return appended;
@@ -1497,6 +1538,21 @@ export const useDesigns = (scratch?: ScratchStore) => {
     [liveActive, editDesigns]
   );
 
+  /**
+   * A change made to every artboard of the active document at once, as one
+   * undo step: what the artboards share (their character and paragraph
+   * styles) stays the same on all of them.
+   */
+  const editDocument = useCallback(
+    (change: (design: LabelDesign, active: boolean) => LabelDesign, key: string, label?: string) => {
+      const active = liveActive();
+      if (!active) return false;
+      const ids = new Set(artboardsOf(live.current.app.designs, active).map((d) => d.id));
+      return editDesigns((d) => (ids.has(d.id) ? change(d, d.id === active.id) : d), key, label, { sync: false });
+    },
+    [liveActive, editDesigns]
+  );
+
   const removeFont = useCallback(
     (id: string) => {
       unregisterCustomFont(id);
@@ -1541,9 +1597,9 @@ export const useDesigns = (scratch?: ScratchStore) => {
   );
 
   /** Merge imported designs alongside the existing ones, never replacing them. */
-  const importJson = useCallback(
-    (text: string): number => {
-      const { designs: imported, print } = parseImport(text);
+  /** Add the designs of an import (`readDesignsToImport`, or `parseImport` of a file's text) beside the ones open. */
+  const importDesigns = useCallback(
+    ({ designs: imported, print }: ImportResult): number => {
       const room = Math.max(0, MAX_DESIGNS - live.current.app.designs.length);
       const existingIds = new Set(live.current.app.designs.map((d) => d.id));
       // A document already open is not joined by the one coming in, even if they were once the same file.
@@ -1567,6 +1623,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
     },
     [setApp, setSelectedIds]
   );
+  const importJson = useCallback((text: string): number => importDesigns(parseImport(text)), [importDesigns]);
 
   const exportJson = useCallback(
     (scope: "active" | "all" = "all") =>
@@ -1646,8 +1703,10 @@ export const useDesigns = (scratch?: ScratchStore) => {
     deleteDesign,
     setPrint,
     addFont,
+    editDocument,
     removeFont,
     importJson,
+    importDesigns,
     exportJson,
     undo,
     redo,
@@ -1677,5 +1736,14 @@ export const useDesigns = (scratch?: ScratchStore) => {
     setPersisting,
     liveApp,
     isUntouched,
+    /** Whether the editor opened with projects read from this browser (rather than the sample). */
+    hadLocal: booted.hadLocal,
+    loadProblem,
+    retryLoad,
+    /** The problem has been seen and let go: a damaged copy that was put aside is dropped. */
+    dismissLoadProblem: () => {
+      setLoadProblem(null);
+      clearDamagedCopy();
+    },
   };
 };

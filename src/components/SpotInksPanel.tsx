@@ -21,6 +21,7 @@ import {
   spotFor,
   updateInk,
 } from "../lib/spots/inks";
+import { duotoneUsesInk } from "../lib/duotone/model";
 import { tr } from "../i18n";
 
 type Update = (updater: (design: LabelDesign) => LabelDesign, key: string, label: string) => void;
@@ -149,8 +150,9 @@ const SpotInksPanel = ({
 
                   <div className="flex flex-col gap-1">
                     <span className="text-[11px] font-medium text-[var(--text-dim)]">{tr("spotInksPanel.printedInThisInk")}</span>
+                    {duotoneUsesInk(design, ink.id) && <Note>{tr("spotInksPanel.theDesignsDuotonePrintsInThis")}</Note>}
                     {uses.length === 0 ? (
-                      <Note>{tr("spotInksPanel.noLayerUsesThisInkYet")}</Note>
+                      duotoneUsesInk(design, ink.id) ? null : <Note>{tr("spotInksPanel.noLayerUsesThisInkYet")}</Note>
                     ) : (
                       <ul className="flex flex-col" aria-label={tr("spotInksPanel.layersPrintedInName", { name: ink.name })}>
                         {uses.map((use) => (

@@ -11,6 +11,11 @@ import { isRecord } from "./sanitize";
 import { cubicLength, flattenSubpath, mapSubpath, segment, segmentCount, splitCubic, subpathD } from "./paths/bezier";
 import { normalizeVectorPath } from "./paths/normalize";
 import { insertPoint, reverseSubpath } from "./paths/edit";
+import { hyphenateText } from "./type/hyphenate";
+import { spaceWidth } from "./type/measure";
+import type { TabPart } from "./type/tabs";
+import { layoutTabs } from "./type/tabs";
+import { effective } from "./typography";
 
 /** Millimetres in a point. */
 export const MM_PER_PT = 25.4 / 72;
@@ -25,6 +30,13 @@ const SMALL_CAPS: CSSProperties = { fontVariantCaps: "small-caps", fontSynthesis
 const decoration = (t: Typography) =>
   [t.underline ? "underline" : "", t.strikethrough ? "line-through" : ""].filter(Boolean).join(" ") || "none";
 
+/** Word spacing as CSS: the extra (or, below 100 %, the less) a word space takes, in points. */
+const wordSpacingCss = (t: Typography): CSSProperties => {
+  const percent = effective(t, "wordSpacing");
+  if (percent === 100) return {};
+  return { wordSpacing: `${Math.round((percent / 100 - 1) * spaceWidth(t) * 1000) / 1000}pt` };
+};
+
 export const typographyToCss = (t: Typography): CSSProperties => ({
   fontFamily: t.fontFamily,
   fontSize: `${t.fontSize}pt`,
@@ -33,6 +45,11 @@ export const typographyToCss = (t: Typography): CSSProperties => ({
   textDecoration: decoration(t),
   color: t.color,
   textAlign: t.align,
+  // A justified paragraph's last line (and the line before each break): aligned as asked, or justified too.
+  ...(t.align === "justify" && t.alignLast ? { textAlignLast: t.alignLast } : {}),
+  ...wordSpacingCss(t),
+  // Words break only where hyphenation put its soft hyphens (see type/hyphenate.ts): never by the browser's own guess.
+  hyphens: "manual",
   letterSpacing: `${t.letterSpacing}pt`,
   lineHeight: t.lineHeight,
   textTransform: t.textTransform,
@@ -47,24 +64,41 @@ export const typographyToCss = (t: Typography): CSSProperties => ({
 
 /** One block of a text layer: the whole text, or one paragraph of it. */
 export interface TextBlock {
+  /** As drawn: soft hyphens where words may break. */
   text: string;
   style?: CSSProperties;
+  /** A paragraph with tab stops: its runs of type and the spaces between them, in place of `text`. */
+  parts?: TabPart[];
 }
 
 const pt = (n: number) => `${n}pt`;
 
+/** The space a tab takes, as drawn: a fixed width, holding its leader if it has one. */
+export const tabSpaceStyle = (part: Extract<TabPart, { kind: "tab" }>): CSSProperties => ({
+  display: "inline-block",
+  width: pt(part.width),
+  boxSizing: "border-box",
+  whiteSpace: "pre",
+  textAlign: "left",
+  textIndent: 0,
+  ...(part.pad ? { paddingLeft: pt(part.pad) } : {}),
+});
+
 /**
  * What a text layer's box holds. Plain text is one block, exactly as typed.
- * Once a paragraph setting is in play (indents, space before or after) each
- * line break starts a paragraph of its own, so the setting applies to every
- * one of them rather than to the layer as a whole.
+ * Once a paragraph setting is in play (indents, space before or after, tab
+ * stops) each line break starts a paragraph of its own, so the setting
+ * applies to every one of them rather than to the layer as a whole. Words
+ * get their soft hyphens here when the layer is hyphenated, and paragraphs
+ * with tabs are arranged on their stops.
  */
 export const textBlocks = (text: string, t: Typography): TextBlock[] => {
   const shift: CSSProperties | undefined = t.baselineShift
     ? { position: "relative", top: pt(-t.baselineShift) }
     : undefined;
-  const formatted = !!(t.indentLeft || t.indentRight || t.indentFirst || t.spaceBefore || t.spaceAfter);
-  if (!formatted) return [{ text, style: shift }];
+  const tabbed = !!t.tabs?.length && text.includes("\t");
+  const formatted = tabbed || !!(t.indentLeft || t.indentRight || t.indentFirst || t.spaceBefore || t.spaceAfter);
+  if (!formatted) return [{ text: hyphenateText(text, t), style: shift }];
   const style: CSSProperties = {
     display: "block",
     ...shift,
@@ -74,9 +108,42 @@ export const textBlocks = (text: string, t: Typography): TextBlock[] => {
     ...(t.spaceBefore ? { marginTop: pt(t.spaceBefore) } : {}),
     ...(t.spaceAfter ? { marginBottom: pt(t.spaceAfter) } : {}),
   };
-  // A blank line is still a paragraph one line tall: a zero-width space holds it open.
-  return text.split("\n").map((line) => ({ text: line || "\u200b", style }));
+  return text.split("\n").map((line) => {
+    if (tabbed && line.includes("\t")) {
+      // On one line, its columns where the stops put them; justifying would move them again.
+      const parts = layoutTabs(line, t, (t.indentLeft ?? 0) + (t.indentFirst ?? 0));
+      return { text: line, parts, style: { ...style, whiteSpace: "pre", ...(t.align === "justify" ? { textAlign: "left", textAlignLast: "left" } : {}) } };
+    }
+    // A blank line is still a paragraph one line tall: a zero-width space holds it open.
+    return { text: line ? hyphenateText(line, t) : "\u200b", style };
+  });
 };
+
+/**
+ * The blocks put into an element as the label draws them, for laying the
+ * type out off-screen (measuring it, reading its lines back). Each run of a
+ * tabbed paragraph, and each leader, is an element of its own: a line's
+ * runs are read back separately.
+ */
+export const appendTextBlocks = (node: HTMLElement, blocks: readonly TextBlock[]): HTMLSpanElement[] =>
+  blocks.map((block) => {
+    const span = document.createElement("span");
+    if (block.style) Object.assign(span.style, block.style);
+    if (!block.parts) span.textContent = block.text;
+    else
+      for (const part of block.parts) {
+        const run = document.createElement("span");
+        if (part.kind === "text") run.textContent = part.text;
+        else {
+          Object.assign(run.style, tabSpaceStyle(part));
+          run.dataset.tab = "";
+          if (part.leader && part.count) run.textContent = part.leader.repeat(part.count);
+        }
+        span.appendChild(run);
+      }
+    node.appendChild(span);
+    return span;
+  });
 
 export const isPathText = (el: LabelElement): el is TextElement & { textPath: TextPath } =>
   el.type === "text" && !!el.textPath;
@@ -106,12 +173,7 @@ export const measurePointText = (text: string, typography: Typography): { width:
     width: "max-content",
   });
   // An empty layer still stands one line tall.
-  for (const block of textBlocks(text || " ", typography)) {
-    const span = document.createElement("span");
-    span.textContent = block.text;
-    if (block.style) Object.assign(span.style, block.style);
-    node.appendChild(span);
-  }
+  appendTextBlocks(node, textBlocks(text || " ", typography));
   document.body.appendChild(node);
   const rect = node.getBoundingClientRect();
   node.remove();

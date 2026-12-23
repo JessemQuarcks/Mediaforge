@@ -273,7 +273,7 @@ export const measureInfo = (m: Pick<MeasureLine, "a" | "b" | "c">): MeasureInfo 
   return { ...base, angle: angleBetween(m.a, m.b, m.c), length2: distance(m.a, m.c) };
 };
 
-const CHANNELS: Record<ColorMode["model"], number> = { rgb: 3, grayscale: 1, cmyk: 4, lab: 3 };
+const CHANNELS: Record<ColorMode["model"], number> = { rgb: 3, grayscale: 1, duotone: 1, cmyk: 4, lab: 3 };
 
 /** The document in pixels, and what it weighs flattened (Photoshop's "Document Sizes"). */
 export const documentPixels = (design: Pick<LabelDesign, "width" | "height" | "resolution" | "colorMode">) => {

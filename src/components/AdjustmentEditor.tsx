@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Adjustment, ColorBalanceTone, HslShift, HueRange, CurvePoint, GradientStyle, LevelsChannel, MixerRow, SelectiveRange } from "../types";
 import {
   adjustmentDef,
@@ -14,6 +14,8 @@ import {
   SELECTIVE_RANGES,
 } from "../lib/adjustments";
 import { Button, ColorInput, NumberInput, SegmentedControl, Select, Slider, Toggle } from "./controls";
+import { ResetToDefaults } from "./ResetToDefaults";
+import { sameSettings } from "../lib/sameSettings";
 import { GradientEditor, PatternEditor } from "./GradientEditor";
 import { FreeformEditor } from "./FreeformEditor";
 import type { AutoMethod, Histogram } from "../lib/histogram";
@@ -45,7 +47,19 @@ const CURVE_PRESETS: { label: string; points: CurvePoint[] }[] = [
  * An editable curve: drag points, click the line to add one, double-click
  * a point to remove it. 256×256 like Photoshop's, drawn at panel width.
  */
-const CurveGraph = ({ points, channel, onChange }: { points: CurvePoint[]; channel: Channel; onChange: (pts: CurvePoint[]) => void }) => {
+export const CurveGraph = ({
+  points,
+  channel,
+  onChange,
+  label,
+}: {
+  points: CurvePoint[];
+  channel: Channel;
+  onChange: (pts: CurvePoint[]) => void;
+  /** What the graph is called, when it is not a channel's curve. */
+  label?: string;
+}) => {
+  const line = CHANNEL_STROKE[channel];
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const toLocal = (e: { clientX: number; clientY: number }): CurvePoint => {
@@ -75,7 +89,7 @@ const CurveGraph = ({ points, channel, onChange }: { points: CurvePoint[]; chann
       ref={svg}
       viewBox="-4 -4 263 263"
       role="img"
-      aria-label={tr("adjustmentEditor.channelCurve", { channel })}
+      aria-label={label ?? tr("adjustmentEditor.channelCurve", { channel })}
       className="aspect-square w-full cursor-crosshair rounded-[4px] border border-[var(--border)] bg-[var(--surface-2)] touch-none"
       onPointerDown={(e) => {
         if (e.target !== e.currentTarget && (e.target as Element).tagName === "circle") return;
@@ -98,7 +112,7 @@ const CurveGraph = ({ points, channel, onChange }: { points: CurvePoint[]; chann
         </g>
       ))}
       <line x1={0} y1={255} x2={255} y2={0} stroke="var(--border-strong)" strokeDasharray="3 3" strokeWidth="0.8" />
-      <path d={path} fill="none" stroke={CHANNEL_STROKE[channel]} strokeWidth="2" />
+      <path d={path} fill="none" stroke={line} strokeWidth="2" />
       {points.map(([x, y], i) => (
         <circle
           key={i}
@@ -106,7 +120,7 @@ const CurveGraph = ({ points, channel, onChange }: { points: CurvePoint[]; chann
           cy={255 - y}
           r={5}
           fill="var(--surface)"
-          stroke={CHANNEL_STROKE[channel]}
+          stroke={line}
           strokeWidth="2"
           style={{ cursor: "move" }}
           onPointerDown={(e) => {
@@ -245,6 +259,8 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
   const [mixOut, setMixOut] = useState<"red" | "green" | "blue">("red");
   const [range, setRange] = useState<SelectiveRange>("reds");
   const def = adjustmentDef(a.kind);
+  /** What "Reset to defaults" goes back to: the settings a new layer of this kind starts with. */
+  const defaults = useMemo(() => createAdjustment(a.kind), [a.kind]);
   const set = (patch: Partial<Adjustment>) => onChange({ ...a, ...patch } as Adjustment);
 
   const body = () => {
@@ -656,7 +672,12 @@ const AdjustmentEditor = ({ adjustment: a, onChange, clip, onClipChange, onSampl
         {!def.fill && clipToggle && (
           <Toggle label={tr("adjustmentEditor.clipToLayerBelowAffectOnly")} checked={clip} onChange={onClipChange} />
         )}
-        <Button onClick={() => onChange(createAdjustment(a.kind))}>{tr("adjustmentEditor.resetToDefaults")}</Button>
+        <ResetToDefaults
+          variant="default"
+          // Ids are made fresh with each set of defaults; Equalize's curve is read from the picture, not set by hand.
+          atDefaults={a.kind === "equalize" || sameSettings(a, defaults, ["id"])}
+          onReset={() => onChange(createAdjustment(a.kind))}
+        />
       </div>
     </div>
   );

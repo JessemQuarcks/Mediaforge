@@ -6,7 +6,8 @@
  * stand in for the browser's decoder.
  */
 import type { Pixels } from "../filters/noise";
-import { imageNameOf, readImageFile } from "../imageFiles";
+import { imageNameOf } from "../imageFiles";
+import { readPicture } from "../pictureFiles";
 import { context2d, loadImage, makeCanvas } from "../selection/pixels";
 import { REFERENCE_MAX_CHARS, REFERENCE_PX } from "./settings";
 import { registerStylePicture } from "./render";
@@ -23,7 +24,8 @@ export interface LoadedReference {
 export class ReferenceTooLarge extends Error {}
 
 export const loadReference = async (file: File): Promise<LoadedReference> => {
-  const original = await readImageFile(file);
+  // Checked whole and readable: a damaged picture is refused, not used as a look.
+  const original = (await readPicture(file)).src;
   const name = imageNameOf(file);
   const img = await loadImage(original);
   if (img && img.naturalWidth > 0) {

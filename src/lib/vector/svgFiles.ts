@@ -14,6 +14,8 @@ import type { SvgImport, SvgImportOptions, SvgImportReport } from "./importSvg";
 import { measureLines } from "./textLines";
 import { importSvg, placeImport } from "./importSvg";
 import { tr } from "../../i18n";
+import { blobText, checkSize, FileRefused, MAX_BYTES } from "../fileKind";
+import { MAX_SVG_PARTS, svgPartCount } from "../pictureFiles";
 
 export const isSvgFile = (file: Pick<File, "name" | "type">): boolean => file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
 
@@ -24,9 +26,15 @@ export const TEXT_MEASURES: Pick<SvgImportOptions, "measureText" | "firstLine"> 
     measureLines({ id: "", name: "", type: "text", textMode: "point", x: 0, y: 0, width, height, rotation: 0, visible: true, text, typography }, text)?.[0] ?? null,
 };
 
-/** The file's layers, or null when it holds none the editor can edit (it can still be placed as a picture). */
+/**
+ * The file's layers, or null when it holds none the editor can edit (it can still be placed as a picture).
+ * A drawing too big or with too many parts to read without freezing the page is refused (`FileRefused`).
+ */
 export const readSvgFile = async (file: File, room = MAX_ELEMENTS): Promise<SvgImport | null> => {
-  const imported = importSvg(await file.text(), { maxElements: Math.max(0, room), ...TEXT_MEASURES });
+  checkSize(file, MAX_BYTES.drawing);
+  const text = await blobText(file);
+  if (svgPartCount(text) > MAX_SVG_PARTS) throw new FileRefused(tr("pictureFiles.nameIsTooComplex", { name: file.name, max: MAX_SVG_PARTS.toLocaleString() }), "too-large");
+  const imported = importSvg(text, { maxElements: Math.max(0, room), ...TEXT_MEASURES });
   return imported && imported.elements.length > 0 ? imported : null;
 };
 

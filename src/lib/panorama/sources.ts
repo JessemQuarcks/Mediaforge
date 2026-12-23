@@ -9,7 +9,8 @@ import type { Layout, StitchResult } from "./index";
 import { photoSide } from "./index";
 import type { Merged } from "./place";
 import { loadPhoto } from "./load";
-import { imageNameOf, readImageFile } from "../imageFiles";
+import { imageNameOf } from "../imageFiles";
+import { readPicture } from "../pictureFiles";
 import { runJob } from "../jobs";
 import { encodePng } from "../jobs/render";
 import { RASTER_MAX_PX } from "../raster";
@@ -23,7 +24,7 @@ let keys = 0;
 const nextKey = () => `photo-${(keys += 1)}`;
 
 /** A picture file, read into the design's own kind of picture (a data URL). Rejects with a message fit to show. */
-export const sourceFromFile = async (file: File): Promise<PhotoSource> => ({ kind: "file", key: nextKey(), name: imageNameOf(file), src: await readImageFile(file) });
+export const sourceFromFile = async (file: File): Promise<PhotoSource> => ({ kind: "file", key: nextKey(), name: imageNameOf(file), src: (await readPicture(file)).src });
 
 /** Whether a layer can be a photo of a panorama: a picture or a pixel layer with something in it. */
 export const isPhotoLayer = (el: LabelElement | null | undefined): el is Extract<LabelElement, { type: "image" | "raster" }> =>

@@ -52,6 +52,26 @@ if (inBrowser) {
   }
 
   /**
+   * jsdom never loads a picture: an <img> fires neither load nor error, so
+   * code that waits to learn a picture's size waits out its whole timeout.
+   * Here a picture "loads" at once, with no size — what that wait would
+   * have ended in — so such code carries on as it would, without the wait.
+   * (Tests that need pictures to decode, or to fail, stub `Image` themselves.)
+   */
+  {
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+    if (src?.set) {
+      Object.defineProperty(HTMLImageElement.prototype, "src", {
+        ...src,
+        set(this: HTMLImageElement, value: string) {
+          src.set!.call(this, value);
+          if (typeof this.onload === "function") setTimeout(() => this.onload?.(new Event("load")), 0);
+        },
+      });
+    }
+  }
+
+  /**
    * jsdom's window is 1024 px wide, which is narrow enough for the editor to
    * fold its docks to icons (see `compactSides`). Tests describe the editor on
    * a desktop screen; the ones about narrow windows set the width themselves.

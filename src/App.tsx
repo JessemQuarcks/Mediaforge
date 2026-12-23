@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { frameOfItem } from "./lib/autoLayout/commands";
 import { isFrame } from "./lib/autoLayout/model";
 import type { AutoLayoutActions } from "./components/AutoLayoutFields";
-import type { ImageElement, LabelElement, LayerColorTag, NumberElement, TextElement, Typography } from "./types";
-import { isPathText, isPointText, measurePointText, typeSubpath } from "./lib/textLayout";
+import type { ImageElement, LabelElement, LayerColorTag, NumberElement, TextElement, TextStyles, Typography } from "./types";
+import { MM_PER_PT, isPathText, isPointText, measurePointText, typeSubpath } from "./lib/textLayout";
 import { patchTypography } from "./lib/typography";
 import { Button, NumberInput, PrintSheet } from "./components";
 import Canvas from "./components/Canvas";
@@ -112,7 +112,10 @@ import type { ExportJob } from "./lib/export/plan";
 import type { AutosaveDisk } from "./lib/autosave/disks";
 import { defaultAutosaveDisk } from "./lib/autosave/disks";
 import { formatWhen, useAutosave } from "./lib/autosave/useAutosave";
-import { ProjectError, parseProject, projectFileName, projectName, serializeProject } from "./lib/project/format";
+import { ProjectError, projectFileName, projectName, serializeProject } from "./lib/project/format";
+import { couldnt, readDesignsToImport, readProjectToOpen } from "./lib/documentFiles";
+import { FileRefused, kindName, sniffFile } from "./lib/fileKind";
+import { notAPictureMessage, readPicture } from "./lib/pictureFiles";
 import { PX_PER_MM } from "./lib/units";
 import { useTheme } from "./lib/theme";
 import { lastNumber } from "./lib/numbering";
@@ -122,13 +125,14 @@ import { findMissingFonts, fontSignature } from "./lib/fontAvailability";
 import { FONT_OPTIONS } from "./lib/fonts";
 import type { ToolId } from "./lib/tools";
 import { familyOf, isSelectionTool, nextInFamily, TOOL_FAMILIES, TOOLS, toolById } from "./lib/tools";
-import { actionsFor, eventToBinding, getKeymap, shortcutLabel, useKeymap } from "./lib/shortcuts";
+import { actionsFor, eventToBinding, formatBinding, getKeymap, shortcutLabel, useKeymap } from "./lib/shortcuts";
 import { useAi } from "./lib/ai/useAi";
 import { cameraRawAi } from "./lib/cameraRawAi";
 import { styleAi } from "./lib/stylize/ai";
 import { liquifyFaceFinder } from "./lib/liquifyAi";
 import type { ColorMode } from "./types";
 import { colorModeLabel, colorModeOf, convertColorMode, enabledGalleryFilters, galleryAllowed } from "./lib/colorMode";
+import { duotoneInks, duotoneTypeLabel } from "./lib/duotone/model";
 import { designColors, replaceColors } from "./lib/color/designColors";
 import type { Vision } from "./lib/color/cvd";
 import { VISION_LABELS, nextVision, simFor } from "./lib/color/cvd";
@@ -141,7 +145,7 @@ import type { ColorPrefs } from "./lib/color/prefs";
 import { useColorManagement } from "./lib/color/useColorManagement";
 import ProofSetupDialog from "./components/ProofSetupDialog";
 import { useModelManager } from "./lib/ai/useModelManager";
-import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, FocusStackDialog, PatternMakerDialog, PaletteDialog, SkyReplacementDialog, ExtensionsDialog, ExportDialog, SeparationsDialog, ScriptConsole, CommandDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
+import { FilterGraphEditor, ImageTraceDialog, AppearanceDialog, AutosaveDialog, BatchDialog, CanvasSizeDialog, DataMergeDialog, PanoramaDialog, FocusStackDialog, PatternMakerDialog, PaletteDialog, SkyReplacementDialog, ExtensionsDialog, ExportDialog, SeparationsDialog, DuotoneDialog, TextStyleDialog, ScriptConsole, CommandDialog, GifExportDialog, ImageSizeDialog, HomeSettingsDialog, LayerStyleDialog, MemoryDialog, ModelManagerDialog, FindReplaceDialog, NewProjectDialog, PresetLibraryDialog } from "./components/lazy";
 import LinkedLayerBar from "./components/LinkedLayerBar";
 import ActionsPanel from "./components/ActionsPanel";
 import type { ActionCommand, ActionDef, StepOp } from "./lib/actions/model";
@@ -185,10 +189,8 @@ import {
   imageNameOf,
   isImageFile,
   isJsonFile,
-  measureImage,
-  placementFor,
-  readImageFile,
-  unsupportedImage,
+  placementsFor,
+  clearOfTaken,
 } from "./lib/imageFiles";
 import type { MenuCommands, MenuContext } from "./lib/menus";
 import { buildEffectMenu, fillOrAdjustmentItems, guideMenuItems, optionsBarMenu, rulerMenuItems, shapeItems, toolbarStripMenu, workspaceItems } from "./lib/menus";
@@ -241,6 +243,22 @@ import type { MoveToolPrefs } from "./lib/workspace";
 import HomeScreen from "./components/HomeScreen";
 import { useSmartFilters } from "./useSmartFilters";
 import { exportState } from "./lib/storage";
+import { ToastStack } from "./components/Toasts";
+import CloseTabDialog from "./components/CloseTabDialog";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import EditorCrashed from "./components/EditorCrashed";
+import { useUnsavedWork } from "./components/useUnsavedWork";
+import { guardUnload, unsavedWorkIn, type UnsavedWork } from "./lib/unsavedWork";
+import { spaceIsTheHand, watchFocusOrigin } from "./lib/spaceHand";
+import { opacityFromDigits, plainDigit } from "./lib/opacityKeys";
+import { digitPair } from "./lib/gesture";
+import { someNames } from "./lib/imageDrop";
+import { copyStyle, hasLayerStyle, styleChanges, type CopiedStyle } from "./lib/styleClipboard";
+import { ClipboardUnavailable, fetchPicture, pastedName, picturesFromPaste, readClipboardPictures, type ClipboardPictures } from "./lib/clipboardImages";
+import { guardStrayFileDrops } from "./lib/fileDropGuard";
+import { sameSettings } from "./lib/sameSettings";
+import { useToasts } from "./components/useToasts";
+import type { ToastTone } from "./lib/toasts";
 import { isContentsDesign, sourceOfElement } from "./lib/smartObjects";
 import { ensureSmartRenders } from "./lib/smartRender";
 import type { MemoryTab } from "./lib/memory";
@@ -251,7 +269,8 @@ import { useMemoryChecks } from "./lib/useMemoryChecks";
 import { ScratchStore } from "./lib/scratch/store";
 import { useScratch } from "./lib/scratch/useScratch";
 import type { PresetChoice } from "./components/NewProjectDialog";
-import { useHomePrefs, useSavedPresets } from "./lib/home";
+import { ownProjects, useHomePrefs, useSavedPresets } from "./lib/home";
+import type { ProjectsLoad } from "./lib/home";
 import type { LabelDesign } from "./types";
 import type { PathOp, ShapeKind, Slice, VectorPath } from "./types";
 import type { MenuEntry } from "./components/Menu";
@@ -275,6 +294,28 @@ import ChannelsPanel, { ChannelFilters } from "./components/ChannelsPanel";
 import TimelinePanel from "./components/TimelinePanel";
 import SpellingPanel from "./components/SpellingPanel";
 import SpotInksPanel from "./components/SpotInksPanel";
+import StylesPanel from "./components/StylesPanel";
+import GlyphsPanel from "./components/GlyphsPanel";
+import { TypeStylesContext } from "./components/typeStylesContext";
+import type { TypeStylesApi } from "./components/typeStylesContext";
+import type { StyleKey, StyleKind } from "./lib/type/styles";
+import {
+  addStyle,
+  applyStyle,
+  clearOverrides,
+  duplicateStyle,
+  moveStyle,
+  newStyle,
+  overridesByKind,
+  propsFrom,
+  redefineFrom,
+  removeStyle,
+  resolvedParagraph,
+  stylesOf,
+  withTextStyles,
+} from "./lib/type/styles";
+import { caretFor, insertAtCaret, restoreCaret } from "./lib/glyphs/caret";
+import { rememberGlyph } from "./lib/glyphs/sets";
 import AssetsPanel from "./components/AssetsPanel";
 import type { AssetLinkInfo } from "./components/SmartObjectPanel";
 import { LibraryFullError, addAsset, addSwatches, updateAssetContent, useAssetLibrary } from "./lib/assets/library";
@@ -327,6 +368,8 @@ import type { Rgba } from "./lib/selection/wand";
 const PAINT_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "gradient", "paint-bucket"];
 /** The brush-tip tools that can work on a layer's mask as well as its pixels. */
 const MASK_BRUSH_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS];
+/** The tools that paint at the brush's opacity: with one in hand, the number keys set that, not the layer's. */
+const BRUSH_OPACITY_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal"];
 
 const shapeLabel = (kind: Parameters<typeof shapeDef>[0]) => shapeDef(kind).label;
 import { stepBrushSize } from "./lib/brush";
@@ -343,7 +386,6 @@ import {
 } from "./lib/menus";
 import { setLocale, tr, trRich, useLocale } from "./i18n";
 
-type Status = { tone: "info" | "error"; message: string } | null;
 
 
 const isTypingTarget = (target: EventTarget | null) => {
@@ -415,8 +457,9 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     deleteDesign,
     setPrint,
     addFont,
+    editDocument,
     removeFont,
-    importJson,
+    importDesigns,
     exportJson,
     undo,
     redo,
@@ -508,7 +551,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   const [zoomOutMode, setZoomOutMode] = useState(false);
   const [showGrid, setShowGrid] = useState(false);
   const [snap, setSnap] = useState(false);
-  const [status, setStatus] = useState<Status>(null);
+  const toasts = useToasts();
   const [printing, setPrinting] = useState(false);
   /** This print carries the annotations (File ▸ Print with annotations…). Off for every other print. */
   const [printMarks, setPrintMarks] = useState(false);
@@ -547,6 +590,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     | "autosave"
     | "proofSetup"
     | "separations"
+    | "duotone"
+    | { kind: "textStyle"; styleKind: StyleKind; id: string }
     | { kind: "export"; job: ExportJob; source?: ExportSource }
     | { kind: "makeSelection"; target: PathTarget }
     | { kind: "fillPath"; target: PathTarget }
@@ -599,7 +644,6 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   /** When set, the next placed file replaces this image layer's source. */
   const replaceTarget = useRef<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-  const statusTimer = useRef<number | undefined>(undefined);
 
   const effectiveTool: ToolId = spaceHeld ? "hand" : tool;
   const scale = zoom === 0 ? fitScale : zoom;
@@ -607,15 +651,18 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   /** While an action plays, messages are collected for its report instead of flashing past. */
   const playbackRef = useRef<{ notes: { tone: "info" | "error"; message: string }[] } | null>(null);
-  const notify = useCallback((tone: "info" | "error", message: string) => {
-    if (playbackRef.current) {
-      playbackRef.current.notes.push({ tone, message });
-      return;
-    }
-    setStatus({ tone, message });
-    window.clearTimeout(statusTimer.current);
-    statusTimer.current = window.setTimeout(() => setStatus(null), tone === "error" ? 6000 : 3500);
-  }, []);
+  const showToast = toasts.show;
+  /** Say how something went, as a toast (components/Toasts.tsx): they stack, and leave on their own. */
+  const notify = useCallback(
+    (tone: ToastTone, message: string) => {
+      if (playbackRef.current) {
+        playbackRef.current.notes.push({ tone: tone === "error" ? "error" : "info", message });
+        return;
+      }
+      showToast(tone, message);
+    },
+    [showToast]
+  );
 
   /* ---------------------------------------------------------------------
    * Find and Replace, and linked layers
@@ -838,8 +885,38 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     revision: designs.revision,
     loadProject,
     isUntouched: designs.isUntouched,
+    // A copy in this browser that could not be read is no copy: the newest autosave opens in its place.
+    hadLocal: designs.hadLocal && !designs.loadProblem,
     notify,
   });
+
+  /* ---------- Home: where reading the saved projects stands ---------- */
+
+  /** Start-up is given this long to read the autosave before Home stops waiting for it and shows what there is. */
+  const [bootWait, setBootWait] = useState({ attempt: 0, over: false });
+  useEffect(() => {
+    const timer = window.setTimeout(() => setBootWait((w) => ({ ...w, over: true })), 8000);
+    return () => window.clearTimeout(timer);
+  }, [bootWait.attempt]);
+  const noProjectsYet = ownProjects(documentHeads(state.designs.filter((d) => !isContentsDesign(d)))).length === 0;
+  const projectsLoad: ProjectsLoad =
+    // Nothing of the user's to show yet, and the autosave — which may hold it all — is still being read.
+    noProjectsYet && !autosave.ready && !bootWait.over
+      ? { state: "loading" }
+      : designs.loadProblem
+        ? { state: "error", reason: designs.loadProblem.reason }
+        : autosave.readError
+          ? { state: "error", reason: "autosave", detail: autosave.readError }
+          : { state: "ready" };
+  /** Home ▸ Try again: read this browser's copy again if it was blocked, and the autosave if that failed. */
+  const retryProjects = () => {
+    setBootWait((w) => ({ attempt: w.attempt + 1, over: false }));
+    const blocked = designs.loadProblem?.reason === "blocked";
+    const opened = blocked && designs.retryLoad();
+    if (autosave.readError) autosave.retry();
+    else if (blocked && !opened) notify("error", tr("app.storageIsStillBlocked"));
+  };
+  const damagedCopy = designs.loadProblem?.raw;
   const [memoryTab, setMemoryTab] = useState<MemoryTab | null>(null);
   const memory = useMemoryChecks({
     designs: state.designs,
@@ -1035,8 +1112,18 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     return tabs;
   })();
 
-  const closeTab = (id: string) => {
+  /** A tab waiting on "Close anyway?": closing it would throw away work in progress (lib/unsavedWork.ts). */
+  const [closingTab, setClosingTab] = useState<{ id: string; work: UnsavedWork[] } | null>(null);
+  const closeTab = (id: string, discard = false) => {
     const closing = state.designs.find((d) => d.id === id);
+    // Asked only when the tab really closes, and only when closing it loses something: the design itself always stays saved.
+    if (!discard && closing && (closing.smartContentOf || openTabs.length > 1)) {
+      const work = unsavedWorkIn(documentKey(closing));
+      if (work.length) {
+        setClosingTab({ id, work });
+        return;
+      }
+    }
     // A smart object's contents tab: its edits are already on the document.
     if (closing?.smartContentOf) {
       updateWs({ openDesignIds: openIds.filter((x) => x !== id) });
@@ -1090,6 +1177,13 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     patchElement(cropElement.id, applyCrop(cropElement, crop.crop) as Partial<LabelElement>, tr("common.crop"));
     setCrop(null);
   }, [crop, cropElement, patchElement]);
+
+  // A crop drawn but not applied: switching away from its design, or leaving the page, drops it.
+  useUnsavedWork(() =>
+    crop && cropElement && !sameSettings(crop.crop, cropElement.crop ?? NO_CROP)
+      ? { what: tr("unsavedWork.cropOfName", { name: cropElement.name }), document: documentKey(activeDesign) }
+      : null
+  );
 
   const startCrop = (id: string) => {
     const el = activeDesign.elements.find((e) => e.id === id);
@@ -1184,6 +1278,14 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   );
 
   const cancelTransform = () => setTransform(null);
+
+  // A Free Transform (or Content-Aware Scale) that has moved something but isn't applied: closing its design's tab, or leaving the page, drops it.
+  useUnsavedWork(() => {
+    if (!transform || !isChanged(transform)) return null;
+    const design = state.designs.find((d) => d.id === transform.designId);
+    if (!design) return null;
+    return { what: transform.contentAware ? tr("unsavedWork.contentAwareScale") : tr("unsavedWork.freeTransform"), document: documentKey(design) };
+  });
 
   /** History panel: go to a step. A running Free Transform is thrown away first, as Undo does. */
   const jumpToStep = (id: number) => {
@@ -1372,6 +1474,50 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
   }, [activeDesign, transform, stylePreview, poseFrame, cas.preview, casApplying]);
 
   /** Open the Layer Style dialog for a layer, on Blending Options or a style's page. */
+  /* ---------------------------------------------------------------------
+   * Copy, Paste and Clear Layer Style (lib/styleClipboard.ts)
+   * ------------------------------------------------------------------ */
+
+  /** The style last copied, kept for the session: it can be pasted on any design. */
+  const [copiedStyle, setCopiedStyle] = useState<CopiedStyle | null>(null);
+  /** Layer ▸ Layer Style ▸ Copy Layer Style: the one selected layer's style. */
+  const copyLayerStyle = () => {
+    const el = selectedCount === 1 ? selected : null;
+    if (!el) return notify("info", tr("app.selectOneLayerToCopyItsStyle"));
+    if (!hasLayerStyle(el)) return notify("info", tr("app.nameHasNoLayerStyleToCopy", { name: el.name }));
+    setCopiedStyle(copyStyle(el));
+    notify("success", tr("app.copiedTheLayerStyleOfName", { name: el.name }));
+  };
+  /** Give `targets` a style (or none: `style` null) as one undo step, and say what happened. */
+  const restyle = (style: CopiedStyle | null, targets: LabelElement[]) => {
+    if (!targets.length) return notify("info", style ? tr("app.selectTheLayersToPasteTheStyleOnto") : tr("app.selectTheLayersToClearTheStyleOf"));
+    const patches = styleChanges(style, targets);
+    const count = Object.keys(patches).length;
+    if (!count) {
+      return notify("info", style ? tr("app.alreadyHasThatStyle", { count: targets.length, name: targets[0].name }) : tr("app.hasNoLayerStyleToClear", { count: targets.length, name: targets[0].name }));
+    }
+    patchElements(patches, `${style ? "paste" : "clear"}-style:${Date.now()}`, style ? tr("menus.pasteLayerStyle") : tr("menus.clearLayerStyle"));
+    const name = targets.find((t) => patches[t.id])?.name ?? "";
+    notify("success", style ? tr("app.pastedTheLayerStyleOnto", { count, name }) : tr("app.clearedTheLayerStyleOf", { count, name }));
+  };
+  const pasteLayerStyle = () => (copiedStyle ? restyle(copiedStyle, designs.selectedElements) : notify("info", tr("app.copyALayerStyleFirst")));
+  const clearLayerStyle = () => restyle(null, designs.selectedElements);
+  /**
+   * A style dragged from one layer onto another in the Layers panel: with Alt
+   * held it is copied, otherwise moved (the first layer loses it) — one undo
+   * step either way.
+   */
+  const dropLayerStyle = (fromId: string, toId: string, copy: boolean) => {
+    const from = activeDesign.elements.find((e) => e.id === fromId);
+    const to = activeDesign.elements.find((e) => e.id === toId);
+    if (!from || !to || from.id === to.id || !hasLayerStyle(from)) return;
+    const patches = styleChanges(copyStyle(from), [to]);
+    if (!copy) Object.assign(patches, styleChanges(null, [from]));
+    if (!patches[to.id] && copy) return notify("info", tr("app.alreadyHasThatStyle", { count: 1, name: to.name }));
+    patchElements(patches, `${copy ? "copy" : "move"}-style:${Date.now()}`, copy ? tr("app.copyLayerStyleStep") : tr("app.moveLayerStyleStep"));
+    notify("success", copy ? tr("app.copiedTheStyleOfFromOntoTo", { from: from.name, to: to.name }) : tr("app.movedTheStyleOfFromOntoTo", { from: from.name, to: to.name }));
+  };
+
   const openLayerStyle = (id: string | undefined = selected?.id, page?: LayerStylePage) => {
     if (!id || !activeDesign.elements.some((e) => e.id === id)) return;
     if (transform) commitTransform();
@@ -1531,25 +1677,44 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    * Images: place, drop, paste, replace, import
    * ------------------------------------------------------------------ */
 
-  const placeFiles = async (files: File[], at?: { x: number; y: number }, targetId?: string | null) => {
-    let placed = 0;
-    let last = "";
+  /**
+   * Bring files in as layers: dropped on the canvas from the desktop, pasted,
+   * or picked with File ▸ Place Embedded…. Every image becomes a layer (an SVG,
+   * its editable shapes); several land as one undo step, stepped apart and all
+   * selected. What isn't an image — or only claims to be — is left out and
+   * named in one message, and the rest still go in.
+   */
+  const placeFiles = async (files: File[], at?: { x: number; y: number }, targetId?: string | null, opts: { source?: "paste" } = {}) => {
+    const pasting = opts.source === "paste";
+    /** Files left out: not an image at all; an image by name that could not be decoded (damaged, cut short). */
+    const notImages: string[] = [];
+    const unreadable: string[] = [];
+    /** Why each was left out, in so many words: said as is when it's the only file. */
+    const refusals: string[] = [];
+    /** Pictures read and checked, waiting to become layers. */
+    const ready: { name: string; src: string; natural: { width: number; height: number } | null }[] = [];
     /** Layers brought in from SVG files so far, and the ones from the last file. */
     let svgLayers = 0;
     let svgIds: string[] = [];
+    const target = targetId ? activeDesign.elements.find((e) => e.id === targetId) : undefined;
+    // Dropping onto an empty image slot fills it (with the first picture) rather than stacking.
+    const emptySlot = target?.type === "image" && !target.src ? target : null;
     for (const file of files) {
       try {
         if (isJsonFile(file)) {
-          const added = importJson(await file.text());
-          notify("info", tr("app.importedAddedDesignDesigns", { added }));
+          // Designs (or a project) dropped in: checked through to the end, as File ▸ Import… does.
+          const added = importDesigns(await readDesignsToImport(file));
+          notify("success", tr("app.importedAddedDesignDesigns", { added }));
           continue;
         }
         if (!isImageFile(file)) {
-          notify("error", unsupportedImage());
+          notImages.push(file.name);
+          // Named for what its bytes say it is — when they say: a folder dropped in comes as an empty, nameless file.
+          const kind = await sniffFile(file);
+          refusals.push(kind === "empty" || kind === "binary" ? tr("app.notImagesLeftOut", { count: 1, names: `“${file.name}”`, more: 0 }) : notAPictureMessage(file.name, kind));
           continue;
         }
-        const target = targetId ? activeDesign.elements.find((e) => e.id === targetId) : undefined;
-        const slot = placed === 0 && target?.type === "image" && !target.src;
+        const slot = !!emptySlot && ready.length === 0;
         // An SVG comes in as layers to edit — shapes, paths and type — not as a picture of them. (Dropped on an
         // empty image slot it fills the slot, and one with nothing editable in it is placed as the picture it is.)
         if (isSvgFile(file) && !slot) {
@@ -1567,45 +1732,100 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             continue;
           }
         }
-        const src = await readImageFile(file);
-        const name = imageNameOf(file);
-        // Dropping onto an empty image slot fills it rather than stacking.
-        if (slot && target) {
-          patchElement(target.id, { src } as Partial<LabelElement>);
-          setSelectedId(target.id);
-        } else {
-          const natural = await measureImage(src);
-          const offset = placed * 4;
-          const point = at ? { x: at.x + offset, y: at.y + offset } : undefined;
-          const box = placementFor(natural, activeDesign, point);
-          addElement("image", { name, src, fit: "contain", ...box } as Partial<LabelElement>);
+        // An image by its name only (a renamed document, an empty, damaged or cut-short file) is turned away here,
+        // not placed as a blank or half-drawn layer.
+        let picture;
+        try {
+          picture = await readPicture(file);
+        } catch (error) {
+          if (!(error instanceof FileRefused)) throw error;
+          if (error.kind === "too-large") notify("error", error.message);
+          else (error.kind === "damaged" || error.kind === "empty" ? unreadable : notImages).push(file.name);
+          refusals.push(error.message);
+          continue;
         }
-        placed += 1;
-        last = name;
+        // A screenshot or a copied picture comes as "image.png": its layer is called "Pasted image" instead.
+        ready.push({ name: pasting ? pastedName(file.name) : imageNameOf(file), src: picture.src, natural: picture.natural });
       } catch (error) {
         notify("error", error instanceof Error ? error.message : tr("app.couldNotPlaceThatFile"));
       }
     }
-    if (svgIds.length > 0 && placed === 0) {
+    // One file, refused: its own reason, rather than a list of one.
+    if (files.length === 1 && refusals.length === 1 && (notImages.length || unreadable.length)) {
+      notify("error", refusals[0]);
+      notImages.length = 0;
+      unreadable.length = 0;
+    }
+
+    const ids: string[] = [];
+    let last = "";
+    /** Pictures there was no room for: the design is at its layer limit. */
+    let full = 0;
+    const place = () => {
+      let rest = ready;
+      if (emptySlot && ready.length) {
+        patchElement(emptySlot.id, { src: ready[0].src } as Partial<LabelElement>);
+        ids.push(emptySlot.id);
+        last = ready[0].name;
+        rest = ready.slice(1);
+      }
+      const boxes = placementsFor(rest.map((r) => r.natural), activeDesign, at);
+      // Pasted again onto the same spot: a step aside, so the second copy shows.
+      if (pasting && boxes.length === 1) boxes[0] = clearOfTaken(boxes[0], activeDesign.elements, activeDesign);
+      let above: string | undefined;
+      rest.forEach((r, i) => {
+        const id = addElement("image", { name: r.name, src: r.src, fit: "contain", ...boxes[i] } as Partial<LabelElement>, above ? { above } : {});
+        if (!id) {
+          full += 1;
+          return;
+        }
+        ids.push(id);
+        last = r.name;
+        above = id;
+      });
+    };
+    // Several pictures are one thing done: one Undo takes them all back. (A paste is called a paste in the history.)
+    if (pasting && ready.length) batch(tr("app.pasteImage"), place);
+    else if (ready.length > 1) batch(tr("app.placeImages"), place);
+    else place();
+
+    if (svgIds.length > 0 && ids.length === 0) {
       setToolState("move");
       setSelection(svgIds);
     }
-    if (placed > 0) {
+    if (ids.length > 0 || svgIds.length > 0) broughtIn(files.length === 1 ? files[0].name : tr("app.placeImages"));
+    if (ids.length > 0) {
       setToolState("move");
       setCategory("image", "image");
-      notify("info", placed === 1 ? tr("app.placedLast", { last }) : tr("app.placedPlacedImages", { placed }));
+      if (ids.length > 1) setSelection(ids);
+      else setSelectedId(ids[0]);
+      notify(
+        "success",
+        pasting ? tr("app.pastedImages", { count: ids.length }) : ids.length === 1 ? tr("app.placedLast", { last }) : tr("app.placedPlacedImages", { placed: ids.length })
+      );
+    }
+    if (full > 0) notify("error", tr("app.layerLimitLeftOut", { count: full }));
+    if (notImages.length > 0) {
+      const { names, more } = someNames(notImages);
+      notify("error", tr("app.notImagesLeftOut", { count: notImages.length, names, more }));
+    }
+    if (unreadable.length > 0) {
+      const { names, more } = someNames(unreadable);
+      notify("error", tr("app.unreadableImagesLeftOut", { count: unreadable.length, names, more }));
     }
   };
 
   const replaceImageSource = async (id: string, file: File) => {
     try {
-      const src = await readImageFile(file);
+      // Checked whole and readable first: a damaged file never takes the place of a good picture.
+      const { src } = await readPicture(file);
       const el = activeDesign.elements.find((e) => e.id === id);
       if (!el || el.type !== "image") return;
       // A different picture has different content, so an old crop is
       // meaningless against it — grow back to the full frame first.
       const reset = el.crop ? clearCrop(el) : {};
       patchElement(id, { ...reset, src } as Partial<LabelElement>);
+      broughtIn(file.name);
       notify("info", tr("app.replacedTheImageInName", { name: el.name }));
     } catch (error) {
       notify("error", error instanceof Error ? error.message : tr("app.couldNotReadThatImage"));
@@ -1625,10 +1845,31 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     notify("info", tr("app.savedTheProjectAsName", { name }));
   };
 
+  /**
+   * The last change a file brought in (opened, imported, placed, pasted, replaced), and when. Should drawing it fail
+   * just after, it is taken back out at once — the editor as it was, and a message — rather than a broken page.
+   */
+  const lastIncoming = useRef<{ name: string; at: number } | null>(null);
+  const broughtIn = (name: string) => {
+    lastIncoming.current = { name, at: Date.now() };
+  };
+  /** Bumped to draw the editor again after something in it failed to draw. */
+  const [editorResetKey, setEditorResetKey] = useState(0);
+  const editorCrashed = (error: Error) => {
+    console.error(error);
+    const recent = lastIncoming.current && Date.now() - lastIncoming.current.at < 10_000 ? lastIncoming.current : null;
+    lastIncoming.current = null;
+    if (!recent || !canUndo) return;
+    undo();
+    setEditorResetKey((k) => k + 1);
+    notify("error", tr("app.couldntShowNameItWasClosedAgain", { name: recent.name }));
+  };
+
   /** File ▸ Open project…: a project file in place of what is open (kept as an autosave version, and one Undo away). */
   const openProjectFile = async (file: File) => {
     try {
-      const project = parseProject(await file.text());
+      // Checked through to the end — what it is, that it's whole, that it's a project — before anything changes.
+      const project = await readProjectToOpen(file);
       const count = state.designs.filter((d) => !d.smartContentOf).length;
       const proceed = window.confirm(
         tr("app.openNameItReplacesTheCount", { name: project.meta.name, count, protecting: autosave.protecting })
@@ -1636,6 +1877,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       if (!proceed) return;
       await autosave.checkpoint(tr("app.beforeOpeningName", { name: file.name }));
       loadProject({ state: project.state, selections: project.selections }, { label: tr("app.openProject"), history: "step" });
+      broughtIn(file.name);
       notify(
         "info",
         project.intact
@@ -1643,32 +1885,51 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           : tr("app.openedNameTheFileWasChanged", { name: project.meta.name })
       );
     } catch (error) {
-      notify("error", error instanceof ProjectError ? error.message : tr("app.thatProjectCouldNotBeOpened"));
+      notify("error", error instanceof FileRefused || error instanceof ProjectError ? error.message : tr("app.thatProjectCouldNotBeOpened"));
     }
   };
 
+  /**
+   * File ▸ Import…: designs or a project (added beside what is open), an SVG (a design of its own, its drawing as
+   * layers), or a picture (a new design with it). Every sort is checked through to the end first, so a damaged,
+   * cut-short or unsupported file changes nothing — it is refused with a message naming what's wrong.
+   */
   const handleImport = async (file: File) => {
     try {
-      if (isJsonFile(file)) {
-        const added = importJson(await file.text());
-        notify("info", tr("app.importedAddedDesignDesigns", { added }));
+      const kind = await sniffFile(file);
+      if (kind === "json" || kind === "gzip" || (kind === "empty" && isJsonFile(file))) {
+        const added = importDesigns(await readDesignsToImport(file));
+        broughtIn(file.name);
+        notify("success", tr("app.importedAddedDesignDesigns", { added }));
         return;
       }
-      if (isSvgFile(file)) {
-        // An SVG opens as a design of its own size, its drawing as layers.
+      if (kind === "svg" || (isSvgFile(file) && (kind === "text" || kind === "empty"))) {
+        // An SVG opens as a design of its own size, its drawing as layers. One that isn't SVG enough to read is refused.
         const imported = await readSvgFile(file);
         if (imported) {
           addDesign(designFrom(imported, imageNameOf(file) || tr("app.importedImage")));
-          notify("info", importSummary(file.name, imported.report));
+          broughtIn(file.name);
+          notify("success", importSummary(file.name, imported.report));
           return;
         }
       }
-      const src = await readImageFile(file);
+      // A picture: checked whole and readable before it becomes a design.
+      let picture;
+      try {
+        picture = await readPicture(file);
+      } catch (error) {
+        // Not a picture at all, nor a document: say what Import takes. (A picture that's damaged or too big says so itself.)
+        if (error instanceof FileRefused && !["damaged", "too-large", "heic", "tiff", "psd"].includes(error.kind)) {
+          throw new FileRefused(couldnt("import", file.name, kind === "empty" ? tr("documentFiles.itIsEmpty") : tr("documentFiles.itIsKindNotLabelDesigns", { kind: kindName(kind) })), error.kind);
+        }
+        throw error;
+      }
       const imageName = imageNameOf(file) || tr("app.importedImage");
-      addDesign(createImageOverlayPreset(src, tr("app.imagenameNumber", { imageName }), "contain"));
-      notify("info", tr("app.importedImagenameAsANewDesign", { imageName }));
+      addDesign(createImageOverlayPreset(picture.src, tr("app.imagenameNumber", { imageName }), "contain"));
+      broughtIn(file.name);
+      notify("success", tr("app.importedImagenameAsANewDesign", { imageName }));
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : tr("app.importFailed"));
+      notify("error", error instanceof FileRefused ? error.message : error instanceof Error ? error.message : tr("app.importFailed"));
     }
   };
 
@@ -1991,7 +2252,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     try {
       const result = await withActivity(tr("app.exportGif"), design.name, ({ signal, onProgress }) => exportGif(design, number, settings, { signal, onProgress }));
       saveBlob(result.blob, result.filename);
-      notify("info", tr("app.exportedFilenameFramesFrameWidthHeight", { filename: result.filename, frames: result.frames, width: result.width, height: result.height, size: formatBytes(result.blob.size) }));
+      notify("success", tr("app.exportedFilenameFramesFrameWidthHeight", { filename: result.filename, frames: result.frames, width: result.width, height: result.height, size: formatBytes(result.blob.size) }));
     } catch (error) {
       if (isCancelled(error)) return;
       notify("error", error instanceof GifExportError ? error.message : tr("app.theGifExportFailedTryA"));
@@ -3765,6 +4026,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
    */
   function setColorMode(mode: ColorMode, confirmed = false) {
     const cur = colorModeOf(activeDesign);
+    // Duotone is set up in its dialog: the inks and their curves. (An action played back takes the design's last duotone.)
+    if (mode.model === "duotone" && !confirmed && (cur.model !== "duotone" || cur.depth === mode.depth)) {
+      setDialog("duotone");
+      return;
+    }
     if (cur.model === mode.model && cur.depth === mode.depth) return;
     const off = !galleryAllowed(mode) ? enabledGalleryFilters(activeDesign) : 0;
     if (off && !confirmed && !window.confirm(tr("app.modeCantRunTheFilterGallery", { mode: colorModeLabel(mode), off }))) return;
@@ -3776,6 +4042,28 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       "info",
       tr("app.modeModeTheDesignShowsAnd", { mode: colorModeLabel(mode), isGrayscale: mode.model === "grayscale", name: proofOn ? color.condition.name : "", proofOn })
     );
+  }
+
+  /**
+   * Image ▸ Mode ▸ Duotone…, confirmed: the design in Duotone mode with the
+   * inks and curves the dialog set up (and any spot ink made for them).
+   */
+  function applyDuotone(next: LabelDesign) {
+    const mode = colorModeOf(next);
+    const inks = duotoneInks(next);
+    rec({ type: "colorMode", mode }, () =>
+      batch(tr("app.duotone"), () =>
+        patchDesign({
+          colorMode: next.colorMode,
+          duotone: next.duotone,
+          spotInks: next.spotInks,
+          // A spot ink recoloured in the dialog repaints the layers in it.
+          ...(next.elements !== activeDesign.elements ? { elements: next.elements } : {}),
+        })
+      )
+    );
+    setDialog(null);
+    notify("info", tr("app.duotoneTheDesignPrintsIn", { type: duotoneTypeLabel(inks.length), inks: inks.map((i) => i.label).join(" + "), count: inks.length }));
   }
 
   /* ---------------------------------------------------------------------
@@ -3803,7 +4091,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const c = countsOf(batchRun);
     const trouble = c.failed + c.skipped;
     notify(
-      trouble || batchRun.status === "cancelled" ? "error" : "info",
+      trouble || batchRun.status === "cancelled" ? "error" : "success",
       tr("app.batchStoppedDoneOfTotalSaved", { isCancelled: batchRun.status === "cancelled", done: c.done, total: c.total, destination: batchRun.destination, failed: c.failed ? c.failed : "", failed2: !!(c.failed), skipped: c.skipped ? c.skipped : "", skipped2: !!(c.skipped) })
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the batch changing matters
@@ -4264,12 +4552,12 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     importFile: () => importRef.current?.click(),
     exportAll: () => {
       download(exportJson("all"), "label-designs.json");
-      notify("info", tr("app.exportedAllDesigns"));
+      notify("success", tr("app.exportedAllDesigns"));
     },
     exportActive: () => {
       const safe = activeDesign.name.replace(/[^\w\- ]+/g, "").trim() || "label-design";
       download(exportJson("active"), `${safe}.json`);
-      notify("info", tr("app.exportedName", { name: activeDesign.name }));
+      notify("success", tr("app.exportedName", { name: activeDesign.name }));
     },
     // The design is the document: with artboards, all of them are copied (or deleted) together.
     duplicateDesign: () => {
@@ -4378,6 +4666,10 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       }, `color-tag:${Date.now()}`),
     properties: (next) => openProperties(next),
     blendingOptions: () => openLayerStyle(),
+    copyLayerStyle,
+    pasteLayerStyle,
+    clearLayerStyle,
+    pasteFromClipboard: () => void pasteFromClipboard({ quiet: false }),
 
     zoomIn: () => stepZoom(1),
     zoomOut: () => stepZoom(-1),
@@ -4590,6 +4882,11 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     collab: { signedIn: !!collab.account.user, live: collab.live },
     alphaChannels: channels.alpha,
     hasHiddenContent: cropTool.hidden,
+    layerStyles: {
+      canCopy: selectedCount === 1 && !!selected && hasLayerStyle(selected),
+      canClear: designs.selectedElements.some(hasLayerStyle),
+      copiedFrom: copiedStyle?.from ?? null,
+    },
     link: {
       sync: linkPrefs.sync,
       geometry: linkPrefs.geometry,
@@ -4725,6 +5022,23 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       event.preventDefault();
       void cropTool.apply();
       return;
+    }
+
+    // The number keys set opacity, as in Photoshop: 5 is 50%, 0 is 100%, and two digits typed quickly are
+    // the exact figure (lib/opacityKeys.ts). The selected layers' — or, with a brush in hand, the brush's.
+    const digitKey = plainDigit(event);
+    if (digitKey !== null && !motionMode && !transform && !crop) {
+      const forBrush = BRUSH_OPACITY_TOOLS.includes(tool);
+      const layers = designs.selectedElements;
+      if (forBrush || layers.length > 0) {
+        event.preventDefault();
+        if (event.repeat) return;
+        const first = digitPair();
+        const value = opacityFromDigits(Number(digitKey), first === null ? null : Number(first));
+        if (forBrush) setBrush({ opacity: Math.max(1, value) });
+        else patchElements(Object.fromEntries(layers.map((l) => [l.id, { opacity: value === 100 ? undefined : value }])), "opacity-keys", tr("common.opacity"));
+        return;
+      }
     }
 
     if (!binding) return;
@@ -4977,19 +5291,35 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Hold Space for a temporary Hand tool, as in most design apps.
+  // Hold Space for a temporary Hand tool, as in most design apps — and let go to be back where you were.
+  // The tool itself never changes: the canvas is told the hand is held (see Canvas `handHeld`), so the tool's
+  // half-done work — a path being drawn, a polygon lasso, a crop or a transform — is all still there after.
+  useEffect(() => watchFocusOrigin(), []);
   useEffect(() => {
+    /** This press of Space is the hand's: its key-up is too (so the button it may be on isn't pressed by it). */
+    let taken = false;
     const down = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || isTypingTarget(e.target) || viewRef.current === "home") return;
-      const t = e.target as HTMLElement | null;
-      if (t && t !== document.body && !viewportRef.current?.contains(t)) return;
+      if (e.code !== "Space" || e.ctrlKey || e.metaKey || e.altKey || viewRef.current === "home") return;
+      // A repeat of a press already taken: keep it from scrolling the page, or pressing a button.
+      if (e.repeat && taken) {
+        e.preventDefault();
+        return;
+      }
+      if (!spaceIsTheHand(e.target)) return;
       e.preventDefault();
-      if (!e.repeat) setSpaceHeld(true);
+      taken = true;
+      setSpaceHeld(true);
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") setSpaceHeld(false);
+      if (e.code !== "Space") return;
+      if (taken) e.preventDefault();
+      taken = false;
+      setSpaceHeld(false);
     };
-    const blur = () => setSpaceHeld(false);
+    const blur = () => {
+      taken = false;
+      setSpaceHeld(false);
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
@@ -5000,15 +5330,85 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     };
   }, []);
 
-  // Paste an image straight onto the label.
+  /**
+   * Where pasted pictures go: the middle of the part of the label in view — so a paste lands where you're
+   * looking, however far in you've zoomed — or the label's middle when none of it is in view.
+   */
+  const pastePoint = (): { x: number; y: number } | undefined => {
+    const view = viewportRef.current?.getBoundingClientRect();
+    const surface = viewportRef.current?.querySelector("[data-label-surface]")?.getBoundingClientRect();
+    if (!view || !surface || surface.width <= 0) return undefined;
+    const k = surface.width / activeDesign.width;
+    const x0 = Math.max(view.left, surface.left), x1 = Math.min(view.right, surface.right);
+    const y0 = Math.max(view.top, surface.top), y1 = Math.min(view.bottom, surface.bottom);
+    if (x1 <= x0 || y1 <= y0) return undefined;
+    return { x: ((x0 + x1) / 2 - surface.left) / k, y: ((y0 + y1) / 2 - surface.top) / k };
+  };
+  /** Place what a paste held: image files at once; pictures known only by their address, fetched first. */
+  const pasteImages = async ({ files, urls }: ClipboardPictures) => {
+    const fetched: File[] = [];
+    let failed = 0;
+    for (const url of urls) {
+      try {
+        fetched.push(await fetchPicture(url));
+      } catch {
+        failed += 1;
+      }
+    }
+    const all = [...files, ...fetched];
+    if (all.length) await placeFiles(all, pastePoint(), null, { source: "paste" });
+    if (failed) notify("error", tr("app.couldntGetThePastedPicture", { count: failed }));
+  };
+  /** Something holds the editor still (a dialog, a playing action): a paste isn't the canvas's. */
+  const pasteBlocked = (target: EventTarget | null) =>
+    viewRef.current === "home" ||
+    !!(dialog || newProject || homeSettings || smart.dialogOpen || playing) ||
+    isTypingTarget(target) ||
+    !!document.querySelector('[role="dialog"][aria-modal="true"]') ||
+    !!(target instanceof Element && target.closest('[role="dialog"], [role="alertdialog"]'));
+
+  // Paste a picture straight onto the label: a screenshot, a picture copied in a browser, an image file.
+  /** A paste event arrived for the last Ctrl/⌘+V (see the fallback below). */
+  const pasteSeen = useRef(false);
   const pasteRef = useRef<(e: ClipboardEvent) => void>(() => {});
   pasteRef.current = (event: ClipboardEvent) => {
-    if (isTypingTarget(event.target) || view === "home") return;
-    const files = Array.from(event.clipboardData?.files ?? []).filter(isImageFile);
-    if (files.length === 0) return;
+    pasteSeen.current = true;
+    if (pasteBlocked(event.target)) return;
+    const found = picturesFromPaste(event.clipboardData);
+    // Text and the rest are left to whatever else takes a paste.
+    if (!found.files.length && !found.urls.length) return;
     event.preventDefault();
-    void placeFiles(files);
+    void pasteImages(found);
   };
+  /** Edit ▸ Paste, and Ctrl/⌘+V where the browser sends no paste event: ask the clipboard for its picture. */
+  const pasteFromClipboard = async ({ quiet }: { quiet: boolean }) => {
+    try {
+      const found = await readClipboardPictures();
+      if (found.files.length || found.urls.length) await pasteImages(found);
+      else if (!quiet) notify("info", tr("app.noPictureOnTheClipboard"));
+    } catch (error) {
+      if (quiet) return;
+      const key = formatBinding("Mod+V");
+      notify("error", error instanceof ClipboardUnavailable ? tr("app.clipboardCantBeReadPressKey", { key }) : tr("app.clipboardNotSharedPressKey", { key }));
+    }
+  };
+  // Some browsers (Safari) send no paste event for ⌘V when nothing editable has focus: then the clipboard is asked.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "v" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.repeat) return;
+      if (pasteBlockedRef.current(e.target)) return;
+      pasteSeen.current = false;
+      window.setTimeout(() => {
+        if (!pasteSeen.current) void pasteFromClipboardRef.current({ quiet: true });
+      }, 150);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const pasteFromClipboardRef = useRef(pasteFromClipboard);
+  pasteFromClipboardRef.current = pasteFromClipboard;
+  const pasteBlockedRef = useRef(pasteBlocked);
+  pasteBlockedRef.current = pasteBlocked;
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => pasteRef.current(e);
     window.addEventListener("paste", onPaste);
@@ -5027,16 +5427,18 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       );
     }
   }, [unsaved, notify]);
-  // Nothing holds the latest changes: closing or reloading now would lose them, so the browser asks first.
+  // The browser refused the latest changes and no autosave holds them yet: they are only in memory.
+  // (A closed tab keeps its design in memory too, so only leaving the page loses them.)
+  useUnsavedWork(() =>
+    saveFailed && !(autosave.protecting && autosave.status.state === "saved") ? { what: tr("unsavedWork.changesThisBrowserCouldntStore"), document: null } : null
+  );
+  // A file dropped beside the canvas (on a panel, the toolbar, Home) must not be opened by the browser in place of the editor.
+  useEffect(() => guardStrayFileDrops(), []);
+  // Reloading or closing the window asks first — but only while something would be lost (lib/unsavedWork.ts).
   useEffect(() => {
-    if (!unsaved) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+    window.addEventListener("beforeunload", guardUnload);
+    return () => window.removeEventListener("beforeunload", guardUnload);
+  }, []);
 
   // Missing fonts are easy to overlook, so surface the Fonts panel when one
   // appears. It stays collapsible afterwards.
@@ -5067,6 +5469,94 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
       `type:${Object.keys(patch).sort().join()}`,
       tr("app.typeSettings")
     );
+  };
+
+  /* ---------------------------------------------------------------------
+   * Character and paragraph styles (Window ▸ Styles)
+   * ------------------------------------------------------------------ */
+
+  const typeIds = typeLayers.map((l) => l.id);
+  const docStyles = stylesOf(activeDesign);
+
+  /** A change to the document's styles, on every artboard, every layer in a changed style changed with it. */
+  const changeStyles = (next: TextStyles, key: string, label: string, alsoActive?: (d: LabelDesign) => LabelDesign) =>
+    editDocument((d, active) => {
+      const restyled = withTextStyles(d, next);
+      return active && alsoActive ? alsoActive(restyled) : restyled;
+    }, key, label);
+
+  const applyTextStyle = (kind: StyleKind, id: string | null) => {
+    if (!typeIds.length) return;
+    updateDesign((d) => applyStyle(d, typeIds, kind, id), `style-apply:${kind}:${Date.now()}`, id ? tr("app.applyStyle") : tr("app.removeStyle"));
+  };
+
+  /** A new style: from the first selected type layer (applied to the selection), or from the Type tool's settings. Its options open to name it. */
+  const newTextStyle = (kind: StyleKind) => {
+    const layer = typeLayers[0];
+    const source: Typography = layer ? layer.typography : { ...DEFAULT_TYPOGRAPHY, ...ws.toolDefaults.text };
+    // A character style takes what the layer has beyond its paragraph style.
+    const against = { ...DEFAULT_TYPOGRAPHY, ...(layer ? resolvedParagraph(docStyles, layer.paragraphStyle) : {}) };
+    const style = newStyle(docStyles, kind, propsFrom(kind, source, against), undefined, kind === "paragraph" ? layer?.paragraphStyle : undefined);
+    const ids = typeIds;
+    changeStyles(addStyle(docStyles, kind, style), `style-new:${style.id}`, tr("app.newStyle"), ids.length ? (d) => applyStyle(d, ids, kind, style.id) : undefined);
+    setDialog({ kind: "textStyle", styleKind: kind, id: style.id });
+  };
+
+  const styleActions = {
+    edit: (kind: StyleKind, id: string) => setDialog({ kind: "textStyle", styleKind: kind, id }),
+    duplicate: (kind: StyleKind, id: string) => {
+      const { styles, copy } = duplicateStyle(docStyles, kind, id);
+      if (copy) changeStyles(styles, `style-dup:${copy.id}`, tr("app.duplicateStyle"));
+    },
+    remove: (kind: StyleKind, id: string) => changeStyles(removeStyle(docStyles, kind, id), `style-delete:${id}`, tr("app.deleteStyle")),
+    move: (kind: StyleKind, id: string, by: -1 | 1) => changeStyles(moveStyle(docStyles, kind, id, by), `style-move:${id}`, tr("app.moveStyle")),
+    redefine: (kind: StyleKind, id: string) => {
+      if (typeLayers[0]) changeStyles(redefineFrom(docStyles, kind, id, typeLayers[0]), `style-redefine:${id}`, tr("app.redefineStyle"));
+    },
+    clearOverrides: () => {
+      if (typeIds.length) updateDesign((d) => clearOverrides(d, typeIds), `style-clear:${Date.now()}`, tr("app.clearOverrides"));
+    },
+  };
+
+  const typeStylesApi: TypeStylesApi = {
+    styles: docStyles,
+    layers: typeLayers,
+    overrides: (() => {
+      const out: Record<StyleKind, StyleKey[]> = { paragraph: [], character: [] };
+      for (const l of typeLayers) {
+        const o = overridesByKind(docStyles, l);
+        out.paragraph.push(...o.paragraph);
+        out.character.push(...o.character);
+      }
+      return out;
+    })(),
+    apply: applyTextStyle,
+    clearOverrides: styleActions.clearOverrides,
+    newFromSelection: newTextStyle,
+    edit: styleActions.edit,
+    redefine: styleActions.redefine,
+    showPanel: () => revealPanel("styles"),
+  };
+
+  /* ---------------------------------------------------------------------
+   * Glyphs (Window ▸ Glyphs)
+   * ------------------------------------------------------------------ */
+
+  /** The text layer a glyph goes into: the one selected, if exactly one text layer is. */
+  const glyphTarget = typeLayers.length === 1 && typeLayers[0].type === "text" ? (typeLayers[0] as TextElement) : null;
+
+  /** A glyph into the selected text layer, where its cursor was (or at the end); with no text layer selected, copied. */
+  const insertGlyph = (glyph: string) => {
+    rememberGlyph(glyph.codePointAt(0) as number);
+    const el = glyphTarget;
+    if (!el) {
+      void navigator.clipboard?.writeText(glyph).catch(() => undefined);
+      notify("info", tr("app.glyphCopied", { glyph: glyph === "\t" ? "Tab" : glyph }));
+      return;
+    }
+    const { text, cursor } = insertAtCaret(el.text, glyph, caretFor(el.id));
+    patchElement(el.id, { text } as Partial<LabelElement>);
+    restoreCaret(el.id, cursor);
   };
 
   /** Take a type layer off its path: it becomes point text where the path began. */
@@ -5199,6 +5689,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                   : patchElement(eid, { name })
               }
               onMove={moveLayers}
+              onStyleDrop={dropLayerStyle}
               dragOut={dragOut}
               onContextMenu={(e, eid) => {
                 e.preventDefault();
@@ -5439,6 +5930,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               mode={!typeLayers[0] ? "paragraph" : isPathText(typeLayers[0]) ? "path" : isPointText(typeLayers[0]) ? "point" : "paragraph"}
               fontOptions={fontOptions}
               onChange={changeType}
+              boxWidth={typeLayers[0] ? typeLayers[0].width / MM_PER_PT : undefined}
               textPath={typeLayers.length === 1 && isPathText(typeLayers[0]) ? typeLayers[0].textPath : undefined}
               onPathChange={(patch) => {
                 const el = typeLayers[0];
@@ -5506,6 +5998,45 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             />
           ),
         };
+      case "styles":
+        return {
+          id,
+          collapsed: p.collapsed,
+          subtitle: docStyles.paragraph.length + docStyles.character.length ? String(docStyles.paragraph.length + docStyles.character.length) : undefined,
+          content: (
+            <StylesPanel
+              design={activeDesign}
+              layers={typeLayers}
+              onApply={applyTextStyle}
+              onNew={newTextStyle}
+              onEdit={styleActions.edit}
+              onDuplicate={styleActions.duplicate}
+              onDelete={styleActions.remove}
+              onMove={styleActions.move}
+              onRedefine={styleActions.redefine}
+              onClearOverrides={styleActions.clearOverrides}
+              onSelectLayers={setSelection}
+            />
+          ),
+        };
+      case "glyphs": {
+        const t = typeLayers[0]?.typography ?? { ...DEFAULT_TYPOGRAPHY, ...ws.toolDefaults.text };
+        return {
+          id,
+          collapsed: p.collapsed,
+          subtitle: glyphTarget?.name,
+          content: (
+            <GlyphsPanel
+              fontFamily={t.fontFamily}
+              fontWeight={t.fontWeight}
+              italic={t.italic}
+              fonts={activeDesign.fonts ?? []}
+              target={glyphTarget ? { name: glyphTarget.name } : null}
+              onInsert={insertGlyph}
+            />
+          ),
+        };
+      }
       case "spots":
         return {
           id,
@@ -5858,7 +6389,8 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
                 showGrid={showGrid}
                 snap={snap}
                 fontsReady={fontsReady}
-                tool={effectiveTool}
+                tool={tool}
+                handHeld={spaceHeld}
                 viewportRef={viewportRef}
                 crop={crop}
                 onCropChange={(next) => crop && setCrop({ ...crop, crop: next })}
@@ -6102,6 +6634,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
   return (
     <GamutContext.Provider value={colorManaged ? color.check : null}>
+    <TypeStylesContext.Provider value={typeStylesApi}>
       {/* ---------- Screen UI (hidden when printing) ---------- */}
       <div className="screen-only flex h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
         {/* Hidden inputs. Import comes first: it is the long-standing entry point. */}
@@ -6165,8 +6698,30 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
             onSettings={() => setHomeSettings(true)}
             onContinue={() => openProject(activeDesign.id)}
             onMenu={(x, y, items, label) => setContextMenu({ x, y, items, label })}
+            load={projectsLoad}
+            problem={{
+              onRetry: retryProjects,
+              onRecover: autosave.versions.length > 0 ? () => setDialog("autosave") : undefined,
+              // i18n-ignore: a file name.
+              onSaveDamaged: damagedCopy !== undefined ? () => saveTextFile(damagedCopy, "label-studio-unreadable-projects.json", "application/json") : undefined,
+              onDismiss: () => (designs.loadProblem ? designs.dismissLoadProblem() : autosave.dismissReadError()),
+            }}
           />
         ) : (
+        <ErrorBoundary
+          resetKey={editorResetKey}
+          onError={editorCrashed}
+          fallback={(_error, reset) => (
+            <EditorCrashed
+              canUndo={canUndo}
+              onUndo={() => {
+                undo();
+                reset();
+              }}
+              onRetry={reset}
+            />
+          )}
+        >
         <>
         {/* ---------- Menu bar ---------- */}
         {bare && <DistractionFreeExit onExit={cmd.toggleFocus} />}
@@ -6512,6 +7067,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           />
         )}
         </>
+        </ErrorBoundary>
         )}
 
         {newProject && (
@@ -6542,17 +7098,18 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
           />
         )}
 
-        {status && (
-          <div
-            role="status"
-            className={`pointer-events-none fixed bottom-10 left-1/2 z-[80] -translate-x-1/2 rounded-[var(--radius)] border px-3 py-2 text-[11.5px] shadow-2xl ${
-              status.tone === "error"
-                ? "border-[var(--danger)] bg-[var(--surface)] text-[var(--danger)]"
-                : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
-            }`}
-          >
-            {status.message}
-          </div>
+        <ToastStack toasts={toasts.list} onDismiss={toasts.dismiss} />
+
+        {closingTab && (
+          <CloseTabDialog
+            name={state.designs.find((d) => d.id === closingTab.id)?.name ?? ""}
+            work={closingTab.work}
+            onKeep={() => setClosingTab(null)}
+            onDiscard={() => {
+              setClosingTab(null);
+              closeTab(closingTab.id, true);
+            }}
+          />
         )}
 
         {contextMenu && <ContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />}
@@ -6687,6 +7244,20 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
               />
             );
           })()}
+        {typeof dialog === "object" && dialog?.kind === "textStyle" && (
+          <TextStyleDialog
+            design={activeDesign}
+            kind={dialog.styleKind}
+            styleId={dialog.id}
+            fontOptions={fontOptions}
+            onSave={(next) => {
+              changeStyles(next, `style-edit:${dialog.id}:${Date.now()}`, tr("app.editStyle"));
+              setDialog(null);
+            }}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog === "duotone" && <DuotoneDialog design={activeDesign} number={state.print.startNumber} onApply={applyDuotone} onClose={() => setDialog(null)} />}
         {dialog === "separations" && (
           <SeparationsDialog
             design={activeDesign}
@@ -7082,6 +7653,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
 
       {/* ---------- Print output ---------- */}
       <PrintSheet design={activeDesign} print={state.print} runs={activeDesign.artboard ? printRuns : undefined} fontsReady={fontsReady} annotations={printMarks} />
+    </TypeStylesContext.Provider>
     </GamutContext.Provider>
   );
 }

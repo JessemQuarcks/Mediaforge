@@ -200,7 +200,7 @@ describe("options bar", () => {
     await userEvent.click(toolButton("Text"));
     const size = screen.getByLabelText("Size");
     await userEvent.clear(size);
-    await userEvent.type(size, "24");
+    await userEvent.type(size, "24{Enter}");
     await waitFor(() => {
       const t = savedElement("Title");
       expect(t?.type === "text" && t.typography.fontSize).toBe(24);
@@ -242,7 +242,8 @@ describe("categorised properties", () => {
     expect(screen.getByLabelText("Content")).toBeInTheDocument();
     expect(screen.queryByLabelText("Font")).toBeNull();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Character" }));
+    // Properties' own Character tab (the dock has one too, for the Character panel).
+    await userEvent.click(within(screen.getByRole("region", { name: "Properties panel" })).getByRole("tab", { name: "Character" }));
     expect(screen.getByLabelText("Font")).toBeInTheDocument();
     expect(screen.queryByLabelText("Content")).toBeNull();
     // Every character setting is there without unfolding anything.
@@ -412,6 +413,7 @@ describe("cropping and editing images", () => {
     await userEvent.click(screen.getByRole("button", { name: /Add effect/ }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Brightness" }));
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "150" } });
+    fireEvent.blur(screen.getByLabelText("Amount"));
     await waitFor(() =>
       expect((savedElement("Photo") as ImageElement).effects?.[0]).toMatchObject({ kind: "brightness", amount: 150 })
     );
