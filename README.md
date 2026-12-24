@@ -1,4 +1,4 @@
-# Label Studio
+# Mediaforge
 
 A browser-based editor for numbered labels — layers, text, serial numbers, shapes,
 images, a brush engine, effects and print runs — with Photoshop-style **pixel
