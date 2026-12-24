@@ -128,6 +128,12 @@ const StylesPanel = (props: StylesPanelProps) => {
                       e.stopPropagation();
                       if (users.length) props.onSelectLayers(users.map((u) => u.id));
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" && e.key !== " ") return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (users.length) props.onSelectLayers(users.map((u) => u.id));
+                    }}
                     className="shrink-0 rounded-full bg-[var(--surface-3)] px-1.5 text-[10px] tabular-nums text-[var(--text-dim)] hover:text-[var(--text)]"
                     title={tr("textStyles.countLayersUseIt", { count: users.length })}
                   >

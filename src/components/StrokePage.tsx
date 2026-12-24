@@ -185,7 +185,7 @@ const StrokePage = ({ strokes, selected, onChange, onSelect }: StrokePageProps) 
             {strokes.map((st, i) => {
               const on = sel.includes(i);
               return (
-                <div
+                <div // NOSONAR: the listbox around the strokes takes the keys
                   key={i}
                   role="option"
                   aria-selected={on}

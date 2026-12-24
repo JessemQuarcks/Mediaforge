@@ -164,7 +164,7 @@ export const documentApi = (snapshot: Record<string, unknown>, env: GuestEnv): G
 
   /* ------------------------------------------------------------------ layers */
 
-  const layerProto = prototypeOf<ThisType<Layer> & Rec>({
+  const layerProto = prototypeOf<ThisType<Layer> & Rec>({ // NOSONAR: ThisType only works in an intersection
     /** The document this layer is in. */
     get document() {
       return docOf(this);
@@ -230,7 +230,7 @@ export const documentApi = (snapshot: Record<string, unknown>, env: GuestEnv): G
 
   /* ------------------------------------------------------------------ groups */
 
-  const groupProto = prototypeOf<ThisType<Group> & Rec>({
+  const groupProto = prototypeOf<ThisType<Group> & Rec>({ // NOSONAR: ThisType only works in an intersection
     get document() {
       return docOf(this);
     },
@@ -345,7 +345,7 @@ export const documentApi = (snapshot: Record<string, unknown>, env: GuestEnv): G
     return layer;
   };
 
-  const docProto = prototypeOf<ThisType<Doc> & Rec>({
+  const docProto = prototypeOf<ThisType<Doc> & Rec>({ // NOSONAR: ThisType only works in an intersection
     /** The layers, bottom to top: the document's own list (`doc.elements`). */
     get layers() {
       return adopt(this).elements;

@@ -234,7 +234,7 @@ describe("Window ▸ Glyphs", () => {
     const content = props().getByLabelText("Content") as HTMLTextAreaElement;
     content.focus();
     content.setSelectionRange(5, 5);
-    fireEvent.select(content);
+    fireEvent.select(content); // NOSONAR: fireEvent is synchronous
     await menu("Window", "Glyphs");
     const panel = within(await screen.findByTestId("glyphs-panel"));
     expect(panel.getByText(/put it into “Title”/)).toBeInTheDocument();

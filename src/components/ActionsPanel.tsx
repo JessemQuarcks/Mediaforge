@@ -188,7 +188,7 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
     const live = recordingInto === a.id ? recording : null;
     return (
       <li key={a.id} aria-label={a.name} className="border-b border-[var(--border)] last:border-b-0">
-        <div
+        <div // NOSONAR: pointer shortcut for selecting; the row's buttons take the keys
           className={`flex items-center gap-1 px-1.5 py-1 ${selectedRow ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-3)]"}`}
           onClick={() => setSelectedId(a.id)}
         >
@@ -211,7 +211,7 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
             <span className="w-6 shrink-0" />
           )}
           {renaming?.id === a.id ? (
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5" onClick={(e) => e.stopPropagation()}>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5" onClick={(e) => e.stopPropagation()}>{/* NOSONAR: only keeps a click in the name field from selecting the row */}
               <input
                 autoFocus
                 aria-label={tr("actionsPanel.newNameFor", { name: a.name })}

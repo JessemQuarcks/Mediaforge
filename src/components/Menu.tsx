@@ -143,7 +143,7 @@ export const MenuList = ({
                 <Icon name="chevron" size={12} />
               </span>
               {open && (
-                <div
+                <div // NOSONAR: only keeps a click in the submenu from closing its parent; the menus take the keys
                   className="absolute left-full top-[-5px] z-10 pl-1"
                   onClick={(e) => e.stopPropagation()}
                 >

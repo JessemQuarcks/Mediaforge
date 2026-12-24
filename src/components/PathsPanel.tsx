@@ -109,7 +109,7 @@ const PathsPanel = ({
 
   return (
     <div className="flex flex-col">
-      <ul
+      <ul // NOSONAR: a click on empty space is a pointer shortcut; the paths' own rows take keys
         role="listbox"
         aria-label={tr("pathsPanel.paths")}
         className="flex min-h-[3.5rem] flex-col gap-px p-1.5"

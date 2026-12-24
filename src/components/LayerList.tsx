@@ -979,7 +979,7 @@ const LayerList = ({
                 const hiddenByParent = g.parentId ? !isGroupVisible(g.parentId, groupById) : false;
                 return (
                   <li key={g.id}>
-                    <div
+                    <div // NOSONAR: pointer shortcut for selecting; the row's controls and the list take the keys
                       data-row-id={g.id}
                       className={rowClass(g.id)}
                       style={{ minHeight: 34 }}
@@ -1039,7 +1039,7 @@ const LayerList = ({
               const tag = colorTagHex(el.colorTag);
               return (
                 <li key={el.id}>
-                  <div
+                  <div // NOSONAR: pointer shortcut for selecting; the row's controls and the list take the keys
                     data-row-id={el.id}
                     className={rowClass(el.id)}
                     style={{ minHeight: rowMin }}

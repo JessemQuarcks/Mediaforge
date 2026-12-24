@@ -76,7 +76,7 @@ const open = (opts: { designs?: LabelDesign[]; print?: PrintSettings; installed?
   return { dialog, applied, last: () => applied.mock.calls.at(-1)?.[0] as ReplaceOutcome };
 };
 const find = (dialog: ReturnType<typeof within>, value: string) => userEvent.type(dialog.getByRole("searchbox", { name: "Find" }), value);
-const fontOf = (o: ReplaceOutcome, id: string) => (o.designs.flatMap((d) => d.elements).find((e) => e.id === id) as TextElement).typography.fontFamily;
+const fontOf = (o: ReplaceOutcome, id: string) => (o.designs.flatMap((d) => d.elements).find((e) => e.id === id) as TextElement).typography.fontFamily; // NOSONAR: Array.prototype.find, not a query
 
 const changeFontTo = async (dialog: ReturnType<typeof within>, option: string, other?: string) => {
   await userEvent.click(dialog.getByRole("checkbox", { name: "Replace the text" }));

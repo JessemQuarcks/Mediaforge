@@ -110,7 +110,7 @@ const HelpIndexDialog = ({
           {results.map((entry, i) => {
             const action = verb(entry);
             return (
-              <li
+              <li // NOSONAR: the search field drives the list from the keyboard (aria-activedescendant)
                 key={entry.id}
                 id={`${listId}-${i}`}
                 role="option"
