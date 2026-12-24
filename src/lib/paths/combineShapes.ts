@@ -20,6 +20,7 @@ import { hasWarp } from "../transform";
 import { combinePaths, mergeComponents, sameArea, stackComponents } from "./boolean";
 import { nextShapeName, readTarget, shapePatch } from "./targets";
 import { tr } from "../../i18n";
+import { byCodeUnit } from "../sort";
 
 export const COMBINE_OPS: { op: PathOp; label: string; verb: string; hint: string }[] = [
   { op: "combine", get label() { return tr("paths.combineShapes.unite"); }, get verb() { return tr("paths.combineShapes.uniteShapes"); }, get hint() { return tr("paths.combineShapes.oneShapeCoveringEverythingTheSelected"); } },
@@ -46,7 +47,7 @@ const makeUp = (path: VectorPath) =>
   path.subpaths
     .filter((sp) => sp.points.length >= 2)
     .map((sp) => `${sp.op}:${sp.points.length}`)
-    .sort()
+    .sort(byCodeUnit)
     .join(",");
 
 /**

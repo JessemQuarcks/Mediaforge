@@ -73,6 +73,7 @@ import { Recorder } from "./actions/recorder";
 import type { RecItem } from "./actions/recorder";
 import type { ActionCommand } from "./actions/model";
 import { tr } from "../i18n";
+import { byCodeUnit } from "./sort";
 
 /** The sample the editor opens with when there is nothing saved: marked, so Home can tell it from the user's own projects. */
 const starterState = (): AppState => {
@@ -828,7 +829,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
 
   const patchDesign = useCallback(
     (patch: Partial<LabelDesign>) =>
-      updateActive((d) => patched(d, patch), `design:${Object.keys(patch).sort().join()}`),
+      updateActive((d) => patched(d, patch), `design:${Object.keys(patch).sort(byCodeUnit).join()}`),
     [updateActive]
   );
 
@@ -884,7 +885,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
             element.id === id ? patched(element, patch as Partial<typeof element>) : element
           ),
         }),
-        `patch:${id}:${Object.keys(patch).sort().join()}`,
+        `patch:${id}:${Object.keys(patch).sort(byCodeUnit).join()}`,
         label
       ),
     [updateActive]
@@ -903,7 +904,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
             patches[element.id] ? patched(element, patches[element.id] as Partial<typeof element>) : element
           ),
         }),
-        `${key}:${Object.keys(patches).sort().join()}`,
+        `${key}:${Object.keys(patches).sort(byCodeUnit).join()}`,
         label
       ),
     [updateActive]
@@ -1027,7 +1028,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
 
   const patchGroup = useCallback(
     (id: string, patch: Partial<LayerGroup>) => {
-      const keys = Object.keys(patch).sort().join();
+      const keys = Object.keys(patch).sort(byCodeUnit).join();
       updateActive(
         (design) => ({
           ...design,
@@ -1086,7 +1087,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
             return { ...g, layout };
           }),
         }),
-        key ?? `layout:${id}:${Object.keys(patch).sort().join()}`,
+        key ?? `layout:${id}:${Object.keys(patch).sort(byCodeUnit).join()}`,
         tr("useDesigns.autoLayout")
       );
     },
@@ -1096,7 +1097,7 @@ export const useDesigns = (scratch?: ScratchStore) => {
   /** How a frame's child takes part: its width and height, or back into the flow. */
   const patchLayoutItem = useCallback(
     (id: string, patch: Parameters<typeof patchItem>[2]) =>
-      updateLayers((layers) => patchItem(layers, id, patch), `layout-item:${id}:${Object.keys(patch).sort().join()}`, tr("useDesigns.autoLayout")),
+      updateLayers((layers) => patchItem(layers, id, patch), `layout-item:${id}:${Object.keys(patch).sort(byCodeUnit).join()}`, tr("useDesigns.autoLayout")),
     [updateLayers]
   );
 

@@ -39,6 +39,7 @@ import { isEffectivelyVisible } from "../layers";
 import { isFillLayer } from "../adjustments";
 import { layerHit } from "../hitTest";
 import { outlineOf } from "../transform";
+import { byCodeUnit } from "../sort";
 
 export type PairKind = "text" | "coded" | "data";
 
@@ -291,7 +292,7 @@ const pairsOf = (kind: PairKind, colours: string[], layersFor: (a: string, b: st
 
 const codedPairs = (design: LabelDesign): Pair[] =>
   codedSets(design).flatMap((s) => {
-    const colours = [...new Set(s.members.map((m) => m.colour))].sort();
+    const colours = [...new Set(s.members.map((m) => m.colour))].sort(byCodeUnit);
     return pairsOf("coded", colours, (a, b) => s.members.filter((m) => m.colour === a || m.colour === b).map((m) => place(m.el)));
   });
 
@@ -323,7 +324,7 @@ const dataPairs = (design: LabelDesign, data: PrintData | null | undefined): Pai
         if (cells.size >= MAX_CELL_COLOURS) break;
       }
     }
-    const colours = [...new Set([...ruled, ...cells])].sort();
+    const colours = [...new Set([...ruled, ...cells])].sort(byCodeUnit);
     if (colours.length < 2) continue;
     const cellsOnly = new Set([...cells].filter((c) => !ruled.has(c)));
     out.push(...pairsOf("data", colours, () => [place(el)], cellsOnly));
@@ -413,7 +414,7 @@ export const normalizeColorVision = (value: unknown): DesignColorVision | null =
   return ignored.length ? { ignored } : null;
 };
 
-const issueId = (kind: PairKind, a: string, b: string) => (kind === "text" ? `text:${a}:${b}` : `${kind}:${[a, b].sort().join(":")}`);
+const issueId = (kind: PairKind, a: string, b: string) => (kind === "text" ? `text:${a}:${b}` : `${kind}:${[a, b].sort(byCodeUnit).join(":")}`);
 
 const cache = new WeakMap<LabelDesign, Map<string, VisionIssue[]>>();
 const dataIds = new WeakMap<object, number>();

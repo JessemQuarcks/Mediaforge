@@ -363,6 +363,7 @@ import type { SelectionMode } from "./lib/selection/mask";
 import { boundsToMm, selectionBounds, withData } from "./lib/selection/mask";
 import { isPathTool, isToningTool, TONING_TOOLS } from "./lib/tools";
 import type { Rgba } from "./lib/selection/wand";
+import { byCodeUnit } from "./lib/sort";
 
 /** The tools that put pixels down: what the Channels panel's target decides the destination of. */
 const PAINT_TOOLS: ToolId[] = ["brush", "eraser", "clone-stamp", "spot-heal", ...TONING_TOOLS, "gradient", "paint-bucket"];
@@ -5466,7 +5467,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     }
     patchElements(
       Object.fromEntries(typeLayers.map((el) => [el.id, { typography: patchTypography(el.typography, patch) } as Partial<LabelElement>])),
-      `type:${Object.keys(patch).sort().join()}`,
+      `type:${Object.keys(patch).sort(byCodeUnit).join()}`,
       tr("app.typeSettings")
     );
   };

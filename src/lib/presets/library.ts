@@ -35,6 +35,7 @@ import type { PatternData } from "../fill/patterns";
 import { FILL_PATTERNS_KEY, loadCustomPatterns, MAX_CUSTOM_PATTERNS, normalizePatternData, saveCustomPatterns } from "../fill/patterns";
 import { PATTERN_SCRIPTS } from "../fill/settings";
 import { getLocaleStamp, tr } from "../../i18n";
+import { byCodeUnit } from "../sort";
 
 export const PRESET_LIBRARY_KEY = "label-number-generator:preset-library:v1";
 
@@ -186,7 +187,7 @@ const stable = (v: unknown): string => {
   if (isRec(v)) {
     return `{${Object.keys(v)
       .filter((k) => v[k] !== undefined)
-      .sort()
+      .sort(byCodeUnit)
       .map((k) => `${JSON.stringify(k)}:${stable(v[k])}`)
       .join(",")}}`;
   }

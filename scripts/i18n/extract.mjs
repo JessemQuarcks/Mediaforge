@@ -1019,7 +1019,7 @@ for (const [sf, edits] of structural) (files.get(sf) ?? files.set(sf, []).get(sf
 const importLine = (sf, names) => {
   let path = relative(dirname(sf.fileName), I18N);
   if (!path.startsWith(".")) path = `./${path}`;
-  return { path, line: `import { ${[...names].sort().join(", ")} } from "${path}";\n` };
+  return { path, line: `import { ${[...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(", ")} } from "${path}";\n` };
 };
 
 let changed = 0;

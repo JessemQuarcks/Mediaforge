@@ -26,6 +26,7 @@ import {
   toggleKey,
   trimTrack,
 } from "./motion";
+import { byCodeUnit } from "../sort";
 
 interface Deps {
   design: LabelDesign;
@@ -57,7 +58,7 @@ export const useMotion = ({ design, updateDesign }: Deps) => {
 
   const patchLayers = useCallback(
     (patches: Record<string, Partial<LabelElement>>, key = "patch-many", label?: string) =>
-      updateDesign((d) => patchAt(d, patches, clock.getTime()), `${key}:${Object.keys(patches).sort().join()}`, label),
+      updateDesign((d) => patchAt(d, patches, clock.getTime()), `${key}:${Object.keys(patches).sort(byCodeUnit).join()}`, label),
     [clock, updateDesign]
   );
 

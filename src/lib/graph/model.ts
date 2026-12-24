@@ -12,6 +12,7 @@ import { adjustmentLabel } from "../adjustments";
 import { filterLabel } from "../filters";
 import { newId } from "../units";
 import { tr } from "../../i18n";
+import { byCodeUnit } from "../sort";
 
 export const MAX_GRAPH_NODES = 48;
 
@@ -440,11 +441,11 @@ export const graphKey = (graph: NodeGraph, settingsKey: (settings: object) => st
       if (rest.kind === "mask" && rest.own) return JSON.stringify({ ...rest, own: settingsKey(rest.own) });
       return JSON.stringify(rest);
     })
-    .sort();
+    .sort(byCodeUnit);
   const wires = graph.wires
     .filter((w) => used.has(w.to))
     .map((w) => `${w.from}>${w.to}.${w.port}`)
-    .sort();
+    .sort(byCodeUnit);
   return `${nodes.join("\u0002")}\u0003${wires.join(",")}`;
 };
 
