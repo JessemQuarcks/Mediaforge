@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { ResetToDefaults } from "./ResetToDefaults";
 import AdjustmentEditor from "./AdjustmentEditor";
-import { createAdjustment, type Adjustment, type AdjustmentKind } from "../lib/adjustments";
+import { createAdjustment } from "../lib/adjustments";
+import type { Adjustment, AdjustmentKind } from "../types";
 
 /**
  * The one "Reset to defaults" button every settings dialog shares, and the
