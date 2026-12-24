@@ -86,7 +86,7 @@ export const useScratch = (store: ScratchStore, prefs: ScratchPrefs, aiOnline: b
       return;
     }
     setBusy(true);
-    (async () => {
+    void (async () => {
       try {
         const listed = await api.disks();
         const known = new Set([...listed.disks.map((d) => d.id), ...custom]);

@@ -561,7 +561,7 @@ export const useRetouch = (deps: Deps) => {
         setBusy(true);
         // Let the last of the stroke show before the work starts.
         window.setTimeout(() => {
-          finish()
+          void finish()
             .catch(() => "")
             .then((out) => {
               if (frame) cancelAnimationFrame(frame);

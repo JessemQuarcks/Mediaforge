@@ -3330,7 +3330,7 @@ function App({ autosaveDisk }: { /** Where autosaves go; left out, the build's o
     const settings = paintTarget.kind === "mask" ? paintTarget.settings : brush;
     const src = await strokePathPixels(paintTarget, path, settings, { erase: o.tool === "eraser", simulatePressure: o.simulatePressure });
     if (!src) return notify("error", tr("app.couldntStrokeThePathInThis"));
-    commitPaint(paintTarget, src, tr("app.strokePath"));
+    void commitPaint(paintTarget, src, tr("app.strokePath"));
   };
 
   /** Make Work Path from the pixel selection; the selection gives way to the path, as in Photoshop. */
