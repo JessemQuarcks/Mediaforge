@@ -28,6 +28,7 @@
 import ts from "typescript";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -35,7 +36,7 @@ const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : n
 const CHECK = flag("--check");
 const ONLY = option("--only");
 const REPORT = option("--report");
-const ROOT = resolve(dirname(new URL(import.meta.url).pathname), "../..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SRC = resolve(ROOT, "src");
 const I18N = resolve(SRC, "i18n");
 const CATALOG = resolve(I18N, "locales/en.json");
