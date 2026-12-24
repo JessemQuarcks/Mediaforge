@@ -160,7 +160,7 @@ def mask_to_array(mask: Image.Image) -> np.ndarray:
 
 
 def image_hash(img: Image.Image) -> str:
-    h = hashlib.sha1()
+    h = hashlib.sha256()
     h.update(f"{img.mode}{img.size}".encode())
     h.update(img.tobytes())
     return h.hexdigest()

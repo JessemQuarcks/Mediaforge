@@ -150,9 +150,11 @@ def version_at_least(dist: str, minimum: str) -> bool | None:
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    path = Path(path) if path else DEFAULT_CONFIG_PATH
-    with open(path, "rb") as fh:
-        return tomllib.load(fh)
+    """Read the model registry: ``models.toml`` beside the package, or the TOML file given."""
+    resolved = Path(path).expanduser().resolve() if path else DEFAULT_CONFIG_PATH
+    if resolved.suffix.lower() != ".toml" or not resolved.is_file():
+        raise ValueError(f"config must be an existing .toml file: {resolved}")
+    return tomllib.loads(resolved.read_text(encoding="utf-8"))
 
 
 @dataclass
