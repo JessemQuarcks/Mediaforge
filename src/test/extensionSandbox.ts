@@ -35,7 +35,7 @@ export const inlineSpawner: Spawner = (source) => {
   const channel = new NodeChannel();
   const scope: Record<string, unknown> = {};
   // The guest's source is "(…)(self);": run it with a scope of its own to be `self`.
-  new Function("self", source)(scope);
+  new Function("self", source)(scope); // NOSONAR: test stand-in for the sandbox, running the repository's own guest code
   (scope.onmessage as (event: { data: unknown }) => void)({ data: { port: channel.port2 } });
   let dead = false;
   return whenListening(

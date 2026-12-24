@@ -248,7 +248,7 @@ export const acceptUpgrade = (req: IncomingMessage, socket: Duplex, options: WsO
     return null;
   }
   if (!allow(req)) return refuse("403 Forbidden");
-  const accept = createHash("sha1").update(key + GUID).digest("base64");
+  const accept = createHash("sha1").update(key + GUID).digest("base64"); // NOSONAR: SHA-1 is required by RFC 6455 for Sec-WebSocket-Accept
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   const remote = req.socket.remoteAddress ?? "";
   return new WsConnection(socket, remote, options);

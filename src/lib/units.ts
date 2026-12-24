@@ -8,7 +8,8 @@ export const MM_PER_CM = 10;
 export const newId = (): string => {
   const uuid = globalThis.crypto?.randomUUID?.();
   if (uuid) return uuid;
-  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(4));
+  return `id-${Date.now().toString(36)}-${Array.from(bytes, (b) => b.toString(36).padStart(2, "0")).join("")}`;
 };
 
 /** Convert a value typed by the user, in `unit`, into canonical millimetres. */

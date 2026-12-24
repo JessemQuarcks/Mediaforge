@@ -187,7 +187,7 @@ export const guestMain = (scope: GuestScope, makeApp: typeof documentApi): void 
     try {
       // The extension's code, with `labelStudio` to hand. It runs here, in the sandbox, and nowhere else.
       // i18n-ignore
-      const run = new Function("labelStudio", "console", `${String(source)}\n//# sourceURL=extension.js`) as Fn;
+      const run = new Function("labelStudio", "console", `${String(source)}\n//# sourceURL=extension.js`) as Fn; // NOSONAR: running the extension is the point; this is the sandboxed frame
       run.call(undefined, api, consoleApi);
     } catch (e) {
       failure = text(e) || "error";

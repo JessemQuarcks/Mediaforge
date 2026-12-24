@@ -102,12 +102,13 @@ const spawnFrame = (source: string): Promise<Sandbox> =>
       reject(new ExtensionError(reason));
     };
     const onMessage = (event: MessageEvent) => {
-      // Only this frame's own starter is listened to.
-      if (event.source !== frame.contentWindow) return;
+      // Only this frame's own starter is listened to. The frame has no origin of its own: its messages say "null".
+      if (event.source !== frame.contentWindow || event.origin !== "null") return;
       const data = event.data as { sandbox?: string; reason?: string } | null;
       if (!data || typeof data.sandbox !== "string") return;
       if (data.sandbox === "up") {
-        frame.contentWindow?.postMessage({ source, port: channel.port2 }, "*", [channel.port2]);
+        // The frame has no origin to name, so "*": the message goes to this frame's own window and nowhere else.
+        frame.contentWindow?.postMessage({ source, port: channel.port2 }, "*", [channel.port2]); // NOSONAR
       } else if (data.sandbox === "started") {
         if (settled) return;
         settled = true;

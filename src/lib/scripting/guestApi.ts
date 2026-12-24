@@ -72,10 +72,11 @@ export const documentApi = (snapshot: Record<string, unknown>, env: GuestEnv): G
 
   let made = 0;
   const newId = (): string => {
-    const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+    const c = (globalThis as { crypto?: { randomUUID?: () => string; getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
     if (c && typeof c.randomUUID === "function") return c.randomUUID();
     made += 1;
-    return `s-${Date.now().toString(36)}-${made.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const salt = typeof c?.getRandomValues === "function" ? Array.from(c.getRandomValues(new Uint8Array(4)), (b) => b.toString(36)).join("") : "";
+    return `s-${Date.now().toString(36)}-${made.toString(36)}-${salt}`;
   };
 
   const given = isRec(snapshot) ? snapshot : {};
