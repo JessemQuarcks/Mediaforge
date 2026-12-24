@@ -3789,3 +3789,7 @@ ai-server/           Python (FastAPI) model server with a pluggable registry
 npm run ci                       # typecheck, lint, unit + integration tests, build
 cd ai-server && pytest -q        # server tests (no GPU or PyTorch needed)
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Emmanuel Jesse Quarcoo
