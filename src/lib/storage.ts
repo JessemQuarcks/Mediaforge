@@ -984,7 +984,7 @@ export const normalizeDesign = (value: unknown): LabelDesign | null => {
   const elements = Array.isArray(value.elements)
     ? value.elements
         .slice(0, MAX_ELEMENTS)
-        .map(normalizeElement)
+        .map((el) => normalizeElement(el))
         .filter((e): e is LabelElement => e !== null)
     : [];
   const fonts = Array.isArray(value.fonts)

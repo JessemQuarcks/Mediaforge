@@ -87,6 +87,19 @@ describe("persistence round trip", () => {
   });
 });
 
+describe("smart object layers", () => {
+  it("keeps a smart object layer however far down the layer list it is", () => {
+    // Each layer once read its place in the list as its nesting depth, and a smart object past the 17th was dropped.
+    const smart = (i: number) => ({ id: `s${i}`, type: "smart", name: `S${i}`, x: 0, y: 0, width: 10, height: 10, rotation: 0, visible: true, sourceId: "src" });
+    const design = {
+      ...createBlankDesign(),
+      elements: Array.from({ length: 24 }, (_, i) => smart(i)),
+      smartObjects: [{ id: "src", name: "Source", width: 10, height: 10, elements: [] }],
+    };
+    expect(normalizeDesign(design)?.elements.map((e) => e.id)).toEqual(design.elements.map((e) => e.id));
+  });
+});
+
 describe("non-positive sizes are never restored", () => {
   it("repairs a zero or negative label size read back from storage", () => {
     localStorage.setItem(
