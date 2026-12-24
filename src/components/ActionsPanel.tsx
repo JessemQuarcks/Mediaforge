@@ -420,7 +420,7 @@ const ActionsPanel = ({ recording, playing, onRecordNew, onRecordMore, onStopRec
       {own.length > 0 && (
         <section aria-label={tr("actionsPanel.yourActions")} className="flex flex-col gap-1">
           <h3 className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-faint)]">{tr("actionsPanel.yourActions")}</h3>
-          <ul className="flex flex-col rounded-[var(--radius)] border border-[var(--border)]">{own.map(actionRow)}</ul>
+          <ul className="flex flex-col rounded-[var(--radius)] border border-[var(--border)]">{own.map((a, i) => actionRow(a, i))}</ul>
         </section>
       )}
       {own.length === 0 && !recording && (

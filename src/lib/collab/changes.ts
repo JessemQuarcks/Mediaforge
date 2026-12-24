@@ -326,7 +326,7 @@ export const applyChange = (doc: Doc, c: Change): Doc => {
   }
 };
 
-export const applyChanges = (doc: Doc, changes: readonly Change[]): Doc => changes.reduce(applyChange, doc);
+export const applyChanges = (doc: Doc, changes: readonly Change[]): Doc => changes.reduce((next, change) => applyChange(next, change), doc);
 
 /**
  * How the server applies an edit: each change in turn, with what it

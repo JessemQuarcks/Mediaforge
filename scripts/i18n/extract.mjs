@@ -899,7 +899,7 @@ for (const [sf, edits] of structural) {
     let found = null;
     const walk = (n) => {
       if (found || isTrCall(n)) return;
-      if (ts.isStringLiteralLike(n) && /\p{L}{3,}/u.test(n.text) && !/^[a-z][A-Za-z0-9]*$/.test(n.text) === false && !ts.isCaseClause(n.parent) && !(ts.isBinaryExpression(n.parent) && COMPARISONS.has(n.parent.operatorToken.kind))) {
+      if (ts.isStringLiteralLike(n) && /\p{L}{3,}/u.test(n.text) && /^[a-z][A-Za-z0-9]*$/.test(n.text) && !ts.isCaseClause(n.parent) && !(ts.isBinaryExpression(n.parent) && COMPARISONS.has(n.parent.operatorToken.kind))) {
         // one lower-case word: likely a word for the sentence ("mask"), unless it is being compared with
         found = n;
       } else if (ts.isStringLiteralLike(n) && /\p{L}{3,}/u.test(n.text) && /\s/.test(n.text.trim()) && !(ts.isBinaryExpression(n.parent) && COMPARISONS.has(n.parent.operatorToken.kind))) found = n;

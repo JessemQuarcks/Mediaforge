@@ -119,12 +119,15 @@ export const openSession = (input: SessionInput): Session => {
   }
   const templates: Record<string, unknown> = {};
   for (const type of ADDABLE) {
-    const { id: _id, x: _x, y: _y, ...rest } = createElement(type, { width: 1000, height: 1000 });
-    void _id, _x, _y;
-    templates[type] = rest;
+    const template: Record<string, unknown> = { ...createElement(type, { width: 1000, height: 1000 }) };
+    delete template.id;
+    delete template.x;
+    delete template.y;
+    templates[type] = template;
   }
-  const { id: _id, elements: _elements, ...blank } = createBlankDesign();
-  void _id, _elements;
+  const blank: Record<string, unknown> = { ...createBlankDesign() };
+  delete blank.id;
+  delete blank.elements;
   session.snapshot = {
     designs,
     activeId: input.activeId,

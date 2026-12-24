@@ -50,7 +50,7 @@ const pixelsChanged = (a: Rec, b: Rec): boolean => {
   const ma = a.mask as Rec | undefined;
   const mb = b.mask as Rec | undefined;
   if (ma && mb && ma.src !== mb.src) return true;
-  if (!ma !== !mb) return true;
+  if (Boolean(ma) !== Boolean(mb)) return true;
   const fa = a.filterMask as Rec | undefined;
   const fb = b.filterMask as Rec | undefined;
   return !!fa && !!fb && fa.src !== fb.src;

@@ -76,7 +76,7 @@ export const layoutTabs = (paragraph: string, t: Typography, start = 0, measure:
       x = to;
     }
     if (segment) parts.push({ kind: "text", text: segment });
-    x += i === 0 ? measure(segment) : measure(segment);
+    x += measure(segment);
   });
   return parts;
 };

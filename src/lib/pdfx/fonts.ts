@@ -152,7 +152,7 @@ const uploadedFor = (fonts: readonly CustomFont[], family: string, face: FaceReq
     const [lo, hi] = weightRange(f.weight);
     return face.weight < lo ? lo - face.weight : face.weight > hi ? face.weight - hi : 0;
   };
-  return fits.reduce((best, f) => (distance(f) < distance(best) ? f : best));
+  return fits.reduce((best, f) => (distance(f) < distance(best) ? f : best), fits[0]);
 };
 
 /* -------------------------------------------------------------------------
@@ -225,7 +225,7 @@ const localFor = (fonts: readonly LocalFont[], family: string, face: FaceRequest
     return s.italic === face.italic && sameBoldness(face.weight, s.weight);
   });
   if (fits.length === 0) return "style";
-  return fits.reduce((best, f) => (Math.abs(styleOf(f.style).weight - face.weight) < Math.abs(styleOf(best.style).weight - face.weight) ? f : best));
+  return fits.reduce((best, f) => (Math.abs(styleOf(f.style).weight - face.weight) < Math.abs(styleOf(best.style).weight - face.weight) ? f : best), fits[0]);
 };
 
 /* -------------------------------------------------------------------------

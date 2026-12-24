@@ -504,7 +504,7 @@ const fixFor = (pair: Pair, viewers: Viewer[]): VisionIssue["fix"] => {
   }
   const options = [tryMove(pair.a, pair.b), tryMove(pair.b, pair.a)].filter((f): f is NonNullable<typeof f> => !!f);
   if (!options.length) return null;
-  const best = options.reduce((p, q) => (q.cost < p.cost ? q : p));
+  const best = options.reduce((p, q) => (q.cost < p.cost ? q : p), options[0]);
   return { from: best.from, to: best.to, where };
 };
 

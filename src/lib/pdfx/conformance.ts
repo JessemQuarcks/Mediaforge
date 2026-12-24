@@ -121,7 +121,7 @@ export const checkPdfX = (doc: PdfDoc, profile: Uint8Array): Violation[] => {
       const art = box(body, "ArtBox");
       const bleed = box(body, "BleedBox");
       if (!media) fail("page-boxes", tr("pdfx.conformance.pageNHasNoMediaBox", { n: pages }));
-      else if (!trim === !art) fail("page-boxes", tr("pdfx.conformance.pageNNeedsATrimBox", { n: pages }));
+      else if (Boolean(trim) === Boolean(art)) fail("page-boxes", tr("pdfx.conformance.pageNNeedsATrimBox", { n: pages }));
       else {
         const inner = (trim ?? art) as number[];
         if (bleed && !within(bleed, media)) fail("page-boxes", tr("pdfx.conformance.pageNBleedOutsidePage", { n: pages }));

@@ -97,7 +97,7 @@ export const CompareDivider = ({ compare }: { compare: CanvasCompare }) => {
   };
 
   // Which corner each word sits in: the before's on its side of the divider.
-  const first = vertical ? "left-1.5 top-1.5" : "left-1.5 top-1.5";
+  const first = "left-1.5 top-1.5";
   const second = vertical ? "right-1.5 top-1.5" : "bottom-1.5 left-1.5";
 
   return (

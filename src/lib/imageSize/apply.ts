@@ -109,7 +109,7 @@ export const applyImageSize = async (design: LabelDesign, plan: ImageSizePlan, s
   };
 
   let next: LabelDesign = { ...scaled, resolution: plan.resolution };
-  if (fx !== 1 || fy !== 1) next = { ...next, elements: await Promise.all(scaled.elements.map(resampleElement)) };
+  if (fx !== 1 || fy !== 1) next = { ...next, elements: await Promise.all(scaled.elements.map((el, i) => resampleElement(el, i))) };
 
   let nextSelection = selection;
   if (sx !== 1 || sy !== 1) {

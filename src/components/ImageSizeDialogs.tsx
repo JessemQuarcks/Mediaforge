@@ -205,7 +205,7 @@ export const ImageSizeDialog = ({
                 suffix={UNIT_SUFFIX[prefs.pixelUnit]}
                 value={percent ? round((px.width / originalPx.width) * 100, 2) : px.width}
                 integer={!percent}
-                step={percent ? 1 : 1}
+                step={1}
                 max={percent ? 100000 : 1_000_000}
                 onChange={(v) => edit(percent ? { field: "percentWidth", percent: v } : { field: "pixelWidth", px: v })}
               />

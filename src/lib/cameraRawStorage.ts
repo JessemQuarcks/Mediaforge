@@ -327,7 +327,7 @@ export const normalizeCameraRaw = (value: Record<string, unknown>): CameraRawSet
     },
     calibration: { shadowsTint: signed(ca.shadowsTint), red: primary(ca.red), green: primary(ca.green), blue: primary(ca.blue) },
     masks: records(value.masks, L.masks)
-      .map(mask)
+      .map((m, i) => mask(m, i))
       .filter((m): m is CameraRawMask => m !== null),
     healing: records(value.healing, L.healing)
       .map(heal)
